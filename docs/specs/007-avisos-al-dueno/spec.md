@@ -234,7 +234,7 @@ Quita el modo silencio y «No molestar». Ten abierto el panel en tu computadora
 | **1 · iPhone** | En la computadora toca **Conectar un iPhone**: sale un QR. Léelo con la cámara y ábrelo en Safari → **Compartir** → **Agregar a Inicio** → **Agregar**. Si ves **Abrir como app web**, déjalo encendido | Queda el ícono «Carta Avisos» |
 | **2 · iPhone** | Ábrelo desde el ícono → **Activar** → **Permitir**. Sale un código de 8: escríbelo en la computadora. En unos segundos llega al iPhone una notificación con un número de 2 cifras: escríbelo también | La computadora dice «Activado» |
 | **3 · iPhone** | Bloquéalo. En la computadora, **Mandar una de prueba** | Suena en menos de un minuto. Dime si se lee bloqueado o sólo cuando reconoce tu cara |
-| **4 · iPhone** | Tócala, y ahí **Abrir mi panel** | Dime si el panel se abre ya con tu cuenta o te pide entrar |
+| **4 · iPhone** | Tócala | Se abre «Carta Avisos» y dice «Conectado». El botón **Abrir mi panel** sale con un aviso de comandas, no con el de prueba, hasta T-4.126 |
 | **5 · Android** | Abre el panel en Chrome, entra con tu cuenta → Ajustes → Avisos → **Activar en este teléfono** → **Permitir**. Cierra Chrome (deslízalo fuera de las apps recientes), bloquéalo y **déjalo quieto 30 minutos**. Manda la de prueba | Suena en menos de 4 minutos; después de eso ya no llega |
 | **6 · Android** | Toca **Salir** en el panel. En la computadora, recarga | Ese teléfono ya no está en la lista |
 

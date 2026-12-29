@@ -2973,8 +2973,9 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 2. Sólo en Android, con la detección que ya usan los avisos. En Samsung Internet o en Firefox dice el nombre de ese navegador, y si no se reconoce, «tu navegador».
 3. Que cada marca lo nombra a su manera se dice corto, sin inventar rutas: en Samsung y en Xiaomi **no está probado**.
 4. No promete que llegue al instante ni pregunta si ya se hizo. No detiene la activación, la de prueba ni el código.
+5. **De paso, en «Carta Avisos» del iPhone:** «Conectado. Este iPhone recibe tus avisos.» lleva también «Abrir mi panel». Hoy ese botón sale sólo con un aviso de comandas guardado, y al tocar uno de prueba la página no ofrece nada (lo vio Calvin el 29 de diciembre).
 
-**Fuera de alcance:** las guías por marca, y el iPhone, donde no se ha medido (P22).
+**Fuera de alcance:** las guías por marca, y el iPhone guardado mucho rato, donde no se ha medido.
 **Verificar:** vitest de las dos pantallas, con un Android, un iPhone y una computadora; `verificar-panel.mjs` y `verificar-personal.mjs`; `verificar-letra.mjs` a 320 px con la letra al 200 %; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.126 --estricto`. Mutaciones en rojo: enseñarlo en un iPhone; esperar a que se cambie para activar.
 **Por conseguir:** cuánto tarda en un Samsung y en un Xiaomi de verdad, con el primer restaurante que los use.
 **Marcha atrás:** la versión anterior no lo dice.
@@ -3066,6 +3067,37 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Nota (Calvin, 13 de diciembre; la fecha la fija la tarjeta B12 de [`decisiones/registro.json`](decisiones/registro.json)):** el repositorio pasa de público a privado cuando lo dice B12. Mientras tanto se queda público para no pagar los minutos de Actions. Antes de cambiarlo, mide otra vez los minutos al mes y repasa lo que deja de ser gratis: la protección de `master` (en privado pide GitHub Pro) y el escaneo de secretos (§4 de [`seguridad/2026-12-13-lista-basica.md`](seguridad/2026-12-13-lista-basica.md)).
 
 ---
+
+### T-4.135 — La app del personal suena en un iPhone (AC-13.2)
+**Depende de:** lo que diga la página de prueba en el iPhone de Calvin (registro, P25) · **Carril:** H (`frontend/src/personal/alerta.ts`, que usa también `admin/pedidos/`) · **Modelo:** Opus `xhigh`: ninguna máquina de aquí oye un iPhone, así que se razona más de lo que se prueba · **Cuándo:** antes de la v0.3.0
+**Criterios:** AC-12.2, AC-13.2, AC-14.1 y AC-30.13 (ninguno nuevo)
+
+**Problema.** El 29 de diciembre Calvin probó en staging con un iPhone 16 Pro Max e iOS 27.2.1, sin silencio y con el volumen al máximo: las comandas y las llamadas se ven, y no suenan, tampoco después de tocar la pantalla. El guion de Chromium cuenta que se pidió el sonido, no que saliera, y el iPhone simulado no saca ninguno ([informe](../research/2026-12-26-pruebas-sin-telefono.md), §2). Es lo único que probó y falló: la línea, la lectura al desbloquear y la entrada funcionan.
+
+**Lo que se sabe de Safari, y no es una respuesta** (consultado el 29 de diciembre; nada habla de iOS 27):
+- El sonido hecho con Web Audio obedece al modo silencio, y desde iOS 17 `navigator.audioSession.type = 'playback'` lo saca de ahí ([huddee](https://huddee.com/blog/apple-quietly-fixed-web-audio-bug), [lightningjar](https://www.lightningjar.com/findings/ring-silent-switch)). Calvin dice que no estaba en silencio.
+- Un contexto puede decir `running` y estar callado, con su reloj detenido o no, después de ir a segundo plano; `resume()` fuera de un toque puede quedarse sin contestar (WebKit [276016](https://bugs.webkit.org/show_bug.cgi?id=276016) y [291892](https://bugs.webkit.org/show_bug.cgi?id=291892), abiertos).
+
+**Primero, la prueba** ([`docs/piloto/prueba-de-sonido.html`](../piloto/prueba-de-sonido.html)): los mismos dos tonos de `alerta.ts` como hoy (1 y 2), con la sesión de reproducción (3 y 4) y con un archivo en un `<audio>` (5 y 6), recién tocada la pantalla y tras 30 s quieta; después, los tres en silencio (7, 8 y 9). Qué quiere decir:
+
+| Se oyó | Quiere decir | Arreglo |
+|---|---|---|
+| 1 y 2 | El sonido de hoy sirve; falla cómo lo usa la app | Comparar la app con la página: qué toque lo desbloquea, qué pasa al abrir la mesa o al cambiar de pestaña |
+| 1, y 2 no | El contexto se calla solo con el teléfono quieto | Rehacerlo o mantenerlo despierto; mirar si 4 o 6 sí |
+| 3 y 4, y 1 no | Sale por el canal del timbre | La sesión de reproducción |
+| Sólo 5 y 6 | Web Audio no suena en ese iPhone | Un `<audio>` desbloqueado con el toque |
+| Ninguno de los seis, y el largo y fuerte sí | Los dos tonos son demasiado cortos o débiles | Otro sonido |
+| Nada | No es de Carta | Preguntar a Calvin por la salida de sonido del teléfono |
+
+**Entregable**
+1. El arreglo que señale la tabla, en `alerta.ts` y en un solo sitio, sin cambiar cuándo suena.
+2. Lo que no se pueda saber no se calla: si el navegador dice que no pudo sonar, queda en el registro de la prueba, y la página de prueba se actualiza con la forma nueva para volver a oírla.
+3. Qué pasa con la música de otra app y con el modo silencio se dice en la fila. **Sonar en silencio es una decisión de Calvin** (registro), no del arreglo: si la forma que sirve lo trae consigo, se le pregunta antes de unirla.
+
+**Fuera de alcance:** un botón «Probar sonido» en la app del personal (propuesta para Calvin, con lo que salga de aquí); los avisos con la app cerrada, que sí suenan por el sistema.
+**Verificar:** vitest de `alerta`; `verificar-personal.mjs` y `verificar-panel.mjs`; en Android simulado, `android-mesero` sigue sonando una vez; y **el iPhone de Calvin** (P1), que es la única prueba que vale. Mutación en rojo: la forma de antes.
+**Antes de publicar:** cambia `frontend/src/`, así que se repiten la noche simulada y la vuelta de teléfonos.
+**Marcha atrás:** la versión anterior.
 
 ## 9. Fase 5 — Después (no se construye ahora)
 
@@ -3726,3 +3758,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-29 | Maestra (PR 273 en staging; tarjeta B63; Dependabot; T-4.112 cerrada) | **PR 273** (`5c6c0093`): sólo documentos, en staging desde las 14:16Z sin avisos y con las cabeceras en 27 de 27. **B63, nueva y sin prisa** (la encontró la segunda maestra al revisar T-4.83): con algún alérgeno marcado, el comensal lee «De los demás alérgenos el restaurante no dijo nada: pregunta» y el mesero sólo «Contiene: Gluten». Así lo pide el escenario de AC-47.19; cambiarlo cambia un ejemplo aprobado, y por eso se le pregunta a Calvin. Mientras contesta, T-4.83 sigue como la pide la spec. **Los siete PR de Dependabot del 29 de diciembre (266 a 272) esperan a la v0.3.0**, para no cambiar la versión que Calvin está probando: en las notas de `cryptography` y de `actions/cache` no hay arreglos de seguridad. **T-4.112 cerró su ronda** (`561f1819`) y está unida a la rama de prueba en `1333d987`, con la CI en 11 de 11; T-4.113 a T-4.116 siguen en marcha | Las notas de los otros paquetes de Dependabot sólo se buscaron por palabras de seguridad: se leen antes de unirlos |
 | 2026-12-29 | Maestra (PR 274 en staging; T-4.116 y T-4.83 en la rama de prueba; un renglón de la guía de recuperación) | **PR 274** (`205a8137`): sólo documentos, en staging desde las 15:51Z sin avisos y con las cabeceras en 27 de 27. **En `agente/integracion-tras-v0.3.0`** (`6f783e0e`) entraron T-4.116 (quién aceptó los términos, con la `0032`) y T-4.83 (el mesero ve los alérgenos). **La guía de recuperación tenía un renglón peligroso** (`deploy/README.md` §8.12, punto 3, desde T-4.37): «con la aplicación ya apagada (8.7, paso 1)» hacía que quien corriera la lista de lo que se perdió con Carta ya encendida sobre la base nueva la apagara otra vez; y no decía con qué nombre de base entrar, ni que al final se cierra la puerta. Lo encontró un lector que no escribió la guía, al recorrer la de T-4.116 con cuatro casos | Sólo afecta a una segunda recuperación desde R2. **T-4.113 y T-4.115 están en su ronda de arreglos;** ninguna tenía una fuga de datos |
 | 2026-12-29 | Calvin contestó B61, B62 y B63; PR 275 en staging | **«Sí a las tres».** **B63:** con algún alérgeno marcado, el mesero lee también «De los demás alérgenos el restaurante no dijo nada.»; la enmienda de AC-47.19, el cambio y su prueba están en `agente/integracion-tras-v0.3.0`. **B62:** la publicación a producción anota el commit que subió (`environment.url` de `deploy.yml`); ya estaba construido ahí, en un commit aparte que esperaba este sí. Los dos entran a `master` después de la v0.3.0. **B61:** la letra de los ajustes del teléfono se queda sin seguir hasta el piloto (T-4.7), donde se pregunta a los meseros si alguien no podía leer la carta. **PR 275** (`bd9ac373`), sólo documentos: en staging desde las 17:33Z, sin avisos y con las cabeceras en 27 de 27; Railway tardó 20 minutos en subir la imagen. |
+| 2026-12-29 | Calvin probó su iPhone en staging; PR 276 en staging; T-4.135 | **Lo que dijo Calvin** (iPhone 16 Pro Max, iOS 27.2.1): «panel listo»; en la app del personal «no suena en general (aun tocando la palabra Mesas, ya verifiqué que no tenga silencio y que timbre como volumen estén al max)», y al desbloquear tras 5 minutos sí se vio lo nuevo; el aviso de prueba «se lee con el teléfono bloqueado y en mi Apple Watch», «casi instantáneo». **Queda así:** P11 y P22, hechos, y salen de la lista. La mudanza del panel queda probada en staging con una cuenta de Google de verdad; falta producción, la víspera. **P1 falló en el sonido**, que pide AC-13.2: la v0.3.0 lo espera. Ninguna máquina de aquí oye un iPhone, y lo leído de Safari da varias causas sin decir cuál, así que primero va una página que compara tres formas de sonar ([`docs/piloto/prueba-de-sonido.html`](../piloto/prueba-de-sonido.html), por GitHub Pages, fuera de la app; no manda nada), que es su paso P25; con lo que diga se lanza **T-4.135** (§8). P1 se queda sólo con volver a oírlo. **Un paso mío estaba mal:** P22 pedía tocar «Abrir mi panel» en la prueba, y ese botón sale sólo con un aviso de comandas; T-4.126 lo pone también en «Conectado». **Con el sí del iPhone**, T-4.61 y T-4.71 ya se pueden unir a la rama de prueba. **PR 276** (`f7ab4cbb`): sólo documentos, en staging desde las 21:05Z sin avisos y con las cabeceras en 27 de 27 |
