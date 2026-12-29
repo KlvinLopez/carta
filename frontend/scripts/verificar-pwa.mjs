@@ -62,6 +62,9 @@
  *   o. (T-4.109, AC-48.8 y AC-48.9) «Contar cómo uso el menú»: apagado antes de unirse desde el pie del menú, no sale
  *      ninguna petición a /p/eventos, ni al unirse, ni al ocultarse la página, ni en la visita siguiente; encendido, sí
  *      sale (el control).
+ *   p. (T-4.113, AC-49.2) con el worker al mando, las páginas de los textos legales salen del servidor; sin red ninguna
+ *      sale de una copia, mientras la mesa sí (el control), y ninguna caché las guarda. Corre contra otra API con los
+ *      textos publicados: con ellos apagados no existen.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -72,6 +75,7 @@ import {
   abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
   saltar, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
+import { DATOS_LEGALES_DE_PRUEBA } from './verificar-todo.mjs';
 
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
 let ORIGEN = '';
@@ -81,7 +85,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 146;
+const PASOS = 154;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -596,6 +600,53 @@ async function pieQuieto(pagina) {
     }
   });
   return pagina.getByRole('button', { name: 'Mis ajustes' });
+}
+
+/** Paso p: las páginas de los textos legales, con el *service worker* de la carta instalado. */
+async function textosLegalesSinCopia(navegador, codigo) {
+  decir('p. los textos legales, con el service worker al mando y sin red');
+  const otra = await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'con-textos', workers: 1, entorno: { LEGAL_PUBLICAR: 'si', ...DATOS_LEGALES_DE_PRUEBA } });
+  // En WebKit la carta es el frente, con su puerto en `DOMINIO`: se le cambia lo que tiene detrás.
+  const deSiempre = servidor.frente?.estado.destino;
+  if (WEBKIT) servidor.frente.estado.destino = otra.puerto;
+  const origen = WEBKIT ? servidor.origen : `http://localhost:${otra.puerto}`;
+  const rutas = ['/privacidad', '/privacidad/personal', '/terminos', '/acerca', '/derechos-de-autor'];
+  const contexto = await contextoNuevo(navegador);
+  try {
+    const p = await contexto.newPage();
+    const alMando = () => p.evaluate(() => Boolean(navigator.serviceWorker.controller));
+    await p.goto(`${origen}/m/${codigo}`, { waitUntil: 'load' });
+    await menuDeLaCeiba(p).waitFor({ timeout: 20_000 });
+    await esperarA(alMando, { plazo: 20_000 });
+    const conRed = [];
+    for (const ruta of rutas) {
+      const respuesta = await p.goto(origen + ruta, { waitUntil: 'load' });
+      const bien = respuesta?.status() === 200 && (await p.locator('h1').count()) === 1 && (await alMando()) && !respuesta.fromServiceWorker();
+      if (!bien) conRed.push(ruta);
+    }
+    // @ac AC-49.2
+    comprobar('con red, las cinco salen del servidor y no del worker, que ya manda en ellas', conRed.length === 0, conRed.join(', '));
+    // Dos cachés: las del worker y la del navegador, que sin red también contestaría.
+    const guardadas = (await clavesDeCache(p)).filter(({ url }) => /^\/(?:privacidad|terminos|acerca|derechos-de-autor)/.test(new URL(url).pathname));
+    // @ac AC-49.2
+    comprobar('el worker no guarda ninguna, ni su hoja de estilo', guardadas.length === 0, `${guardadas.length} claves`);
+    await p.goto(`${origen}/m/${codigo}`, { waitUntil: 'load' });
+    await menuDeLaCeiba(p).waitFor({ timeout: 20_000 });
+    await cortarRed(contexto, true);
+    await p.reload({ waitUntil: 'load' });
+    // El control: el worker está vivo y sí contesta lo suyo.
+    comprobar('sin red, la mesa abre con la copia', await esperarA(() => menuDeLaCeiba(p).isVisible(), { plazo: 20_000 }));
+    for (const ruta of rutas) {
+      const abrio = await p.goto(origen + ruta, { waitUntil: 'load', timeout: 10_000 }).then((r) => `HTTP ${r?.status()}`, () => '');
+      // @ac AC-49.2
+      comprobar(`sin red, ${ruta} no sale de ninguna copia`, abrio === '', abrio);
+    }
+  } finally {
+    await cortarRed(contexto, false).catch(() => {});
+    await contexto.close();
+    if (WEBKIT) servidor.frente.estado.destino = deSiempre;
+    await otra.detener();
+  }
 }
 
 async function main() {
@@ -1379,6 +1430,8 @@ async function main() {
     await menuConMalaRed(navegador, proxy, codigo);
 
     await pasoF();
+
+    await textosLegalesSinCopia(navegador, codigo);
   } finally {
     await navegador.close();
     proxy.frente?.closeAllConnections();
