@@ -2683,7 +2683,7 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 
 **Problema** [medido el 26 de diciembre en Safari de iOS 18 y 26 simulado, [corrida](https://github.com/KlvinLopez/carta/actions/runs/52028740834)]. Con varias rondas ya enviadas, quien toca «Confirmar mi orden» con el teclado abierto se queda con la hoja deslizada hasta abajo: «Pedir otra vez» queda arriba, fuera de la vista. 21 de 26 rondas, desde la 5.ª en iOS 18 y la 7.ª en iOS 26; cerrando antes el teclado, 0 de 26. En Android simulado, 0 de 5. No se pierde nada: hay que subir para pedir más.
 
-**La causa no está probada.** Al enfocar la nota, la hoja se desliza para dejarla junto a su botón (`dejarALaVista`). Al salir la ronda desaparecen la nota y la lista, y la hoja se queda donde estaba [leído]. Se busca antes de arreglar.
+**La causa** [medida el 29 de diciembre en Safari de iOS 18 y 26 simulado, [corrida](https://github.com/KlvinLopez/carta/actions/runs/52448148434), §11]. No es `dejarALaVista`: al enfocar la nota la hoja no se desliza. La desliza la persona para alcanzar «Confirmar mi orden», que queda bajo el teclado (341 a 357 px). Al salir la ronda desaparecen la nota y la lista, y con suficientes rondas debajo la hoja conserva esa posición.
 
 **Entregable**
 1. La causa, medida, con su prueba en rojo contra el código de antes.
