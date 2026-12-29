@@ -417,6 +417,14 @@ La sesión puede ver, con `uv run python scripts/railway.py despliegues respaldo
 
 Dar de baja un restaurante lo hace su dueño desde el panel. Esto es para cuando Carta tiene que apagarlo (un riesgo grave, [acuerdo 8.2](../docs/piloto/acuerdo.md)) o abrírselo a quien no puede entrar a su cuenta. Se pega en el editor de SQL de la base (cómo llegar: §4, paso 3 del rollback a `v0.1.0`), con el id del restaurante en los dos sitios. No borra nada.
 
+**¿El `DATABASE_URL` de `api` termina en `/carta_restauracion_…`?** Entonces no uses esa pestaña, que abre otra base, vacía, **ni ningún archivo de `deploy/rollback`**. Abre la puerta como en §4, «Rollback a `v0.2.0`», paso 4 (ahí queda puesto `$BASE`), y entra así **[ensayo]**:
+
+```powershell
+docker run --rm -it -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require carta-respaldo psql -d "$BASE"
+```
+
+Pega ahí la sentencia, también dos veces si es la de suspender, sal con `\q` y **cierra la puerta** (§8.6, paso 8; no sigas con el 9).
+
 **Suspender.** Cierra también la baja que el dueño haya dado: con un `activo = false` a secas, él la desharía desde su panel. Antes, que no quede ninguna mesa abierta: quien esté sentado deja de poder pedir.
 
 ```sql
