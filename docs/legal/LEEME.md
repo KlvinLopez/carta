@@ -55,7 +55,8 @@ uv run python scripts/congelar_texto.py --texto terminos --desde AAAA-MM-DD --mo
 
 - `--desde` es el primer día que vale, en la hora del centro de México. Desde la versión 2 se pide `--que-cambia "…"` y `--motivo cambio`, `proveedor` o `uso_nuevo`.
 - Los términos, y un cambio de proveedor, van con 30 días o más desde `--anunciada-el` (hoy). Sólo un proveedor puede ser `--urgente "<por qué>"`. `--pide-aceptar` es sólo de los términos.
-- **Una versión congelada no cambia:** una prueba compara su huella. Antes de su primer despliegue a producción sí se puede mover su `desde`.
+- **Un cambio de proveedor se congela con `--motivo proveedor`.** Con `--motivo cambio` no pide los 30 días.
+- **Una versión congelada no cambia:** una prueba compara su huella, y otra la compara con la de cada etiqueta `v*`. Su `desde` se puede mover mientras no haya llegado.
 - **En producción, o todos los textos tienen una versión en vigor o no se publica ninguno.** Un texto nuevo se congela en el mismo PR que lo agrega a `TEXTOS` (`app/core/versiones_legales.py`).
 - Los textos entran a la imagen uno por uno: un archivo nuevo se agrega al `Dockerfile` y a `.dockerignore`.
 

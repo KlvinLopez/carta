@@ -642,7 +642,7 @@ class Railway:
         ocultos = {
             valor
             for nombre, valor in en_claro.items()
-            if nombre not in VARIABLES_NO_SECRETAS
+            if (nombre not in VARIABLES_NO_SECRETAS or nombre == "LEGAL_PUBLICAR")
             and isinstance(valor, str)
             and len(valor) >= 8
             and "${{" not in valor
@@ -769,6 +769,9 @@ def presentar_variable(nombre: str, valor: str | None) -> str:
         if nombre in DEBEN_ESTAR_SELLADAS:
             return "«oculta» · SIN SELLAR: séllala en el panel (⋮ → Seal)"
         return "«oculta»"
+    if nombre == "LEGAL_PUBLICAR":
+        # Se escribe junto a los tres datos: quien se equivoque de casilla no lo enseña aquí.
+        return "si" if valor.strip() == "si" else "«otro valor»"
     return valor
 
 

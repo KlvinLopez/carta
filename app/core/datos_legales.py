@@ -25,8 +25,11 @@ INTERRUPTOR = "LEGAL_PUBLICAR"
 ENCENDIDO = "si"
 # [supuesto] Un nombre o un domicilio completos caben de sobra; más es un pegado por error.
 LARGO_MAXIMO = 300
-# Lo que no puede traer un dato: otro marcador de la plantilla sin llenar, o un hueco entre llaves.
-_SIN_LLENAR = re.compile(r"\[(?:NOMBRE|DOMICILIO|CIUDAD|FECHA|CORREO)[A-ZÁÉÍÓÚÑ ]*\]|\{[^{}]*\}")
+# [supuesto] Menos no es un nombre, un domicilio ni una ciudad con su estado. No menos que lo que se
+# tacha: así todo dato que se publica también se tacha.
+LARGO_MINIMO = 5
+# Lo que no puede traer un dato: un hueco sin llenar, con la forma que tenga.
+_SIN_LLENAR = re.compile(r"\[[^\[\]]*\]|<[^<>]*>|\{[^{}]*\}")
 # Lo más corto que se tacha: menos taparía medio registro.
 _MINIMO_A_TACHAR = 4
 TACHADO = "<dato>"
@@ -52,7 +55,7 @@ def datos_de_carta(ajustes: Settings) -> tuple[dict[str, str], list[str], list[s
         if not valor:
             faltan.append(variable)
         elif (
-            len(valor) > LARGO_MAXIMO
+            not LARGO_MINIMO <= len(valor) <= LARGO_MAXIMO
             or _SIN_LLENAR.search(valor)
             or any(unicodedata.category(c) == "Cs" for c in valor)  # no se puede escribir en UTF-8
         ):

@@ -91,7 +91,7 @@ def leer_indice(contenido: str) -> tuple[Version, ...]:
         entradas = datos["versiones"]
         if set(datos) != {"versiones"} or not isinstance(entradas, list):
             raise ValueError
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise ErrorTexto(f'{INDICE}: se esperaba {{"versiones": [...]}}') from None
     versiones: list[Version] = []
     for k, entrada in enumerate(entradas, start=1):
@@ -217,15 +217,24 @@ def problemas_de_plazo(
 ) -> list[str]:
     """La guarda de los 30 días al publicar Carta: cuentan desde el primer despliegue a producción
     que llevaba esa versión y, si ninguno la llevaba, desde hoy. También si su fecha ya pasó: una que
-    nadie vio nunca se avisó."""
+    nadie vio nunca se avisó. Cada problema dice qué hacer; con una que ya empezó, nunca que se mueva
+    su fecha."""
     salida = []
     for v in versiones:
         if not v.pide_30_dias:
             continue
         avisada = primera_publicacion(v) or dia
-        if v.desde < avisada + timedelta(days=DIAS_DE_AVISO):
+        primer_dia = avisada + timedelta(days=DIAS_DE_AVISO)
+        if v.desde < primer_dia:
+            consejo = (
+                "Ya empezó: no muevas su `desde`. El historial de despliegues no la tiene con "
+                "ese aviso: que lo mire una sesión."
+                if v.desde <= dia
+                else f"Mueve su `desde` en docs/legal/{CARPETA_DE_VERSIONES}/{INDICE} al "
+                f"{primer_dia.isoformat()} o después y vuelve a desplegar."
+            )
             salida.append(
                 f"{v.texto} {v.version}: empieza el {v.desde.isoformat()} y se avisa desde el "
-                f"{avisada.isoformat()}: son menos de {DIAS_DE_AVISO} días"
+                f"{avisada.isoformat()}: son menos de {DIAS_DE_AVISO} días. {consejo}"
             )
     return salida

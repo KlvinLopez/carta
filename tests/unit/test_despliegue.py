@@ -518,9 +518,10 @@ def test_deploy_trabajos_permisos_y_secretos_minimos() -> None:
     # `deployments: read` es para la guarda de los 30 días (B54, T-4.112); nada más.
     assert trabajos["produccion"]["permissions"] == {"contents": "read", "deployments": "read"}
     # RAILWAY_TOKEN es secreto del Environment `produccion` de GitHub, no del repositorio.
+    # La dirección lleva el commit de la etiqueta, no el de la corrida (T-4.112).
     assert trabajos["produccion"]["environment"] == {
         "name": "produccion",
-        "url": "https://carta.cooking",
+        "url": "https://carta.cooking/?version=${{ needs.verificar.outputs.sha }}",
     }
     for nombre, job in trabajos.items():
         if nombre != "produccion":
