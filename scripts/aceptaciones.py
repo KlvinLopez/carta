@@ -44,15 +44,16 @@ except ValidationError as error:
 
 from app.core.textos_legales import fecha_larga  # noqa: E402
 from app.services import aceptaciones  # noqa: E402
-from app.services.aceptaciones import Aceptacion, Contrato, Dueno, Terminos  # noqa: E402
+from app.services.aceptaciones import Aceptacion, Contrato, Destinatario, Terminos  # noqa: E402
 from app.services.alertas import nombre_citado  # noqa: E402
 from app.services.analitica import dia_del_restaurante  # noqa: E402
 
 CONEXION_TIMEOUT_S = 10
+PLAZO_SENTENCIA_MS = 10_000
 AJUSTES_DE_LA_CONEXION = {
     "application_name": "carta-aceptaciones",  # para reconocerla en `pg_stat_activity`
     "default_transaction_read_only": "on",
-    "statement_timeout": "10000",
+    "statement_timeout": str(PLAZO_SENTENCIA_MS),
 }
 
 
@@ -65,7 +66,7 @@ def _acepto(a: Aceptacion, zona: str) -> str:
     return f"aceptó la versión {a.version} el {dia}"
 
 
-def _nombre(d: Dueno) -> str:
+def _nombre(d: Destinatario) -> str:
     return nombre_citado(d.nombre) if d.nombre else "Sin nombre"
 
 

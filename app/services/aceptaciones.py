@@ -34,9 +34,8 @@ from app.db.models import (
     Restaurante,
     Usuario,
 )
-from app.services import operadores
+from app.services import operadores, permisos
 from app.services.correo_comprobado import columnas_del_correo, correo_que_vale
-from app.services.permisos import ROLES_DUENO
 
 MENSAJE_TERMINOS_CAMBIADOS = "Los términos cambiaron. Lee los de ahora y toca otra vez."
 
@@ -153,7 +152,7 @@ async def de_sus_restaurantes(
         .where(
             OperadorRestaurante.usuario_id == usuario_id,
             OperadorRestaurante.activo.is_(True),
-            OperadorRestaurante.rol.in_(ROLES_DUENO),
+            OperadorRestaurante.rol.in_(permisos.ROLES_DUENO),
             OperadorRestaurante.restaurante_id.in_(restaurantes),
         )
         .order_by(
@@ -205,7 +204,7 @@ def frase_de_lo_que_se_conserva(hasta: date) -> str:
 
 
 @dataclass(frozen=True, repr=False)  # lleva datos de personas: que un error no los escriba
-class Dueno:
+class Destinatario:
     usuario_id: UUID
     nombre: str | None
     firebase_uid: str  # con él se busca su correo en la consola de Firebase
@@ -223,7 +222,7 @@ class Contrato:
     abierto: bool
     lo_cerro_su_dueno: bool
     correo: str | None
-    duenos: tuple[Dueno, ...]
+    duenos: tuple[Destinatario, ...]
     de_antes: tuple[Aceptacion, ...]  # de quien ya no es su dueño: siguen contando
     aceptada: int | None  # la versión más nueva que aceptó alguien por él
 
@@ -267,7 +266,9 @@ async def todos(sesion: AsyncSession) -> list[Contrato]:
     for rid, usuario in await sesion.execute(
         select(OperadorRestaurante.restaurante_id, Usuario)
         .join(Usuario, Usuario.id == OperadorRestaurante.usuario_id)
-        .where(OperadorRestaurante.activo.is_(True), OperadorRestaurante.rol.in_(ROLES_DUENO))
+        .where(
+            OperadorRestaurante.activo.is_(True), OperadorRestaurante.rol.in_(permisos.ROLES_DUENO)
+        )
         .order_by(OperadorRestaurante.creado_en, OperadorRestaurante.id)
     ):
         duenos.setdefault(rid, []).append(usuario)
@@ -290,7 +291,7 @@ async def todos(sesion: AsyncSession) -> list[Contrato]:
                 lo_cerro_su_dueno=not r.activo and r.con_baja,
                 correo=correo,
                 duenos=tuple(
-                    Dueno(
+                    Destinatario(
                         usuario_id=u.id,
                         nombre=u.nombre_display,
                         firebase_uid=u.firebase_uid,
