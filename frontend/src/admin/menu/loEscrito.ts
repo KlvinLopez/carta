@@ -356,15 +356,16 @@ export function cambiosPorRespuesta(p: Publicado, x: Pregunta, lleva: boolean): 
 
 const loNombra = (p: Publicado, alergeno: string): boolean =>
   alergenosDelTexto(loEscrito(textosDe(p), marcasDe(p))).nombra.some((x) => x.alergeno === alergeno);
-const loTieneMarcado = (p: Publicado, alergeno: string): boolean => p.alergenos.flatMap(opcionesDe).includes(alergeno);
+export const loTieneMarcado = (p: Publicado, alergeno: string): boolean => p.alergenos.flatMap(opcionesDe).includes(alergeno);
 
 /**
  * «Marcar» sobre un platillo que ya no es el que se enseñó: si su texto todavía nombra ese alérgeno, vale. Es lo que se pidió y el lado
- * seguro. No, si además hay una etiqueta que dice lo contrario y no se enseñó: antes hay que escoger (AC-47.11).
+ * seguro. También si lo cambió otra respuesta de esta misma pantalla (`fueDeAqui`), que pudo quitar la palabra. No, si además hay una
+ * etiqueta que dice lo contrario y no se enseñó: antes hay que escoger (AC-47.11).
  */
-export function sobreElDeHoy(p: Publicado, x: Pregunta): Pregunta | undefined {
+export function sobreElDeHoy(p: Publicado, x: Pregunta, fueDeAqui = false): Pregunta | undefined {
   const sinEnsenar = contradicciones([x.alergeno], p.etiquetas).flatMap((y) => y.etiquetas).filter((e) => !x.choque?.etiquetas.includes(e));
-  return loNombra(p, x.alergeno) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
+  return (fueDeAqui || loNombra(p, x.alergeno)) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
 }
 
 /** Ya está contestado que no, como se pidió: por una respuesta que se perdió, o desde otra pantalla. */

@@ -14,10 +14,12 @@ import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
 import { PorRevisar } from './PorRevisar';
 import { EditorPlatillo } from './EditorPlatillo';
-import { SinComprobar } from './SinComprobar';
+import { AvisoCerrable, AvisoDelPlatillo, SinComprobar } from './SinComprobar';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
 import { claveBusqueda, TOPES_MENU, type Categoria, type Platillo } from './tipos';
+import { useFilasMovidas, type AvisoALaVista } from './useFilasMovidas';
+import { notaDe, notaDeActivo } from './useInterruptores';
 import { useMenu } from './useMenu';
 
 /** Con más platillos que esto, la pantalla arranca con las categorías cerradas salvo la primera. */
@@ -45,6 +47,10 @@ function agrupar(categorias: Categoria[], platillos: Platillo[]): Grupo[] {
   });
   return grupos.filter((g) => g.filas.length > 0);
 }
+
+/** Buscando, todas las categorías están abiertas. */
+const estaAbierto = (g: Grupo, busqueda: string, cerradas: ReadonlySet<string> | null) =>
+  !!busqueda || !cerradas?.has(g.categoriaId ?? CLAVE_SIN_CATEGORIA);
 
 /** Nada se abrió encima y el foco sigue en la fila de ese platillo, o en ningún sitio: la persona sigue esperando su hoja. */
 function sigueEsperando(id: string): boolean {
@@ -101,7 +107,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     });
   }, []);
 
-  const { poner, reordenar, comprobar, hayQueComprobar } = menu;
+  const { reordenar, comprobar, hayQueComprobar } = menu;
+  const { poner, reintentar, cerrarNota } = menu.interruptores;
   /** El platillo cuya hoja espera a saber cómo quedó. La referencia, porque quien terminó de leer pregunta si todavía es ése. */
   const [abriendo, setAbriendo] = useState<string | null>(null);
   const porAbrir = useRef<string | null>(null);
@@ -130,14 +137,38 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     setAbriendo(null);
     setEditando({ id: null, categoria: null });
   };
+  /** Con todo cerrado o buscando otra cosa, la fila de un platillo no está: lo que tenga que decir sale arriba. */
+  const aLaVista = useMemo(
+    () => new Set(grupos.filter((g) => estaAbierto(g, q, cerradas)).flatMap((g) => g.filas.map((p) => p.id))),
+    [cerradas, grupos, q],
+  );
+  const { notas } = menu.interruptores;
+  const conNota = notas.size === 0 ? [] : platillos.flatMap(({ id, nombre }) => {
+    const nota = notaDe(notas, id);
+    return nota ? [{ id, nombre, nota, suelto: !aLaVista.has(id) }] : [];
+  });
+  const seMovio = useFilasMovidas([
+    ...[...menu.sinComprobar.keys(), ...(menu.aviso ? ['aviso'] : [])].map((x): AvisoALaVista => ({ clave: `arriba ${x}`, fila: null })),
+    ...conNota.map(({ id, suelto }): AvisoALaVista =>
+      suelto ? { clave: `suelto ${id}`, fila: null } : { clave: id, fila: id, volvio: notaDeActivo(notas, id) },
+    ),
+  ]);
   const acciones = useMemo(
     () => ({
       alEditar: (id: string) => void editar(id),
-      alDisponible: (id: string, valor: boolean) => void poner(id, 'disponible', valor),
+      alDisponible: (id: string, valor: boolean, conDedo: boolean) => {
+        if (!(conDedo && seMovio(id))) void poner(id, 'disponible', valor);
+      },
       // Dar de baja pide confirmación; reactivar no (no destruye nada).
-      alActivo: (id: string, valor: boolean) => (valor ? void poner(id, 'activo', true) : setABaja(id)),
+      alActivo: (id: string, valor: boolean, conDedo: boolean) => {
+        if (conDedo && seMovio(id)) return;
+        if (valor) void poner(id, 'activo', true);
+        else setABaja(id);
+      },
+      alReintentar: reintentar,
+      alCerrarNota: cerrarNota,
     }),
-    [editar, poner],
+    [cerrarNota, editar, poner, reintentar, seMovio],
   );
   const reordenarGrupo = useMemo(() => {
     const porCategoria = new Map<string, (ids: string[], agrupar: boolean) => void>();
@@ -200,14 +231,12 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
       {[...menu.sinComprobar].map(([id, texto]) => (
         <SinComprobar key={id} texto={texto} alReintentar={() => menu.comprobar(id)} />
       ))}
-      {menu.aviso && (
-        <div className={c.aviso} role="alert">
-          <span>{menu.aviso}</span>
-          <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-      )}
+      {conNota
+        .filter((x) => x.suelto)
+        .map(({ id, nombre, nota }) => (
+          <AvisoDelPlatillo key={`suelto ${id}`} suelto nombre={nombre} nota={nota} alReintentar={() => reintentar(id)} alCerrar={() => cerrarNota(id)} />
+        ))}
+      {menu.aviso && <AvisoCerrable texto={menu.aviso} alCerrar={menu.descartarAviso} />}
     </>
   );
 
@@ -294,8 +323,9 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   categoriaId={g.categoriaId}
                   nombre={g.nombre}
                   filas={g.filas}
-                  abierto={!!q || !(cerradas?.has(clave) ?? false)}
-                  pendientes={menu.pendientes}
+                  abierto={estaAbierto(g, q, cerradas)}
+                  enCamino={menu.interruptores.enCamino}
+                  notas={menu.interruptores.notas}
                   abriendo={abriendo}
                   // Con «Reintentar» ya se sabe cómo quedó: nada que decir en la fila.
                   noAbrio={menu.sinComprobar.has(noAbrio) ? noAbrio : null}
@@ -335,7 +365,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           nombre={platilloABaja.nombre}
           alCerrar={() => setABaja(null)}
           alConfirmar={() => {
-            void menu.poner(platilloABaja.id, 'activo', false);
+            void poner(platilloABaja.id, 'activo', false);
             setABaja(null);
           }}
         />

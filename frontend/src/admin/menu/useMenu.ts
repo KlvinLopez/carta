@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { nombreDeClave } from '../../comensal/menu/filtros';
 import { ErrorApi } from '../../compartido/http';
 import { dijoQueNo, mensajeDe as conSuEspera, sinSaber } from '../gestion/mensajes';
 import { conPlazo } from '../gestion/plazo';
 import { nombreGuardado } from './comoLoGuarda';
-import { cambiosPorRespuesta, loQueCambio, preguntasDe, sobreElDeHoy, yaDiceQueNo, type Completo, type Cosas, type Pregunta } from './loEscrito';
-import { hayQueLeer, loQueSeManda, quedoEntero, SIN_SABER, YA_ESTA, type Envio } from './loQueSeManda';
+import { cambiosPorRespuesta, loQueCambio, loTieneMarcado, preguntasDe, sobreElDeHoy, yaDiceQueNo, type Completo, type Cosas, type Pregunta } from './loEscrito';
+import { conLoEnDuda, hayQueLeer, loQueSeManda, quedoEntero, yaConsta, type RespuestaEnDuda, SIN_SABER, YA_ESTA, type Envio } from './loQueSeManda';
 import { conLoVisto, mandarConRespuestas } from './marchaAtras';
 import { cargarPlatillos, type ServicioMenu } from './servicio';
 import type { Categoria, Platillo, PlatilloNuevo } from './tipos';
+import { useInterruptores } from './useInterruptores';
 
 export type EstadoMenu = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo' };
 
@@ -67,6 +69,13 @@ const yaEstaEnLaCarta = (nombre: string) =>
     `«${nombre}» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «${AGREGAR}» otra vez.`,
   );
 
+/** Dónde se quita: en la hoja del platillo, que se abre al tocarlo. Si al marcarlo se fue una etiqueta, también se dice. */
+const yaQuedoMarcado = ({ alergeno, choque }: Pregunta) => {
+  const etiquetas = (choque?.etiquetas ?? []).map((x) => `«${nombreDeClave(x)}»`).join(' y ');
+  const seFue = etiquetas && ` y se quitó ${etiquetas}`;
+  return `${nombreDeClave(alergeno)} ya quedó marcado${seFue}. Si no lo lleva, toca el platillo y ${seFue ? 'corrígelo' : 'quítalo'}.`;
+};
+
 interface NuevoEnDuda {
   nombre: string;
   /** Los platillos que esta página ya conocía al mandarlo: ninguno puede ser él. */
@@ -81,15 +90,13 @@ function ordenar(lista: Platillo[]): Platillo[] {
 
 /**
  * Estado de la pantalla de menú: categorías y platillos (activos y dados de baja) del restaurante, y
- * las escrituras. Los interruptores y el reordenado son **optimistas**: la pantalla cambia al tocar y
- * vuelve atrás, con un aviso, si el servidor rechaza el cambio. Un platillo con una escritura en vuelo
- * no acepta otra hasta terminar (`pendientes`), así la reversión nunca pisa un cambio posterior.
+ * las escrituras. Los interruptores (`useInterruptores.ts`) y el reordenado son **optimistas**: la pantalla
+ * cambia al tocar y vuelve atrás, con un aviso, si el servidor rechaza el cambio.
  */
 export function useMenu(servicio: ServicioMenu, rid: string) {
   const [estado, setEstado] = useState<EstadoMenu>({ tipo: 'cargando' });
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [platillos, setPlatillos] = useState<Platillo[]>([]);
-  const [pendientes, setPendientes] = useState<ReadonlySet<string>>(new Set());
   const [aviso, setAviso] = useState<string | null>(null);
   /** De qué platillos no se sabe si quedó lo último ni se pudo ver (`null`: el nuevo). Aparte de `aviso`, que cada acción borra. */
   const [sinComprobar, setSinComprobar] = useState<ReadonlyMap<string | null, string>>(new Map());
@@ -99,12 +106,15 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   // Siempre lo último, para leer el valor previo sin volver inestables los callbacks.
   const refPlatillos = useRef<Platillo[]>([]);
   refPlatillos.current = platillos;
+  /** Los platillos con algo de su hoja guardándose. No detiene sus interruptores (AC-47.21). */
   const enVuelo = useRef(new Set<string>());
   const colas = useRef(new Map<string, ColaReordenado>());
   /** Los platillos con una respuesta de alérgenos en camino. Aparte de `enVuelo`: no detiene marcar agotado (AC-47.21). */
   const contestando = useRef(new Set<string>());
   /** Cuántas respuestas de alérgenos se han guardado de cada platillo. */
   const contestaciones = useRef(new Map<string, number>());
+  /** De cada platillo, las respuestas de alérgenos que se mandaron y no se sabe si quedaron. */
+  const respuestasEnDuda = useRef(new Map<string, RespuestaEnDuda[]>());
   /** Lo que se mandó de cada platillo y no se sabe si quedó. Se olvida cuando uno de sus guardados sí contesta. */
   const enDuda = useRef(new Map<string, Envio[]>());
   /** El guardado que va en camino, por platillo: la hoja puede cerrarse antes de que conteste. */
@@ -148,12 +158,20 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     setSinComprobar((antes) => (antes.has(id) ? new Map([...antes].filter(([otro]) => otro !== id)) : antes));
   }, []);
 
+  /** Se queda con las respuestas en duda que cumplen algo. */
+  const quedanEnDuda = useCallback((id: string, que: (x: RespuestaEnDuda) => boolean) => {
+    const quedan = (respuestasEnDuda.current.get(id) ?? []).filter(que);
+    if (quedan.length > 0) respuestasEnDuda.current.set(id, quedan);
+    else respuestasEnDuda.current.delete(id);
+  }, []);
+
   const reemplazar = useCallback(
     (nuevo: Platillo) => {
+      quedanEnDuda(nuevo.id, (x) => !yaConsta(x, normalizar(nuevo)));
       setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? conLoVisto(normalizar(nuevo), p) : p)));
       comprobado(nuevo.id);
     },
-    [comprobado],
+    [comprobado, quedanEnDuda],
   );
 
   /** Cómo está hoy en el servidor, aunque otra pantalla lo haya cambiado de categoría. `undefined` si no aparece: **no se escribe**. */
@@ -173,62 +191,28 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   const marcar = useCallback((id: string, en: boolean) => {
     if (en) enVuelo.current.add(id);
     else enVuelo.current.delete(id);
-    setPendientes(new Set(enVuelo.current));
   }, []);
 
-  /** Un cambio de un solo campo con respuesta optimista y reversión si el servidor lo rechaza. */
-  const cambiarCampo = useCallback(
-    async (id: string, parche: Partial<Pick<Platillo, 'disponible' | 'activo'>>, escribir: () => Promise<Platillo | void>) => {
-      if (enVuelo.current.has(id)) return;
-      const previo = refPlatillos.current.find((p) => p.id === id);
-      if (!previo) return;
-      const antes: Partial<Platillo> = Object.fromEntries(
-        Object.keys(parche).map((clave) => [clave, previo[clave as keyof Platillo]]),
-      );
-      marcar(id, true);
-      setAviso(null);
-      aplicar(id, parche);
-      const contestadas = contestaciones.current.get(id);
-      try {
-        const respuesta = await escribir();
-        if (respuesta) {
-          // Si entretanto se contestó un alérgeno de este platillo, esta respuesta puede traer las marcas de antes.
-          if (contestaciones.current.get(id) === contestadas) reemplazar(respuesta);
-          else setPlatillos((ps) => ps.map((p) => (p.id === id ? { ...respuesta, ...lasMarcas(p) } : p)));
-        }
-      } catch (error) {
-        aplicar(id, antes);
-        setAviso(mensajeDe(error));
-      } finally {
-        marcar(id, false);
-      }
-    },
-    [aplicar, marcar, reemplazar],
-  );
-
-  const poner = useCallback(
-    (id: string, campo: 'disponible' | 'activo', valor: boolean) =>
-      campo === 'activo' && !valor
-        ? cambiarCampo(id, { activo: false }, () => servicio.darDeBaja(id))
-        : cambiarCampo(id, { [campo]: valor }, () => servicio.cambiarPlatillo(id, { [campo]: valor })),
-    [cambiarCampo, servicio],
-  );
+  const interruptores = useInterruptores({ servicio, platillos: refPlatillos, aplicar, reemplazar, releer });
+  const { alGuardarOtraCosa, cambio, mandando } = interruptores;
 
   const editar = useCallback(
     async (id: string, completo: Completo, abierto: Platillo, puesto: Cosas): Promise<void> => {
       const dudas = enDuda.current.get(id) ?? [];
       let envio: Envio = { abierto, cambios: loQueCambio(completo, abierto), suyo: new Set() };
       if (hayQueLeer(completo, abierto, puesto, dudas)) {
+        const alLeer = alGuardarOtraCosa(id);
         const hoy = await conPlazo(() => releer(id)).catch((error: unknown) => {
           throw dudas.length === 0 || dijoQueNo(error) ? error : noSabemos(error, GUARDAR);
         });
         const loQueVa = hoy && loQueSeManda(completo, abierto, puesto, dudas, hoy);
         if (!loQueVa) throw new ErrorApi(0, 'CAMBIO_EN_OTRA_PANTALLA', CAMBIO_EN_OTRA_PANTALLA);
         envio = { abierto, ...loQueVa };
-        if (Object.keys(envio.cambios).length === 0) return reemplazar(hoy);
+        if (Object.keys(envio.cambios).length === 0) return reemplazar(alLeer(hoy));
       }
+      const alContestar = alGuardarOtraCosa(id);
       try {
-        reemplazar(await conPlazo((signal) => mandarConRespuestas(envio.cambios, (d) => servicio.cambiarPlatillo(id, d, signal))));
+        reemplazar(alContestar(await conPlazo((signal) => mandarConRespuestas(envio.cambios, (d) => servicio.cambiarPlatillo(id, d, signal)))));
         enDuda.current.delete(id);
       } catch (error) {
         if (dijoQueNo(error)) throw error; // no se aplicó nada, y lo que ya estaba en duda sigue en duda
@@ -236,7 +220,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         throw noSabemos(error, GUARDAR);
       }
     },
-    [reemplazar, releer, servicio],
+    [alGuardarOtraCosa, reemplazar, releer, servicio],
   );
 
   /** Añade a la lista los que no estaban. Al instante también en `refPlatillos`: lo que sigue ya los busca ahí. */
@@ -251,7 +235,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     async (id: string, completo: Completo, abierto: Platillo, puesto: Cosas): Promise<void> => {
       const sinCambios = Object.keys(loQueCambio(completo, abierto)).length === 0;
       if (sinCambios && !hayQueLeer(completo, abierto, puesto, enDuda.current.get(id) ?? [])) return;
-      if (enVuelo.current.has(id) || contestando.current.has(id)) {
+      if (enVuelo.current.has(id) || contestando.current.has(id) || mandando(id)) {
         throw new ErrorApi(0, 'OCUPADO', 'Espera un momento: se está guardando otro cambio.');
       }
       marcar(id, true);
@@ -264,7 +248,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         marcar(id, false);
       }
     },
-    [editar, marcar],
+    [editar, mandando, marcar],
   );
 
   /** Ya se sabe qué fue de un platillo nuevo. Si entretanto quedó otro en duda, ése sigue. */
@@ -350,6 +334,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         return false;
       }
       comprobado(id);
+      cambio(id);
       const hoy = conLoVisto(leido, visto);
       const { nombre, descripcion, precio, categoria_id } = hoy;
       aplicar(id, {
@@ -362,7 +347,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       });
       return true;
     },
-    [aplicar, comprobado, releer],
+    [aplicar, cambio, comprobado, releer],
   );
 
   /** Lo mismo de un platillo que ya está en la lista, después del guardado que vaya en camino. */
@@ -413,18 +398,26 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   /**
    * Lo que el dueño contestó en la lista de lo ya publicado (AC-47.9). Relee antes de escribir: la respuesta vale por lo que se
    * le enseñó, y la lista puede llevar abierta todo el día. Devuelve qué decir, o `null` si quedó. Sin respuesta al guardar no se sabe:
-   * contestar otra vez vuelve a leer y, si ya quedó, no escribe.
+   * contestar otra vez vuelve a leer y, si ya quedó, no escribe. **«Sí lo lleva» lo deja marcado aunque antes se contestara que no** y
+   * eso haya entrado o esté por entrar (`conLoEnDuda`). Al revés, ante la duda la marca se queda, y se dice cómo quitarla.
    */
   const contestarAlergeno = useCallback(
     async (id: string, pregunta: Pregunta, siLoLleva: boolean): Promise<string | null> => {
-      if (contestando.current.has(id) || enVuelo.current.has(id)) return 'Espera un momento: se está guardando otro cambio.';
+      if (contestando.current.has(id) || enVuelo.current.has(id) || mandando(id)) return 'Espera un momento: se está guardando otro cambio.';
       contestando.current.add(id);
+      const { alergeno } = pregunta;
+      const dudas = respuestasEnDuda.current.get(id) ?? [];
+      const deEsta = dudas.filter((x) => x.alergeno === alergeno);
+      /** Se contestó que no después de un «sí» sin respuesta, y ya está marcado. */
+      const quedoMarcado = (p: Platillo) => !siLoLleva && loTieneMarcado(p, alergeno) && deEsta.some((x) => x.siLoLleva);
       /** Lo que falta escribir para que `p` quede como se contestó, y si ya está así. */
       const loQueFalta = (p: Platillo) => {
-        const igual = preguntasDe(p).find((x) => x.huella === pregunta.huella) ?? (siLoLleva ? sobreElDeHoy(p, pregunta) : undefined);
-        const porEscribir = igual ? cambiosPorRespuesta(p, igual, siLoLleva) : {};
+        const constan = deEsta.filter((x) => yaConsta(x, p));
+        const igual =
+          preguntasDe(p).find((x) => x.huella === pregunta.huella) ?? (siLoLleva ? sobreElDeHoy(p, pregunta, constan.length > 0) : undefined);
+        const porEscribir = igual ? conLoEnDuda(cambiosPorRespuesta(p, igual, siLoLleva), { alergeno, siLoLleva }, dudas, p) : {};
         const nada = Object.keys(porEscribir).length === 0;
-        return { porEscribir, nada, yaEsta: nada && (igual !== undefined || (!siLoLleva && yaDiceQueNo(p, pregunta))) };
+        return { porEscribir, nada, yaEsta: nada && (igual !== undefined || constan.some((x) => x.siLoLleva === siLoLleva) || (!siLoLleva && yaDiceQueNo(p, pregunta))) };
       };
       try {
         const leido = await conPlazo(() => releer(id));
@@ -434,7 +427,9 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         if (nada) {
           // Nada que escribir. Sin tocar lo demás: «Disponible» puede estar guardándose.
           aplicar(id, { nombre: hoy.nombre, descripcion: hoy.descripcion, ...lasMarcas(hoy) });
-          return yaEsta ? null : 'Este platillo cambió en otra pantalla: míralo otra vez.';
+          quedanEnDuda(id, (x) => (yaEsta ? x.alergeno !== alergeno : true) && !yaConsta(x, hoy));
+          if (yaEsta) return null;
+          return quedoMarcado(hoy) ? yaQuedoMarcado(pregunta) : 'Este platillo cambió en otra pantalla: míralo otra vez.';
         }
         const { no_lo_lleva: respuestas, ...cambios } = porEscribir;
         const lasConoce = leido.no_lo_lleva !== undefined;
@@ -442,12 +437,16 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         if (!lasConoce && !siLoLleva) return SIN_DONDE_GUARDARLA;
         const mandado = lasConoce && respuestas ? { ...cambios, no_lo_lleva: respuestas } : cambios;
         const guardado = await conPlazo((signal) => servicio.cambiarPlatillo(id, mandado, signal)).catch((error: unknown) => {
-          throw dijoQueNo(error) ? error : noSabemos(error, null);
+          if (dijoQueNo(error)) throw error;
+          respuestasEnDuda.current.set(id, [...dudas, { alergeno, siLoLleva, mandado }]);
+          throw noSabemos(error, null);
         });
         const editado = conLoVisto(normalizar(guardado), hoy);
+        quedanEnDuda(id, (x) => x.alergeno !== alergeno && !yaConsta(x, editado));
         contestaciones.current.set(id, (contestaciones.current.get(id) ?? 0) + 1);
+        cambio(id);
         aplicar(id, { ...lasMarcas(editado), actualizado_en: editado.actualizado_en });
-        return null;
+        return quedoMarcado(editado) ? yaQuedoMarcado(pregunta) : null;
       } catch (error) {
         // Mientras se esperaba, otra respuesta («Disponible») pudo traerlo ya contestado: la pregunta se fue, y no hay nada que repetir.
         const ahora = refPlatillos.current.find((p) => p.id === id);
@@ -456,7 +455,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         contestando.current.delete(id);
       }
     },
-    [aplicar, releer, servicio],
+    [aplicar, cambio, mandando, quedanEnDuda, releer, servicio],
   );
 
   /**
@@ -547,29 +546,31 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   const subirFoto = useCallback(
     async (id: string, archivo: Blob, nombre: string) => {
       marcar(id, true);
+      const alContestar = alGuardarOtraCosa(id);
       try {
         const actualizado = await servicio.subirFoto(id, archivo, nombre);
-        reemplazar(actualizado);
+        reemplazar(alContestar(actualizado));
         return actualizado;
       } finally {
         marcar(id, false);
       }
     },
-    [marcar, reemplazar, servicio],
+    [alGuardarOtraCosa, marcar, reemplazar, servicio],
   );
 
   const quitarFoto = useCallback(
     async (id: string) => {
       marcar(id, true);
+      const alContestar = alGuardarOtraCosa(id);
       try {
         const actualizado = await servicio.quitarFoto(id);
-        reemplazar(actualizado);
+        reemplazar(alContestar(actualizado));
         return actualizado;
       } finally {
         marcar(id, false);
       }
     },
-    [marcar, reemplazar, servicio],
+    [alGuardarOtraCosa, marcar, reemplazar, servicio],
   );
 
   const ordenados = useMemo(() => ordenar(platillos), [platillos]);
@@ -578,13 +579,12 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     estado,
     categorias,
     platillos: ordenados,
-    pendientes,
+    interruptores,
     aviso,
     sinComprobar,
     truncado,
     descartarAviso: useCallback(() => setAviso(null), []),
     reintentar: useCallback(() => setIntento((n) => n + 1), []),
-    poner,
     guardar,
     comprobar,
     hayQueComprobar,

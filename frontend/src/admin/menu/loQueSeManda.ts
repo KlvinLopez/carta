@@ -3,10 +3,12 @@
 // hecho ni por perdido. Aquí, qué se manda después; quién guarda las dudas y cuándo se lee, en `useMenu.ts`.
 import {
   CAMPOS,
+  contradicciones,
   cosasDeLista,
   ESCRITOS,
   LISTAS,
   loQueCambio,
+  loTieneMarcado,
   loQueTieneDeMas,
   quedaIgual,
   seMezcla,
@@ -39,6 +41,42 @@ const loPuesto = (completo: Completo, puesto: Cosas): string[] =>
 /** Si hay que saber cómo está hoy antes de mandar, también cuando la hoja se ve igual que al abrirse. */
 export const hayQueLeer = (completo: Completo, abierto: Platillo, puesto: Cosas, enDuda: Envio[]): boolean =>
   seMezcla(loQueCambio(completo, abierto)) || loPuesto(completo, puesto).length > 0 || enDuda.length > 0;
+
+/** Una respuesta de la lista de lo ya publicado que se mandó y no contestó (T-4.125). */
+export interface RespuestaEnDuda {
+  alergeno: string;
+  siLoLleva: boolean;
+  mandado: CambiosPlatillo;
+}
+
+/** Si el platillo de hoy ya dice lo que se contestó: esa duda se acabó. */
+export const yaConsta = ({ alergeno, siLoLleva, mandado }: RespuestaEnDuda, hoy: Platillo): boolean =>
+  siLoLleva ? loTieneMarcado(hoy, alergeno) && contradicciones([alergeno], hoy.etiquetas).length === 0 : quedoEntero(mandado, hoy);
+
+/**
+ * Lo que se manda con una respuesta de la lista (`cambios`) si otras del mismo platillo quedaron en duda: pueden entrar después de esta
+ * lectura, y cada lista viaja entera. Lo que llevaba una de la **misma pregunta** sale otra vez, como está `hoy`: sin eso, «Es vegano»
+ * entraba tarde detrás de «Lleva huevo» y dejaba el platillo sin la marca. Y la marca de un «sí» a **otro** alérgeno va en la lista que
+ * se mande, que si no se la llevaría. Con «No lo lleva» nunca sale `alergenos` por una duda: la marca que entre tarde se queda.
+ */
+export function conLoEnDuda(
+  cambios: CambiosPlatillo,
+  { alergeno, siLoLleva }: Pick<RespuestaEnDuda, 'alergeno' | 'siLoLleva'>,
+  enDuda: RespuestaEnDuda[],
+  hoy: Platillo,
+): CambiosPlatillo {
+  const porEntrar = enDuda.filter((x) => !yaConsta(x, hoy));
+  const campos = porEntrar
+    .filter((x) => x.alergeno === alergeno)
+    .flatMap((x) => Object.keys(x.mandado) as (keyof CambiosPlatillo & keyof Platillo)[])
+    // Lo que el servidor de hoy no conoce (una versión anterior) no se le manda.
+    .filter((x) => hoy[x] !== undefined && (siLoLleva || x !== 'alergenos'));
+  const todo: CambiosPlatillo = { ...Object.fromEntries(campos.map((x) => [x, hoy[x]])), ...cambios };
+  const lista = todo.alergenos;
+  if (!lista) return todo;
+  const marcas = porEntrar.filter((x) => x.siLoLleva && x.alergeno !== alergeno).map((x) => x.alergeno);
+  return { ...todo, alergenos: [...new Set([...lista, ...marcas])] };
+}
 
 /** Si todo lo que se mandó está hoy tal cual. Lo que el servidor de hoy no conoce (una versión anterior) no cuenta. */
 export function quedoEntero(mandado: CambiosPlatillo, hoy: Platillo): boolean {

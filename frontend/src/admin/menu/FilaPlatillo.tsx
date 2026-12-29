@@ -5,12 +5,17 @@ import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Interruptor } from './Interruptor';
 import c from './Menu.module.css';
 import { Miniatura } from './Miniatura';
+import { AvisoDelPlatillo } from './SinComprobar';
 import { formatearPrecio, type Platillo } from './tipos';
+import type { Nota } from './useInterruptores';
 
 export interface AccionesFila {
   alEditar: (id: string) => void;
-  alDisponible: (id: string, valor: boolean) => void;
-  alActivo: (id: string, valor: boolean) => void;
+  alDisponible: (id: string, valor: boolean, conDedo: boolean) => void;
+  alActivo: (id: string, valor: boolean, conDedo: boolean) => void;
+  /** Lee cómo quedó lo que dice su nota. */
+  alReintentar: (id: string) => Promise<unknown>;
+  alCerrarNota: (id: string) => void;
   alIniciarArrastre: (evento: PointerEvent<HTMLButtonElement>, id: string) => void;
   alTeclearAsa: (evento: KeyboardEvent<HTMLButtonElement>, id: string) => void;
 }
@@ -19,11 +24,13 @@ const MAX_ALERGENOS = 3;
 
 /**
  * Una fila del menú. Está memoizada: con 400 platillos, tocar un interruptor sólo repinta su fila
- * (las acciones llegan estables y `ocupado`/`abriendo`/`noAbrio`/`arrastrando` son booleanos, no objetos nuevos).
+ * (las acciones y la nota llegan estables, y lo demás son booleanos, no objetos nuevos).
  */
 export const FilaPlatillo = memo(function FilaPlatillo({
   platillo,
-  ocupado,
+  guardandoDisponible,
+  guardandoActivo,
+  nota,
   abriendo,
   noAbrio,
   reordenable,
@@ -31,7 +38,11 @@ export const FilaPlatillo = memo(function FilaPlatillo({
   acciones,
 }: {
   platillo: Platillo;
-  ocupado: boolean;
+  /** Lo que se tocó sale o se está leyendo: todavía no consta. Aceptan otro toque (AC-47.21). */
+  guardandoDisponible: boolean;
+  guardandoActivo: boolean;
+  /** Uno de sus interruptores no quedó como se tocó, o no se sabe. */
+  nota: Nota | undefined;
   /** Se tocó «Editar» y antes hay que ver cómo quedó: lo último que se mandó no contestó. */
   abriendo: boolean;
   /** Y no se pudo ver: la hoja no se abrió. */
@@ -111,17 +122,22 @@ export const FilaPlatillo = memo(function FilaPlatillo({
           etiqueta="Disponible"
           platillo={nombre}
           activo={platillo.disponible}
-          ocupado={ocupado}
-          alCambiar={(valor) => acciones.alDisponible(id, valor)}
+          enCamino={guardandoDisponible}
+          alCambiar={(valor, conDedo) => acciones.alDisponible(id, valor, conDedo)}
         />
         <Interruptor
           etiqueta="Activo"
           platillo={nombre}
           activo={platillo.activo}
-          ocupado={ocupado}
-          alCambiar={(valor) => acciones.alActivo(id, valor)}
+          enCamino={guardandoActivo}
+          alCambiar={(valor, conDedo) => acciones.alActivo(id, valor, conDedo)}
         />
       </div>
+      {nota && (
+        <div className={c.nota}>
+          <AvisoDelPlatillo nombre={nombre} nota={nota} alReintentar={() => acciones.alReintentar(id)} alCerrar={() => acciones.alCerrarNota(id)} />
+        </div>
+      )}
     </li>
   );
 });

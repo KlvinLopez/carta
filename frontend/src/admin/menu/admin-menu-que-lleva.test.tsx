@@ -413,7 +413,7 @@ describe('T-4.82 · «No lo lleva» saca del renglón sólo lo que es exactament
     // Con «Disponible» en camino el platillo espera: la otra respuesta sale cuando vuelve.
     m.sim.servicio.cambiarPlatillo = cambiarPlatillo;
     soltar();
-    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).not.toHaveAttribute('aria-busy'));
     await m.u.click(screen.getByRole('button', { name: 'No lo lleva: Soya, Mole negro' }));
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).toBeNull());
     expect(mandados(m)[1]).toEqual({ que_lleva: 'almendra' });
@@ -442,7 +442,7 @@ describe('T-4.82 · «No lo lleva» saca del renglón sólo lo que es exactament
     soltar.relectura!();
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).toBeNull());
     soltar.disponible!();
-    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).not.toHaveAttribute('aria-busy'));
     expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).toBeNull();
     await m.u.click(screen.getByRole('button', { name: 'Editar Mole negro' }));
     expect(within(await screen.findByRole('dialog')).getByRole('textbox', { name: '¿Qué lleva?' })).toHaveValue('almendra');

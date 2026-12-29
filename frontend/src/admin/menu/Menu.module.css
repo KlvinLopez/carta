@@ -331,6 +331,12 @@
   gap: var(--esp-2) var(--esp-5);
 }
 
+/* Debajo de todo lo demás, a lo ancho de la fila (también en el escritorio, donde es un renglón). */
+.nota {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
 /* ── Miniatura ────────────────────────────────────────────────────────────────────────── */
 .miniatura {
   flex: none;
@@ -422,7 +428,8 @@
   cursor: pointer;
 }
 
-.interruptor:disabled {
+.interruptor:disabled,
+.interruptor[aria-busy='true'] {
   cursor: progress;
   opacity: 0.7;
 }
@@ -680,6 +687,7 @@
 
   .fila {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
   }
