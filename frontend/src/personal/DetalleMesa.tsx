@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
@@ -6,7 +6,7 @@ import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
-import { useConservarVista, useRecienMovido } from './conservarVista';
+import { apunta, useConservarVista, useRecienMovido } from './conservarVista';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
@@ -615,7 +615,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       data-desde={desdeUltimaAccion(mesa) ?? undefined}
       onClickCapture={(e) => {
         // Las hojas van en un portal (`contains` falso) y tienen sus propias guardas.
-        if (!e.currentTarget.contains(e.target as Node) || !recienMovido(e.target as Element)) return;
+        if (!apunta(e) || !e.currentTarget.contains(e.target as Node) || !recienMovido(e.target as Element)) return;
         e.preventDefault();
         e.stopPropagation();
       }}
@@ -679,7 +679,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           </Boton>
         </Tarjeta>
       ))}
-      {/* Una sola lista con llave: la comanda cambia de lugar al atenderla sin que nada de esto se vuelva a montar. */}
+      {/* Una sola lista con llave: la comanda cambia de lugar al atenderla sin volver a montarse, y React le devuelve el foco. */}
       {[
         ...sinAtender.map((c, i) => pintarComanda(c, i === 0)),
         // El aviso de «revisar» ocupa el lugar del recordatorio: nunca salen los dos (AC-30.14).
@@ -1177,12 +1177,6 @@ function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAc
   // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
   const enfriando = useEnfriamientoTrasCambio(comanda.estado);
   const pendiente = comanda.estado === 'abierta';
-  // Atendida baja a su lugar, y mover un nodo le quita el foco: si lo tenía, se le devuelve sin desplazar (AC-13.7).
-  const pie = useRef<HTMLDivElement>(null);
-  const teniaFoco = pie.current !== null && pie.current.contains(document.activeElement);
-  useLayoutEffect(() => {
-    if (teniaFoco && !pie.current?.contains(document.activeElement)) pie.current?.querySelector('button')?.focus({ preventScroll: true });
-  });
   return (
     <Tarjeta
       className={estilos.comanda}
@@ -1231,7 +1225,7 @@ function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAc
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
       {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
       {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
-        <div ref={pie} className={estilos.pieComanda} data-fijo={fija || undefined}>
+        <div className={estilos.pieComanda} data-fijo={fija || undefined}>
           <Boton
             ancho
             variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}

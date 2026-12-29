@@ -230,7 +230,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
           </Boton>
         </div>
         {piso.aviso && (
-          <p className={estilos.aviso} role="status">
+          <p className={estilos.aviso} role="status" data-empuja="">
             {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
           </p>
         )}

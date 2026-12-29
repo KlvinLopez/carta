@@ -62,7 +62,12 @@
  *      el desplazamiento solo, así que este paso en `MOTOR=webkit` es el que lo prueba);
  *   U. en una mesa que cabe entera, donde no hay qué desplazar: la franja aparece, o se va, y el toque que iba a «Liberar
  *      la mesa» no cae en otro botón (AC-14.2);
- *   V. un doble toque en «Atender» con dos pedidos sin atender no atiende el segundo, que sube bajo el dedo (AC-13.7).
+ *   V. un doble toque en «Atender» con dos pedidos sin atender no atiende el segundo, que sube bajo el dedo (AC-13.7);
+ *   W. un doble toque en la franja, que baja al pedido que no se veía y se va, no atiende el que queda donde ella estaba
+ *      (AC-13.7, AC-14.2);
+ *   X. con la página bajada, otra persona atiende y la franja se va: el toque que iba a ella no cae en el botón que
+ *      tapaba, aunque nada se haya corrido (AC-14.2);
+ *   Y. atender con el teclado deja el foco en «Servida», aunque la comanda baje debajo del otro pedido (AC-13.7).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -78,7 +83,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 22;
+const PASOS = 25;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -983,6 +988,81 @@ async function main() {
       await espera(1500);
       const sinAtender = (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
       anotar('V. un doble toque en «Atender» no atiende el pedido que sube bajo el dedo', debajo === 'Atender' && sinAtender === 1, `debajo del segundo toque «${debajo}» en ${primero.map(Math.round)}, sin atender ${sinAtender}`);
+
+      // W. Dos pedidos sin atender otra vez, el segundo fuera de la pantalla: la franja lo dice y el primer toque baja a él.
+      const enQueEsta = (punto) => pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', punto);
+      const sinAtenderAhora = async () => (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
+      await limpiar();
+      for (let ronda = 0; ronda < 2; ronda++) {
+        for (const p of disponibles.slice(0, 12)) await sola.agregar(p.id);
+        await sola.confirmar();
+      }
+      await pagina.getByLabel('Comanda 4').waitFor({ timeout: 8000 });
+      await pagina.evaluate(() => window.scrollTo(0, 0));
+      await franja.filter({ hasText: `La mesa ${mesaU.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
+      await espera(1000);
+      const enLaFranja = await centro(franja);
+      await pagina.mouse.click(...enLaFranja);
+      await espera(250);
+      const quedo = await enQueEsta(enLaFranja);
+      await pagina.mouse.click(...enLaFranja);
+      await espera(1500);
+      const siguen = await sinAtenderAhora();
+      anotar('W. un doble toque en la franja no atiende el pedido que queda donde ella estaba', quedo === 'Atender' && siguen === 2, `debajo del segundo toque «${quedo}», sin atender ${siguen}`);
+
+      // X. Otra persona atiende la llamada con la página bajada: la franja se va y no se corre nada.
+      const mesaX = servidor.mesas()[3];
+      await limpiar();
+      servidor.sql(`update sesion_grupal s set estado = 'cerrada', fin = now() from mesa m where m.id = s.mesa_id and m.numero = ${mesaX.numero} and s.estado <> 'cerrada'`);
+      const llamona = await sentar(mesaX);
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(mesaS.numero).click();
+      const darEntrada = pagina.getByRole('button', { name: 'Dar entrada' });
+      await darEntrada.waitFor({ timeout: 8000 });
+      const llama = await llamona.http.pedir('POST', '/llamar-mesero');
+      if (llama.estado !== 201) throw new Error(`llamar al mesero: HTTP ${llama.estado}`);
+      await franja.waitFor({ timeout: 8000 });
+      await espera(1000);
+      // El punto de la franja que da sobre «Dar entrada», que queda justo debajo de ella.
+      const tapa = [(await centro(darEntrada))[0], (await centro(franja))[1]];
+      const bajada = await darEntrada.evaluate((el, y) => {
+        const r = el.getBoundingClientRect();
+        window.scrollTo(0, window.scrollY + r.top + r.height / 2 - y);
+        return window.scrollY;
+      }, tapa[1]);
+      await espera(700);
+      await limpiar();
+      await franja.waitFor({ state: 'detached', timeout: 8000 });
+      const bajo = await enQueEsta(tapa);
+      await pagina.mouse.click(...tapa);
+      await espera(1000);
+      const abrio = await pagina.getByRole('dialog').count();
+      await pagina.mouse.click(...tapa);
+      const despuesSi = await pagina.getByRole('dialog').waitFor({ timeout: 4000 }).then(() => true, () => false);
+      await pagina.keyboard.press('Escape');
+      anotar(
+        'X. con la página bajada, el toque que iba a la franja que se fue no cae en el botón que tapaba',
+        bajada > 80 && bajo === 'Dar entrada' && abrio === 0 && despuesSi,
+        `bajada ${Math.round(bajada)} px, debajo «${bajo}», abrió ${abrio}; después responde ${despuesSi}`,
+      );
+
+      // Y. Mover el nodo de una comanda le quita el foco: con teclado o lector, tiene que volver a su botón.
+      await limpiar();
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(mesaU.numero).click();
+      for (let ronda = 0; ronda < 2; ronda++) {
+        for (const p of disponibles.slice(0, 2)) await sola.agregar(p.id);
+        await sola.confirmar();
+      }
+      const primera = pagina.getByLabel('Comanda 5');
+      await pagina.getByLabel('Comanda 6').waitFor({ timeout: 8000 });
+      await primera.getByRole('button', { name: 'Atender' }).focus();
+      await pagina.keyboard.press('Enter');
+      await primera.getByRole('button', { name: 'Servida' }).waitFor({ timeout: 8000 });
+      await espera(500);
+      const conFoco = await primera.getByRole('button', { name: 'Servida' }).evaluate((el) => el === document.activeElement);
+      const debajoDelOtro = await primera.evaluate((el) => el.getBoundingClientRect().top > document.querySelector('[aria-label="Comanda 6"]').getBoundingClientRect().top);
+      anotar('Y. atender con el teclado deja el foco en «Servida», ya debajo del otro pedido', conFoco && debajoDelOtro, `con foco ${conFoco}, debajo ${debajoDelOtro}`);
       await pagina.setViewportSize({ width: 820, height: 1180 });
     }
   } catch (error) {

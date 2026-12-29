@@ -63,6 +63,17 @@ describe('la franja en los pedidos en vivo del panel', () => {
     expect(document.activeElement).toBe(screen.getByText('La mesa llama').closest('section'));
   });
 
+  // @ac AC-13.7
+  it('pasar de una mesa a otra no es moverse: el primer toque en la nueva cuenta', async () => {
+    const { op, u } = await panel(`/admin/pedidos/mesa/${idMesa(3)}`, (o) => o.crearComanda(2));
+    await avanzar(1000);
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    await avanzar(500);
+    expect(op.cuantas('atenderComanda')).toBe(1);
+  });
+
   // @ac AC-14.2
   it('en una pantalla ancha, con la lista al lado, la hoja de estilo la quita', async () => {
     const { op } = await panel(`/admin/pedidos/mesa/${idMesa(3)}`);

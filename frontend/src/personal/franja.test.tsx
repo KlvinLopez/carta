@@ -377,20 +377,41 @@ describe('el pedido sin atender va primero', () => {
   });
 });
 
-/** jsdom no coloca nada: cada bloque mide 100 px y va uno tras otro; con la franja puesta todo baja 65 px. */
-function pantallaQueMide({ desplaza, empuja = () => franja() !== null }: { desplaza: boolean; empuja?: () => boolean }) {
+/**
+ * jsdom no coloca nada: la franja ocupa arriba `altoDeFranja()` px a todo lo ancho, cada bloque mide 100 px y va uno tras
+ * otro, y con `empuja()` todos bajan 65 px. El encabezado sólo lo mueve la franja.
+ */
+function pantallaQueMide({
+  desplaza,
+  empuja = () => franja() !== null,
+  altoDeFranja = () => 65,
+  topDeFranja = () => 0,
+  desde = 200,
+}: {
+  desplaza: boolean;
+  empuja?: () => boolean;
+  altoDeFranja?: () => number;
+  topDeFranja?: () => number;
+  desde?: number;
+}) {
   let corrido = 0;
-  vi.stubGlobal('scrollBy', (_x: number, y: number) => {
+  const scrollBy = vi.fn((_x: number, y: number) => {
     if (desplaza) corrido += y;
   });
+  vi.stubGlobal('scrollBy', scrollBy);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const i = this.matches('[data-franja]') || this.matches('[data-bajo-franja]') ? -2 : [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
-    const alto = i === -1 ? 0 : 100;
-    const top = i === -1 ? 0 : (i === -2 ? 0 : 200 + i * 100) + (empuja() ? 65 : 0) - corrido;
-    return { top, bottom: top + alto, height: alto, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => null } as DOMRect;
+    const caja = (top: number, alto: number) => ({ top, bottom: top + alto, height: alto, left: 0, right: 390, width: 390, x: 0, y: top, toJSON: () => null }) as DOMRect;
+    if (this.matches('[data-franja]')) return caja(topDeFranja(), altoDeFranja());
+    if (this.matches('[data-bajo-franja]')) return caja((franja() ? 65 : 0) - corrido, 100);
+    const i = [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
+    return i < 0 ? caja(0, 0) : caja(desde + i * 100 + (empuja() ? 65 : 0) - corrido, 100);
   });
+  return scrollBy;
 }
 
+/** Un toque de dedo o ratón en un punto de la pantalla. */
+const tocarEn = (u: Awaited<ReturnType<typeof montar>>['u'], nombre: string, y: number) =>
+  u.pointer({ keys: '[MouseLeft]', target: screen.getByRole('button', { name: nombre }), coords: { clientX: 100, clientY: y } });
 const tocar = (u: Awaited<ReturnType<typeof montar>>['u'], nombre: string) => u.click(screen.getByRole('button', { name: nombre }));
 const comanda = (n: number) => within(screen.getByRole('region', { name: `Comanda ${n}` }));
 const gente = (o: OpSimulado) => {
@@ -759,5 +780,210 @@ describe('un solo «Atender» fijo al pie', () => {
     const fijo = (n: number) => comanda(n).getByRole('button', { name: 'Atender' }).closest('[data-fijo]');
     expect(fijo(1)).not.toBeNull();
     expect(fijo(2)).toBeNull();
+  });
+});
+
+describe('donde estaba la franja no se toca (segunda ronda)', () => {
+  const hoja = () => screen.queryByRole('dialog');
+
+  // @ac AC-14.2
+  it('el segundo toque de un doble toque en la franja no cae en lo que queda ahí; en el resto de la pantalla, sí', async () => {
+    pantallaQueMide({ desplaza: true });
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    await avanzar(1000);
+    await u.pointer({ keys: '[MouseLeft]', target: franja()!, coords: { clientX: 100, clientY: 30 } });
+    expect(titulo(2)).toBeInTheDocument();
+    await avanzar(200);
+    await tocarEn(u, 'Agotado', 30);
+    expect(hoja()).not.toBeInTheDocument();
+    await tocarEn(u, 'Agotado', 300);
+    expect(hoja()).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('cuenta donde se tocó, aunque la pantalla suba antes de que la franja se vaya', async () => {
+    // Pegada arriba con la página bajada; al abrir la otra mesa se sube y queda en su sitio, debajo de la cabecera.
+    let arriba = 0;
+    pantallaQueMide({ desplaza: true, topDeFranja: () => arriba });
+    vi.stubGlobal('scrollTo', () => (arriba = 80));
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    await avanzar(1000);
+    await u.pointer({ keys: '[MouseLeft]', target: franja()!, coords: { clientX: 100, clientY: 30 } });
+    await avanzar(200);
+    await tocarEn(u, 'Agotado', 30);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-13.7
+  it('en la mesa abierta, el segundo toque no atiende el pedido que quedó donde estaba la franja', async () => {
+    pantallaQueMide({ desplaza: true });
+    const pantalla = pantallaQueSeVe();
+    const { op, u } = await montarMesa(2, gente);
+    op.crearComanda(2, undefined, 10, false);
+    op.crearComanda(2, undefined, 5);
+    await avanzar(1000);
+    await pantalla.ver(op.comandas[1]!.id, false);
+    await avanzar(1000);
+    await u.pointer({ keys: '[MouseLeft]', target: franja()!, coords: { clientX: 100, clientY: 30 } });
+    await pantalla.ver(op.comandas[1]!.id, true);
+    await avanzar(200);
+    expect(franja()).not.toBeInTheDocument();
+    await u.pointer({ keys: '[MouseLeft]', target: comanda(1).getByRole('button', { name: 'Atender' }), coords: { clientX: 100, clientY: 30 } });
+    await avanzar(500);
+    expect(op.cuantas('atenderComanda')).toBe(0);
+  });
+
+  // @ac AC-14.2
+  it('si otra persona atiende y la franja se va, un toque donde estaba no hace nada aunque nada se haya corrido', async () => {
+    pantallaQueMide({ desplaza: true });
+    const { op, u } = await montarMesa(3, gente);
+    const { id } = op.crearLlamada(2);
+    await avanzar(2000);
+    await act(() => op.servicio.atenderLlamada(id).then(() => undefined));
+    await avanzar(300);
+    expect(franja()).not.toBeInTheDocument();
+    await tocarEn(u, 'Cerrar todas las cuentas', 30);
+    expect(hoja()).not.toBeInTheDocument();
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await tocarEn(u, 'Cerrar todas las cuentas', 30);
+    expect(hoja()).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('si la franja se encoge, lo que deja de tapar tampoco se toca', async () => {
+    pantallaQueMide({ desplaza: true, altoDeFranja: () => (dice()?.includes('más') ? 100 : 65) });
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    const otra = op.crearLlamada(4);
+    await avanzar(2000);
+    await act(() => op.servicio.atenderLlamada(otra.id).then(() => undefined));
+    await avanzar(300);
+    expect(dice()).toBe('La mesa 2 llama · Ver');
+    await tocarEn(u, 'Cerrar todas las cuentas', 80);
+    expect(hoja()).not.toBeInTheDocument();
+  });
+});
+
+describe('a quién apaga el bloqueo (segunda ronda)', () => {
+  // @ac AC-14.2
+  it('el teclado y el lector de pantalla no apuntan a un lugar: pasan', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    await avanzar(100);
+    screen.getByRole('button', { name: 'Cerrar todas las cuentas' }).focus();
+    await u.keyboard('{Enter}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-13.7
+  it('tampoco frena al teclado lo recién llegado a la mesa', async () => {
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(3);
+    await avanzar(100);
+    screen.getByRole('button', { name: 'Cerrar todas las cuentas' }).focus();
+    await u.keyboard('{Enter}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('lo que está arriba de la franja no se movió: sigue respondiendo', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    const arriba = vi.fn();
+    const boton = document.body.insertBefore(Object.assign(document.createElement('button'), { onclick: arriba, textContent: 'Restaurante' }), document.body.firstChild);
+    op.crearLlamada(2);
+    await avanzar(100);
+    await u.click(boton);
+    boton.remove();
+    expect(arriba).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-14.2
+  it('el aviso de «Reintentando» que empuja los botones también frena el toque', async () => {
+    pantallaQueMide({ desplaza: false, empuja: () => screen.queryByText(/Reintentando/) !== null });
+    const { op, u } = await montarMesa(3, gente);
+    await avanzar(1000);
+    op.fallarSiguiente('mesas', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x', {}, null, 60));
+    op.dudar(4, 'Dora'); // cambia la versión: la línea hace leer, y esa lectura falla
+    await act(async () => op.linea.latir(op.etagMesas()));
+    await avanzar(100);
+    expect(screen.getByText(/Reintentando/)).toBeInTheDocument();
+    await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('dos avisos que faltan en el detalle: cada uno se dice a su plazo, no al del último', async () => {
+    const { op } = await montarMesa(2, gente);
+    sinRed(op, 'mesa');
+    op.crearComanda(2);
+    await avanzar(100);
+    await avanzar(1400);
+    op.crearLlamada(2);
+    await avanzar(100);
+    await avanzar(ESPERA_DEL_DETALLE_MS - 1300);
+    expect(dice()).toBe('La mesa 2 mandó su pedido · Ver');
+  });
+});
+
+describe('lo que faltaba de probar', () => {
+  // @ac AC-13.7
+  it('lo que se sigue al desplazar son los botones, no el pedido que espera', async () => {
+    const scrollBy = pantallaQueMide({ desplaza: false, empuja: () => false, desde: 330 });
+    const { op } = await montarMesa(2, gente);
+    op.crearComanda(2, undefined, 10);
+    await avanzar(1000);
+    scrollBy.mockClear();
+    op.crearComanda(2, undefined, 5);
+    await avanzar(1000);
+    expect(scrollBy).toHaveBeenCalledWith(0, 100);
+  });
+
+  // @ac AC-13.7
+  it.each([
+    ['Recordatorio', { region: 'Llevan', preparar: (o: OpSimulado) => o.ultimaAccion(2, 29) }],
+    [
+      'Sin movimiento',
+      {
+        region: 'Sin movimiento',
+        preparar: (o: OpSimulado) => {
+          o.cambiarSinMovimiento({ revisar_min: 5 });
+          o.ultimaAccion(2, 4);
+        },
+      },
+    ],
+  ])('%s: sale por el reloj y el toque que iba a otra cosa no cae en lo que movió', async (tarjeta, { preparar }) => {
+    const { u } = await montarMesa(2, (o) => {
+      gente(o);
+      preparar(o);
+    });
+    const salio = () => (tarjeta === 'Recordatorio' ? screen.queryByText(/¿Todo bien con la mesa\?/) : screen.queryByRole('region', { name: 'Sin movimiento' }));
+    await avanzar(1000);
+    expect(salio()).not.toBeInTheDocument();
+    await avanzar(90_000);
+    expect(salio()).toBeInTheDocument();
+    await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-13.7
+  it('atender con teclado deja el foco en «Servida», aunque la comanda baje a su lugar', async () => {
+    const { op, u } = await montarMesa(2, gente);
+    op.crearComanda(2, undefined, 10);
+    op.crearComanda(2, undefined, 5);
+    await avanzar(1000);
+    await avanzar(1000);
+    const nodos = () => screen.getAllByLabelText(/^Comanda \d+$/).map((n) => n.getAttribute('aria-label'));
+    expect(nodos()).toEqual(['Comanda 1', 'Comanda 2']);
+    comanda(1).getByRole('button', { name: 'Atender' }).focus();
+    await u.keyboard('{Enter}');
+    await avanzar(1000);
+    expect(nodos()).toEqual(['Comanda 2', 'Comanda 1']);
+    expect(document.activeElement).toBe(comanda(1).getByRole('button', { name: 'Servida' }));
   });
 });

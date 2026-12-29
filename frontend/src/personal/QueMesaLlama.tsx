@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useMatch, useNavigate } from 'react-router-dom';
 
 import { useEnfriamientoTrasCambio } from '../compartido/componentes';
-import { useConservarVista } from './conservarVista';
+import { useConservarVista, useNoTocarDondeEstaba } from './conservarVista';
 import { minutosDesde } from './estado';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
 import { pedirLaMesa } from './releerMesa';
@@ -81,6 +81,7 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
     const publicar = () => {
       const visibles = new Set<string>();
       const tapadas = new Set<string>();
+      let proximo = Infinity;
       for (const ancla of pedidas.current) {
         const nodo = enElDetalle(abierta, ancla);
         if (!nodo) {
@@ -88,16 +89,15 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
           falta.set(ancla, desde);
           const queda = desde + ESPERA_DEL_DETALLE_MS - Date.now();
           if (queda <= 0) tapadas.add(ancla);
-          else {
-            clearTimeout(despues);
-            despues = setTimeout(publicar, queda);
-          }
+          else proximo = Math.min(proximo, queda);
           continue;
         }
         falta.delete(ancla);
         if (typeof IntersectionObserver === 'undefined' || seVe.get(nodo) === true) visibles.add(ancla);
         else if (seVe.get(nodo) === false) tapadas.add(ancla);
       }
+      clearTimeout(despues);
+      if (proximo !== Infinity) despues = setTimeout(publicar, proximo);
       setEstado((previo) => (igual(previo.visibles, visibles) && igual(previo.tapadas, tapadas) ? previo : { visibles, tapadas }));
     };
     const observador =
@@ -249,9 +249,12 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
 
   // Recién aparecida o ya de otra mesa no atiende el toque: el segundo de dos seguidos no salta a la que sigue.
   const recienCambiada = useEnfriamientoTrasCambio(primera?.mesaId ?? null, ESPERA_TRAS_MOVERSE_MS);
+  const caja = useRef<HTMLDivElement>(null);
+  const tocada = useNoTocarDondeEstaba(caja, ESPERA_TRAS_MOVERSE_MS);
 
   const ir = (e: Espera) => {
     if (recienCambiada()) return;
+    tocada();
     if (e.mesaId === abierta) {
       const destino = enElDetalle(e.mesaId, e.ancla);
       if (destino) {
@@ -272,7 +275,7 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
   };
 
   return (
-    <div className={`${estilos.envoltura} ${className ?? ''}`}>
+    <div className={`${estilos.envoltura} ${className ?? ''}`} data-envoltura-franja="">
       {/* Fuera de la aplicación: con una hoja abierta queda `inert` y lo de dentro no se oye. */}
       {createPortal(
         <span className={estilos.soloLectores} aria-live="polite" data-testid="anuncio-franja">
@@ -281,7 +284,7 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
         document.body,
       )}
       {primera && (
-        <div className={estilos.franja} data-franja="">
+        <div ref={caja} className={estilos.franja} data-franja="">
           <button ref={boton} type="button" className={estilos.boton} onClick={() => ir(primera)}>
             {/* «· Ver» va pegado a la última palabra: no queda solo en un renglón. */}
             {frase(primera)}

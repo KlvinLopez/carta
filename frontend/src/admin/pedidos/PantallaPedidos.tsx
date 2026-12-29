@@ -109,7 +109,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
       <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!conMesa} className={estilos.soloAngosto} />
       {encabezado}
       {piso.aviso && (
-        <p className={estilos.aviso} role="status">
+        <p className={estilos.aviso} role="status" data-empuja="">
           {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
         </p>
       )}

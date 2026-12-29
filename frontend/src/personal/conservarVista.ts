@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Lo que puede quedarse quieto: los bloques marcados de la mesa y las tarjetas de sus comensales. */
 const ANCLAS = '[data-ancla], [data-miembro]';
@@ -6,6 +6,56 @@ const ANCLAS = '[data-ancla], [data-miembro]';
 const BAJO_LA_FRANJA = '[data-bajo-franja]';
 /** Lo que no se mueve con la página: las hojas (van en un portal) y la barra fija del panel. */
 const FIJO = '[data-hoja], nav[aria-label="Secciones del panel"]';
+
+/** Un toque de dedo o de ratón apunta a un lugar; el clic del teclado o de un lector de pantalla llega con `detail` en 0. */
+export const apunta = (e: { detail: number }) => e.detail !== 0;
+
+/** Lo que va antes que la franja en el documento (el selector del panel) queda arriba de ella: nada lo empuja. */
+const arribaDeLaFranja = (donde: Element) => {
+  const franja = document.querySelector('[data-envoltura-franja]');
+  return franja !== null && Boolean(franja.compareDocumentPosition(donde) & Node.DOCUMENT_POSITION_PRECEDING);
+};
+
+/** En la captura del documento: antes que cualquier botón o enlace de la página. Las hojas y la barra fija no se frenan. */
+function useFrenarToques(frenado: (e: MouseEvent) => boolean): void {
+  const ultimo = useRef(frenado);
+  ultimo.current = frenado;
+  useEffect(() => {
+    const frenar = (e: MouseEvent) => {
+      if (!apunta(e) || (e.target as Element).closest(FIJO) || !ultimo.current(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('click', frenar, true);
+    return () => document.removeEventListener('click', frenar, true);
+  }, []);
+}
+
+/**
+ * Donde estaba la franja no se toca durante `ms` desde que se toca, se va o se encoge: el toque que iba a ella (el segundo
+ * de dos seguidos, o uno que ya venía) caería en lo que tapaba, aunque nada se haya corrido y aunque la pantalla sea
+ * otra. Sólo ese rectángulo. Devuelve cómo anotarlo al tocarla.
+ */
+export function useNoTocarDondeEstaba(franja: RefObject<Element | null>, ms: number): () => void {
+  const huecos = useRef<{ caja: DOMRect; hasta: number }[]>([]);
+  const anotar = useCallback(
+    (caja: DOMRect) => {
+      if (caja.height > 0) huecos.current = [...huecos.current.filter((h) => h.hasta > Date.now()), { caja, hasta: Date.now() + ms }];
+    },
+    [ms],
+  );
+  // Durante el render la franja todavía es la de antes del cambio.
+  const antes = franja.current?.getBoundingClientRect();
+  useLayoutEffect(() => {
+    if (antes && (franja.current?.getBoundingClientRect().height ?? 0) < antes.height) anotar(antes);
+  });
+  useFrenarToques((e) =>
+    huecos.current.some(({ caja, hasta }) => Date.now() < hasta && e.clientX >= caja.left && e.clientX <= caja.right && e.clientY >= caja.top && e.clientY <= caja.bottom),
+  );
+  return useCallback(() => {
+    if (franja.current) anotar(franja.current.getBoundingClientRect());
+  }, [franja, anotar]);
+}
 
 /**
  * Lo que estaba a la vista se queda donde estaba aunque algo aparezca, se vaya o cambie de lugar encima (AC-14.2,
@@ -17,8 +67,9 @@ const FIJO = '[data-hoja], nav[aria-label="Secciones del panel"]';
  * llega se pinta encima de ellos, así que dos pedidos seguidos tampoco los mueven. Uno que cambió de `data-ancla` se movió a
  * propósito (la comanda atendida baja a su lugar) y no se sigue.
  *
- * Con la página hasta arriba, o que cabe entera, no hay qué desplazar: si **la franja** aparece, se va o cambia de alto
- * y después de intentarlo el bloque o el encabezado siguen corridos, **nada de la página atiende un toque** durante `ms`.
+ * Con la página hasta arriba, o que cabe entera, no hay qué desplazar: si **la franja** (o el aviso de la red,
+ * `data-empuja`) aparece, se va o cambia de alto y después de intentarlo el bloque o el encabezado siguen corridos,
+ * **nada de la página atiende un toque** durante `ms`.
  * Lo que se mueve por el detalle de la mesa lo cubre `useRecienMovido`: aquí no, o la acción propia apagaría la página.
  *
  * `pantalla` dice qué se está viendo: la franja que entra junto con una pantalla nueva no movió nada a nadie.
@@ -26,16 +77,7 @@ const FIJO = '[data-hoja], nav[aria-label="Secciones del panel"]';
 export function useConservarVista(ms: number, pantalla: string): void {
   const dedo = useRef<number | null>(null);
   const quietoHasta = useRef(0);
-  useEffect(() => {
-    // En la captura del documento: antes que cualquier botón o enlace de la página.
-    const frenar = (e: Event) => {
-      if (Date.now() >= quietoHasta.current || (e.target as Element).closest(FIJO)) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    document.addEventListener('click', frenar, true);
-    return () => document.removeEventListener('click', frenar, true);
-  }, []);
+  useFrenarToques((e) => Date.now() < quietoHasta.current && !arribaDeLaFranja(e.target as Element));
   useEffect(() => {
     const poner = (e: PointerEvent) => (dedo.current = e.clientY);
     const quitar = () => (dedo.current = null);
@@ -53,7 +95,7 @@ export function useConservarVista(ms: number, pantalla: string): void {
   const antes = medir(dedo.current);
   const encabezado = typeof document === 'undefined' ? null : document.querySelector(BAJO_LA_FRANJA);
   const encabezadoEn = encabezado?.getBoundingClientRect().top ?? 0;
-  const franjaAntes = altoDeLaFranja();
+  const empujeAntes = altoDeLoQueEmpuja();
   const pintada = useRef<string | null>(null);
   useLayoutEffect(() => {
     const otraPantalla = pintada.current !== pantalla;
@@ -62,15 +104,16 @@ export function useConservarVista(ms: number, pantalla: string): void {
     const corrido = () => (quieto ? quieto.nodo.getBoundingClientRect().top - quieto.arriba : 0);
     const falta = corrido();
     if (Math.abs(falta) >= 1) window.scrollBy(0, falta);
-    if (otraPantalla || altoDeLaFranja() === franjaAntes) return;
+    if (otraPantalla || altoDeLoQueEmpuja() === empujeAntes) return;
     // El encabezado es lo que se mira en una pantalla sin bloques que seguir («Turno»).
     const subio = encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
     if (Math.abs(corrido()) >= 1 || Math.abs(subio) >= 1) quietoHasta.current = Date.now() + ms;
   });
 }
 
-/** `null` sin franja: aparecer o irse es cambiar de alto. */
-const altoDeLaFranja = () => (typeof document === 'undefined' ? null : (document.querySelector('[data-franja]')?.getBoundingClientRect().height ?? null));
+/** El alto de la franja y del aviso de la red, contando uno por cada uno: aparecer o irse también es cambiar. */
+const altoDeLoQueEmpuja = () =>
+  typeof document === 'undefined' ? 0 : [...document.querySelectorAll('[data-franja], [data-empuja]')].reduce((total, n) => total + 1 + n.getBoundingClientRect().height, 0);
 
 /** Los bloques a la vista, primero el que está más cerca del punto que se mira. */
 function medir(dedo: number | null): { nodo: Element; marca: string | null; arriba: number }[] {
