@@ -94,7 +94,39 @@ const medir = () => {
     desborda: html.scrollWidth > innerWidth + 1,
     entorno: document.getElementById('entorno')?.getBoundingClientRect().width ?? null,
     navegador: navigator.userAgent,
+    ruta: location.pathname.replace(/\/m\/[^/]+/, '/m/<código>'),
   };
+};
+
+/**
+ * Lee la pestaña **que se ve**. Safari abre pestañas nuevas al seguir un enlace, y `mirar` toma la última de la lista, que
+ * puede no ser ésa: la primera vuelta midió una de control mientras la captura enseñaba la carta.
+ */
+const mirarLaVisible = async (funcion) => {
+  if (!EN_IPHONE) return telefono.mirar(funcion);
+  const { sesion } = telefono;
+  const correr = (script) => Promise.race([
+    sesion.orden('POST', '/execute/sync', { script, args: [] }),
+    esperar(15_000).then(() => {
+      throw new Error('la pestaña no contestó en 15 s');
+    }),
+  ]);
+  const vistas = [];
+  try {
+    for (const pagina of (await sesion.contextos()).filter((c) => c !== 'NATIVE_APP').reverse()) {
+      try {
+        await sesion.cambiar(pagina);
+        const [ruta, estado] = await correr('return [location.host + location.pathname, document.visibilityState]');
+        vistas.push(`${pagina} ${ruta.replace(/\/m\/[^/]+/, '/m/<código>')} ${estado}`);
+        if (estado === 'visible') return await correr(`return (${funcion})()`);
+      } catch (error) {
+        vistas.push(`${pagina} ${error.message.slice(0, 80)}`);
+      }
+    }
+  } finally {
+    await sesion.cambiar('NATIVE_APP');
+  }
+  throw new Error(`ninguna pestaña se dice visible: ${vistas.join(' · ')}`);
 };
 
 let codigo;
@@ -129,10 +161,10 @@ const medirTodo = async (ajuste, cuales = Object.keys(PANTALLAS)) => {
     try {
       await PANTALLAS[nombre]();
       await esperar(1500);
-      medidas[ajuste][nombre] = await telefono.mirar(medir);
+      medidas[ajuste][nombre] = await mirarLaVisible(medir);
       await telefono.captura(SALIDA, `${ajuste}__${nombre}`);
       const m = medidas[ajuste][nombre];
-      decir(`  ${nombre}: raíz ${m.raiz}, body ${m.cuerpo}, página ${m.ancho}×${m.alto} (pantalla ${m.pantalla}, dpr ${m.dpr}, escala ${m.escala}), ${m.textos.length} textos, ${resumen(ajuste, nombre)}${m.entorno === null ? '' : `, env ${m.entorno}`}`);
+      decir(`  ${nombre} (${m.ruta}): raíz ${m.raiz}, body ${m.cuerpo}, página ${m.ancho}×${m.alto} (pantalla ${m.pantalla}, dpr ${m.dpr}, escala ${m.escala}), ${m.textos.length} textos, ${resumen(ajuste, nombre)}${m.entorno === null ? '' : `, env ${m.entorno}`}`);
     } catch (error) {
       medidas[ajuste][nombre] = { error: error.message };
       anotar(`${ajuste} · ${nombre}: no se pudo medir (${error.message.slice(0, 200)})`);
@@ -186,8 +218,13 @@ const enElIphone = async () => {
   await letraDeSafari();
 };
 
-/** El botón de Safari que abre el menú de la página cambia con la versión y con el acomodo de la barra. */
-const MENU_DE_PAGINA = 'type == "XCUIElementTypeButton" AND visible == 1 AND (name IN {"PageFormatMenuButton", "PageMenuButton", "MoreMenuButton", "OverflowMenuButton"} OR label IN {"Menú de página", "Page Menu", "Configuración de la página", "Page Settings", "Más", "More"})';
+/**
+ * El botón de Safari que abre el menú de la página cambia con la versión y con el acomodo de la barra. Primero el de la
+ * página («aA»); «Más» (⋯) sólo si ése no está: los dos conviven en iOS 26.
+ */
+const DE_LA_PAGINA = 'type == "XCUIElementTypeButton" AND visible == 1 AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR label IN {"Menú de página", "Page Menu", "Configuración de la página", "Page Settings"})';
+const MAS = 'type == "XCUIElementTypeButton" AND visible == 1 AND (name IN {"MoreMenuButton", "OverflowMenuButton"} OR label IN {"Más", "More"})';
+const abrirMenuDePagina = async (que) => telefono.tocarBarra((await telefono.hay(DE_LA_PAGINA)) ? DE_LA_PAGINA : MAS, { que });
 /** El control de la letra de la página («A» grande, «A» chica): por el nombre o lo que dice. */
 const AGRANDAR = '(name CONTAINS[c] "increase" OR label CONTAINS[c] "increase" OR label CONTAINS[c] "aumentar" OR label CONTAINS[c] "agrandar" OR name CONTAINS[c] "zoomin" OR label CONTAINS[c] "acercar" OR label CONTAINS[c] "más grande") AND visible == 1';
 
@@ -211,7 +248,7 @@ const letraDeSafari = async () => {
     await PANTALLAS['control-sin-pedir']();
     await esperar(3000);
     await ver('barra');
-    await telefono.tocarBarra(MENU_DE_PAGINA, { que: 'el menú de la página de Safari' });
+    await abrirMenuDePagina('el menú de la página de Safari');
     await esperar(1500);
     await ver('menu');
     if (!(await telefono.hay(AGRANDAR))) {
@@ -227,19 +264,19 @@ const letraDeSafari = async () => {
       await esperar(1200);
     }
     await ver('agrandada');
-    const [ancho] = [await telefono.mirar(() => innerWidth)];
+    const ancho = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: tocado tres veces «agrandar»; la página de control mide ahora ${ancho} de ancho`);
     // El ajuste de Safari es por sitio: la carta y el panel son dos, y cada uno se pone por su lado.
     await medirTodo('ios-safari-aa', ['control-sin-pedir', 'control-pidiendo', 'control-suelta', 'mi-orden', 'cerrar-mi-cuenta', 'mesas-personal']);
     await telefono.abrir(`${frente.panel}/admin`);
     await telefono.textoEnLaPagina(PLATILLO, { plazo: 60_000 });
-    await telefono.tocarBarra(MENU_DE_PAGINA, { que: 'el menú de la página de Safari, en el panel' });
+    await abrirMenuDePagina('el menú de la página de Safari, en el panel');
     await esperar(1500);
     for (let vez = 0; vez < 3; vez += 1) {
       await telefono.tocarBarra(AGRANDAR, { que: 'agrandar la letra en Safari, en el panel' });
       await esperar(1200);
     }
-    const [panel] = [await telefono.mirar(() => innerWidth)];
+    const panel = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: en el panel la página mide ${panel} de ancho`);
     Object.assign((medidas['ios-safari-aa'] ??= {}), await soloUna('ios-safari-aa', 'menu-panel'));
   } catch (error) {
