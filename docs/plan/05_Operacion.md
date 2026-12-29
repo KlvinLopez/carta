@@ -376,6 +376,8 @@ El comando lo pasa a `Se renombran` y te da la línea para confirmar. **La const
 
 **Mira sus aparatos** como con alguien del personal: salen los de todos sus restaurantes, y también se añaden con `--aparato`. Si Google no nos dio su nombre, salen casi todos en `Quizá suyos`. Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. Si era su único dueño, ese restaurante se queda sin nadie que lo administre: el comando lo avisa, por si un día se vuelve a abrir. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
 
+**Los términos que aceptó también se quedan, sin su nombre:** son la prueba del contrato y se guardan 10 años. Al terminar, después de la constancia, el comando dice cuáles son y te da la frase para el mensaje C, con la fecha. Cópiala tal cual donde el mensaje dice «Se conserva». ¿Cerraste la terminal antes de copiarla? Corre otra vez la misma línea. Si no aceptó ninguno, no dice nada.
+
 **¿Avisa que en «Personal» hay alguien que se llama igual?** Un dueño suele darse de alta también como mesero. Esa ficha no se toca, porque puede ser de otra persona: pregúntale y, si es suya, sigue «Si es del personal de un restaurante».
 
 ### Volver a quitar después de restaurar una copia
@@ -407,6 +409,82 @@ Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están e
 | `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
 
 **Por confirmar la primera vez,** contra staging y con una mesa de prueba (la misma orden con `-e staging`): que `railway ssh` deje contestar la pregunta del apodo. Su documentación no lo dice. Si no, se busca con `--apodo`; corregir no se podría, y se avisa a la maestra.
+
+---
+
+## 12. Escribirle a todos los dueños
+
+Para tres casos. Los correos los mandas tú, desde hola@carta.cooking (registro B52): Carta no manda ninguno de estos. `scripts/aceptaciones.py` te da la lista, **con los restaurantes cerrados también**, porque Carta sigue guardando sus datos.
+
+| Qué pasó | Cuándo se manda | Qué dice |
+|---|---|---|
+| **Cambian los términos** (§14) | 30 días antes o más, el mismo día en que llega a producción la versión que los anuncia | El correo ya escrito de [`frases-de-las-pantallas.md`](../legal/frases-de-las-pantallas.md), «Correo para cada dueño» |
+| **Cambia un servicio que guarda datos del personal** (Anexo 1) | Igual. Si fue urgente, el día en que cambia | Lo mismo que la franja del panel, en ese archivo |
+| **Una falla afectó los datos de alguien** (§9) | En cuanto se confirme, **72 horas como máximo** | Qué pasó, de quién son los datos, qué hicimos y qué tiene que hacer el restaurante. El texto se prepara con la maestra |
+
+**El día en que mandas los correos es el `--anunciada-el` de esa versión** ([cómo se congela](../legal/LEEME.md)): desde ahí se cuentan los 30 días. Al congelarla deja unos días de más entre esa fecha y `--desde`, por si producción se atrasa. ¿Ya no quedan 30 días completos? No los mandes todavía: avisa a la maestra, que mueve la fecha del cambio.
+
+La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción tiene que llevar T-4.116.
+
+1. **Abre la terminal** en la carpeta de §10. Si cerraste la sesión, `railway login`.
+2. **Pide la lista.** No cambia nada.
+   - **Windows (PowerShell):**
+
+     ```powershell
+     [Console]::OutputEncoding = [Text.Encoding]::UTF8
+     railway ssh -i "$HOME\.ssh\railway" -e produccion -s api -- /app/.venv/bin/python /app/scripts/aceptaciones.py
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     railway ssh -i ~/.ssh/railway -e produccion -s api -- /app/.venv/bin/python /app/scripts/aceptaciones.py
+     ```
+
+   Sale cada restaurante con sus dueños, quién aceptó los términos y qué día, y al final los correos juntos.
+3. **Busca los que faltan.** Donde dice «Su correo se busca en Firebase», Carta no sabe cuál es el de esa persona: sale un código. Pégalo en el buscador de [Firebase](https://console.firebase.google.com) → **carta-produccion** → **Authentication**, y ahí está el correo con el que entra.
+4. **Escribe uno por uno, o a todos en copia oculta (CCO).** Nadie debe ver el correo de otro. El correo ya escrito lleva el nombre del restaurante: ése va uno por uno.
+5. **Guarda lo que mandaste** en una carpeta «Avisos» de hola@carta.cooking: es la prueba de que se avisó, y de qué día.
+6. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. La lista son datos de personas: no la guardes en un archivo, no le tomes captura y no la pegues en un chat, tampoco en el de una sesión de Claude.
+
+| Si dice | Qué pasa |
+|---|---|
+| `FALTA ACEPTAR` | Nadie de ese restaurante ha aceptado los términos que hoy se piden. Su dueño lo ve en su panel; puedes recordárselo |
+| `Los textos legales no están publicados` | Es lo normal antes de publicarlos (T-4.5). La lista sirve igual |
+| `No tiene dueño: no hay a quién escribirle.` | Su dueño pidió que se quitaran sus datos, o alguien le quitó el acceso |
+| `Correo comprobado con el botón, que puede no ser de un dueño:` | Es el del restaurante y puede ser el de su contador. Escríbele ahí **y además** a cada dueño, con el correo que salga en Firebase |
+| `La base no respondió (…)` | Vuelve a probar en unos minutos; si sigue igual, avisa a la maestra |
+| `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
+
+### Antes de borrar la base de antes: guarda quién aceptó los términos
+
+Sólo si recuperaste producción con una copia y te mandó aquí el final de [`deploy/README.md`](../../deploy/README.md) §8.10. Los §8 que se nombran aquí son de esa guía. Lo que alguien aceptó después de la hora de la copia está nada más en la base de antes. Es la prueba del contrato, y Carta promete guardarla 10 años. A la base nueva no se puede pasar: le pondría la hora de hoy. **¿La base de antes no abre?** No se pueden leer. Si todavía tiene su disco, pregúntale a la maestra antes de borrarla; si no, regresa a §8.10. Cada panel se los vuelve a pedir a su dueño.
+
+1. **Copia la consulta.** En GitHub abre [`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql) → **Copy raw file**. Sólo lee, y no hay nada que cambiarle.
+2. **Córrela en la base de antes:** Railway → selector en **produccion** → la tarjeta de antes, la que apuntaste en papel, **nunca la que hoy nombra `DATABASE_URL`** → **Data** → **Query** → pega → **Run**.
+   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: hazlo con la terminal (abajo). Si no termina así, **lee otra vez el nombre de la tarjeta: la nueva da este mismo error**. ¿La lista de §8.8 nombraba aceptaciones? Estás en otra tarjeta: búscala. ¿Es la de antes, y la lista no las nombraba, no la corriste o no te acuerdas? Esa base es de antes de que se guardara esto: no hay nada que guardar. Regresa a §8.10.
+   - **¿No sale ningún renglón?** Si la lista de §8.8 nombraba aceptaciones, estás en la base nueva: repite en la otra tarjeta. Si no las nombraba, nadie había aceptado: regresa a §8.10. ¿No la corriste, o no te acuerdas? Lee otra vez el nombre de la tarjeta: si es la de antes, nadie había aceptado.
+3. **Revísalos y cópialos todos.** Cada uno dice su número y cuántos son («3 de 17»), el restaurante, el número de la cuenta, la versión, su huella (64 letras y números) y la hora en UTC. No lleva nombres ni correos de personas.
+   - **Mira la hora del último renglón** (réstale 6: está en UTC). ¿Es de después de que encendiste la base nueva? Estás en la nueva: repite el 2 en la otra tarjeta. ¿Es de antes de la hora de la copia, y la lista de §8.8 nombraba aceptaciones? También. ¿No la corriste, o no te acuerdas? Lee otra vez el nombre de la tarjeta. Los que la copia ya tenía también salen, y no estorban.
+   - **¿No los enseña todos, o corta la huella?** Con la terminal **[ensayo]**.
+4. **Mándate un correo a hola@carta.cooking** con esos renglones y el asunto «Quién aceptó los términos, base de antes», y guárdalo en la carpeta «Avisos». Ésa no se borra a los 12 meses: esto se guarda 10 años.
+5. **Abre ese correo y compruébalo:** está el último («17 de 17») y ninguno viene cortado. Sólo entonces regresa a §8.10 y apaga la base.
+
+**Con la terminal** (en lugar de los pasos 1 y 2). Haz §8.6, pasos 1, 3 y 4, con dos diferencias: todo es en la tarjeta **de antes**, y la llave y los `.env` no hacen falta (¿es la primera vez en esta computadora? De §7, sólo los pasos 1 y 2). Después, en la misma ventana:
+
+- Escribe a qué base entras: `$BASE = "railway"`, o el nombre `carta_restauracion_…` si el valor que guardaste termina así. (Mac o Linux: `BASE=railway`.)
+- Pega la orden, que sólo lee:
+
+  ```text
+  docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -At -f aceptaciones.sql
+  ```
+
+- **¿No sale nada?** Si la lista de §8.8 nombraba aceptaciones, estás en la tarjeta nueva. Si no, lee otra vez el nombre de la tarjeta: si es la de antes, nadie había aceptado.
+- **¿`relation … does not exist`?** Lee otra vez el nombre de la tarjeta y el de `$BASE`: si son los de antes, esa base es de antes de que se guardara esto y no hay nada que guardar.
+- **¿`database … does not exist`?** El nombre o la tarjeta no son los de antes: revísalos.
+- **¿Salen renglones?** Haz el paso 3. Si te dice que estás en la nueva, **no repitas el 2**: sigue con el renglón de abajo.
+- **¿Estabas en otra tarjeta? Cierra primero la puerta de ésa: es la que usan los restaurantes** (**Settings** → **Networking** → quita **Public Access**). Después repite §8.6, pasos 3 y 4, en la de antes, y pega la orden otra vez.
+- **Salga lo que salga, cierra la puerta** antes de irte: en esa tarjeta, **Settings** → **Networking** → quita **Public Access**, y cierra la ventana. Después, con renglones, los pasos 4 y 5; sin ellos, regresa a §8.10.
 
 ---
 

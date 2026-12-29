@@ -35,6 +35,7 @@
 | El enlace de «Usar este teléfono» | `pase_aparato` | **Nueva (Fase 4, T-4.64, `0020`)** | §2.5 |
 | Los teléfonos que reciben avisos del dueño | `suscripcion_aviso`, `intento_aviso` | **Nuevas (Fase 4, T-4.59, `0021`)** | §2.11 |
 | Los aparatos que reciben avisos del personal | `suscripcion_personal`; una columna nueva en `aparato_personal` | **Nuevas (Fase 4, T-4.70, `0022`)** | §2.12 |
+| Quién aceptó los términos | `aceptacion_terminos` | **Nueva (Fase 4, T-4.116, `0032`)** | §2.13 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -212,7 +213,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**), `suscripcion_personal` (**0022, T-4.70**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**), `suscripcion_personal` (**0022, T-4.70**), `aceptacion_terminos` (**0032, T-4.116**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -563,6 +564,39 @@ ALTER TABLE aparato_personal ADD COLUMN sesion_emitida_en TIMESTAMPTZ;  -- la se
 
 **Avisos:** excepción (§2.4). La columna del aparato tampoco avisa: `tr_aviso_aparato_personal` sólo mira `activo`.
 
+### 2.13 Fase 4: quién aceptó los términos (T-4.116, ADR-027 §6)
+
+**Hecho en T-4.116** con `migrations/versions/0032_aceptacion_terminos.py`, sólo de expansión: una tabla que el código de antes no lee ni escribe. Ningún CHECK, tipo ni estado de otra tabla cambia (`deploy/rollback/` sigue igual).
+
+```sql
+CREATE TABLE aceptacion_terminos (         -- una fila por restaurante, persona y versión
+    restaurante_id UUID        NOT NULL REFERENCES restaurante(id) ON DELETE RESTRICT,
+    usuario_id     UUID        NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
+    version        INT         NOT NULL,     -- la de `terminos` en docs/legal/versiones/indice.json
+    huella         VARCHAR(64) NOT NULL,     -- SHA-256 del archivo que se enseñó
+    aceptada_en    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT pk_aceptacion_terminos PRIMARY KEY (restaurante_id, usuario_id, version),
+    CONSTRAINT ck_aceptacion_terminos_version CHECK (version >= 1),
+    CONSTRAINT ck_aceptacion_terminos_huella CHECK (huella ~ '^[0-9a-f]{64}$')
+);
+CREATE INDEX idx_aceptacion_terminos_usuario ON aceptacion_terminos (usuario_id);
+```
+
+**Es la prueba de un contrato, y la cuida la base, no el código:**
+
+- `tr_aceptacion_terminos_inmutable` pone la hora en cada `INSERT`, aunque quien inserte mande otra, y rechaza todo `UPDATE`, también con la puerta de §5.1 abierta.
+- Lleva el candado de §5.1 contra `DELETE` y `TRUNCATE`.
+- Las dos llaves foráneas son `RESTRICT`: quien borre un restaurante o una cuenta (la semilla, las pruebas) borra antes sus aceptaciones, a propósito.
+- La llave deja una sola por restaurante, persona y versión: repetir no cambia la primera.
+
+**No dice quién es la persona,** sólo su cuenta. Al quitar los datos de un dueño (§5.2) su `usuario` se queda sin nombre y sin su cuenta de Firebase, y la aceptación no cambia (AC-49.22).
+
+**Cuándo falta.** Cuando el restaurante no tiene ninguna, de quien sea, de una versión igual o mayor que la última que la pide y ya vale (la 1 siempre la pide). Lo calcula `app/services/aceptaciones.py` en cada lectura; no se guarda. **Con los textos sin publicar nadie lee ni escribe esta tabla** (AC-49.5).
+
+**Los candados.** Al crear, va en el mismo punto de guardado que el restaurante y su operador. Después, `aceptar` toma el restaurante `FOR NO KEY UPDATE` y vuelve a mirar que siga abierto y que la persona siga siendo su dueña: dar de baja y quitar los datos de un dueño también lo toman, y en el mismo orden (restaurante y después cuenta).
+
+**Avisos:** excepción (§2.4).
+
 ## 3. Alteraciones a tablas existentes
 
 ```sql
@@ -710,7 +744,7 @@ erDiagram
 | INV-1 · una sesión viva por mesa | `uq_sesion_viva_por_mesa` |
 | INV-2 · una orden viva por miembro | `uq_orden_viva_por_miembro` |
 | INV-3 · ítems inmutables tras confirmar (**ajustada una vez en T-3.0, ADR-017:** se admite pasar un ítem a «cancelado por el personal» con autor y hora mientras su comanda no la empezó la cocina; ninguna otra columna cambia; una corrección es cancelar y agregar; el reparto del cargo cambia sin tocar lo que ve la cocina) | `ck_orden_bloqueada_coherente` (`bloqueada = (estado <> 'armando')`); trigger `tr_item_orden_inmutable` (INSERT, UPDATE y DELETE; mira la orden de NEW **y** la de OLD, y toma `FOR SHARE` sobre la orden para que una confirmación concurrente lo haga esperar; **0004:** su única salida es `vigente → cancelado_personal` **con autor** (persona u operador) sin cambiar otra columna, comparando las filas como JSON sin las de la cancelación (y el `SET NULL` de un autor sólo en cascada, `pg_trigger_depth() > 1`), y lee las comandas de la orden con `FOR SHARE`: con una `atendida` o `servida` falla, y un `atender` simultáneo hace esperar a la cancelación); `ck_item_orden_cancelado`; trigger `tr_orden_bloqueada_no_se_borra` (BEFORE DELETE en `orden_personal`). **0015 (T-4.38):** tampoco se borra un ítem que ya fue en una comanda, esté como esté su orden; y con la puerta de §5.1 abierta los dos triggers dejan pasar sus `DELETE`, nunca un INSERT ni un UPDATE. **0027 (T-4.108, [ADR-026](../mvp/adr/ADR-026-una-nota-se-vacia-nunca-se-escribe.md)), segundo ajuste:** con la puerta de las notas (§5.2) admite además `notas` de algo a `NULL`, sin otra columna cambiada |
-| INV-4 · sin borrado físico con historial | Baja lógica (`activo` o `activa` en falso) en lo que se da de baja. **0015 (T-4.38):** la base rechaza `DELETE` y `TRUNCATE` en las 18 tablas con candado de §5.1 (la última, `baja_restaurante`, en la 0018), también si llegan por una cascada, y sólo `TRUNCATE` en otras dos (`tr_borrado_<tabla>` y `tr_vaciado_<tabla>` sobre `fn_sin_borrado_fisico`; error `R9001` con el nombre de la tabla). Sólo pasa la transacción que abre la puerta |
+| INV-4 · sin borrado físico con historial | Baja lógica (`activo` o `activa` en falso) en lo que se da de baja. **0015 (T-4.38):** la base rechaza `DELETE` y `TRUNCATE` en las 19 tablas con candado de §5.1 (`baja_restaurante`, desde la 0018, y `aceptacion_terminos`, desde la 0032), también si llegan por una cascada, y sólo `TRUNCATE` en otras dos (`tr_borrado_<tabla>` y `tr_vaciado_<tabla>` sobre `fn_sin_borrado_fisico`; error `R9001` con el nombre de la tabla). Sólo pasa la transacción que abre la puerta |
 | INV-6 · comanda con estado terminal | `ck_comanda_terminal` ampliado con `servida` |
 | INV-7 · el PIN nunca se guarda en claro | columna `pin_hash` única; prueba que inspecciona la fila tras crear |
 | INV-8 · una comanda sólo agrupa órdenes de su sesión | trigger `tr_comanda_orden_misma_sesion` (INSERT y UPDATE en `comanda_orden`); `sesion_id` inmutable en `comanda` y `orden_personal` (`tr_comanda_sesion_inmutable`, `tr_orden_sesion_inmutable`); `UNIQUE (orden_id)` en `comanda_orden`: una orden se cobra en una sola comanda |
@@ -766,6 +800,7 @@ Lleva candado la tabla que guarda historia o una identidad que no vuelve, y que 
 | `llamada_mesero` | Cuándo llamó la mesa y quién la atendió |
 | `duda_mesa` | Los avisos de «No lo conozco»; se resuelven, no se quitan |
 | `baja_restaurante` | Cuándo se dio de baja y cuándo se volvió a abrir; una baja se deshace, no se quita |
+| `aceptacion_terminos` | Quién aceptó qué versión de los términos y cuándo: es la prueba del contrato. Además, ninguna se cambia (§2.13) |
 
 **Sólo contra el vaciado**
 
@@ -848,6 +883,7 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 - **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
 - **A qué hora se queda**, como la de cada paso: la de cada platillo (`item_orden.agregado_en`, T-4.132) dice qué pasó y no de quién. Mientras la persona tenga su apodo, sale en su copia.
 - **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.
+- **Los términos que aceptó un dueño también se quedan** (`aceptacion_terminos`, AC-49.22): es la prueba del contrato, dura 10 años y sólo lleva su cuenta. El comando dice cuáles y la frase para contestarle.
 - **Lo que no alcanza:** lo que otra persona haya escrito de ella en su propia nota (se vacía sola a los 30 días) y los respaldos, donde sigue hasta 30 días. Por eso se vuelve a quitar después de restaurar uno (`deploy/README.md`, «Después de restaurar una copia»).
 
 **La puerta de las notas** ([ADR-026](../mvp/adr/ADR-026-una-nota-se-vacia-nunca-se-escribe.md), migración `0027`). `SET LOCAL carta.vaciar_notas = 'si'` deja pasar, hasta el final de esa transacción, un solo cambio de un ítem confirmado: `notas` de algo a `NULL`, con las demás columnas iguales. Otra nota, el precio, la cantidad, el estado, un ítem nuevo o un borrado se rechazan igual con ella abierta. Es otra puerta que la de §5.1: con ésta no se borra nada, y con aquélla no se vacía una nota. La abre sólo `app/services/derechos.py`, y lo vigila `tests/unit/test_derechos_vigilancia.py`, también si otro módulo llama a lo que la abre. Tiene los mismos límites: con `SET` a secas se cierra al usarla, y es contra los descuidos, no contra quien tiene la contraseña de la base.
@@ -888,6 +924,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `foto_por_borrar` (T-4.44) | lo que tarde en borrarse su archivo; se va antes si alguien vuelve a usarlo | `borrar_pendientes` |
 | un restaurante dado de baja (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)) | todo se queda, apagado y sin plazo. El único que se dice es el del PDF de la carta, a los 90 días como mucho. Las purgas por antigüedad de esta tabla lo alcanzan igual que a uno abierto | el borrado es la etapa 2, que espera al abogado |
 | `baja_restaurante` (T-4.47) | sin purga: una fila de ids y horas por baja | — |
+| `aceptacion_terminos` (T-4.116, AC-49.21) | 10 años, también con el restaurante dado de baja, si la persona deja de ser dueña o si pide que se quiten sus datos. **Desde cuándo se cuentan lo dice la hoja para legal** (`docs/legal/hoja-para-revisar.md`): si es desde que acepta, la primera no los cumple antes de 2037 | sin purga todavía: la crea quien la necesite, con la puerta de §5.1. Está en `docs/legal/LEEME.md`, «Con fecha» |
 | `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
 | `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22). **Al cambiar `AVISOS_LLAVE`,** las de antes se quedan, sin que Carta les escriba, hasta que esa persona conecte uno nuevo, las quite o salga desde ese teléfono; con la llave anterior de vuelta, reciben otra vez | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
 | `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |

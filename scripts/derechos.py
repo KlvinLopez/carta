@@ -54,7 +54,8 @@ except ValidationError as error:
         "El comando las toma del servicio donde corre (05 §11)."
     ) from None
 
-from app.services import derechos  # noqa: E402
+from app.core.markdown_legal import ErrorTexto  # noqa: E402
+from app.services import aceptaciones, derechos  # noqa: E402
 from app.services.analitica import dia_del_restaurante, zona_de  # noqa: E402
 from app.services.derechos import (  # noqa: E402
     Aparato,
@@ -68,6 +69,7 @@ from app.services.derechos import (  # noqa: E402
     Numero,
     Rechazo,
     SuRestaurante,
+    TerminosAceptados,
 )
 
 PALABRA = "QUITAR"
@@ -243,6 +245,10 @@ def _del_contacto(r: SuRestaurante) -> list[str]:
     return []
 
 
+def _acepto(t: TerminosAceptados) -> str:
+    return f"aceptó la versión {t.version} para «{t.restaurante}» el {_dia(t.dia)}"
+
+
 def _dueno(f: FichaDueno) -> list[str]:
     return [
         *_renglon("Nombre", f.nombre or "ninguno"),
@@ -251,6 +257,7 @@ def _dueno(f: FichaDueno) -> list[str]:
         *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
         *_renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
         *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
+        *_renglon("Términos", "; ".join(map(_acepto, f.aceptaciones)) or "no ha aceptado"),
         *_aparatos(f.aparatos),
         *_renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
         *(
@@ -427,7 +434,8 @@ async def _quitar(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
             return _antes_de_quitar(ficha, numero, aparatos)
         hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
         a.quiza = QUIZA_SE_QUITO
-        return _lo_hecho(await derechos.quitar(sesion, numero, hoy=hoy, aparatos=aparatos))
+        hecho = await derechos.quitar(sesion, numero, hoy=hoy, aparatos=aparatos)
+    return [*_lo_hecho(hecho), *_lo_que_se_conserva(hecho.aceptaciones)]
 
 
 def _los_pedidos(a: argparse.Namespace, numero: Numero) -> tuple[str, ...]:
@@ -458,6 +466,11 @@ def _antes_de_quitar(ficha: Ficha, numero: Numero, aparatos: Sequence[str]) -> l
                 "Antes borra su usuario en Firebase y espera una hora: hasta entonces su sesión sigue "
                 "viva y volvería a crear su cuenta."
             )
+            if ficha.aceptaciones:
+                lineas.append(
+                    "Los términos que aceptó se quedan, sin su nombre. Al quitarlo te doy la frase para "
+                    "decírselo."
+                )
         elif isinstance(ficha, FichaPersonal):
             lineas += [linea for aviso in ficha.avisos for linea in _partido(aviso)]
         if not isinstance(ficha, FichaComensal) and ficha.aparatos.se_pueden_incluir:
@@ -532,6 +545,33 @@ def _lo_hecho(hecho: derechos.Quitado) -> list[str]:
         "quitar lo mismo si un día se restaura una copia de antes:",
         "",
         hecho.para_guardar,
+    ]
+
+
+def _lo_que_se_conserva(aceptadas: Sequence[TerminosAceptados]) -> list[str]:
+    """Con qué contestarle a un dueño (AC-49.22). Ya se quitó: si la frase no se puede leer, se dice y
+    nada más."""
+    if not aceptadas:
+        return []
+    hasta = max(aceptaciones.se_guarda_hasta(t.dia) for t in aceptadas)
+    try:
+        frase = [
+            "En el mensaje C, usa esta frase donde dice «Se conserva»:",
+            "",
+            aceptaciones.frase_de_lo_que_se_conserva(hasta),
+        ]
+    except (ErrorTexto, OSError, UnicodeError):
+        frase = [
+            f"Se conservan hasta el {_dia(hasta)}. La frase para decírselo no se pudo leer: avisa a la "
+            "maestra antes de contestarle."
+        ]
+    return [
+        "",
+        "Se quedan los términos que aceptó, sin su nombre:",
+        "",
+        *(linea for t in aceptadas for linea in _partido(_acepto(t), inicio="  ", sangria=4)),
+        "",
+        *frase,
     ]
 
 

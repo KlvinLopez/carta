@@ -643,6 +643,7 @@ CAMPOS = {
             "variante_entrada",  # T-4.22, 03 §2.6
             "mesas_sin_movimiento",  # T-4.55, 03 §2.4
             "enlace_personal",  # T-4.39
+            "terminos",  # T-4.116: sólo a su propietario y con los textos publicados
         },
         {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario", "enlace_personal"},
     ),

@@ -26,11 +26,12 @@ from tests.textos_pruebas import carpeta_legal, congelar_todo, de_produccion, po
 RAIZ = Path(__file__).resolve().parents[2]
 # Un archivo nuevo que lea los textos entra solo.
 LEE_LOS_TEXTOS = re.compile(
-    r"\b(textos_legales|paginas_legales|aviso_del_personal|textos_pruebas)\b"
+    r"\b(textos_legales|paginas_legales|aviso_del_personal|textos_pruebas|aceptaciones_pruebas)\b"
 )
 # Los que los nombran y no leen la carpeta desde este proceso.
 NO_LA_LEEN = {
     "tests/integration/test_comprobar_cabeceras.py",  # los sirve otro proceso
+    "tests/integration/test_derechos_equipo.py",  # sólo la fecha con letras
     "tests/integration/test_guia_del_reclamo.py",  # sólo los títulos de las páginas
     "tests/integration/test_textos_congelados.py",  # ésta
     "tests/unit/test_comprobar_cabeceras.py",  # sólo una constante
@@ -77,6 +78,7 @@ def test_con_todo_congelado_se_publican_y_se_arma_cada_pagina(
             assert paginas_legales.pagina(ruta, de_produccion()) is not None, (dias, ruta)
 
 
+@pytest.mark.timeout(240)  # medido: un minuto. Cortada a la mitad dejaría filas en la base
 def test_con_todo_congelado_las_pruebas_de_los_textos_siguen_en_verde(congelados: Path) -> None:
     leen = {
         archivo.relative_to(RAIZ).as_posix()
@@ -91,6 +93,6 @@ def test_con_todo_congelado_las_pruebas_de_los_textos_siguen_en_verde(congelados
         env={**os.environ, VARIABLE: str(congelados), "PYTHONPATH": str(RAIZ)},
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=220,
     )
     assert corrida.returncode == 0, corrida.stdout[-6000:] + corrida.stderr[-2000:]

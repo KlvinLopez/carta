@@ -115,6 +115,7 @@ SE_QUEDA: dict[str, dict[str, str]] = {
     "llamada_mesero": {"motivo": _LISTA},
     "marca_ciclo": {"paso autor": _LISTA},
     "movimiento_cargo": {"tipo": _LISTA},
+    "aceptacion_terminos": {"huella": "de un texto de Carta, igual para todos"},
 }
 # Sin nada que clasificar por columnas, y aun así miradas.
 DE_NADIE = {
@@ -125,6 +126,7 @@ DE_NADIE = {
 # Tablas que apuntan a una persona y conservan la fila: el id de alguien sin nombre no dice quién era.
 QUIEN_LO_HIZO = {
     "restaurante": "de qué cuenta es el correo comprobado: se vacía con él",
+    "aceptacion_terminos": "qué cuenta aceptó: es la prueba del contrato y se queda 10 años (AC-49.22)",
     "operador_restaurante": "qué cuentas administraron el restaurante; queda sin acceso",
     "importacion_menu": "qué cuenta la subió; caduca sola",
     "intento_aviso": "cuándo escribió un código o pidió una prueba; dura un día",

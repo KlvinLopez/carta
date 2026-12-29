@@ -73,6 +73,9 @@ FRASES = {
     "correo_de_reclamo": "Correo ya escrito para reclamar una foto o un texto",
     "correo_de_respuesta": "Correo ya escrito para que el restaurante conteste un reclamo",
     "correo_de_cambio": "Correo para cada dueño, 30 días antes de que cambien los términos",
+    "se_conserva_la_aceptacion": (
+        "En la respuesta a un dueño que pidió quitar sus datos, si aceptó los términos"
+    ),
 }
 # Las que van en un renglón de una pantalla o de una página: un párrafo cada una.
 FRASES_DE_UN_PARRAFO = (
@@ -83,6 +86,7 @@ FRASES_DE_UN_PARRAFO = (
     "anterior_sin_domicilio",
     "anterior_sin_lugar",
     "personal_sin_restaurante",
+    "se_conserva_la_aceptacion",
 )
 # Con qué se prueba, antes de publicar, que las demás frases se pueden leer.
 _DATOS_DE_PRUEBA = {

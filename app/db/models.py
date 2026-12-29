@@ -599,6 +599,32 @@ class BajaRestaurante(Base):
     )
 
 
+class AceptacionTerminos(Base):
+    """Que una persona aceptó una versión de los términos para un restaurante suyo (T-4.116, `0032`,
+    ADR-027 §6, 03 §2.13). Es la prueba de un contrato: la hora la pone la base aunque se mande otra,
+    ninguna fila se cambia y ninguna se borra. No guarda quién es la persona, sólo su cuenta."""
+
+    __tablename__ = "aceptacion_terminos"
+
+    restaurante_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurante.id", ondelete="RESTRICT"), primary_key=True
+    )
+    usuario_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("usuario.id", ondelete="RESTRICT"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA-256 del texto enseñado
+    aceptada_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_aceptacion_terminos_version"),
+        CheckConstraint("huella ~ '^[0-9a-f]{64}$'", name="ck_aceptacion_terminos_huella"),
+        Index("idx_aceptacion_terminos_usuario", "usuario_id"),
+    )
+
+
 class ComprobacionCorreo(Base):
     """Un correo que Carta manda a la dirección de un restaurante para comprobarla (T-4.58, `0019`,
     ADR-025 §7, 03 §2.10). Nunca guarda la dirección, sólo sus huellas. De aquí salen los topes, qué

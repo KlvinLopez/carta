@@ -82,7 +82,7 @@ Fuera de producción, un texto sin ninguna versión en vigor enseña la primera 
 
 ### 6. La aceptación
 
-Tabla `aceptacion_terminos` (migración `0028`, sólo de expansión): `restaurante_id`, `usuario_id`, `version`, `huella`, `aceptada_en`. La hora la pone la base. `UNIQUE (restaurante_id, usuario_id, version)`: repetir no cambia la primera. Un disparador rechaza todo `UPDATE`; el borrado lleva el candado de 03 §5.1. Las dos llaves foráneas, `ON DELETE RESTRICT`. No avisa por ningún canal. **No guarda el nombre.**
+Tabla `aceptacion_terminos` (migración `0032`, sólo de expansión): `restaurante_id`, `usuario_id`, `version`, `huella`, `aceptada_en`. La hora la pone la base. `UNIQUE (restaurante_id, usuario_id, version)`: repetir no cambia la primera. Un disparador rechaza todo `UPDATE`; el borrado lleva el candado de 03 §5.1. Las dos llaves foráneas, `ON DELETE RESTRICT`. No avisa por ningún canal. **No guarda el nombre.**
 
 **Es por restaurante y por persona.** Por persona sola, al dejar alguien de ser dueño, su restaurante quedaría sin contrato.
 
