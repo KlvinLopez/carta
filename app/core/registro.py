@@ -19,6 +19,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.datos_legales import tachar_datos
 from app.core.webpush import tachar_destinos
 
 request_id_actual: ContextVar[str | None] = ContextVar("request_id_actual", default=None)
@@ -52,10 +53,27 @@ _ATRIBUTOS_ESTANDAR = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), Non
 }
 
 
+def _tachar(texto: str) -> str:
+    """Lo que no se escribe nunca: los datos de quien opera Carta (ADR-027 §3) y la dirección de un
+    teléfono."""
+    return tachar_destinos(tachar_datos(texto))
+
+
+def _limpio(valor: Any, hondo: int = 0) -> Any:
+    """Un `extra` tachado, también lo que traiga dentro de una lista o un diccionario."""
+    if isinstance(valor, str):
+        return _tachar(valor)
+    if hondo < 5 and isinstance(valor, dict):
+        return {_limpio(k, hondo + 1): _limpio(v, hondo + 1) for k, v in valor.items()}
+    if hondo < 5 and isinstance(valor, (list, tuple)):
+        return [_limpio(v, hondo + 1) for v in valor]
+    return valor
+
+
 def _seguro(valor: object) -> str:
     """`default` de `json.dumps`: un valor que no se serializa jamás tira la línea."""
     try:
-        return tachar_destinos(str(valor))
+        return _tachar(str(valor))
     except Exception:
         return repr(type(valor))
 
@@ -72,15 +90,15 @@ class FormateadorJson(logging.Formatter):
             "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
             "nivel": record.levelname,
             "logger": record.name,
-            "mensaje": tachar_destinos(record.getMessage()),
+            "mensaje": _tachar(record.getMessage()),
             "request_id": getattr(record, "request_id", None) or request_id_actual.get(),
         }
         for clave, valor in vars(record).items():
             if clave in CAMPOS_EXTRA or (clave not in _ATRIBUTOS_ESTANDAR and clave not in datos):
                 # La dirección de un teléfono también puede venir aquí: `ruta` la escribe quien pide.
-                datos[clave] = tachar_destinos(valor) if isinstance(valor, str) else valor
+                datos[clave] = _limpio(valor)
         if record.exc_info:
-            datos["excepcion"] = tachar_destinos(self.formatException(record.exc_info))
+            datos["excepcion"] = _tachar(self.formatException(record.exc_info))
         try:
             return json.dumps(datos, ensure_ascii=False, default=_seguro)
         except Exception as error:
@@ -90,7 +108,7 @@ class FormateadorJson(logging.Formatter):
                 "logger": datos["logger"],
                 "mensaje": datos["mensaje"],
                 "request_id": datos["request_id"],
-                "error_formato": f"{type(error).__name__}: {error}",
+                "error_formato": _tachar(f"{type(error).__name__}: {error}"),
             }
             return json.dumps(minimo, ensure_ascii=False, default=_seguro)
 

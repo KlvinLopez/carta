@@ -35,6 +35,19 @@ from docx.shared import Cm, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
+from app.core.markdown_legal import (
+    EN_LINEA,
+    MARCADOR,
+    MARCADOR_ENTERO,
+    Bloque,
+    ErrorTexto,
+    leer_bloques,
+    visible,
+)
+
+# Lo que no vale: del lector (con su archivo y su línea) o de lo que se le pidió al script.
+ErrorPaquete = ErrorTexto
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -78,82 +91,6 @@ PAQUETE = "carta-paquete-legal"
 VINO = RGBColor(0x4F, 0x17, 0x28)
 FONDO_ENCABEZADO = "F3ECE2"
 ANCHO_UTIL_CM = 21.59 - 2 * 2.3  # hoja carta, menos los márgenes
-
-MARCADOR = re.compile(r"\[([A-ZÁÉÍÓÚÑ]+(?: [A-ZÁÉÍÓÚÑ]+)*)\](?!\()")
-MARCADOR_ENTERO = re.compile(r"(\[[A-ZÁÉÍÓÚÑ]+(?: [A-ZÁÉÍÓÚÑ]+)*\](?!\())")
-EN_LINEA = re.compile(
-    r"\*\*(?P<negrita>.+?)\*\*|\[(?P<enlace>[^\]]+)\]\((?P<destino>[^)\s]+)\)|`(?P<codigo>[^`]+)`"
-)
-SEPARADOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+")
-SIN_SOPORTE = re.compile(r"^(?:```|~~~|#{4,}\s|\s+[-*]\s|\s+\d+\.\s|!\[|<|\*\s|---+$)")
-
-
-class ErrorPaquete(Exception):
-    """Algo no vale; el mensaje se le enseña a quien corre el script."""
-
-
-# ── El Markdown ─────────────────────────────────────────────────────────────────────────────────
-
-
-@dataclass(frozen=True)
-class Bloque:
-    tipo: str  # titulo, parrafo, vineta, numero, cita o tabla
-    texto: str = ""
-    nivel: int = 0  # del título; en `numero`, 1 si empieza una lista
-    filas: tuple[tuple[str, ...], ...] = ()
-
-
-def celdas(linea: str) -> tuple[str, ...]:
-    return tuple(c.strip() for c in linea.strip().strip("|").split("|"))
-
-
-def leer_bloques(markdown: str, nombre: str) -> Iterator[Bloque]:
-    lineas = markdown.splitlines()
-    i = 0
-    esperado = 1  # el número que sigue en la lista abierta
-    while i < len(lineas):
-        linea = lineas[i].rstrip()
-        i += 1
-        if not linea:
-            continue
-        if SIN_SOPORTE.match(linea):
-            raise ErrorPaquete(f"{nombre}, línea {i}: el script no sabe escribir «{linea[:40]}»")
-        numero = re.match(r"(\d+)\.\s+(.*)", linea)
-        if numero:
-            # Los textos se citan por número: uno saltado en el `.md` saldría distinto en Word.
-            if int(numero[1]) == 1:
-                esperado = 1
-            elif int(numero[1]) != esperado:
-                raise ErrorPaquete(f"{nombre}, línea {i}: se esperaba el punto {esperado}")
-            yield Bloque("numero", numero[2], nivel=1 if esperado == 1 else 0)
-            esperado += 1
-            continue
-        esperado = 1
-        titulo = re.match(r"(#{1,3})\s+(.*)", linea)
-        if titulo:
-            yield Bloque("titulo", titulo[2], nivel=len(titulo[1]))
-        elif linea.startswith("- "):
-            yield Bloque("vineta", linea[2:].strip())
-        elif linea.startswith(">"):
-            if texto := linea[1:].strip():
-                yield Bloque("cita", texto)
-        elif linea.startswith("|"):
-            tabla = [linea]
-            while i < len(lineas) and lineas[i].startswith("|"):
-                tabla.append(lineas[i].rstrip())
-                i += 1
-            if len(tabla) < 3 or not SEPARADOR.fullmatch(tabla[1]):
-                raise ErrorPaquete(f"{nombre}, línea {i}: una tabla sin encabezado o sin filas")
-            filas = tuple(celdas(f) for k, f in enumerate(tabla) if k != 1)
-            if len({len(f) for f in filas}) != 1:
-                raise ErrorPaquete(f"{nombre}, línea {i}: una fila con otro número de columnas")
-            yield Bloque("tabla", filas=filas)
-        else:
-            yield Bloque("parrafo", linea)
-
-
-# ── El Word ─────────────────────────────────────────────────────────────────────────────────────
-
 
 @dataclass(frozen=True)
 class Formato:
@@ -382,13 +319,6 @@ class Escritor:
                 self.escribir_en(parrafo, texto, Formato(negrita=k == 0, tamano=9.5))
         if en_blanco:
             self.doc.add_paragraph().paragraph_format.space_after = Pt(4)
-
-
-def visible(texto: str) -> str:
-    """Lo que se lee, sin los signos del Markdown ni la dirección de los enlaces."""
-    return EN_LINEA.sub(
-        lambda p: visible(p["negrita"]) if p["negrita"] else p["enlace"] or p["codigo"], texto
-    )
 
 
 def repartir_ancho(filas: tuple[tuple[str, ...], ...]) -> list[float]:
