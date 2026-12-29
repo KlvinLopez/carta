@@ -15,13 +15,12 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import textos_legales
 from app.core.paginas_legales import HOJAS
-from app.db.models import CategoriaMenu, FotoPorBorrar, Platillo, Restaurante
+from app.db.models import CategoriaMenu, FotoPorBorrar, Mesa, Platillo, Restaurante
 from app.services.assets import AlmacenLocal
 from app.services.cache_menu import cache_menu
 from app.services.fotos_sin_uso import PLAZO_DIAS
@@ -59,7 +58,7 @@ def _sentencia(paso: int, empieza: str, **cambios: str) -> str:
         marca = "la-ceiba" if hueco == "slug" else f"<{hueco}>"
         assert sql.count(marca) == 1
         sql = sql.replace(marca, valor)
-    assert "<" not in sql
+    assert not re.search(r"'<[a-zó ]+>'", sql)
     return sql.replace(PUBLICO, URL_FOTOS_PRUEBAS + "/")
 
 
@@ -91,11 +90,10 @@ class Reclamo:
     async def lista(self, slug: str | None = None) -> list[dict[str, Any]]:
         return await self.pega(_sentencia(2, "WITH buscado", slug=slug or self.restaurante.slug))
 
-    async def quita(self, grande: str, chica: str) -> dict[str, list[str]]:
+    async def quita(self, direccion: str) -> dict[str, list[str]]:
         """El paso 4 de una foto: qué contestó, por renglón."""
         dicho: dict[str, list[str]] = {}
-        sentencia = _sentencia(4, "WITH reclamada", grande=grande, chica=chica)
-        for fila in await self.pega(sentencia):
+        for fila in await self.pega(_sentencia(4, "WITH pedida", dirección=direccion)):
             dicho.setdefault(fila["que"], []).append(fila["cual"])
         return dicho
 
@@ -162,12 +160,16 @@ async def test_quitar_una_foto_de_principio_a_fin_y_regresarla(
     copia = (reclamo.almacen.raiz / "privado" / flan["original"]).read_bytes()
 
     # Paso 4: se va del menú, también del platillo de baja; el otro sigue igual.
-    dicho = await reclamo.quita(flan["grande"], flan["chica"])
+    dicho = await reclamo.quita(flan["grande"])
     assert dicho == {
         "la quité del platillo": ["Flan", "Flan de temporada"],
         "borra de carta-publico": sorted(map(reclamo.clave, (flan["grande"], flan["chica"]))),
         "borra de carta-privado": sorted((flan["original"], gemelo["original"])),
     }
+    # ¿Lo interrumpieron? Repetida, contesta otra vez qué borrar, y ya no quita nada.
+    borrar = {que: cuales for que, cuales in dicho.items() if que.startswith("borra")}
+    assert await reclamo.quita(flan["grande"]) == borrar
+    assert await reclamo.quita(flan["chica"]) == borrar
     menu = await _menu(cliente, restaurante)
     assert menu["Flan"]["imagen_tipo"] == "ilustracion_categoria"
     assert menu["Flan"]["foto_thumb_url"] is None and menu["Flan"]["foto_detalle_url"] is None
@@ -210,19 +212,23 @@ async def test_repetir_el_paso_4_no_toca_la_foto_nueva(
         await _subir(cliente, platillo.id, img.jpeg(800, 600), cabecera_operador)
     ).status_code == 200
     (reclamada,) = [f for f in await reclamo.lista() if f["que"] == "platillo"]
-    primera = await reclamo.quita(reclamada["grande"], reclamada["chica"])
-    assert primera["la quité del platillo"] == [platillo.nombre]
+    primera = await reclamo.quita(reclamada["grande"])
+    assert primera.pop("la quité del platillo") == [platillo.nombre]
     otra = img.jpeg(800, 600, calidad=60)
     assert (await _subir(cliente, platillo.id, otra, cabecera_operador)).status_code == 200
     (nueva,) = [f for f in await reclamo.lista() if f["que"] == "platillo"]
     assert nueva["grande"] not in (None, reclamada["grande"])
 
-    segunda = await reclamo.quita(reclamada["grande"], reclamada["chica"])
-    assert segunda.keys() == {"borra de carta-publico"}  # los dos de la reclamada, otra vez
-    assert segunda["borra de carta-publico"] == primera["borra de carta-publico"]
+    assert await reclamo.quita(reclamada["grande"]) == primera  # sólo los archivos de la reclamada
     assert [f for f in await reclamo.lista() if f["que"] == "platillo"] == [nueva]
     en_espera = set(await reclamo.sesion.scalars(select(FotoPorBorrar.clave)))
     assert not en_espera & {reclamo.clave(nueva["grande"]), reclamo.clave(nueva["chica"])}
+
+    # Y si volvió a subir la reclamada, que tiene la misma dirección, la quita otra vez.
+    misma = img.jpeg(800, 600)
+    assert (await _subir(cliente, platillo.id, misma, cabecera_operador)).status_code == 200
+    de_nuevo = await reclamo.quita(reclamada["grande"])
+    assert de_nuevo == {"la quité del platillo": [platillo.nombre], **primera}
 
 
 @pytest.mark.parametrize("cual", ["grande", "chica"])
@@ -256,7 +262,8 @@ async def test_la_foto_se_va_tambien_del_logo_de_cualquier_restaurante(
         assert logos == {restaurante.nombre: foto[cual], "El Ajeno": foto[cual] + "?v=2"}
         assert [f["grande"] for f in filas if f["que"] == "platillo"] == [foto["grande"]]
 
-    dicho = await reclamo.quita(foto["grande"], foto["chica"])
+    # Reclamado el logo, su dirección basta: la quita también del platillo.
+    dicho = await reclamo.quita(foto[cual])
     assert dicho["la quité del platillo"] == [platillo.nombre]
     assert sorted(dicho["la quité del logo de"]) == sorted(["El Ajeno", restaurante.nombre])
     for fila in (ajeno, aparte, restaurante):
@@ -289,18 +296,37 @@ async def test_la_que_el_restaurante_ya_quito_se_encuentra_y_se_borra_igual(
     (original,) = [f["original"] for f in viejas if f["original"]]
     # Con la hora, las tres de una foto se reconocen entre las de otras.
     assert all(re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", f["nombre"]) for f in viejas)
-    # La `grande` es la de los números más grandes al final del nombre.
-    medidas = {f: int(re.findall(r"-(\d+)x\d+\.webp$", f)[0]) for f in publicas}
-    chica, grande = sorted(publicas, key=medidas.__getitem__)
-    assert grande == foto["foto_detalle_url"]
 
-    dicho = await reclamo.quita(grande, chica)
-    assert dicho["la quité del logo de"] == ["El Ajeno"] and "la quité del platillo" not in dicho
+    # El paso 4, dos veces: una con cada imagen.
+    dichos = {direccion: await reclamo.quita(direccion) for direccion in publicas}
+    assert dichos == {
+        foto["foto_detalle_url"]: {
+            "borra de carta-publico": [reclamo.clave(foto["foto_detalle_url"])]
+        },
+        foto["foto_thumb_url"]: {
+            "la quité del logo de": ["El Ajeno"],
+            "borra de carta-publico": [reclamo.clave(foto["foto_thumb_url"])],
+        },
+    }
     await reclamo.sesion.refresh(ajeno)
     assert ajeno.logo_url is None
-    reclamo.borra_lo_dicho(dicho)
+    for dicho in dichos.values():
+        reclamo.borra_lo_dicho(dicho)
     reclamo.borra("privado", original)  # la que se apuntó en el paso 2
     assert reclamo.quedan() == 0
+
+
+async def test_un_logo_con_una_foto_que_ningun_renglon_nombra(
+    reclamo: Reclamo, restaurante: Restaurante
+) -> None:
+    """Cuando el platillo la dejó hace más de 35 días y sólo el logo la conserva."""
+    clave = f"platillos/{restaurante.id}/{'ab' * 16}-960x720.webp"
+    restaurante.logo_url = f"{URL_FOTOS_PRUEBAS}/{clave}?v=2"
+    await reclamo.sesion.commit()
+    assert await reclamo.quita(f"{URL_FOTOS_PRUEBAS}/{clave}") == {
+        "la quité del logo de": [restaurante.nombre],
+        "borra de carta-publico": [clave],
+    }
 
 
 async def test_un_logo_de_otro_sitio_y_una_descripcion(
@@ -348,45 +374,105 @@ async def test_un_logo_de_otro_sitio_y_una_descripcion(
     assert await reclamo.pega(quitar_logo) and await reclamo.pega(quitar_texto)
 
 
-async def test_una_direccion_mal_copiada_no_quita_nada(
+async def test_una_direccion_mal_copiada_no_quita_nada_y_lo_dice(
+    cliente: AsyncClient,
+    reclamo: Reclamo,
+    platillo: Platillo,
+    fabrica_restaurante: Fabrica,
+    cabecera_operador: dict[str, str],
+) -> None:
+    """Con «listo» o con la mitad quitada, el paso 5 borraría un archivo que el menú todavía usa."""
+    assert (
+        await _subir(cliente, platillo.id, img.jpeg(800, 600), cabecera_operador)
+    ).status_code == 200
+    (foto,) = [f for f in await reclamo.lista() if f["que"] == "platillo"]
+    ajeno: Restaurante = await fabrica_restaurante(logo_url=foto["grande"])
+    antes = await reclamo.lista()
+    for mala in (
+        foto["grande"][:-1],
+        foto["grande"].replace("-800x600", ""),
+        foto["grande"].replace(str(platillo.restaurante_id), str(ajeno.id)),
+        foto["grande"] + " ",
+        foto["original"],
+        "https://ejemplo.mx/foto.webp",
+        "",
+    ):
+        assert await reclamo.quita(mala) == {
+            "no quité nada": ["esa dirección no está en la lista del paso 2"]
+        }, mala
+    assert await reclamo.lista() == antes
+    assert await reclamo.sesion.scalar(select(func.count()).select_from(FotoPorBorrar)) == 0
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [(" ", ""), ("\n", ""), ('"', ""), ("<", ""), ("", "?v=2"), ("", "#x"), ("", "?v=2 ")],
+)
+async def test_con_algo_de_mas_en_la_direccion_quita_la_foto_entera(
+    cliente: AsyncClient,
+    reclamo: Reclamo,
+    platillo: Platillo,
+    fabrica_restaurante: Fabrica,
+    cabecera_operador: dict[str, str],
+    antes: str,
+    despues: str,
+) -> None:
+    """Si el platillo se busca de una forma y el logo de otra, la quita sólo del logo y manda a borrar
+    un archivo que el menú todavía usa."""
+    assert (
+        await _subir(cliente, platillo.id, img.jpeg(800, 600), cabecera_operador)
+    ).status_code == 200
+    (foto,) = [f for f in await reclamo.lista() if f["que"] == "platillo"]
+    await fabrica_restaurante(nombre="El Ajeno", logo_url=foto["grande"])
+    await reclamo.sesion.commit()
+    dicho = await reclamo.quita(antes + foto["grande"] + despues)
+    assert dicho["la quité del platillo"] == [platillo.nombre]
+    assert dicho["la quité del logo de"] == ["El Ajeno"]
+    assert len(dicho["borra de carta-publico"]) == 2
+    sin_esquema = foto["chica"].removeprefix("https://")
+    assert (await reclamo.quita(sin_esquema)).keys() == {
+        *("borra de carta-publico", "borra de carta-privado")
+    }
+
+
+async def test_con_la_de_otro_platillo_contesta_su_nombre_y_se_puede_regresar(
     cliente: AsyncClient,
     reclamo: Reclamo,
     platillo: Platillo,
     cabecera_operador: dict[str, str],
 ) -> None:
-    """La base la rechaza entera: ni a medias, ni «listo» con algo sin quitar."""
+    """Eso no lo puede notar la sentencia: lo nota quien lee, y el original sigue ahí."""
     assert (
         await _subir(cliente, platillo.id, img.jpeg(800, 600), cabecera_operador)
     ).status_code == 200
-    slug = reclamo.restaurante.slug
-    (foto,) = [f for f in await reclamo.lista(slug) if f["que"] == "platillo"]
-    for grande, chica in (
-        (foto["grande"], ""),
-        (foto["grande"], "https://ejemplo.mx/foto.webp"),
-        (foto["grande"], foto["original"]),
-    ):
-        with pytest.raises(DBAPIError):
-            await reclamo.quita(grande, chica)
-        await reclamo.sesion.rollback()
-    assert [f for f in await reclamo.lista(slug) if f["que"] == "platillo"] == [foto]
-
-    # Cambiadas de lugar, o la misma dos veces, son la misma foto: se quita y dice todos sus archivos.
-    todo = {reclamo.clave(foto["grande"]), reclamo.clave(foto["chica"])}
-    al_reves = await reclamo.quita(foto["chica"], foto["grande"])
-    assert len(al_reves["la quité del platillo"]) == 1
-    assert set(al_reves["borra de carta-publico"]) == todo
-    assert al_reves["borra de carta-privado"] == [foto["original"]]
+    (foto,) = [f for f in await reclamo.lista() if f["que"] == "platillo"]
+    dicho = await reclamo.quita(foto["grande"])
+    assert dicho["la quité del platillo"] == [platillo.nombre]
+    (original,) = dicho["borra de carta-privado"]
+    copia = (reclamo.almacen.raiz / "privado" / original).read_bytes()
+    assert (await _subir(cliente, platillo.id, copia, cabecera_operador)).status_code == 200
+    assert [f for f in await reclamo.lista() if f["que"] == "platillo"] == [foto]
 
 
-async def test_como_saber_el_nombre_del_restaurante_en_el_enlace(reclamo: Reclamo) -> None:
-    filas = await reclamo.pega(_sentencia(2, "SELECT nombre, slug"))
+async def test_como_encontrar_el_restaurante_y_abrir_su_menu(
+    reclamo: Reclamo, fabrica_restaurante: Fabrica, fabrica_mesa: Fabrica, mesa: Mesa
+) -> None:
+    await fabrica_mesa(reclamo.restaurante, numero=99, activa=False)
+    sin_mesas: Restaurante = await fabrica_restaurante()
+    filas = {f["slug"]: f for f in await reclamo.pega(_sentencia(2, "SELECT nombre, slug"))}
     suyo = reclamo.restaurante
-    assert {"nombre": suyo.nombre, "slug": suyo.slug, "id": str(suyo.id)} in filas
+    assert filas[suyo.slug] == {
+        "nombre": suyo.nombre,
+        "slug": suyo.slug,
+        "id": str(suyo.id),
+        "menu": f"https://carta.cooking/m/{mesa.codigo_publico}",
+    }
+    assert filas[sin_mesas.slug]["menu"] is None
 
 
 def test_lo_que_la_guia_cita_existe() -> None:
     guia = _guia()
-    assert f"se borran solas a los {PLAZO_DIAS} días" in guia
+    assert f"Se borran solas a los {PLAZO_DIAS} días" in guia
     assert f"para que Carta los borre a los {PLAZO_DIAS} días" in guia
     railway = (RAIZ / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
     assert f"R2_URL_PUBLICA={PUBLICO.rstrip('/')}\n" in railway
@@ -426,8 +512,7 @@ def test_lo_que_la_guia_cita_existe() -> None:
 def test_la_guia_nunca_pide_pegar_en_sql_algo_del_reclamo() -> None:
     """Con un apóstrofo, lo que escribió otra persona cambiaría la sentencia (T-4.108)."""
     assert not re.findall(r"'<[^>]+>'", _paso(2))
-    # Las dos direcciones las hizo Carta. Un logo o un texto los escribió alguien: de ésos, su código.
-    huecos = set(re.findall(r"'<[^>]+>'", _paso(4)))
-    assert huecos == {"'<grande>'", "'<chica>'", "'<código>'"}
+    # La dirección de una foto la hizo Carta. Un logo o un texto los escribió alguien: su código.
+    assert set(re.findall(r"'<[^>]+>'", _paso(4))) == {"'<dirección>'", "'<código>'"}
     assert "**Nunca pegues ahí algo que venga del correo.**" in _paso(2)
     assert "**no lo del correo**" in _paso(4)

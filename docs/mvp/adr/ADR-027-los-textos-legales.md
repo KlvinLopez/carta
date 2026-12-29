@@ -44,7 +44,7 @@ El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De
 
 `LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR` (ciudad y estado, para `terminos.md` §15) y `LEGAL_PUBLICAR`, que sólo vale `si`. Las pone Calvin en Railway. Los tres datos, **sellados**: la API de Railway no los entrega y `scripts/railway.py` sólo dice si están puestos, no si valen. El interruptor no se sella: no es secreto, y así se puede leer. Si algo está mal lo dice el registro de la API, y se comprueba abriendo `/privacidad`.
 
-**Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó. Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
+**Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó **y** con la que se arman todas sus páginas y sus avisos cortos (T-4.113). Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
 
 Fuera de producción, un texto sin ninguna versión en vigor enseña la primera que va a empezar, con su número y su fecha: quien la acepta ahí queda con la huella de una que existe. Si no tiene ninguna congelada, sale la copia de trabajo con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
 
