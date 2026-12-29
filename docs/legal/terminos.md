@@ -72,7 +72,7 @@ Hoy Carta no cuesta. Si algún día tiene un precio, te lo diremos por escrito a
 
 1. **Tú puedes irte cuando quieras,** sin explicar por qué y sin costo. El propietario da de baja el restaurante en Ajustes, con todas las mesas libres. Deja de atender en ese momento.
 2. **Nosotros podemos terminar el contrato** avisándote por escrito 30 días antes. Si no cumpliste estos términos y no lo corregiste, podemos terminarlo al vencer el plazo de la sección 8.
-3. **Tu carta te la llevas.** Desde el panel descargas categorías, platillos, descripciones, precios, alérgenos y etiquetas en un archivo que abre Excel, antes o después de la baja. Las fotos no van en el archivo: conserva tus originales.
+3. **Tu carta te la llevas.** Desde el panel descargas categorías, platillos, descripciones, precios, alérgenos, qué lleva cada platillo y etiquetas en un archivo que abre Excel, antes o después de la baja. Las fotos no van en el archivo: conserva tus originales.
 4. **Tus datos después de la baja.** Quedan guardados, sin usarse, y puedes volver a abrir el restaurante. Se borran solos el PDF de tu carta, a los 90 días de confirmarla o a los 30 de subirla si nadie la confirmó, y las fotos que quitaste o cambiaste, a los 35 días. Las de los platillos se quedan con ellos. Las copias de seguridad duran hasta 30 días. Para que quitemos los datos personales que queden, escríbenos: te contestamos en 20 días hábiles como máximo qué quitamos, qué tenemos que conservar, por qué y hasta cuándo.
 
 ## 12. De qué responde cada quien
