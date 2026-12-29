@@ -51,7 +51,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.enlaces import url_de_mesa
-from app.core.errores import ErrorCarta
+from app.core.errores import RETRY_AFTER_COLA_S, ErrorCarta, servicio_ocupado
 from app.schemas.mesa import MAX_MESAS_ACTIVAS
 
 log = logging.getLogger(__name__)
@@ -370,8 +370,8 @@ async def pdf_de_mesas(
         async with asyncio.timeout(ESPERA_TURNO_SEG):
             await semaforo.acquire()
     except TimeoutError:
-        raise ErrorCarta(
-            "SERVICIO_OCUPADO", "Se está generando otro PDF; inténtalo en un momento.", 503
+        raise servicio_ocupado(
+            "Se está generando otro PDF; inténtalo en un momento.", RETRY_AFTER_COLA_S
         ) from None
     try:
         logo = await _en_hilo(preparar_logo, crudo)

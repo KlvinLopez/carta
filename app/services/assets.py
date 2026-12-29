@@ -94,7 +94,7 @@ from PIL import Image, ImageCms, ImageOps
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
-from app.core.errores import ErrorCarta, mensaje_por_http
+from app.core.errores import RETRY_AFTER_COLA_S, ErrorCarta, mensaje_por_http, servicio_ocupado
 from app.core.metricas import metricas
 from app.db.models import Platillo, TipoImagen
 from app.services import fotos_sin_uso, menu, operadores
@@ -839,7 +839,7 @@ async def _procesar_en_cola(datos: bytes) -> FotoProcesada:
         async with asyncio.timeout(PLAZO_COLA_SEGUNDOS):
             await _semaforo.acquire()
     except TimeoutError as error:
-        raise ErrorCarta("SERVICIO_OCUPADO", MENSAJE_OCUPADO, 503) from error
+        raise servicio_ocupado(MENSAJE_OCUPADO, RETRY_AFTER_COLA_S) from error
     try:
         return await asyncio.to_thread(procesar_foto, datos)
     finally:

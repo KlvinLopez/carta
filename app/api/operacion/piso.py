@@ -76,7 +76,7 @@ router = APIRouter(route_class=RutaOp)
     summary="Entrar (o cambiar de persona) con PIN; cookie de 12 h",
     responses={
         **errores(401, 403, 404, 429),
-        **error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay muchas entradas con PIN a la vez."),
+        **error_503("`SERVICIO_OCUPADO`, con `Retry-After`: hay muchas entradas con PIN a la vez."),
     },
 )
 async def entrar(

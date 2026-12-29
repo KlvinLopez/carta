@@ -731,6 +731,7 @@ async def test_cola_de_argon2_llena_es_503_servicio_ocupado(
         espia.soltar.set()
     assert (alta.status_code, pin.status_code) == (503, 503)
     assert _codigo(alta) == _codigo(pin) == "SERVICIO_OCUPADO"
+    assert [r.headers["retry-after"] for r in (alta, pin)] == ["5", "5"]
     assert PIN not in alta.text + pin.text
     assert await sesion.scalar(select(func.count()).select_from(PersonalRestaurante)) == 1
 

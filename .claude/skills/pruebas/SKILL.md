@@ -239,7 +239,7 @@ uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o 
 
 **Una sentencia que alguien pega a mano** (T-4.113) se prueba con lo que de verdad se pega mal —un espacio o una comilla delante, cortada por el final, `?v=2`, la del renglón de al lado— cruzado con los estados de la base, y se pregunta una sola cosa: ¿manda a hacer algo sobre lo que todavía se usa? Con los casos sueltos estaba en verde y fallaban 36 de 270.
 
-Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
+Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6). **El bucle de asyncio es uno para toda la sesión:** quien le cambie el ejecutor lo repone en su `finally` (T-4.133). Una corrida cortada a media prueba deja datos confirmados en su base y después caen las que cuentan filas: vuelve a empezar con una base nueva.
 
 Desde una sesión de agente la suite entera no cabe en los 10 minutos de una llamada en primer plano: córrela en cuatro, `--parte 1/4` a `--parte 4/4` (juntas son todo, con sus grupos; T-4.115).
 

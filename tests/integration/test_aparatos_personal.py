@@ -37,7 +37,7 @@ from app.api.operacion.dependencias import aparato_autorizado
 from app.api.publico.limites import VentanaMovil
 from app.core import observabilidad
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, servicio_ocupado
 from app.core.seguridad import (
     COOKIE_APARATO,
     COOKIE_CODIGO_APARATO,
@@ -448,7 +448,7 @@ async def test_si_no_se_puede_armar_la_respuesta_el_codigo_queda_sin_aprobar(
     """Si no, el dueño lee un error con el aparato ya autorizado, y al repetir, que el código no sirve."""
 
     async def no_se_puede(*_: Any) -> Any:
-        raise ErrorCarta("SERVICIO_OCUPADO", "Ocupado.", 503)
+        raise servicio_ocupado("Ocupado.", 1)
 
     dueno = await _dueno(sesion, restaurante)
     pedido, espera = await _pedir_codigo(cliente, restaurante.slug)

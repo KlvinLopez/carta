@@ -78,7 +78,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errores import ErrorCarta, sqlstate_de
+from app.core.errores import ErrorCarta, servicio_ocupado, sqlstate_de
 from app.db.models import (
     CategoriaMenu,
     Comanda,
@@ -259,11 +259,8 @@ _turnos: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]
 
 
 def _ocupado() -> ErrorCarta:
-    return ErrorCarta(
-        "SERVICIO_OCUPADO",
-        "No pudimos calcular el resumen a tiempo; inténtalo en un momento.",
-        503,
-        cabeceras={"Retry-After": str(RETRY_AFTER_S)},
+    return servicio_ocupado(
+        "No pudimos calcular el resumen a tiempo; inténtalo en un momento.", RETRY_AFTER_S
     )
 
 

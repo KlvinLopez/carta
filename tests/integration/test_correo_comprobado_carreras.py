@@ -16,6 +16,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
+from app.core.firebase import obtener_verificador
 from app.db.models import (
     ComprobacionCorreo,
     OperadorRestaurante,
@@ -23,10 +24,19 @@ from app.db.models import (
     RolOperador,
     Usuario,
 )
+from app.main import app
 from app.services import alertas, bajas, correo_comprobado, operadores
 from app.services.alertas import ErrorCorreo
-from app.services.correo_comprobado import CANDADO_UNICO, Estado, Mandador, Situacion
+from app.services.correo_comprobado import (
+    CANDADO_UNICO,
+    Estado,
+    Mandador,
+    Situacion,
+    obtener_mandador,
+)
 from tests import carreras_pruebas  # `testigo` suelto lo tomaría pytest por una prueba
+from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
+from tests.avisos_pruebas import cliente_confirmado
 from tests.borrado_pruebas import borrado_fisico
 from tests.carreras_pruebas import conexion, corre, detenida, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
@@ -348,6 +358,34 @@ async def test_abrir_el_panel_no_espera_a_quien_tiene_el_restaurante(escena: Esc
         await t.s.rollback()
     await e.haz(e.abrir_el_panel)
     assert await e.recibe() == CUENTA
+
+
+@pytest.mark.ac("AC-45.2")
+async def test_el_503_del_correo_dice_cuanto_esperar(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = escena
+    monkeypatch.setattr(correo_comprobado, "PLAZO_CANDADO_MS", 200)
+    monkeypatch.setitem(app.dependency_overrides, obtener_mandador, lambda: e.mandador)
+    monkeypatch.setitem(
+        app.dependency_overrides, obtener_verificador, lambda: VERIFICADOR_DE_PRUEBA
+    )
+    async with e.mesa.fabrica() as s:
+        lupe = await s.scalar(select(Usuario.firebase_uid).where(Usuario.id == e.lupe))
+    assert lupe is not None
+    async with (
+        await cliente_confirmado() as cliente,
+        carreras_pruebas.testigo(e, TOMA_EL_RESTAURANTE, r=e.rid) as t,
+    ):
+        respuesta = await cliente.post(
+            f"/api/v1/admin/restaurantes/{e.rid}/correo/comprobacion",
+            headers=cabecera_de(lupe, correo=CUENTA),
+        )
+        await t.s.rollback()
+    assert respuesta.status_code == 503, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "3"
+    assert e.resend.llegaron == [] and await e.filas() == 0
 
 
 @pytest.mark.ac("AC-45.6")
