@@ -23,14 +23,14 @@ from uuid import UUID, uuid4
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, text, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta
 from app.core.firebase import obtener_verificador
-from app.db.models import OperadorRestaurante, Restaurante, RolOperador, Usuario
+from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
 from app.main import app
-from app.services import bajas, fotos_sin_uso, operadores
+from app.services import assets, bajas, fotos_sin_uso, operadores
 from app.services.assets import AlmacenLocal
 from app.services.cache_menu import cache_menu
 from app.services.correo_comprobado import obtener_mandador
@@ -40,7 +40,7 @@ from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
 from tests.avisos_pruebas import cliente_confirmado
 from tests.carreras_pruebas import corre, detenida, espera_a, sin_confirmar, terminan
 from tests.correo_pruebas import Resend
-from tests.integration.test_fotos_sin_uso import Local, _restaurante
+from tests.integration.test_fotos_sin_uso import UNA, Local, _restaurante
 
 Que = Callable[[AsyncSession], Coroutine[Any, Any, Any]]
 AFUERA = "https://img.pruebas/logo.png"
@@ -420,6 +420,61 @@ async def test_el_mismo_restaurante_guarda_dos_veces_a_la_vez(
         assert await terminan(primero, segundo) == [None, None]
     assert await e.guardado(suyo) == (None, slug)
     assert await e.anotadas() == {e.fotos[viejo.rid], e.fotos[tercero.rid]}
+
+
+@pytest.mark.parametrize("con_logo", [False, True], ids=["solo direccion", "con logo"])
+async def test_dos_que_piden_la_direccion_del_otro(escena: Escena, con_logo: bool) -> None:
+    """Cada uno marcó su fila y espera, en el índice único, la dirección que el otro está soltando. Ningún
+    orden de candados lo evita: quien pierde recibe un 409, no un 500, y no cambia nada.
+
+    El testigo hace de segundo: soltó la suya y pide la del primero cuando éste ya espera. Es el primero
+    quien descubre el abrazo, porque el testigo tarda más en buscarlo."""
+    e, (uno, dos, _) = escena, escena.r
+    await e.logos((uno, e.foto(uno)))
+    suyo, (_, la_del_otro) = await e.guardado(uno), await e.guardado(dos)
+    cambios = {"slug": la_del_otro, **({"logo_url": None} if con_logo else {})}
+    pide = text("UPDATE restaurante SET slug = :s WHERE id = :r")
+    async with carreras_pruebas.testigo(e, "SET LOCAL deadlock_timeout = '10s'") as t:
+        await t.s.execute(pide, {"s": nueva(), "r": dos.rid})
+        async with corre(e, e.cambia(uno, **cambios)) as a:
+            await espera_a(e, a.c, t)
+            with pytest.raises(IntegrityError):  # al deshacerse, el primero se queda con la suya
+                await t.s.execute(pide, {"s": suyo[1], "r": dos.rid})
+            (respuesta,) = await terminan(a)
+        await t.s.rollback()
+    assert codigo(respuesta) == "CONFLICTO" and respuesta.http == 409
+    assert await e.guardado(uno) == suyo
+    assert await e.anotadas() == set()
+
+
+async def test_subir_una_foto_mientras_se_deja_de_logo_y_cambia_la_direccion(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El original de esa foto ya estaba en la lista (la llave foránea no se pide) y la pública no: la
+    subida tomaba el archivo y después pedía la fila del restaurante, que tenía quien esperaba el archivo."""
+    e, x = escena, escena.r[0]
+    uno, dos = x.platillos[:2]
+    await x.subir(uno)
+    await x.quitar(uno)
+    await x.subir(dos)
+    assert {a.bucket for a in await x.pendientes()} == {"privado"}
+    async with x.fabrica() as s:
+        logo = await s.scalar(select(Platillo.foto_url).where(Platillo.id == dos))
+    await e.logos((x, logo))
+    slug = nueva()
+
+    async def sube(s: AsyncSession) -> None:
+        await assets.poner_foto(s, x.dueno, uno, x.rid, UNA, x.almacen)
+
+    deja = e.cambia(x, logo_url=None, slug=slug)
+    async with (
+        detenida(e, monkeypatch, fotos_sin_uso, "_anotar", deja) as a,
+        corre(e, sube) as b,
+    ):
+        await espera_a(e, b.c, a.c)
+        a.seguir.set()
+        assert await terminan(a, b) == [None, None]
+    assert await e.guardado(x) == (None, slug)
 
 
 async def test_si_el_logo_no_deja_de_cambiar_es_un_409_y_suelta_todo(

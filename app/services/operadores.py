@@ -26,7 +26,7 @@ from uuid import UUID
 
 from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -34,6 +34,7 @@ from app.core.errores import ErrorCarta
 from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
 from app.schemas.restaurante import SLUGS_RESERVADOS
 from app.services import fotos_sin_uso, sin_movimiento
+from app.services.orden import es_interbloqueo
 from app.services.permisos import ROLES_DUENO
 
 # Renovar `ultimo_login` en cada petición sería una escritura por petición.
@@ -42,7 +43,7 @@ LARGO_BASE_SLUG = 50  # deja sitio al sufijo dentro de los 60 de `RestauranteCre
 INTENTOS_SLUG = 5
 INTENTOS_LOGO = 3  # [supuesto] hace falta que alguien cambie el mismo logo en cada uno
 MENSAJE_SLUG_OCUPADO = "Esa dirección ya la usa otro restaurante; elige otra."
-MENSAJE_LOGO_EN_CAMBIO = "Alguien más está cambiando el logo. Inténtalo de nuevo en un momento."
+MENSAJE_OTRO_CAMBIO = "Alguien más está guardando un cambio. Inténtalo de nuevo en un momento."
 MENSAJE_TOPE_RESTAURANTES = "Ya tienes el máximo de restaurantes que permite una cuenta."
 
 
@@ -278,7 +279,7 @@ async def _tomar_con_el_dueno_del_logo(
             await punto.commit()  # las filas siguen tomadas hasta el `commit` de todo
             return
         await punto.rollback()
-    raise ErrorCarta("CONFLICTO", MENSAJE_LOGO_EN_CAMBIO, 409)
+    raise ErrorCarta("CONFLICTO", MENSAJE_OTRO_CAMBIO, 409)
 
 
 async def actualizar_restaurante(
@@ -320,6 +321,13 @@ async def actualizar_restaurante(
         await sesion.rollback()
         if _es_slug_repetido(error):
             raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409) from None
+        raise
+    except DBAPIError as error:
+        # Dos que piden a la vez la dirección que el otro tiene: cada uno ya marcó su fila y espera en
+        # el índice único la que el otro está soltando. No hay orden de candados que lo evite.
+        await sesion.rollback()
+        if es_interbloqueo(error):
+            raise ErrorCarta("CONFLICTO", MENSAJE_OTRO_CAMBIO, 409) from None
         raise
     await sesion.refresh(restaurante)
     return restaurante

@@ -251,9 +251,22 @@ async def _anotar(
 ) -> set[Archivo]:
     """Anota cada archivo como sin uso desde ahora, sin confirmar, y regresa los que el trabajo ya
     apartó para borrar. De a uno y en orden: así dos subidas nunca se esperan en círculo. Aun el que
-    está apartado queda bloqueado hasta el `commit`."""
+    está apartado queda bloqueado hasta el `commit`.
+
+    La fila del restaurante se toma **antes** que cualquier archivo, con el mismo candado que pide la
+    llave foránea. Ésa la toma al insertar, con el archivo ya en la mano, y ni la pide si el archivo ya
+    estaba en la lista: si a la vez alguien dejaba de logo una de esas fotos y cambiaba la dirección,
+    que cierra la fila hasta para las llaves foráneas, se esperaban entre sí (T-4.79)."""
     apartados: set[Archivo] = set()
-    for archivo in sorted(set(archivos)):
+    pedidos = sorted(set(archivos))
+    if not pedidos:
+        return apartados
+    await sesion.execute(
+        select(Restaurante.id)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    for archivo in pedidos:
         nueva = insert(FotoPorBorrar).values(
             bucket=archivo.bucket,
             clave=archivo.clave,
@@ -305,19 +318,11 @@ async def cambiar_de_archivos(
 async def dejar_logo(sesion: AsyncSession, logo_url: str | None) -> None:
     """En la transacción que cambia o quita el logo de un restaurante, y sin confirmarla: si el que
     deja era una foto de Carta, sus 35 días empiezan hoy. Va a nombre del restaurante de la carpeta,
-    que puede ser otro, si existe: la dirección se pegó a mano.
-
-    La fila de ese restaurante se toma **antes** de anotar, con el mismo candado que pide la llave
-    foránea. Ésa la toma al final de la sentencia, con la foto ya en la mano: si el dueño cambiaba a la
-    vez su dirección y dejaba la misma foto, se esperaban entre sí (T-4.79)."""
+    que puede ser otro, si existe: la dirección se pegó a mano."""
     archivo = archivo_del_logo(logo_url)
     if archivo is None:
         return
-    dueno = (
-        select(Restaurante.id)
-        .where(Restaurante.id == archivo.restaurante_id)
-        .with_for_update(read=True, key_share=True)
-    )
+    dueno = select(Restaurante.id).where(Restaurante.id == archivo.restaurante_id)
     if (restaurante_id := await sesion.scalar(dueno)) is not None:
         await _anotar(sesion, restaurante_id, [archivo])
 
