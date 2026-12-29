@@ -57,9 +57,20 @@ const CON_FORMA_DE_CREDENCIAL = [
   ['unas cifras de entrada', /cifras\W{1,4}\d{6}\b/i],
 ];
 
+/**
+ * Los tres datos de quien opera Carta que usa un guion que encienda los textos legales (ADR-027): inventados, y
+ * ningún registro los lleva (AC-49.7).
+ */
+export const DATOS_LEGALES_DE_PRUEBA = {
+  LEGAL_NOMBRE: 'Persona de Prueba Zzyzx',
+  LEGAL_DOMICILIO: 'Calle de Ejemplo 404, Colonia Inventada',
+  LEGAL_LUGAR: 'Ciudad Ficticia, Estado Imaginario',
+};
+
 /** Qué lleva el texto que no debe salir (sólo el nombre de cada cosa, nunca el valor). */
 export function loQueNoDebeSalir(texto, codigosDeMesa = []) {
   const hallado = CON_FORMA_DE_CREDENCIAL.filter(([, forma]) => forma.test(texto)).map(([nombre]) => nombre);
+  if (Object.values(DATOS_LEGALES_DE_PRUEBA).some((dato) => texto.includes(dato))) hallado.push('un dato legal');
   if (codigosDeMesa.some((codigo) => texto.includes(codigo))) hallado.push('el código de una mesa');
   return hallado;
 }

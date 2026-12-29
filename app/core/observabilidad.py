@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 from app import __version__
 from app.core.config import Settings
+from app.core.datos_legales import tachar_datos
 from app.core.errores import ErrorCarta
 from app.core.peticion import ruta_para_log
 from app.core.registro import etiquetas_actuales
@@ -74,9 +75,9 @@ def host_de_ingesta(dsn: str | None) -> str | None:
 
 
 def tachar_texto(texto: str) -> str:
-    """El texto sin direcciones de los servicios de avisos (AC-45.27) y sin palabras con la forma de un
-    código de mesa o de un secreto de llave."""
-    return _PALABRA_CODIGO.sub(TACHADO, tachar_destinos(texto))
+    """El texto sin los datos de quien opera Carta (ADR-027), sin direcciones de los servicios de
+    avisos (AC-45.27) y sin palabras con la forma de un código de mesa o de un secreto de llave."""
+    return _PALABRA_CODIGO.sub(TACHADO, tachar_destinos(tachar_datos(texto)))
 
 
 # Primeras líneas que traen el valor recibido: el de un parámetro que la base rechazó (asyncpg:
@@ -176,7 +177,8 @@ def _limpiar_mensaje(valor: Any, tipo: str | None = None) -> Any:
     cita de código. `tipo` es el de la excepción: el de un `KeyError` de un campo se queda."""
     if not isinstance(valor, str):
         return valor
-    linea = _primera_linea(valor)
+    # Los datos legales se tachan en el mensaje entero: cortar antes dejaría un domicilio a medias.
+    linea = _primera_linea(tachar_datos(valor))
     for patron in _VALOR_EN_LA_LINEA:
         linea = patron.sub(rf"\1 {VALOR}", linea)
     if not (tipo == "KeyError" and _CLAVE.fullmatch(linea)):

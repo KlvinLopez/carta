@@ -13,7 +13,14 @@ from pathlib import Path
 import pytest
 
 from app.core import seguridad
-from app.services import analitica, aparatos, derechos, fotos_sin_uso, purga_importaciones
+from app.services import (
+    aceptaciones,
+    analitica,
+    aparatos,
+    derechos,
+    fotos_sin_uso,
+    purga_importaciones,
+)
 
 RAIZ = Path(__file__).resolve().parents[2]
 LEGAL = RAIZ / "docs" / "legal"
@@ -79,6 +86,16 @@ def test_las_notas_duran_lo_que_dicen_los_textos() -> None:
     assert f"| **{dias} días** desde que se confirmó el pedido" in fila
     assert f"la nota, {dias} días" in inventario
     assert f"se borran solas a los {dias} días" in leer("hoja-para-revisar.md")
+
+
+@pytest.mark.ac("AC-49.21")
+def test_la_aceptacion_de_los_terminos_dura_lo_que_dicen_los_textos() -> None:
+    anios = f"{aceptaciones.ANIOS_QUE_SE_GUARDA} años"
+    assert f"Qué términos aceptaste se guarda {anios}" in AVISO
+    fila = next(
+        x for x in leer("inventario-de-datos.md").splitlines() if "`aceptacion_terminos`" in x
+    )
+    assert anios in fila
 
 
 def test_las_copias_de_seguridad_duran_lo_que_dicen_los_textos() -> None:

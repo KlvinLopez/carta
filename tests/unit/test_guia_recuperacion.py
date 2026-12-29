@@ -16,6 +16,7 @@ CITAN = [
     "scripts/dia_perdido.py",
     "deploy/recuperacion/que_se_perdio.sql",
     "deploy/recuperacion/carta_de_antes.sql",
+    "deploy/recuperacion/aceptaciones.sql",
     "deploy/railway/README.md",
     "docs/plan/05_Operacion.md",
     "docs/plan/perf/restauraciones.md",
@@ -288,7 +289,7 @@ def test_una_carta_de_antes_vacia_y_un_error_mandan_a_sitios_distintos() -> None
     assert "(¿no hay? Haz el 8 y díselo a la maestra)" in paso  # la puerta no se queda abierta
     assert "%s platillos" in _leer("scripts/restaurar.sh")
     (lista,) = re.findall(r"^En GitHub abre ese archivo.*$", SECCIONES["8.8"], re.M)
-    assert "¿`does not exist`? 8.12." in lista
+    assert "¿`does not exist`? Si es la de antes, 8.12." in lista
 
 
 @pytest.mark.ac("AC-47.15")

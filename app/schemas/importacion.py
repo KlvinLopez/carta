@@ -18,6 +18,7 @@ tiene tope, y los enteros caben en `INTEGER` (un valor mayor daría 500 al guard
 | descripción | 1000 | párrafo largo de carta |
 | `orden`, `pagina` | 0–10 000 y 1–10 000 | ≤ 30 páginas por importación |
 | `moneda` | `MXN` o `USD` | ISO 4217, las que la v1 muestra |
+| cosas propuestas por platillo | 6, 80 caracteres | se leen de un vistazo (Spec 009) [supuesto] |
 
 Los textos propios (descripción, avisos, claves) quitan antes de validar los caracteres de
 control (categoría Unicode `Cc`; la descripción conserva `\n`) y el formato invisible
@@ -40,7 +41,10 @@ from pydantic import (
     Field,
     PlainSerializer,
     StringConstraints,
+    ValidationError,
+    ValidationInfo,
     WithJsonSchema,
+    field_validator,
     model_validator,
 )
 from pydantic_core import PydanticCustomError
@@ -55,7 +59,7 @@ from app.schemas.comun import (
     limpiar_texto,
     tope_crudo,
 )
-from app.schemas.menu import NoLoLleva, _cuantizar_precio
+from app.schemas.menu import NoLoLleva, QueLleva, _cuantizar_precio
 
 Confianza = Literal["alta", "media", "baja"]
 MAX_CATEGORIAS = 100
@@ -182,8 +186,25 @@ class NoLoLlevaImportado(NoLoLleva):
 MAX_NO_LO_LLEVA_TOTAL = 5000
 
 
+# Lo que el modelo supone de un platillo (Spec 009, parte 2) [supuestos]. Seis se leen de un vistazo.
+MAX_COSAS = 6
+MAX_LETRAS_COSA = 80
+
+
+class QueLlevaImportado(Entrada):
+    """El «¿Qué lleva?» que el dueño dejó en un platillo al revisar. Dice cuál como `NoLoLlevaImportado`."""
+
+    categoria: int = Field(ge=0, lt=MAX_CATEGORIAS, strict=True)
+    platillo: int = Field(ge=0, lt=MAX_PLATILLOS, strict=True)
+    # El editor de un platillo lo rechaza y dice en qué campo; aquí un tabulador pegado costaría la carta entera.
+    que_lleva: Annotated[QueLleva, BeforeValidator(_limpiar_con_saltos), tope_crudo(300)]
+    # Cuántas de las propuestas dejó tocadas. Sólo se cuenta en el registro: no se guarda.
+    tocadas: int = Field(default=0, ge=0, le=MAX_COSAS, strict=True)
+
+
 class ConfirmarImportacion(ResultadoImportacion):
-    """El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+    """El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84) y lo que puso
+    en «¿Qué lleva?» (T-4.85).
 
     **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
     los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
@@ -192,6 +213,49 @@ class ConfirmarImportacion(ResultadoImportacion):
     no_lo_lleva: list[NoLoLlevaImportado] = Field(
         default_factory=list, max_length=MAX_NO_LO_LLEVA_TOTAL
     )
+    que_lleva: list[QueLlevaImportado] = Field(default_factory=list, max_length=MAX_PLATILLOS_TOTAL)
+
+
+class PropuestaIngredientes(Esquema):
+    """Lo que el modelo **supone** que lleva un platillo, por el lugar que ocupa en `resultado`.
+
+    `cosas` es texto de un desconocido (la carta pudo traer una frase plantada): el panel sólo la usa para
+    elegir palabras de su lista de alérgenos y pinta esa palabra, nunca ésta (AC-47.24)."""
+
+    categoria: int = Field(ge=0, lt=MAX_CATEGORIAS, strict=True)
+    platillo: int = Field(ge=0, lt=MAX_PLATILLOS, strict=True)
+    cosas: list[Annotated[str, StringConstraints(min_length=1, max_length=MAX_LETRAS_COSA)]] = (
+        Field(min_length=1, max_length=MAX_COSAS)
+    )
+
+
+def _hora(texto: object) -> datetime | None:
+    try:
+        return datetime.fromisoformat(texto) if isinstance(texto, str) else None
+    except ValueError:
+        return None
+
+
+def propuestas_de_la_lectura(
+    guardadas: object, iniciado_en: datetime | None
+) -> list[PropuestaIngredientes]:
+    """Las de `importacion_menu.propuestas` que son de la lectura que empezó en `iniciado_en`.
+
+    Se leen campo por campo: la fila puede ser de antes de la columna, de otra lectura (la versión anterior
+    vuelve a leer la carta sin conocerla) o traer otra forma. Lo que no se entiende se deja fuera; nunca
+    impide abrir el borrador (AC-47.26)."""
+    if not isinstance(guardadas, dict) or iniciado_en is None:
+        return []
+    if _hora(guardadas.get("iniciado_en")) != iniciado_en:
+        return []
+    platillos = guardadas.get("platillos")
+    propuestas = []
+    for uno in platillos if isinstance(platillos, list) else []:
+        try:
+            propuestas.append(PropuestaIngredientes.model_validate(uno))
+        except ValidationError:
+            continue
+    return propuestas
 
 
 class ImportacionRespuesta(Esquema):
@@ -208,3 +272,26 @@ class ImportacionRespuesta(Esquema):
     iniciado_en: datetime | None = None
     finalizado_en: datetime | None = None
     confirmado_en: datetime | None = None
+    # Opcional: una importación de antes no las tiene, y un panel de antes no las conoce (ADR-016).
+    # Van al final: se validan con el estado, el borrador y la hora de arriba.
+    propuestas: list[PropuestaIngredientes] | None = None
+
+    @field_validator("resultado", mode="before")
+    @classmethod
+    def _sin_borrador_mientras_se_lee(cls, resultado: object, info: ValidationInfo) -> object:
+        """El procesador lo guarda antes de pedir las propuestas; hasta `listo` no hay nada que revisar."""
+        return None if info.data.get("estado") is EstadoImportacion.procesando else resultado
+
+    @field_validator("propuestas", mode="before")
+    @classmethod
+    def _las_de_este_borrador(cls, guardadas: object, info: ValidationInfo) -> object:
+        """Sólo con el borrador por revisar, sólo las de su lectura y sólo las que caen en un platillo suyo."""
+        borrador = info.data.get("resultado")
+        if info.data.get("estado") is not EstadoImportacion.listo or borrador is None:
+            return None
+        platillos = [len(c.platillos) for c in borrador.categorias]
+        return [
+            p
+            for p in propuestas_de_la_lectura(guardadas, info.data.get("iniciado_en"))
+            if p.categoria < len(platillos) and p.platillo < platillos[p.categoria]
+        ] or None

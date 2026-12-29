@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import (
+    AceptacionTerminos,
     CategoriaMenu,
     Comanda,
     EstadoImportacion,
@@ -40,6 +41,7 @@ from app.db.models import (
 from app.services import assets, personal
 from scripts import seed
 from tests.conftest import Fabrica
+from tests.fabricas import crear_restaurante
 
 ESPERADO = {"platillo": 22, "mesa": 8, "personal_restaurante": 3, "importacion_menu": 1}
 
@@ -202,6 +204,27 @@ async def test_el_servicio_tambien_se_niega_fuera_de_desarrollo(
             await seed.borrar_semilla(sesion, almacen)
     monkeypatch.setattr(settings, "ENTORNO", "desarrollo")
     assert await seed.conteos(sesion) == antes  # nada se borró
+
+
+async def test_se_vuelve_a_sembrar_aunque_su_dueno_ya_aceptara_los_terminos(
+    sesion: AsyncSession, almacen: assets.AlmacenLocal
+) -> None:
+    """La aceptación retiene al restaurante (T-4.116). La de otro restaurante no se toca."""
+    primera = await seed.sembrar(sesion, almacen)
+    otro = await crear_restaurante(sesion, slug="otro-de-aceptaciones")
+    dueno = await sesion.scalar(
+        select(OperadorRestaurante.usuario_id).where(
+            OperadorRestaurante.restaurante_id == primera.restaurante_id
+        )
+    )
+    sesion.add_all(
+        AceptacionTerminos(restaurante_id=rid, usuario_id=dueno, version=1, huella="a" * 64)
+        for rid in (primera.restaurante_id, otro.id)
+    )
+    await sesion.commit()
+    await seed.sembrar(sesion, almacen)
+    quedan = await sesion.scalars(select(AceptacionTerminos.restaurante_id))
+    assert list(quedan) == [otro.id]
 
 
 async def test_sin_archivos_no_borra_la_semilla_anterior(

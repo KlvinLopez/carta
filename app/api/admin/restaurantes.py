@@ -8,10 +8,12 @@ responde el mismo 404 (AC-15.3). Las categorías y los platillos viven en `menu.
 
 from collections.abc import Sequence
 from functools import partial
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.admin.aceptaciones import AceptoTerminos
 from app.api.admin.dependencias import (
     identidad_firebase,
     no_encontrado,
@@ -24,7 +26,9 @@ from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.restaurante import RestauranteCambios, RestauranteCrear, RestauranteRespuesta
 from app.schemas.sin_movimiento import MesasSinMovimiento
+from app.schemas.terminos import TerminosDelRestaurante
 from app.services import (
+    aceptaciones,
     avisos,
     correo_comprobado,
     operadores,
@@ -43,20 +47,35 @@ SOLO_DEL_DUENO = {"variante_entrada", "email"}
 
 
 async def _respuestas(
-    sesion: AsyncSession, restaurantes: Sequence[Restaurante]
+    sesion: AsyncSession, restaurantes: Sequence[Restaurante], usuario_id: UUID
 ) -> list[RestauranteRespuesta]:
-    """Cada restaurante con sus tiempos de «Mesas sin movimiento», que viven en otra tabla."""
-    tiempos = await sin_movimiento.de_los_restaurantes(sesion, [r.id for r in restaurantes])
+    """Cada restaurante con lo que vive en otras tablas: sus tiempos de «Mesas sin movimiento» y, si
+    `usuario_id` es su dueño y los textos están publicados, cómo va con los términos (T-4.116)."""
+    ids = [r.id for r in restaurantes]
+    tiempos = await sin_movimiento.de_los_restaurantes(sesion, ids)
+    terminos = aceptaciones.terminos_de_hoy()
+    suyos = (
+        await aceptaciones.de_sus_restaurantes(sesion, usuario_id, ids, terminos)
+        if terminos
+        else {}
+    )
     return [
         RestauranteRespuesta.model_validate(r).model_copy(
-            update={"mesas_sin_movimiento": MesasSinMovimiento.model_validate(tiempos[r.id])}
+            update={
+                "mesas_sin_movimiento": MesasSinMovimiento.model_validate(tiempos[r.id]),
+                "terminos": TerminosDelRestaurante.model_validate(suyos[r.id])
+                if r.id in suyos
+                else None,
+            }
         )
         for r in restaurantes
     ]
 
 
-async def _respuesta(sesion: AsyncSession, restaurante: Restaurante) -> RestauranteRespuesta:
-    return (await _respuestas(sesion, [restaurante]))[0]
+async def _respuesta(
+    sesion: AsyncSession, restaurante: Restaurante, usuario_id: UUID
+) -> RestauranteRespuesta:
+    return (await _respuestas(sesion, [restaurante], usuario_id))[0]
 
 
 # ============================================================================
@@ -75,7 +94,8 @@ async def listar_restaurantes(
     El panel la pide al abrirse, así que aquí se da por comprobado el correo de cada restaurante suyo
     que sea el de su cuenta (AC-45.2)."""
     await correo_comprobado.comprobar_los_suyos(sesion, usuario.id, identidad.correo)
-    return await _respuestas(sesion, await operadores.restaurantes_del_usuario(sesion, usuario.id))
+    suyos = await operadores.restaurantes_del_usuario(sesion, usuario.id)
+    return await _respuestas(sesion, suyos, usuario.id)
 
 
 @router.post(
@@ -86,15 +106,24 @@ async def listar_restaurantes(
 )
 async def crear_restaurante(
     datos: RestauranteCrear,
+    acepto: AceptoTerminos = None,
     usuario: Usuario = Depends(operador_actual),
     identidad: IdentidadFirebase = Depends(identidad_firebase),
     mandador: Mandador = Depends(obtener_mandador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> RestauranteRespuesta:
     """Alta: crea el restaurante y al operador como `propietario`, con `slug` único. Si trae un correo
-    que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1)."""
-    creado = await operadores.crear_restaurante(sesion, usuario, datos.model_dump())
-    respuesta = await _respuesta(sesion, creado)
+    que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1).
+
+    Con `X-Carta-Acepto`, además guarda que aceptó los términos, o no guarda nada (AC-49.17). Sin ella
+    se crea igual y queda pendiente (AC-49.18)."""
+    terminos = aceptaciones.terminos_de_hoy() if acepto is not None else None
+    if terminos is not None:
+        aceptaciones.exigir_la_vigente(acepto, terminos)
+    creado = await operadores.crear_restaurante(
+        sesion, usuario, datos.model_dump(), acepta=terminos
+    )
+    respuesta = await _respuesta(sesion, creado, usuario.id)
     if datos.email:
         await correo_comprobado.al_guardar(
             sesion,
@@ -109,9 +138,10 @@ async def crear_restaurante(
 @router.get("/restaurantes/{rid}", response_model=RestauranteRespuesta)
 async def ver_restaurante(
     restaurante: Restaurante = Depends(restaurante_del_operador),
+    usuario: Usuario = Depends(operador_actual),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> RestauranteRespuesta:
-    return await _respuesta(sesion, restaurante)
+    return await _respuesta(sesion, restaurante, usuario.id)
 
 
 @router.patch("/restaurantes/{rid}", response_model=RestauranteRespuesta, responses=errores(409))
@@ -150,7 +180,7 @@ async def cambiar_restaurante(
     cache_menu.invalidar(*{slug_anterior, cambiado.slug})
     if sin_movimiento.CAMPO in valores:
         avisos.memoria_piso.invalidar(cambiado.id)
-    respuesta = await _respuesta(sesion, cambiado)
+    respuesta = await _respuesta(sesion, cambiado, usuario.id)
     if mensajero is not None and (respuesta.email or "") != (correo_anterior or ""):
         tareas.add_task(
             telefonos_dueno.en_segundo_plano,

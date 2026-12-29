@@ -48,5 +48,6 @@ describe('sumarLoQueLleva', () => {
       if (sumarLoQueLleva(suma, b) !== suma || faltan.length > 0) mal.push(JSON.stringify([a, b, suma, sumarLoQueLleva(suma, b), faltan]));
     }
     expect([mal.length, mal.slice(0, 5)]).toEqual([0, []]);
-  });
+    // Su propio plazo: tarda de 2 a 3 s, y en una máquina cargada de la CI pasó de los 5 de siempre.
+  }, 20_000);
 });

@@ -19,7 +19,20 @@
 
 # No forma parte de la imagen
 /tests/
-/docs/
+# De docs/ sólo suben los textos legales que se publican (ADR-027): el Dockerfile los copia.
+# `docs/*` y no `docs/`: de una carpeta excluida no se puede recuperar nada.
+/docs/*
+!/docs/legal/
+/docs/legal/*
+!/docs/legal/aviso-de-privacidad.md
+!/docs/legal/aviso-corto-comensal.md
+!/docs/legal/aviso-del-personal.md
+!/docs/legal/aviso-del-dueno.md
+!/docs/legal/terminos.md
+!/docs/legal/condiciones-del-comensal.md
+!/docs/legal/acerca.md
+!/docs/legal/frases-de-las-pantallas.md
+!/docs/legal/versiones/
 /prototipo/
 /marketing/
 /wireframes/

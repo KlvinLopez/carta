@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
-import { mandarConRespuestas } from '../menu/marchaAtras';
+import { mandarConRespuestas, noConoceElRenglon } from '../menu/marchaAtras';
 import c from './Alta.module.css';
 import { aResultado, categoriasConPlatillos, contarPlatillos, preciosPorRevisar, validar, type Borrador } from './borrador';
 import type { ServicioAlta } from './servicio';
@@ -12,6 +12,16 @@ import type { Importacion, Restaurante } from './tipos';
  *  perdida la carta tira lo que la persona ya corrigió. */
 const seBorro = (e: unknown) =>
   e instanceof ErrorApi && e.estado === 404 && e.detalles.motivo === 'carta_borrada' ? e.message : null;
+
+/** El servidor es de una versión anterior y no conoce «¿Qué lleva?», quizá junto con los «No lo lleva». Son palabras del dueño:
+ *  no se publica la carta sin ellas, se le dice (`test_marcha_atras_propuestas.py`). */
+function noGuardaElRenglon(e: unknown): boolean {
+  if (!(e instanceof ErrorApi) || e.estado !== 422) return false;
+  const { errores } = e.detalles as { errores?: { campo?: unknown; tipo?: unknown }[] };
+  return Array.isArray(errores) && errores.some(noConoceElRenglon);
+}
+const SIN_EL_RENGLON =
+  'Por ahora no podemos guardar «¿Qué lleva?». Inténtalo más tarde, o borra lo que pusiste ahí para crear tu menú con lo demás.';
 
 /** Un componente aparte, para que el aviso sea un elemento nuevo: en el mismo sitio, React convertiría en
  *  aviso el párrafo de debajo del título, y un lector de pantalla no siempre lee ese cambio. */
@@ -93,7 +103,8 @@ export default function PasoConfirmar({
         setYaNoEsta(perdida);
         return;
       }
-      setError(e instanceof ErrorApi ? e.message : 'No pudimos crear tu menú. Inténtalo de nuevo.');
+      if (noGuardaElRenglon(e)) setError(SIN_EL_RENGLON);
+      else setError(e instanceof ErrorApi ? e.message : 'No pudimos crear tu menú. Inténtalo de nuevo.');
       setEnviando(false);
     }
   }

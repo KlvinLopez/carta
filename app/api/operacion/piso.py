@@ -33,7 +33,7 @@ from app.core.seguridad import (
     token_personal_de_peticion,
 )
 from app.db import get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.linea import MensajeLinea
 from app.schemas.personal_op import (
     ComandaOp,
@@ -69,7 +69,10 @@ router = APIRouter(route_class=RutaOp)
     "/entrar",
     response_model=SesionPersonal,
     summary="Entrar (o cambiar de persona) con PIN; cookie de 12 h",
-    responses=errores(401, 403, 404, 429),
+    responses={
+        **errores(401, 403, 404, 429),
+        **error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay muchas entradas con PIN a la vez."),
+    },
 )
 async def entrar(
     cuerpo: EntrarPersonal,

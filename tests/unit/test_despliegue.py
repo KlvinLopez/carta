@@ -30,6 +30,7 @@ import yaml
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
+from app.core.versiones_legales import TEXTOS
 from app.main import create_app
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -214,13 +215,36 @@ def test_el_cmd_rechaza_workers_no_numerico_y_acepta_un_entero() -> None:
         assert r.returncode == 0 and "--port 8000 --workers 2" in r.stdout
 
 
+# De docs/ entran a la imagen sólo los textos legales que se publican (ADR-027, T-4.112).
+TEXTOS_EN_LA_IMAGEN = [f"docs/legal/{texto}.md" for texto in TEXTOS]
+
+
+def test_la_imagen_copia_los_textos_legales_uno_por_uno() -> None:
+    instrucciones = instrucciones_dockerfile(DOCKERFILE.read_text(encoding="utf-8"))
+    de_docs = [a.split() for i, a in instrucciones if i == "COPY" and "docs/" in a]
+    assert de_docs == [
+        [*TEXTOS_EN_LA_IMAGEN, "docs/legal/"],
+        ["docs/legal/versiones/", "docs/legal/versiones/"],
+    ]
+    for ruta in TEXTOS_EN_LA_IMAGEN:
+        assert (RAIZ / ruta).is_file(), ruta
+    assert (RAIZ / "docs/legal/versiones/indice.json").is_file()
+
+
 def test_dockerignore_deja_fuera_secretos_datos_y_lo_que_no_entra_en_la_imagen() -> None:
     lineas = [
         linea.strip()
         for linea in DOCKERIGNORE.read_text(encoding="utf-8").splitlines()
         if linea.strip() and not linea.startswith("#")
     ]
-    assert not any(linea.startswith("!") for linea in lineas), "sin excepciones que reabran algo"
+    # Lo único que se reabre, archivo por archivo, y después de cerrar `docs/`.
+    excepciones = [linea for linea in lineas if linea.startswith("!")]
+    assert excepciones == [
+        *(f"!{ruta}" for ruta in TEXTOS_EN_LA_IMAGEN),
+        "!docs/legal/versiones/indice.json",
+        "!docs/legal/versiones/*/*.md",
+    ]
+    assert lineas.index("docs/") < lineas.index(excepciones[0])
     patrones = set(lineas)
     # Los patrones van anclados a la raíz: lo que puede vivir en subcarpetas lleva `**/`.
     for patron in (
@@ -491,11 +515,13 @@ def test_deploy_trabajos_permisos_y_secretos_minimos() -> None:
     assert trabajos["verificar"]["permissions"] == {"contents": "read", "actions": "read"}
     assert trabajos["humo"]["permissions"] == {"contents": "read"}
     assert trabajos["publicar"]["permissions"] == {"contents": "read", "packages": "write"}
-    assert "permissions" not in trabajos["produccion"], "hereda contents: read"
+    # `deployments: read` es para la guarda de los 30 días (B54, T-4.112); nada más.
+    assert trabajos["produccion"]["permissions"] == {"contents": "read", "deployments": "read"}
     # RAILWAY_TOKEN es secreto del Environment `produccion` de GitHub, no del repositorio.
+    # La dirección lleva el commit de la etiqueta, no el de la corrida (T-4.112).
     assert trabajos["produccion"]["environment"] == {
         "name": "produccion",
-        "url": "https://carta.cooking",
+        "url": "https://carta.cooking/?version=${{ needs.verificar.outputs.sha }}",
     }
     for nombre, job in trabajos.items():
         if nombre != "produccion":
@@ -711,7 +737,7 @@ def test_railwayignore_no_deja_fuera_nada_que_copie_el_dockerfile() -> None:
     }
     for pesado in (
         "/marketing/",
-        "/docs/",
+        "/docs/*",
         "/prototipo/",
         "/stitch/",
         "/tests/",
@@ -723,7 +749,7 @@ def test_railwayignore_no_deja_fuera_nada_que_copie_el_dockerfile() -> None:
     # Sintaxis de .gitignore: una carpeta sin `/` delante coincide a cualquier profundidad
     # (`pruebas/` taparía frontend/src/pruebas/). Todas ancladas salvo las `**/`.
     for patron in patrones:
-        assert patron.startswith(("/", "**/")), patron
+        assert patron.removeprefix("!").startswith(("/", "**/")), patron
     instrucciones = instrucciones_dockerfile(DOCKERFILE.read_text(encoding="utf-8"))
     copiados = {
         origen.rstrip("/")
@@ -734,8 +760,43 @@ def test_railwayignore_no_deja_fuera_nada_que_copie_el_dockerfile() -> None:
     copiados |= {"Dockerfile", "uv.lock", "pyproject.toml", "scripts/predespliegue.py"}
     for ruta in copiados:
         for patron in patrones:
+            if patron.startswith("!") or ruta.startswith("docs/"):
+                continue  # los textos los comprueba la prueba de abajo, con git
             limpio = patron.strip("/")
             assert not (ruta == limpio or ruta.startswith(limpio + "/")), (ruta, patron)
+
+
+def test_railway_sube_de_docs_solo_los_textos_que_se_publican(tmp_path: Path) -> None:
+    """Con la semántica de `.gitignore`, que es la de `.railwayignore`: de una carpeta excluida no
+    se recupera nada, así que la regla se prueba con git y no leyendo patrones."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=60)
+    (tmp_path / ".gitignore").write_text(RAILWAYIGNORE.read_text(encoding="utf-8"))
+    deben_subir = [
+        *TEXTOS_EN_LA_IMAGEN,
+        "docs/legal/versiones/indice.json",
+        "docs/legal/versiones/terminos/1.md",
+    ]
+    no_suben = [
+        "docs/legal/hoja-para-revisar.md",
+        "docs/legal/inventario-de-datos.md",
+        "docs/legal/LEEME.md",
+        "docs/legal/.env",
+        "docs/legal/versiones/.env",
+        "docs/piloto/acuerdo.md",
+        "docs/plan/README.md",
+        "docs/nuevo.md",
+    ]
+    rutas = [*deben_subir, *no_suben]
+    for ruta in rutas:
+        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ruta).touch()
+    hecho = subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "core.excludesFile=/dev/null", "check-ignore", *rutas],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert sorted(hecho.stdout.split()) == sorted(no_suben)
 
 
 def test_terraform_vive_en_el_anexo_de_la_etapa_2() -> None:

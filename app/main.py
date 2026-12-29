@@ -15,12 +15,13 @@ from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
+from app.api import esperas
 from app.api import router as router_api_v1
 from app.api.admin.limites import MiddlewareLimitesAdmin
 from app.api.metricas import router as router_metricas
 from app.api.salud import router as router_salud
 from app.api.topes import tope_de
-from app.core import observabilidad
+from app.core import observabilidad, textos_legales
 from app.core.cabeceras import (
     RUTAS_DOCS,
     CabecerasPorDireccion,
@@ -53,6 +54,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     de entrada que quedaron de antes de T-4.22;
     ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
+    Si alguien puso el interruptor de los textos legales y no quedaron publicados, una línea en el
+    registro dice qué falta (`app.core.textos_legales`, T-4.112); el arranque sigue igual.
+
     Y la escucha de avisos de la base (`app.services.avisos`, T-3.20): una conexión propia con
     `LISTEN` que invalida la memoria de estados y avisa a las líneas abiertas de este worker.
     """
@@ -70,6 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     escucha = avisos.Escucha(settings.DATABASE_URL)
     avisos.instalar(escucha)
     escucha.iniciar()
+    textos_legales.registrar_estado(settings)
     try:
         yield
     finally:
@@ -148,6 +153,7 @@ def create_app() -> FastAPI:
     app.include_router(router_salud)
     app.include_router(router_metricas)
     app.include_router(router_api_v1, prefix="/api/v1")
+    esperas.instalar(app)
     # Sólo en desarrollo con el almacén local: sus fotos (`AlmacenLocal`, URL `/almacen/…`)
     # se ven en el navegador. Fuera de desarrollo las sirve R2 y esta ruta no existe (404).
     if settings.ENTORNO == "desarrollo" and not settings.almacen_en_nube:

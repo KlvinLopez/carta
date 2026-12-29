@@ -3,11 +3,15 @@
 
 /** El formato invisible, menos lo que da forma a un emoji o a una bandera (`CF_QUE_SE_CONSERVAN`). */
 const INVISIBLE = /(?![\u200c\u200d\u{e0020}-\u{e007f}])\p{Cf}/gu;
+/** El espacio de control, como el tabulador que llega pegado de una tabla, y los demás de control; el salto de línea se queda. */
+const ESPACIO_DE_CONTROL = /[\t\v\f\r\u001c-\u001f\u0085]/gu;
+const DE_CONTROL = /(?!\n)\p{Cc}/gu;
 /** En las orillas tampoco queda lo que sólo da forma entre dos letras. */
-const ORILLAS = /^[\s\u0085\u200c\u200d]+|[\s\u0085\u200c\u200d]+$/gu;
+const ORILLAS = /^[\s\u200c\u200d]+|[\s\u200c\u200d]+$/gu;
 
-/** La descripción y «¿Qué lleva?». */
-export const textoGuardado = (texto: string): string => texto.replace(INVISIBLE, '').replace(ORILLAS, '');
+/** La descripción y «¿Qué lleva?»: lo mismo que `limpiar_texto(…, saltos=True)`. Al editar, el servidor rechaza los de control. */
+export const textoGuardado = (texto: string): string =>
+  texto.replace(/\r\n/g, '\n').replace(ESPACIO_DE_CONTROL, ' ').replace(DE_CONTROL, '').replace(INVISIBLE, '').replace(ORILLAS, '');
 
-/** Un nombre: además, todo tramo de espacios es uno normal (los de control los rechaza el servidor). */
+/** Un nombre: además, todo tramo de espacios es uno normal. */
 export const nombreGuardado = (nombre: string): string => textoGuardado(nombre).replace(/\s+/gu, ' ');

@@ -132,8 +132,13 @@ jobs:
               exit 1
             fi
           }
+          # Todas las `v*`: el índice de los textos legales se compara con el de cada una (T-4.112).
+          # Antes que `traer`, que vuelve a traer las del rollback y comprueba su commit.
+          git fetch --no-tags --depth=1 origin "+refs/tags/v*:refs/tags/v*"
           traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
           traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
+          # La v0.3.0 todavía no tiene etiqueta (T-4.116): al publicarse, `traer v0.3.0` y su commit.
+          git fetch --no-tags --depth=1 origin 4b1c1c4afc2846d745cbe0eb9138b6614d7aaf3d
 
       - name: pytest --cov=app (su parte, en grupos a la vez)
         # La mitad de la suite en grupos, cada uno en su base (T-4.35 y T-4.74): el guion comprueba
@@ -252,6 +257,25 @@ jobs:
           from zoneinfo import ZoneInfo, available_timezones
           ZoneInfo('America/Mexico_City'); ZoneInfo('America/Ciudad_Juarez')
           print('zonas en la imagen:', len(available_timezones()))
+          "
+
+      - name: De docs/ sólo van los textos legales que se publican (T-4.112)
+        # La lista de lo que hay dentro sale en el registro. Se compara con la del repositorio: los
+        # ocho textos, el índice y lo congelado. Después la aplicación de la imagen los lee
+        # (`ENTORNO=desarrollo`: importarla lee los ajustes, y como producción piden las de R2).
+        run: |
+          docker run --rm --entrypoint find carta:test /app/docs -type f | sort | tee "$RUNNER_TEMP/en-la-imagen.txt"
+          {
+            python3 -c 'from app.core.versiones_legales import TEXTOS; print(*(f"docs/legal/{t}.md" for t in TEXTOS), sep="\n")'
+            git ls-files docs/legal/versiones
+          } | sed 's|^|/app/|' | sort > "$RUNNER_TEMP/esperados.txt"
+          diff "$RUNNER_TEMP/esperados.txt" "$RUNNER_TEMP/en-la-imagen.txt"
+          docker run --rm -e ENTORNO=desarrollo --entrypoint python carta:test -c "
+          from app.core import textos_legales as t
+          biblioteca = t.biblioteca(t.RAIZ_LEGAL)
+          for texto in t.TEXTOS:
+              biblioteca.leer(texto + '.md')
+          print('textos legales en la imagen:', len(t.TEXTOS), '; versiones:', len(biblioteca.versiones))
           "
 
       - name: Sin ENTORNO la imagen no levanta (T-4.10)
@@ -667,7 +691,7 @@ jobs:
     # Medido en GitHub el 23 de diciembre de 2026: 6 min 0 s el trabajo y 4 min 53 s `verificar-panel`, el guion más
     # lento; el límite es el doble del trabajo. Cada guion tiene además 10 min en `verificar-todo.mjs`, para que un
     # colgado se diga con nombre antes de que GitHub corte.
-    timeout-minutes: 12
+    timeout-minutes: 16
 
     services:
       postgres:

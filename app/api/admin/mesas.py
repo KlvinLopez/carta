@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
 from app.db import Mesa, Restaurante, Usuario, get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.mesa import MAX_MESAS_ACTIVAS, MesaRespuesta, MesasCrear
 from app.services import mesas, qr_pdf
 
@@ -76,9 +76,9 @@ async def regenerar_codigo(
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "Tarjetas con QR"},
-        # 409: sin mesas activas, o se regeneró un código mientras se preparaba (CODIGOS_CAMBIADOS);
-        # 503: otro PDF en curso (SERVICIO_OCUPADO).
-        **errores(409, 503),
+        # 409: sin mesas activas, o se regeneró un código mientras se preparaba (CODIGOS_CAMBIADOS).
+        **errores(409),
+        **error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay otro PDF preparándose."),
     },
 )
 async def descargar_qr(

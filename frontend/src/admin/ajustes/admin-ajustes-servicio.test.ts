@@ -138,6 +138,9 @@ describe('el servicio simulado respeta el contrato', () => {
     // El simulado rechaza lo que RestauranteCambios no admite y no devuelve campos que el esquema no declara.
     await expect(sim.servicio.cambiar(RID, { tema: 'rosa' } as never)).rejects.toMatchObject({ estado: 422 });
     await expect(sim.servicio.cambiar(RID, { activo: false } as never)).rejects.toMatchObject({ estado: 422 });
-    expect(Object.keys(nuevo).sort()).toEqual(Object.keys(esquema('RestauranteRespuesta').properties).sort());
+    // `terminos` sólo va con los textos legales publicados (T-4.116): el simulado contesta como con ellos apagados.
+    const declarados = Object.keys(esquema('RestauranteRespuesta').properties);
+    expect(declarados).toContain('terminos');
+    expect(Object.keys(nuevo).sort()).toEqual(declarados.filter((campo) => campo !== 'terminos').sort());
   });
 });

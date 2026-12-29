@@ -85,7 +85,9 @@ from app.schemas.importacion import (
     MAX_PLATILLOS_TOTAL,
     NoLoLlevaImportado,
     PlatilloImportado,
+    QueLlevaImportado,
     ResultadoImportacion,
+    propuestas_de_la_lectura,
 )
 from app.schemas.menu import MAX_NO_LO_LLEVA, _sin_claves_repetidas
 from app.services import assets, menu, operadores
@@ -575,6 +577,7 @@ async def reintentar(
     importacion.estado = EstadoImportacion.pendiente
     importacion.error_mensaje = None
     importacion.resultado = None
+    importacion.propuestas = None
     importacion.iniciado_en = None
     importacion.finalizado_en = None
     await sesion.commit()
@@ -645,6 +648,33 @@ def validar_revisado(revisado: ResultadoImportacion) -> None:
             platillos_vistos.add(llave)
 
 
+def _platillo_en(
+    revisado: ResultadoImportacion, lugar: NoLoLlevaImportado | QueLlevaImportado, campo: str
+) -> PlatilloImportado:
+    """El platillo que ocupa ese lugar **en el cuerpo**; 422 si no hay ninguno."""
+    categorias = revisado.categorias
+    if lugar.categoria < len(categorias):
+        platillos = categorias[lugar.categoria].platillos
+        if lugar.platillo < len(platillos):
+            return platillos[lugar.platillo]
+    raise _invalido(campo, MENSAJE_RESPUESTA_SIN_PLATILLO, "respuesta_sin_platillo")
+
+
+def casar_que_lleva(
+    revisado: ResultadoImportacion, entradas: Sequence[QueLlevaImportado]
+) -> dict[int, str | None]:
+    """El «¿Qué lleva?» de cada platillo, por `id()`, casado como `casar_respuestas`. Dos para el mismo son
+    422: no hay forma de saber cuál dejó el dueño."""
+    casados: dict[int, str | None] = {}
+    for n, entrada in enumerate(entradas):
+        campo = f"body.que_lleva.{n}"
+        platillo = _platillo_en(revisado, entrada, campo)
+        if id(platillo) in casados:
+            raise _invalido(campo, MENSAJE_RESPUESTA_SIN_PLATILLO, "respuesta_repetida")
+        casados[id(platillo)] = entrada.que_lleva
+    return casados
+
+
 def casar_respuestas(
     revisado: ResultadoImportacion, respuestas: Sequence[NoLoLlevaImportado]
 ) -> dict[int, list[dict[str, str]]]:
@@ -653,17 +683,8 @@ def casar_respuestas(
     no casa es 422: guardada en otro platillo, callaría un alérgeno que ése sí lleva."""
     casadas: dict[int, list[dict[str, str]]] = {}
     for n, respuesta in enumerate(respuestas):
-        categorias = revisado.categorias
-        platillos = (
-            categorias[respuesta.categoria].platillos
-            if respuesta.categoria < len(categorias)
-            else []
-        )
-        if respuesta.platillo >= len(platillos):
-            raise _invalido(
-                f"body.no_lo_lleva.{n}", MENSAJE_RESPUESTA_SIN_PLATILLO, "respuesta_sin_platillo"
-            )
-        suyas = casadas.setdefault(id(platillos[respuesta.platillo]), [])
+        platillo = _platillo_en(revisado, respuesta, f"body.no_lo_lleva.{n}")
+        suyas = casadas.setdefault(id(platillo), [])
         nueva = {"alergeno": respuesta.alergeno, "trozo": respuesta.trozo}
         if nueva not in suyas:
             suyas.append(nueva)
@@ -798,11 +819,14 @@ async def confirmar(
     cache: CacheMenu | None = None,
     ahora: datetime | None = None,
     no_lo_lleva: Sequence[NoLoLlevaImportado] = (),
+    que_lleva: Sequence[QueLlevaImportado] = (),
 ) -> ImportacionMenu:
     """Crea categorías y platillos del borrador revisado en una transacción (AC-25.3).
 
-    `no_lo_lleva` son las respuestas del dueño en la revisión (`casar_respuestas`): van a su platillo y
-    **no** al borrador guardado, que rechaza las claves que no conoce.
+    `no_lo_lleva` son las respuestas del dueño en la revisión (`casar_respuestas`) y `que_lleva` lo que puso en
+    ese renglón (`casar_que_lleva`): van a su platillo y **no** al borrador guardado, que rechaza las claves
+    que no conoce. Lo que el modelo propuso y nadie tocó se borra aquí (AC-47.23); el registro sólo cuenta
+    cuántas eran y cuántas quedaron tocadas.
 
     Bloquea primero la fila del restaurante (revisión B1): dos confirmaciones de importaciones
     distintas no repiten `orden` ni chocan al crear la misma categoría nueva; la segunda
@@ -830,6 +854,7 @@ async def confirmar(
     try:
         validar_revisado(revisado)
         respuestas = casar_respuestas(revisado, no_lo_lleva)
+        renglones = casar_que_lleva(revisado, que_lleva)
     except ErrorCarta:
         await sesion.rollback()
         raise
@@ -859,6 +884,7 @@ async def confirmar(
                     alergenos=_sin_claves_repetidas(list(platillo.alergenos_sugeridos)),
                     etiquetas=_sin_claves_repetidas(list(platillo.etiquetas_sugeridas)),
                     no_lo_lleva=respuestas.get(id(platillo), []),
+                    que_lleva=renglones.get(id(platillo)),
                     orden=orden_platillo,
                 )
             )
@@ -872,12 +898,16 @@ async def confirmar(
     importacion.resultado = revisado.model_dump(
         mode="json", include=set(ResultadoImportacion.model_fields)
     )
+    propuestas = propuestas_de_la_lectura(importacion.propuestas, importacion.iniciado_en)
+    importacion.propuestas = None
     await menu.confirmar(sesion, restaurante_id, cache)
     await sesion.refresh(importacion)
     log.info(
-        "importacion: confirmada %s (%d categorías, %d platillos)",
+        "importacion: confirmada %s (%d categorías, %d platillos, %d cosas propuestas, %d tocadas)",
         importacion.id,
         len(revisado.categorias),
         sum(len(c.platillos) for c in revisado.categorias),
+        sum(len(p.cosas) for p in propuestas),
+        sum(e.tocadas for e in que_lleva),
     )
     return importacion

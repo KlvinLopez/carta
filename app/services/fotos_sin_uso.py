@@ -170,6 +170,12 @@ def archivo_del_logo(logo_url: str | None) -> Archivo | None:
     return Archivo("publico", clave[1]) if clave and ".." not in clave[1] else None
 
 
+def dueno_del_logo(logo_url: str | None) -> UUID | None:
+    """El restaurante a cuyo nombre se anota ese logo al dejarlo. `None` si no hay nada que anotar."""
+    archivo = archivo_del_logo(logo_url)
+    return archivo.restaurante_id if archivo else None
+
+
 def archivos_de(platillo: Platillo | Row[*tuple[Any, ...]]) -> set[Archivo]:
     """Los que nombra un platillo (o una fila con sus cuatro columnas y su restaurante)."""
     rid = platillo.restaurante_id
@@ -245,9 +251,22 @@ async def _anotar(
 ) -> set[Archivo]:
     """Anota cada archivo como sin uso desde ahora, sin confirmar, y regresa los que el trabajo ya
     apartó para borrar. De a uno y en orden: así dos subidas nunca se esperan en círculo. Aun el que
-    está apartado queda bloqueado hasta el `commit`."""
+    está apartado queda bloqueado hasta el `commit`.
+
+    La fila del restaurante se toma **antes** que cualquier archivo, con el mismo candado que pide la
+    llave foránea. Ésa la toma al insertar, con el archivo ya en la mano, y ni la pide si el archivo ya
+    estaba en la lista: si a la vez alguien dejaba de logo una de esas fotos y cambiaba la dirección,
+    que cierra la fila hasta para las llaves foráneas, se esperaban entre sí (T-4.79)."""
     apartados: set[Archivo] = set()
-    for archivo in sorted(set(archivos)):
+    pedidos = sorted(set(archivos))
+    if not pedidos:
+        return apartados
+    await sesion.execute(
+        select(Restaurante.id)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    for archivo in pedidos:
         nueva = insert(FotoPorBorrar).values(
             bucket=archivo.bucket,
             clave=archivo.clave,

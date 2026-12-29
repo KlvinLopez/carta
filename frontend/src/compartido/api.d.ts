@@ -598,6 +598,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/textos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Textos Del Comensal
+         * @description El aviso corto para quien come, lo que va junto al botón para unirse y bajo la nota.
+         */
+        get: operations["textos_del_comensal_api_v1_p_textos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/op/aparatos/codigo": {
         parameters: {
             query?: never;
@@ -1426,6 +1446,9 @@ export interface paths {
          * Crear Restaurante
          * @description Alta: crea el restaurante y al operador como `propietario`, con `slug` único. Si trae un correo
          *     que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1).
+         *
+         *     Con `X-Carta-Acepto`, además guarda que aceptó los términos, o no guarda nada (AC-49.17). Sin ella
+         *     se crea igual y queda pendiente (AC-49.18).
          */
         post: operations["crear_restaurante_api_v1_admin_restaurantes_post"];
         delete?: never;
@@ -2555,6 +2578,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/aceptacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acepta los términos por mi restaurante
+         * @description Repetirla devuelve la primera, con su hora. Sin la cabecera también es 409: aquí no hay nada más que
+         *     hacer que aceptar una versión.
+         */
+        post: operations["aceptar_terminos_api_v1_admin_restaurantes__rid__aceptacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/correo": {
         parameters: {
             query?: never;
@@ -2938,6 +2982,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/textos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Textos Del Dueno
+         * @description El aviso corto del dueño, la frase de «Acepto y sigo» y la versión de los términos.
+         */
+        get: operations["textos_del_dueno_api_v1_admin_textos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2953,6 +3017,19 @@ export interface components {
              */
             en: string;
             por: components["schemas"]["Autor"];
+        };
+        /**
+         * AceptacionDeTerminos
+         * @description Qué versión se aceptó y cuándo, con la hora de la base. No dice quién.
+         */
+        AceptacionDeTerminos: {
+            /** Version */
+            version: number;
+            /**
+             * Aceptada En
+             * Format: date-time
+             */
+            aceptada_en: string;
         };
         /** AcuseEntrada */
         AcuseEntrada: {
@@ -3083,6 +3160,17 @@ export interface components {
             nombre?: string | null;
         };
         /**
+         * AvisoCorto
+         * @description Un aviso corto con los datos puestos. `version` es la que la pantalla dice haber enseñado
+         *     (`X-Carta-Conteo: aviso/<version>`).
+         */
+        AvisoCorto: {
+            /** Version */
+            version: number;
+            /** Bloques */
+            bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
+        };
+        /**
          * AvisosDelAparato
          * @description Si a este aparato le va a sonar una comanda sin atender.
          */
@@ -3157,6 +3245,62 @@ export interface components {
         BajasRespuesta: {
             /** Bajas */
             bajas: components["schemas"]["BajaRespuesta"][];
+        };
+        /** BloqueCita */
+        BloqueCita: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "cita";
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
+        };
+        /** BloqueLista */
+        BloqueLista: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "lista";
+            /** Ordenada */
+            ordenada: boolean;
+            /** Elementos */
+            elementos: components["schemas"]["TrozoTexto"][][];
+        };
+        /** BloqueParrafo */
+        BloqueParrafo: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "parrafo";
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
+        };
+        /** BloqueTabla */
+        BloqueTabla: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "tabla";
+            /** Encabezado */
+            encabezado: components["schemas"]["TrozoTexto"][][];
+            /** Filas */
+            filas: components["schemas"]["TrozoTexto"][][][];
+        };
+        /** BloqueTitulo */
+        BloqueTitulo: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "titulo";
+            /** Nivel */
+            nivel: number;
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
         };
         /** Cambio */
         Cambio: {
@@ -3490,7 +3634,8 @@ export interface components {
         };
         /**
          * ConfirmarImportacion
-         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84) y lo que puso
+         *     en «¿Qué lleva?» (T-4.85).
          *
          *     **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
          *     los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
@@ -3508,6 +3653,8 @@ export interface components {
             avisos?: string[];
             /** No Lo Lleva */
             no_lo_lleva?: components["schemas"]["NoLoLlevaImportado"][];
+            /** Que Lleva */
+            que_lleva?: components["schemas"]["QueLlevaImportado"][];
         };
         /**
          * CorreoRespuesta
@@ -4082,6 +4229,8 @@ export interface components {
             finalizado_en?: string | null;
             /** Confirmado En */
             confirmado_en?: string | null;
+            /** Propuestas */
+            propuestas?: components["schemas"]["PropuestaIngredientes"][] | null;
         };
         /**
          * ItemArmado
@@ -5561,7 +5710,8 @@ export interface components {
         };
         /**
          * PlatilloOp
-         * @description Búsqueda rápida de «Agotado» (US-27).
+         * @description Búsqueda rápida de «Agotado» (US-27), con lo que el personal contesta sobre alérgenos
+         *     (AC-47.19). Lo que el dueño contestó «No lo lleva» no sale aquí.
          */
         PlatilloOp: {
             /**
@@ -5588,6 +5738,21 @@ export interface components {
              * @example Marisol
              */
             no_disponible_por?: string | null;
+            /**
+             * Alergenos
+             * @description Los marcados. Vacía: el restaurante no dijo cuáles lleva. Ausente o `null`: no se sabe (un servidor anterior a T-4.83).
+             * @example [
+             *       "frutos_secos",
+             *       "cacahuate"
+             *     ]
+             */
+            alergenos?: string[] | null;
+            /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
         };
         /**
          * PlatilloPublico
@@ -5745,6 +5910,21 @@ export interface components {
             propina_centavos: number;
         };
         /**
+         * PropuestaIngredientes
+         * @description Lo que el modelo **supone** que lleva un platillo, por el lugar que ocupa en `resultado`.
+         *
+         *     `cosas` es texto de un desconocido (la carta pudo traer una frase plantada): el panel sólo la usa para
+         *     elegir palabras de su lista de alérgenos y pinta esa palabra, nunca ésta (AC-47.24).
+         */
+        PropuestaIngredientes: {
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+            /** Cosas */
+            cosas: string[];
+        };
+        /**
          * PruebaDelAparato
          * @description Cómo salió la de prueba.
          */
@@ -5768,6 +5948,23 @@ export interface components {
              */
             salio: "si" | "quiza" | "no" | "ya_no_existe";
             telefono: components["schemas"]["TelefonoRespuesta"] | null;
+        };
+        /**
+         * QueLlevaImportado
+         * @description El «¿Qué lleva?» que el dueño dejó en un platillo al revisar. Dice cuál como `NoLoLlevaImportado`.
+         */
+        QueLlevaImportado: {
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+            /** Que Lleva */
+            que_lleva: string | null;
+            /**
+             * Tocadas
+             * @default 0
+             */
+            tocadas: number;
         };
         /** RenombrarAparato */
         RenombrarAparato: {
@@ -6005,6 +6202,8 @@ export interface components {
             variante_entrada: "segura" | "comoda";
             /** @description Los tiempos de amarillo, rojo, revisar y cerrar primero, y qué zonas suenan (T-4.55, AC-30.15). El servidor siempre los manda; opcional en el contrato. */
             mesas_sin_movimiento?: components["schemas"]["MesasSinMovimiento"] | null;
+            /** @description Si le falta aceptar los términos (T-4.116, AC-49.19). Sólo va si quien pregunta es su propietario y los textos están publicados; si no, el campo no está. */
+            terminos?: components["schemas"]["TerminosDelRestaurante"] | null;
             /**
              * Enlace Personal
              * @description `https://{DOMINIO}/staff/{slug}`: la entrada del personal, en la dirección de la carta. El panel la enseña y la copia tal cual: vive en otra dirección (AC-43.9).
@@ -6251,6 +6450,69 @@ export interface components {
             confirmado_en: string | null;
         };
         /**
+         * TerminosDelRestaurante
+         * @description Cómo está un restaurante con los términos, para su propietario.
+         */
+        TerminosDelRestaurante: {
+            /**
+             * Falta
+             * @description Falta aceptarlos: ninguno de sus dueños aceptó una versión igual o más nueva que la última que lo pide. No detiene nada (AC-49.19).
+             */
+            falta: boolean;
+            /**
+             * Version
+             * @description La que vale hoy: la que se manda en `X-Carta-Acepto: terminos/<version>`.
+             */
+            version: number;
+            /** @description La más nueva que aceptó alguno de sus dueños. Mientras `falta`, es la que le sigue valiendo (AC-49.25); `null` si nadie ha aceptado ninguna. */
+            aceptada: components["schemas"]["AceptacionDeTerminos"] | null;
+        };
+        /**
+         * TextosComensal
+         * @description Lo que la carta enseña a quien come.
+         */
+        TextosComensal: {
+            /** Publicados */
+            publicados: boolean;
+            /**
+             * En Revision
+             * @description Algún texto es una copia sin fecha (nunca en producción): la pantalla dice «Texto en revisión: todavía no vale».
+             */
+            en_revision: boolean;
+            aviso: components["schemas"]["AvisoCorto"] | null;
+            /**
+             * Al Unirse
+             * @description Junto al botón para unirse.
+             */
+            al_unirse: components["schemas"]["TrozoTexto"][] | null;
+            /**
+             * Bajo La Nota
+             * @description Bajo la nota para la cocina.
+             */
+            bajo_la_nota: components["schemas"]["TrozoTexto"][] | null;
+        };
+        /**
+         * TextosDueno
+         * @description Lo que el panel enseña antes de que haya sesión y al crear un restaurante.
+         */
+        TextosDueno: {
+            /** Publicados */
+            publicados: boolean;
+            /** En Revision */
+            en_revision: boolean;
+            aviso: components["schemas"]["AvisoCorto"] | null;
+            /**
+             * Acepto Al Crear
+             * @description Junto a «Acepto y sigo».
+             */
+            acepto_al_crear: components["schemas"]["TrozoTexto"][] | null;
+            /**
+             * Version Terminos
+             * @description La versión de los términos que se acepta con ese botón.
+             */
+            version_terminos: number | null;
+        };
+        /**
          * TipoImagen
          * @enum {string}
          */
@@ -6306,6 +6568,19 @@ export interface components {
              * @example 02:00
              */
             cierra: string;
+        };
+        /**
+         * TrozoTexto
+         * @description Un tramo de texto con un mismo formato. `enlace` es una ruta de Carta (`/privacidad`) o una
+         *     dirección `https://`; la pantalla lo abre en otra pestaña.
+         */
+        TrozoTexto: {
+            /** Texto */
+            texto: string;
+            /** Negrita */
+            negrita: boolean;
+            /** Enlace */
+            enlace: string | null;
         };
         /**
          * ValidarPago
@@ -6492,6 +6767,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     entrar_api_v1_p_sesion_entrar_post: {
@@ -6600,7 +6893,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: otra petición cambió de mesa a esta persona mientras ésta esperaba; no cambió nada. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6701,6 +7003,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6896,6 +7207,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post: {
@@ -7008,7 +7337,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7118,6 +7456,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     salir_de_la_mesa_api_v1_p_mesa_salir_post: {
@@ -7217,6 +7573,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     menu_api_v1_p_menu__slug__get: {
@@ -7309,6 +7683,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     platillo_api_v1_p_platillos__platillo_id__get: {
@@ -7394,6 +7777,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7600,7 +7992,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7721,7 +8122,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7846,7 +8256,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7959,7 +8378,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8072,7 +8500,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8182,7 +8619,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8288,7 +8734,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8389,6 +8844,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8501,7 +8965,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8615,7 +9088,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8725,7 +9207,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8850,8 +9341,98 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    textos_del_comensal_api_v1_p_textos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextosComensal"];
+                };
+            };
+            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8917,6 +9498,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9011,6 +9601,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     mirar_pase_api_v1_op_aparatos_pase_mirar_post: {
@@ -9082,6 +9690,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9176,6 +9802,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     acuse_api_v1_op_avisos_acuse_post: {
@@ -9234,7 +9878,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9321,6 +9974,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchas entradas con PIN a la vez. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     personal_del_restaurante_api_v1_op_personal__slug__get: {
@@ -9388,6 +10059,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     salir_api_v1_op_salir_post: {
@@ -9444,6 +10124,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9624,6 +10322,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     detalle_de_mesa_api_v1_op_mesas__mesa_id__get: {
@@ -9693,6 +10400,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9776,6 +10492,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9877,6 +10602,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     servir_api_v1_op_comandas__comanda_id__servir_post: {
@@ -9964,6 +10707,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10065,6 +10826,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     platillos_api_v1_op_platillos_get: {
@@ -10134,6 +10913,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10239,6 +11027,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     resumen_api_v1_op_resumen_get: {
@@ -10306,6 +11112,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10411,6 +11226,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     mesa_limpia_api_v1_op_mesas__mesa_id__limpia_post: {
@@ -10502,6 +11335,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10607,6 +11458,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     liberar_api_v1_op_mesas__mesa_id__liberar_post: {
@@ -10698,6 +11567,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10803,6 +11690,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     mandar_ronda_api_v1_op_mesas__mesa_id__mandar_ronda_post: {
@@ -10894,6 +11799,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10999,6 +11922,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     cerrar_cuenta_api_v1_op_miembros__miembro_id__cuenta_cerrar_post: {
@@ -11090,6 +12031,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11195,6 +12154,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     validar_pago_api_v1_op_miembros__miembro_id__pago_validar_post: {
@@ -11286,6 +12263,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11391,6 +12386,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     flotante_api_v1_op_miembros__miembro_id__flotante_post: {
@@ -11482,6 +12495,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11587,6 +12618,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     cancelar_item_api_v1_op_items__item_id__cancelar_post: {
@@ -11678,6 +12727,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11783,6 +12850,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     este_aparato_api_v1_op_avisos_este_post: {
@@ -11852,7 +12937,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11939,7 +13033,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12022,7 +13125,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12096,7 +13208,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12188,12 +13309,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     crear_restaurante_api_v1_admin_restaurantes_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `terminos/<versión>`: la que se le enseñó a quien tocó el botón. Si no es la que vale en ese momento, 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles.vigente`, y no se escribe nada. Se ignora mientras los textos no estén publicados. */
+                "X-Carta-Acepto"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12284,6 +13417,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     ver_restaurante_api_v1_admin_restaurantes__rid__get: {
@@ -12362,6 +13513,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12467,6 +13627,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     listar_categorias_api_v1_admin_restaurantes__rid__categorias_get: {
@@ -12549,6 +13727,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12654,6 +13841,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     reordenar_categorias_api_v1_admin_restaurantes__rid__categorias_reordenar_post: {
@@ -12743,6 +13948,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     desactivar_categoria_api_v1_admin_categorias__categoria_id__delete: {
@@ -12819,6 +14042,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12924,6 +14165,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     listar_platillos_api_v1_admin_restaurantes__rid__platillos_get: {
@@ -13014,6 +14273,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     crear_platillo_api_v1_admin_restaurantes__rid__platillos_post: {
@@ -13096,6 +14364,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13201,6 +14487,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     desactivar_platillo_api_v1_admin_platillos__platillo_id__delete: {
@@ -13277,6 +14581,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13366,6 +14688,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13477,7 +14817,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO` sin `Retry-After`: hay demasiadas fotos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13564,6 +14913,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13660,6 +15027,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     crear_mesas_api_v1_admin_restaurantes__rid__mesas_post: {
@@ -13742,6 +15118,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13843,6 +15237,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     descargar_qr_api_v1_admin_restaurantes__rid__mesas_qr_pdf_get: {
@@ -13937,7 +15349,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay otro PDF preparándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14059,7 +15471,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. `ALMACEN_NO_DISPONIBLE`: no se pudo guardar el archivo. `SERVICIO_OCUPADO` sin `Retry-After`: hay demasiados archivos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14147,6 +15568,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14249,7 +15679,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14357,6 +15796,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     listar_personal_api_v1_admin_restaurantes__rid__personal_get: {
@@ -14437,6 +15894,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14542,6 +16008,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     editar_personal_api_v1_admin_personal__personal_id__patch: {
@@ -14633,6 +16117,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14736,6 +16238,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     ver_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_get: {
@@ -14814,6 +16334,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14910,6 +16439,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     listar_aparatos_api_v1_admin_restaurantes__rid__aparatos_get: {
@@ -14988,6 +16535,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15093,6 +16649,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     pedir_pase_api_v1_admin_restaurantes__rid__aparatos_pase_post: {
@@ -15171,6 +16745,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15268,6 +16860,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     dar_de_baja_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__baja_post: {
@@ -15352,6 +16962,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post: {
@@ -15428,6 +17056,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15527,6 +17173,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     detalle_vivo_api_v1_admin_restaurantes__rid__mesas_vivo__mesa_id__get: {
@@ -15606,6 +17261,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15705,6 +17369,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     canjear_pase_api_v1_admin_restaurantes__rid__linea_post: {
@@ -15781,6 +17454,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15892,6 +17583,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     servir_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__servir_post: {
@@ -15996,6 +17705,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     atender_llamada_api_v1_admin_restaurantes__rid__pedidos_llamadas__llamada_id__atender_post: {
@@ -16093,6 +17820,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16208,6 +17953,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     mesa_limpia_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__limpia_post: {
@@ -16309,6 +18072,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16424,6 +18205,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post: {
@@ -16525,6 +18324,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16640,6 +18457,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post: {
@@ -16741,6 +18576,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16856,6 +18709,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     cerrar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_post: {
@@ -16957,6 +18828,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17072,6 +18961,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     validar_pago_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post: {
@@ -17173,6 +19080,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17288,6 +19213,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     flotante_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__flotante_post: {
@@ -17389,6 +19332,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17504,6 +19465,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     cancelar_item_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post: {
@@ -17605,6 +19584,24 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17720,6 +19717,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post: {
@@ -17824,6 +19839,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     ver_resumen_api_v1_admin_restaurantes__rid__resumen_get: {
@@ -17916,7 +19949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18010,7 +20043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18126,7 +20159,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18211,6 +20253,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18303,7 +20354,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18397,6 +20457,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     descargar_carta_de_una_baja_api_v1_admin_bajas__baja_id__carta_csv_get: {
@@ -18482,6 +20551,130 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aceptar_terminos_api_v1_admin_restaurantes__rid__aceptacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `terminos/<versión>`: la que se le enseñó a quien tocó el botón. Si no es la que vale en ese momento, 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles.vigente`, y no se escribe nada. Se ignora mientras los textos no estén publicados. */
+                "X-Carta-Acepto"?: string | null;
+            };
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AceptacionDeTerminos"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     ver_correo_api_v1_admin_restaurantes__rid__correo_get: {
@@ -18560,6 +20753,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18661,7 +20863,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `SIN_CORREO` o `CORREO_NO_SALIO`: no salió ningún correo. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18753,7 +20964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18860,7 +21071,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -18967,7 +21187,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19075,7 +21304,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19170,7 +21408,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19262,7 +21509,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19358,7 +21614,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19452,7 +21717,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19633,6 +21907,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     aceptar_api_v1_admin_correo_aceptar_post: {
@@ -19718,7 +22010,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19803,7 +22104,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19886,7 +22196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19982,7 +22292,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20069,7 +22388,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20154,8 +22482,53 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    textos_del_dueno_api_v1_admin_textos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextosDueno"];
+                };
+            };
+            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

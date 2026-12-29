@@ -3,7 +3,8 @@
 # pyproject.toml, uv.lock, alembic.ini, README.md); esto además mantiene el contexto pequeño y
 # garantiza que un .env o los datos locales no puedan colarse en ninguna capa.
 # Los patrones van anclados a la raíz del contexto: `**/` cubre también las subcarpetas
-# (frontend/.env.production, app/**/__pycache__). Ninguna línea empieza por `!`.
+# (frontend/.env.production, app/**/__pycache__). Las líneas con `!` reabren sólo los textos legales
+# que se publican (ADR-027), archivo por archivo, y ninguna otra cosa.
 
 # Secretos y datos locales
 **/.env*
@@ -25,6 +26,16 @@ htmlcov/
 # No forma parte de la imagen
 tests/
 docs/
+!docs/legal/aviso-de-privacidad.md
+!docs/legal/aviso-corto-comensal.md
+!docs/legal/aviso-del-personal.md
+!docs/legal/aviso-del-dueno.md
+!docs/legal/terminos.md
+!docs/legal/condiciones-del-comensal.md
+!docs/legal/acerca.md
+!docs/legal/frases-de-las-pantallas.md
+!docs/legal/versiones/indice.json
+!docs/legal/versiones/*/*.md
 prototipo/
 marketing/
 wireframes/

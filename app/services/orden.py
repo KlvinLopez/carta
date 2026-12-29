@@ -132,6 +132,7 @@ from app.schemas import orden as esquemas_orden
 from app.schemas.comun import SIN_CONTROL
 from app.services import marcas
 from app.services import sesion as servicio_sesion
+from app.services.como_se_agregaron import como_se_agregaron, lugar_en_la_lista
 
 log = logging.getLogger("carta.orden")
 
@@ -796,7 +797,8 @@ async def refrescar_precios(sesion: AsyncSession, orden: OrdenPersonal) -> list[
     """Pone en cada ítem vigente el precio que el platillo tiene **ahora** y recalcula
     subtotales y total; devuelve lo que cambió para advertirlo (AC-10.4). No confirma: T-3.2
     la llama en su transacción, con los candados del protocolo, justo antes de bloquear la
-    orden. Que un platillo ya no esté disponible lo decide quien confirma."""
+    orden. Que un platillo ya no esté disponible lo decide quien confirma. Escribe por `id`,
+    como siempre, y lo que devuelve va como se agregó (T-4.132)."""
     if orden.bloqueada:
         raise orden_bloqueada()
     filas = (
@@ -808,17 +810,19 @@ async def refrescar_precios(sesion: AsyncSession, orden: OrdenPersonal) -> list[
             .execution_options(populate_existing=True)
         )
     ).all()
-    cambios: list[CambioPrecio] = []
+    cambios: list[tuple[ItemOrden, CambioPrecio]] = []
     for item, platillo in filas:
         vigente = Decimal(platillo.precio)
         if vigente != item.precio_unitario:
-            cambios.append(
-                CambioPrecio(item.id, platillo.id, platillo.nombre, item.precio_unitario, vigente)
+            cambio = CambioPrecio(
+                item.id, platillo.id, platillo.nombre, item.precio_unitario, vigente
             )
+            cambios.append((item, cambio))
             item.precio_unitario = vigente
             item.subtotal = _subtotal(vigente, item.cantidad)
     await recalcular_total(sesion, orden)
-    return cambios
+    cambios.sort(key=lambda c: lugar_en_la_lista(c[0].agregado_en, c[0].id))
+    return [cambio for _, cambio in cambios]
 
 
 # ---------------------------------------------------------------------------
@@ -870,7 +874,7 @@ async def _orden_de_miembro(sesion: AsyncSession, orden: OrdenPersonal) -> Orden
             select(ItemOrden, Platillo.nombre)
             .join(Platillo, Platillo.id == ItemOrden.platillo_id)
             .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
-            .order_by(ItemOrden.id)
+            .order_by(*como_se_agregaron())
             .execution_options(populate_existing=True)
         )
     ).all()
@@ -941,7 +945,7 @@ async def _items_que_ya_no_se_piden(sesion: AsyncSession, orden: OrdenPersonal) 
                     ItemOrden.estado == "vigente",
                     ~pedible,
                 )
-                .order_by(ItemOrden.id)
+                .order_by(*como_se_agregaron())
             )
         ).all()
     )

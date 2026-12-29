@@ -6,8 +6,8 @@
 - Un operador ve sólo los restaurantes donde tiene una fila **activa** en
   `operador_restaurante` y el restaurante está activo (AC-15.2); cualquier otro es «no
   existe» para él (AC-15.3), y quien llama responde 404.
-- `crear_restaurante` crea el restaurante y al operador como `propietario` en una sola
-  transacción, con un `slug` único: el pedido (409 si ya existe) o uno derivado del nombre
+- `crear_restaurante` crea el restaurante, al operador como `propietario` y, si aceptó los
+  términos, su aceptación (T-4.116) en una sola transacción, con un `slug` único: el pedido (409 si ya existe) o uno derivado del nombre
   (`la-querencia`, `la-querencia-2`, ...). Una cuenta crea a lo sumo
   `MAX_RESTAURANTES_POR_CUENTA` (T-4.1, [supuesto] en `Settings`), contados con la fila del
   `usuario` bloqueada: dos altas a la vez no se cuelan. Cuentan todos los que creó (filas
@@ -19,27 +19,41 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
+from app.db.models import (
+    AceptacionTerminos,
+    OperadorRestaurante,
+    Platillo,
+    Restaurante,
+    RolOperador,
+    Usuario,
+)
 from app.schemas.restaurante import SLUGS_RESERVADOS
 from app.services import fotos_sin_uso, sin_movimiento
+from app.services.orden import es_interbloqueo
 from app.services.permisos import ROLES_DUENO
+
+if TYPE_CHECKING:
+    from app.services.aceptaciones import Terminos
 
 # Renovar `ultimo_login` en cada petición sería una escritura por petición.
 INTERVALO_ULTIMO_LOGIN = timedelta(hours=1)
 LARGO_BASE_SLUG = 50  # deja sitio al sufijo dentro de los 60 de `RestauranteCrear`
 INTENTOS_SLUG = 5
+INTENTOS_LOGO = 3  # [supuesto] hace falta que alguien cambie el mismo logo en cada uno
 MENSAJE_SLUG_OCUPADO = "Esa dirección ya la usa otro restaurante; elige otra."
+MENSAJE_OTRO_CAMBIO = "Alguien más está guardando un cambio. Inténtalo de nuevo en un momento."
 MENSAJE_TOPE_RESTAURANTES = "Ya tienes el máximo de restaurantes que permite una cuenta."
 
 
@@ -56,6 +70,10 @@ def slug_desde(nombre: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _sin_cuenta() -> ErrorCarta:
+    return ErrorCarta("SIN_CREDENCIAL", "Necesitas iniciar sesión para hacer esto.", 401)
+
+
 async def usuario_de_identidad(
     sesion: AsyncSession, uid: str, proveedor: str, nombre: str | None = None
 ) -> Usuario:
@@ -70,7 +88,7 @@ async def usuario_de_identidad(
         await sesion.commit()
         usuario = await sesion.scalar(select(Usuario).where(Usuario.firebase_uid == uid))
         if usuario is None:  # pragma: no cover - sólo si alguien lo borra entre medias
-            raise ErrorCarta("SIN_CREDENCIAL", "Necesitas iniciar sesión para hacer esto.", 401)
+            raise _sin_cuenta()
         return usuario
     if usuario.ultimo_login < datetime.now(UTC) - INTERVALO_ULTIMO_LOGIN:
         usuario.ultimo_login = datetime.now(UTC)
@@ -181,15 +199,23 @@ def cuenta_del_restaurante(restaurante_id: UUID) -> Select[str | None]:
     )
 
 
-async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> None:
+async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario: Usuario) -> None:
     """Bloquea la fila del `usuario` (`FOR UPDATE`, hasta el `commit` del alta) y da 409
-    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`."""
-    await sesion.execute(select(Usuario.id).where(Usuario.id == usuario_id).with_for_update())
+    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`.
+
+    401 si mientras se esperaba le quitaron los datos (`derechos.quitar`): la fila sigue, con otro
+    `firebase_uid`, y el restaurante nuevo quedaría con una dueña que nadie es."""
+    uid = await sesion.scalar(
+        select(Usuario.firebase_uid).where(Usuario.id == usuario.id).with_for_update()
+    )
+    if uid != usuario.firebase_uid:
+        await sesion.rollback()
+        raise _sin_cuenta()
     creados = await sesion.scalar(
         select(func.count())
         .select_from(OperadorRestaurante)
         .where(
-            OperadorRestaurante.usuario_id == usuario_id,
+            OperadorRestaurante.usuario_id == usuario.id,
             OperadorRestaurante.rol == RolOperador.propietario,
         )
     )
@@ -200,11 +226,17 @@ async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) ->
 
 
 async def crear_restaurante(
-    sesion: AsyncSession, usuario: Usuario, datos: dict[str, Any]
+    sesion: AsyncSession,
+    usuario: Usuario,
+    datos: dict[str, Any],
+    *,
+    acepta: Terminos | None = None,
 ) -> Restaurante:
     """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe;
-    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`."""
-    await exigir_cupo_de_restaurantes(sesion, usuario.id)
+    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`; 401 si ya no es la
+    cuenta de quien lo pide. Con `acepta`, además la aceptación de esos términos: quedan las tres filas
+    o ninguna (AC-49.17)."""
+    await exigir_cupo_de_restaurantes(sesion, usuario)
     pedido: str | None = datos.pop("slug", None)
     for intento in range(INTENTOS_SLUG):
         if pedido is not None:
@@ -225,6 +257,15 @@ async def crear_restaurante(
                         rol=RolOperador.propietario,
                     )
                 )
+                if acepta is not None:
+                    sesion.add(
+                        AceptacionTerminos(
+                            restaurante_id=restaurante.id,
+                            usuario_id=usuario.id,
+                            version=acepta.version,
+                            huella=acepta.huella,
+                        )
+                    )
                 await sesion.flush()
         except IntegrityError as error:
             if not _es_slug_repetido(error):
@@ -238,6 +279,46 @@ async def crear_restaurante(
     raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409)  # pragma: no cover
 
 
+def _logo_que_deja(restaurante: Restaurante, cambios: dict[str, Any]) -> str | None:
+    if "logo_url" in cambios and cambios["logo_url"] != restaurante.logo_url:
+        return restaurante.logo_url
+    return None
+
+
+async def _tomar_por_id(sesion: AsyncSession, ids: Iterable[UUID]) -> None:
+    """Las filas de esos restaurantes, de menor a mayor. Sólo toma: lo que decide se lee después."""
+    await sesion.execute(
+        select(Restaurante.id)
+        .where(Restaurante.id.in_(sorted(ids)))
+        .order_by(Restaurante.id)
+        .with_for_update(key_share=True)
+    )
+
+
+async def _tomar_con_el_dueno_del_logo(
+    sesion: AsyncSession, restaurante: Restaurante, cambios: dict[str, Any]
+) -> None:
+    """Su fila y la del restaurante de la foto que deja de logo, que puede ser otro (T-4.79).
+
+    De quién es la foto se lee antes de tomar nada, y se vuelve a mirar con las filas tomadas: alguien
+    pudo cambiar el logo mientras se esperaba. Si ya es de otro, se sueltan y se empieza de nuevo,
+    porque tomar una más podría ir contra el orden. El punto de guardado es para poder soltarlas sin
+    deshacer la transacción de quien llama. Aquí no se ha escrito nada: repetirlo no repite ningún
+    efecto."""
+    for _ in range(INTENTOS_LOGO):
+        dueno = fotos_sin_uso.dueno_del_logo(_logo_que_deja(restaurante, cambios))
+        tomadas = {restaurante.id, dueno or restaurante.id}
+        punto = await sesion.begin_nested()
+        await _tomar_por_id(sesion, tomadas)
+        await sesion.refresh(restaurante)
+        dueno = fotos_sin_uso.dueno_del_logo(_logo_que_deja(restaurante, cambios))
+        if dueno is None or dueno in tomadas:
+            await punto.commit()  # las filas siguen tomadas hasta el `commit` de todo
+            return
+        await punto.rollback()
+    raise ErrorCarta("CONFLICTO", MENSAJE_OTRO_CAMBIO, 409)
+
+
 async def actualizar_restaurante(
     sesion: AsyncSession, restaurante: Restaurante, cambios: dict[str, Any]
 ) -> Restaurante:
@@ -248,11 +329,18 @@ async def actualizar_restaurante(
 
     Los candados van siempre en este orden: `restaurante`, `ajuste_restaurante` y
     `foto_por_borrar`. La fila del restaurante se toma también cuando sólo cambian los tiempos:
-    otro `PATCH` puede traer además el logo o el nombre."""
+    otro `PATCH` puede traer además el logo o el nombre.
+
+    **Con logo y dirección, dos filas de `restaurante`** (T-4.79). Cambiar la dirección cierra la fila
+    propia hasta para las llaves foráneas, y anotar la foto que deja necesita la de su dueño: dos
+    restaurantes que tenían el logo del otro se esperaban entre sí, y uno recibía un 500. Se toman
+    las dos antes de escribir nada, por id. Sin las dos cosas a la vez basta la propia: nadie espera
+    una fila que sólo está tomada `FOR NO KEY UPDATE` para una llave foránea."""
     cambios = dict(cambios)
     tiempos = cambios.pop(sin_movimiento.CAMPO, None)
-    logo_anterior = None
-    if "logo_url" in cambios or tiempos is not None:
+    if "logo_url" in cambios and "slug" in cambios:
+        await _tomar_con_el_dueno_del_logo(sesion, restaurante, cambios)
+    elif "logo_url" in cambios or tiempos is not None:
         await sesion.refresh(restaurante, with_for_update={"key_share": True})
     if tiempos is not None:
         try:
@@ -260,8 +348,7 @@ async def actualizar_restaurante(
         except ErrorCarta:
             await sesion.rollback()
             raise
-    if "logo_url" in cambios and cambios["logo_url"] != restaurante.logo_url:
-        logo_anterior = restaurante.logo_url
+    logo_anterior = _logo_que_deja(restaurante, cambios)
     for campo, valor in cambios.items():
         setattr(restaurante, campo, valor)
     try:
@@ -271,6 +358,13 @@ async def actualizar_restaurante(
         await sesion.rollback()
         if _es_slug_repetido(error):
             raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409) from None
+        raise
+    except DBAPIError as error:
+        # Dos que piden a la vez la dirección que el otro tiene: cada uno ya marcó su fila y espera en
+        # el índice único la que el otro está soltando. No hay orden de candados que lo evite.
+        await sesion.rollback()
+        if es_interbloqueo(error):
+            raise ErrorCarta("CONFLICTO", MENSAJE_OTRO_CAMBIO, 409) from None
         raise
     await sesion.refresh(restaurante)
     return restaurante

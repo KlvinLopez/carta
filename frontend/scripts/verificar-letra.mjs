@@ -1062,8 +1062,11 @@ async function main() {
       });
       await pantalla('el alta, la carta leída', () => alta({ paso: 'carta', importacionId }, boton('Revisar mi carta')));
       const revisa = () => alta({ paso: 'revisa', importacionId }, boton('Continuar'));
+      // Con lo que el modelo supone de un platillo (T-4.85): la pregunta y sus fichas se miden como lo demás.
+      sql(`update importacion_menu set propuestas = jsonb_build_object('iniciado_en', iniciado_en, 'platillos', '[{"categoria":0,"platillo":0,"cosas":["almendra","frutos del mar","pan","queso","ajonjolí","cacahuate"]}]'::jsonb) where id = '${importacionId}'`);
       await pantalla('el alta, la revisión', async () => {
         await revisa();
+        await pagina.getByText(/^¿Lleva algo de esto\?/).waitFor();
         await pagina.getByText(/^Marcamos alérgenos en/).waitFor();
       });
       const antesDeSeguir = async () => {

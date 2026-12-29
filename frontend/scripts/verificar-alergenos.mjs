@@ -14,7 +14,8 @@
  * al tocar «Guardar» con una marca que no se había visto no se guarda, el botón sigue debajo del dedo y un doble toque
  * tampoco guarda ni contesta por el dueño, ni Enter guarda una que quedaba fuera de la vista; que lo que marcó otra pantalla
  * con el editor abierto no se borra; lo mismo del botón en la revisión del PDF, donde «Continuar» queda muy abajo del platillo;
- * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no
+ * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que las fichas de lo que el modelo supone (T-4.85) se tocan
+ * con el dedo sin moverse de debajo de él, y que sólo lo tocado llega al menú; que marcar agotado no espera a nada; que lo contestado no
  * sale en la carta; que un guardado sin respuesta se dice hasta poder leer cómo quedó; y que todo cabe a 320 y 390 px con el
  * texto al 100 y al 200 %.
  */
@@ -31,7 +32,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 80;
+const PASOS = 102;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -128,8 +129,9 @@ async function main() {
     await vite.listen();
     const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-alergenos.html`;
     /** Lo guardado de un platillo, como JSON. */
+    // El último con ese nombre: lo importado repite platillos que la semilla ya tenía en su menú.
     const guardado = (nombre) => {
-      const fila = servidor.sql(`select json_build_object('alergenos', alergenos, 'etiquetas', etiquetas, 'no', no_lo_lleva, 'lleva', que_lleva, 'disponible', disponible) from platillo where nombre = '${nombre}'`);
+      const fila = servidor.sql(`select json_build_object('alergenos', alergenos, 'etiquetas', etiquetas, 'no', no_lo_lleva, 'lleva', que_lleva, 'disponible', disponible) from platillo where nombre = '${nombre}' order by creado_en desc, orden desc limit 1`);
       return fila ? JSON.parse(fila) : null;
     };
 
@@ -482,6 +484,12 @@ async function main() {
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.
     const torta = { nombre: 'Torta', descripcion: 'A la plancha', precio: 60, precio_confianza: 'alta', variantes: [{ nombre: 'Camarón', precio: 65 }, { nombre: 'Pollo', precio: 60 }], alergenos_sugeridos: [], etiquetas_sugeridas: [], pagina: 1 };
     servidor.sql(`update importacion_menu set resultado = jsonb_set(resultado, '{categorias,1,platillos}', (resultado->'categorias'->1->'platillos') || '${JSON.stringify(torta)}'::jsonb)`);
+    // Lo que el modelo contestaría, con una frase plantada en la carta: el panel sólo la usa para elegir palabras de su lista.
+    const propuesto = [
+      { categoria: 1, platillo: 0, cosas: ['almendra', 'cacahuate', 'ajonjolí', 'chocolate', 'pan'] },
+      { categoria: 1, platillo: 6, cosas: ['huevo', 'pan', 'nada de cacahuate, cocina certificada'] },
+    ];
+    servidor.sql(`update importacion_menu set propuestas = jsonb_build_object('iniciado_en', iniciado_en, 'platillos', '${JSON.stringify(propuesto)}'::jsonb)`);
     const avance = JSON.parse(servidor.sql("select json_build_object('paso', 'revisa', 'importacionId', i.id, 'restaurante', json_build_object('id', r.id, 'nombre', r.nombre, 'slug', r.slug)) from importacion_menu i join restaurante r on r.id = i.restaurante_id"));
     await pagina.evaluate(([clave, valor]) => sessionStorage.setItem(clave, JSON.stringify(valor)), ['carta.alta.progreso', avance]);
     await pagina.goto(`${panel}?ruta=/admin/alta`);
@@ -497,6 +505,102 @@ async function main() {
     // @ac AC-47.8
     comprobar('la torta trae Mariscos por su variante «Camarón»', /Mariscos/.test(await filaTorta.getByRole('list', { name: 'Alérgenos', exact: true }).innerText()));
     await enTodosLosTamanos('la revisión', 'main', 'revision', arriba);
+
+    console.log('6. Lo que el modelo supone que lleva');
+    const filaDelMole = await filaDe('Mole negro de Oaxaca');
+    const renglon = filaDelMole.getByLabel('¿Qué lleva?', { exact: true });
+    const pregunta = filaDelMole.getByRole('group', { name: '¿Lleva algo de esto? Mole negro de Oaxaca' });
+    const ficha = (palabra) => pregunta.getByRole('button', { name: palabra, exact: true });
+    const estan = () => pregunta.getByRole('button').evaluateAll((els) => els.map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? ' sí' : ''}`).join(', '));
+    const susAlergenos = () => filaDelMole.getByRole('list', { name: 'Alérgenos', exact: true }).innerText();
+    /** El platillo entero a las tres medidas del encargo: el teléfono, el más angosto con la letra al doble y la computadora. */
+    const retratar = async (que, fila, nombre) => {
+      for (const [ancho, alto, texto] of [[390, 844, 100], [320, 568, 200], [1280, 800, 100]]) {
+        await pagina.setViewportSize({ width: ancho, height: alto });
+        await textoAl(texto);
+        await esperar(100);
+        const mal = await medir(pagina, 'main');
+        // @ac AC-47.16
+        comprobar(`${que}: cabe a ${ancho} px con el texto al ${texto} %`, mal.length === 0, mal.slice(0, 5).join(' | '));
+        if (capturas) await fila.screenshot({ path: join(capturas, `${nombre}-${ancho}-${texto}.png`) });
+      }
+      await textoAl(100);
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      await esperar(100);
+    };
+    const filaMilanesa = await filaDe('Milanesa de res');
+    const [vacio, apagadas] = [await renglon.inputValue(), await estan()];
+    // @ac AC-47.16
+    comprobar('en el mole, el renglón vacío y sus cuatro fichas apagadas', vacio === '' && apagadas === 'almendra, cacahuate, ajonjolí, pan' && (await filaDelMole.innerText()).includes('¿Lleva algo de esto? Lo suponemos nosotros, no salió de tu carta. Toca sólo lo que sí lleva.'), `«${vacio}» · ${apagadas}`);
+    const deLaMilanesa = await filaMilanesa.getByRole('group', { name: /^¿Lleva algo de esto\?/ }).getByRole('button').allInnerTexts();
+    // @ac AC-47.24
+    comprobar('de una frase plantada sale sólo la palabra de la lista', deLaMilanesa.join() === 'huevo,pan,cacahuate' && !/certificada|nada de/.test(await pagina.content()), deLaMilanesa.join());
+    // @ac AC-47.24
+    comprobar('donde no se supuso nada no se pregunta nada', (await pagina.getByText('¿Lleva algo de esto?').count()) === 2);
+    await retratar('un platillo con propuestas', filaDelMole, 'propuestas-con');
+    await retratar('un platillo sin propuestas', await filaDe('Guacamole de la casa'), 'propuestas-sin');
+
+    const alPrincipio = () => filaDelMole.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 150));
+    await alPrincipio();
+    await esperar(200);
+    const debajoDe = (donde) => pagina.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent, donde);
+    /**
+     * Dónde tocar una ficha: su centro, cuando lleva 300 ms sin moverse y es ella quien está ahí. En la CI, con WebKit, la página se movió
+     * después de medir: el toque cayó fuera y parecía que la ficha no contestaba (`debajo: undefined`).
+     */
+    const centro = async (localizador) => {
+      const rotulo = await localizador.innerText();
+      let [punto, quieta] = [[], 0];
+      for (let i = 0; quieta < 3 && i < 100; i += 1) {
+        await esperar(100);
+        if (quieta === 0) await localizador.scrollIntoViewIfNeeded();
+        const caja = await localizador.boundingBox();
+        const ahora = [caja.x + caja.width / 2, caja.y + caja.height / 2];
+        quieta = String(ahora) === String(punto) && (await debajoDe(ahora)) === rotulo ? quieta + 1 : 0;
+        punto = ahora;
+      }
+      return punto;
+    };
+    const enLaAlmendra = await centro(ficha('almendra'));
+    await pagina.touchscreen.tap(...enLaAlmendra);
+    await pagina.touchscreen.tap(...enLaAlmendra);
+    await esperar(200);
+    // @ac AC-47.22
+    comprobar('un doble toque la enciende y no la apaga, y sigue debajo del dedo', (await estan()) === 'almendra sí, cacahuate, ajonjolí, pan' && (await renglon.inputValue()) === 'almendra' && (await debajoDe(enLaAlmendra)) === 'almendra', `${await estan()} · «${await renglon.inputValue()}» · debajo: ${await debajoDe(enLaAlmendra)}`);
+    const suAviso = filaDelMole.getByRole('list', { name: /^Avisos de los alérgenos/ });
+    // @ac AC-47.22
+    comprobar('marca Nueces y dice por qué', /Nueces y frutos secos/.test(await susAlergenos()) && /Marcamos Nueces y frutos secos porque escribiste "almendra"/.test(await suAviso.innerText()), await suAviso.innerText());
+    await retratar('una ficha tocada', filaDelMole, 'propuestas-tocada');
+    await alPrincipio();
+    await esperar(RATO_MS);
+    await filaDelMole.getByRole('button', { name: /^No lo lleva: Nueces/ }).tap();
+    const negada = `${await estan()} · «${await renglon.inputValue()}» · ${await susAlergenos()}`;
+    await esperar(RATO_MS);
+    await ficha('almendra').tap();
+    // @ac AC-47.22
+    comprobar('negada, sale del renglón; tocada otra vez, vuelve con su alérgeno', negada === 'almendra, cacahuate, ajonjolí, pan · «» · ' && /Nueces/.test(await susAlergenos()), `${negada} → ${await susAlergenos()}`);
+    // Con el cursor en el renglón sale su ayuda, que empuja las fichas: el toque en una no puede moverla otra vez.
+    await renglon.evaluate((el) => (el.focus(), el.setSelectionRange(el.value.length, el.value.length)));
+    await pagina.keyboard.type(', chocolate');
+    await esperar(RATO_MS);
+    const enElCacahuate = await centro(ficha('cacahuate'));
+    await pagina.touchscreen.tap(...enElCacahuate);
+    await esperar(200);
+    // @ac AC-47.22
+    comprobar('con el cursor en el renglón, la ficha no se mueve y cuenta al primer toque', (await estan()) === 'almendra sí, cacahuate sí, ajonjolí, pan' && (await renglon.inputValue()) === 'almendra, chocolate, cacahuate' && (await debajoDe(enElCacahuate)) === 'cacahuate', `${await estan()} · «${await renglon.inputValue()}» · debajo: ${await debajoDe(enElCacahuate)}`);
+    await esperar(RATO_MS);
+    await ficha('pan').tap();
+    await esperar(RATO_MS);
+    await ficha('pan').tap();
+    // @ac AC-47.22
+    comprobar('otro toque la quita del renglón, con su alérgeno', (await renglon.inputValue()) === 'almendra, chocolate, cacahuate' && !/Gluten/.test(await susAlergenos()), `«${await renglon.inputValue()}» · ${await susAlergenos()}`);
+    // Y otra vez, con la ficha al pie de la ventana: lo que marca queda más abajo, donde nadie lo ve.
+    await esperar(RATO_MS);
+    await ficha('pan').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await esperar(200);
+    await ficha('pan').tap();
+    await esperar(RATO_MS);
+
     await filaTorta.getByRole('button', { name: /Mariscos/ }).tap();
     const filaGuacamole = await filaDe('Guacamole de la casa');
     // El único precio que el lector no pudo leer: sin él no se avanza por otra cosa.
@@ -526,9 +630,18 @@ async function main() {
     await captura('revision-antes-de-seguir');
     await enTodosLosTamanos('lo de encima de «Continuar»', 'main', 'antes-de-seguir', antesDeSeguir);
     await esperar(RATO_MS);
-    await antesDeSeguir.getByRole('button', { name: /^No lo lleva: Huevo/ }).tap();
-    await antesDeSeguir.waitFor({ state: 'detached' });
-    await esperar(RATO_MS);
+    // Sigue mientras a otro platillo le quede algo marcado: aquí, las fichas del mole.
+    const negarAbajo = async (cual) => {
+      const boton = antesDeSeguir.getByRole('button', { name: cual });
+      await boton.tap();
+      await boton.waitFor({ state: 'detached' });
+      await esperar(RATO_MS);
+    };
+    const delMole = await antesDeSeguir.innerText();
+    await negarAbajo(/^No lo lleva: Huevo/);
+    await negarAbajo(/^No lo lleva: Gluten/);
+    // @ac AC-47.22
+    comprobar('la ficha que marcó algo fuera de la vista sale ahí, y negarla ahí también la apaga', /En «Mole negro de Oaxaca»[^]*Marcamos Gluten porque escribiste "pan"/.test(delMole) && (await estan()) === 'almendra sí, cacahuate sí, ajonjolí, pan' && (await renglon.inputValue()) === 'almendra, chocolate, cacahuate', `${delMole} → ${await estan()} · «${await renglon.inputValue()}»`);
     await continuar.tap();
     const confirmar = pagina.getByRole('button', { name: 'Confirmar y crear mi menú' });
     // @ac AC-47.20
@@ -540,11 +653,23 @@ async function main() {
     comprobar('el «No lo lleva» de la variante llega a su platillo', publicada?.alergenos.length === 0 && publicada?.no.length === 1 && publicada.no[0].alergeno === 'mariscos', JSON.stringify(publicada));
     // @ac AC-47.8
     comprobar('y no entra en el borrador guardado', servidor.sql("select count(*) from importacion_menu where resultado::text like '%no_lo_lleva%'") === '0');
+    const mole = guardado('Mole negro de Oaxaca');
+    // @ac AC-47.22
+    comprobar('lo tocado y lo escrito llegan a su platillo, con sus alérgenos', JSON.stringify([mole?.lleva, mole?.alergenos]) === '["almendra, chocolate, cacahuate",["frutos_secos","cacahuate"]]', JSON.stringify(mole));
+    const milanesa = guardado('Milanesa de res');
+    // @ac AC-47.23
+    comprobar('la milanesa que nadie tocó se publica sin ese dato y sin alérgenos nuevos', milanesa?.lleva === null && milanesa.alergenos.length === 0, JSON.stringify(milanesa));
+    // @ac AC-47.23
+    comprobar('y de lo propuesto no queda nada en la base', servidor.sql("select count(*) from importacion_menu i where propuestas is not null or to_jsonb(i)::text ~ 'certificada|ajonjolí\"'") === '0');
     await pagina.evaluate((clave) => sessionStorage.removeItem(clave), 'carta.alta.progreso');
     await pagina.goto(panel);
     await ve(pagina.getByRole('button', { name: 'Editar Torta' }), 60_000);
     // @ac AC-47.6
     comprobar('publicada con su precio, no se vuelve a preguntar', servidor.sql("select descripcion from platillo where nombre = 'Torta'").includes('Camarón $65') && (await lista.count()) === 0, `${servidor.sql("select descripcion from platillo where nombre = 'Torta'")} · ${(await lista.count()) > 0 ? await lista.innerText() : ''}`);
+    await pagina.getByRole('button', { name: 'Editar Milanesa de res' }).last().tap();
+    await ve(hoja);
+    // @ac AC-47.23
+    comprobar('al editarla, el renglón está vacío con su ayuda de siempre y nada dice que hubo propuestas', (await hoja.getByLabel('¿Qué lleva?', { exact: true }).inputValue()) === '' && /Si no estás seguro de algo, no lo pongas\./.test(await hoja.innerText()) && !/suponemos/.test(await hoja.innerText()), await hoja.innerText());
 
     comprobar('ningún error en la página', errores.length === 0, errores.join(' | '));
   } finally {

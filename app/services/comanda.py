@@ -103,6 +103,7 @@ from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_m
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 from app.services.analitica import zona_de
+from app.services.como_se_agregaron import como_se_agregaron, lugar_en_la_lista
 from app.services.listas_fijas import en_fijos, no_en_fijos
 
 _SLUG = re.compile(PATRON_SLUG)
@@ -1252,12 +1253,13 @@ def _lo_que_cambia_el_piso(
     ninguna pantalla las enseña (T-4.78). Entra en la huella (la versión de la línea); T-3.6 lee
     las dos rutas en cada aviso. Desde T-4.30 sale de la misma lectura que la foto, sin consultas
     propias; cada lista va ordenada por id (el orden de PostgreSQL y el de `UUID` en Python son el
-    mismo: los 16 bytes de mayor a menor)."""
+    mismo: los 16 bytes de mayor a menor), menos los ítems, que van como se enseñan (T-4.132): si
+    una comanda se acomoda de otro modo, la pantalla que ya la tenía se entera."""
     return {
         "comandas": [[str(c.id), _valor(c.estado)] for c in sorted(pendientes, key=lambda c: c.id)],
         "items": [
             [str(i.item_id), i.estado, i.cantidad, i.notas]
-            for i in sorted(items, key=lambda i: i.item_id)
+            for i in sorted(items, key=lambda i: lugar_en_la_lista(i.agregado_en, i.item_id))
         ],
         # Las de una sesión viva en una mesa activa, como las que sirve `GET /op/comandas`.
         "llamadas": [
@@ -1405,13 +1407,14 @@ _SQL_PENDIENTES = _SQL_COMANDAS.where(
     _en_lista(Comanda.sesion_id, "sesiones"),
 )
 _SQL_COMANDAS_POR_ID = _SQL_COMANDAS.where(_en_lista(Comanda.id, "comandas"))
-# Los ítems de esas comandas por comensal (por orden de llegada a la mesa) y por ítem.
+# Los ítems de esas comandas por comensal (por orden de llegada a la mesa) y como los agregó.
 _SQL_ITEMS = (
     select(
         ComandaOrden.comanda_id,
         MiembroSesion.id.label("miembro_id"),
         MiembroSesion.alias,
         ItemOrden.id.label("item_id"),
+        ItemOrden.agregado_en,
         ItemOrden.estado,
         ItemOrden.cantidad,
         ItemOrden.notas,
@@ -1423,7 +1426,7 @@ _SQL_ITEMS = (
     .join(ItemOrden, ItemOrden.orden_id == OrdenPersonal.id)
     .join(Platillo, Platillo.id == ItemOrden.platillo_id)
     .where(_en_lista(ComandaOrden.comanda_id, "comandas"))
-    .order_by(MiembroSesion.unido_en, MiembroSesion.id, ItemOrden.id)
+    .order_by(MiembroSesion.unido_en, MiembroSesion.id, *como_se_agregaron())
 )
 
 
@@ -1997,6 +2000,8 @@ def _sin_acentos(texto: str) -> str:
 async def _platillos_op(
     sesion: AsyncSession, filas: Sequence[tuple[Platillo, str | None]]
 ) -> list[PlatilloOp]:
+    """Lo que contestan la búsqueda **y** el interruptor, con los mismos campos. De la respuesta del
+    segundo la hoja sólo pinta si está agotado y quién lo marcó: la carta la toma de la búsqueda."""
     nombres = await _nombres_personal(
         sesion, {p.no_disponible_por for p, _ in filas if p.no_disponible_por}
     )
@@ -2011,6 +2016,8 @@ async def _platillos_op(
                 "no_disponible_por": nombres.get(p.no_disponible_por)
                 if p.no_disponible_por
                 else None,
+                "alergenos": p.alergenos,
+                "que_lleva": p.que_lleva,
             }
         )
         for p, categoria in filas

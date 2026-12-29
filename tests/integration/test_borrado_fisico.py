@@ -69,7 +69,7 @@ PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
 REVISION = "0015_sin_borrado_fisico"
 ANTERIOR = "0014_analitica_en_dos_tablas"
 # Con candado, pero nacidas después: sus disparadores los pone la migración que las crea.
-DESPUES = {"baja_restaurante"}
+DESPUES = {"baja_restaurante", "aceptacion_terminos"}
 # Lo que no hay que escribir: `SET` a secas dura lo que la conexión.
 ABRIR_MAL = "SET carta.borrado_fisico = 'si'"
 
@@ -179,7 +179,7 @@ async def _poblar(
         m=m,
         s=s,
     )
-    p = {"r": r, "m": m, "s": s, "a": ana, "b": beto, "ob": ob, "i": i, "co": co}
+    p = {"r": r, "m": m, "s": s, "a": ana, "b": beto, "ob": ob, "i": i, "co": co, "u": u}
     for sql in (
         "INSERT INTO comanda_orden (comanda_id, orden_id) VALUES (:co, :ob)",
         "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id) VALUES (:i, :s, :a)",
@@ -190,6 +190,8 @@ async def _poblar(
         "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id) VALUES (:r, :m, :s)",
         "INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id) VALUES (:s, :b, :a)",
         "INSERT INTO baja_restaurante (restaurante_id) VALUES (:r)",
+        "INSERT INTO aceptacion_terminos (restaurante_id, usuario_id, version, huella) "
+        "VALUES (:r, :u, 1, repeat('a', 64))",
     ):
         if sql.split()[2] not in sin:
             await sesion.execute(text(sql), p)
@@ -408,18 +410,25 @@ async def test_un_usuario_que_ya_no_opera_nada_tampoco_se_borra(sesion: AsyncSes
     assert await _rechazo(sesion, borrar, u=ids["usuario"]) == "usuario"
     assert await _uno(sesion, firmadas) == 2
     async with borrado_fisico(sesion):
+        # Retiene a su cuenta (`RESTRICT`, T-4.116): quien la borre borra antes lo que aceptó.
+        await sesion.execute(
+            text("DELETE FROM aceptacion_terminos WHERE usuario_id = :u"), {"u": ids["usuario"]}
+        )
         await sesion.execute(text(borrar), {"u": ids["usuario"]})
     assert await _uno(sesion, firmadas) == 0
-    assert await _filas(sesion) == antes | {"usuario": antes["usuario"] - 1}
+    menos_una = {tabla: antes[tabla] - 1 for tabla in ("usuario", "aceptacion_terminos")}
+    assert await _filas(sesion) == antes | menos_una
 
 
 async def test_con_la_puerta_la_cascada_se_lleva_todo_lo_suyo(sesion: AsyncSession) -> None:
     ids = await _poblar(sesion)
     otro = await _poblar(sesion)
     async with borrado_fisico(sesion):
-        # `item_orden.platillo_id` es RESTRICT: primero sus sesiones, como la semilla.
+        # `item_orden.platillo_id` y la aceptación son RESTRICT: primero sus sesiones y lo que
+        # aceptó, como la semilla.
         for sql in (
             "DELETE FROM sesion_grupal WHERE restaurante_id = :r",
+            "DELETE FROM aceptacion_terminos WHERE restaurante_id = :r",
             "DELETE FROM restaurante WHERE id = :r",
         ):
             await sesion.execute(text(sql), {"r": ids["restaurante"]})
@@ -669,6 +678,10 @@ async def test_un_item_confirmado_tambien_cierra_el_set_a_secas(pool: AsyncEngin
     finally:
         async with fabrica() as s:
             async with borrado_fisico(s):
+                await s.execute(  # retiene a su restaurante y a su cuenta
+                    text("DELETE FROM aceptacion_terminos WHERE restaurante_id = :x"),
+                    {"x": ids["restaurante"]},
+                )
                 for tabla, cual in (
                     ("sesion_grupal", "sesion"),
                     ("restaurante", "restaurante"),
@@ -751,6 +764,7 @@ async def test_solo_el_valor_exacto_abre(sesion: AsyncSession, valor: str) -> No
 NOMBRAN_LA_PUERTA = {
     "migrations/versions/0015_sin_borrado_fisico.py": "define la puerta",
     "migrations/versions/0018_baja_de_un_restaurante.py": "pone los disparadores de su tabla",
+    "migrations/versions/0032_aceptacion_terminos.py": "pone los disparadores de su tabla",
     "scripts/seed.py": "borra y recrea «La Ceiba», sólo con ENTORNO=desarrollo",
     "tests/borrado_pruebas.py": "el único ayudante de las pruebas",
     "tests/integration/test_fotos_sin_uso.py": "borra al dueño que confirmó para sus pruebas",

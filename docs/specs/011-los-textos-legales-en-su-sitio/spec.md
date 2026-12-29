@@ -260,7 +260,7 @@ Lo que dependía de una respuesta quedó escrito con la que dio Calvin: los reng
 ## Impacto en el plan
 
 - **[ADR-027](../../mvp/adr/ADR-027-los-textos-legales.md)** (aceptado): de dónde sale el texto, dónde viven los datos, las versiones y la aceptación. Enmienda la lista de rutas sin token de `/admin` (ADR-023 y ADR-025). No cambia ninguna regla dura.
-- **03:** una tabla nueva, con candado de §5.1, en la migración `0028`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
+- **03:** una tabla nueva, con candado de §5.1, en la migración `0032`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
 - **Tareas en 04 §8:** T-4.112 a T-4.119. T-4.5 queda como publicar.
 
 | Tarea | Qué | Carril | Criterios |
@@ -288,4 +288,4 @@ Lo que dependía de una respuesta quedó escrito con la que dio Calvin: los reng
 | T-4.108 (en curso) | `migrations/`, `scripts/derechos.py`, 03 §5.1 | T-4.116 |
 | T-4.107 y T-4.109 | `HojaInferior`, `comensal/analitica/cola.ts` | T-4.114, T-4.119 |
 
-Por eso ninguna empieza sobre el `master` de hoy: parten de la rama donde esas ya estén unidas, después de la v0.3.0.
+Por eso ninguna empieza sobre el `master` de hoy: parten de la rama donde esas ya están unidas (`agente/integracion-tras-v0.3.0`, desde el 29 de diciembre; ahí falta T-4.71) y entran a `master` después de la v0.3.0.

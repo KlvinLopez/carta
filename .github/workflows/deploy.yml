@@ -121,9 +121,15 @@ jobs:
     needs: verificar
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # La dirección lleva el commit que se sube: la guarda de los textos legales lo lee del historial de
+    # despliegues (su `sha` es el de la corrida, que a mano es la punta de `master`).
     environment:
       name: produccion
-      url: https://carta.cooking
+      url: https://carta.cooking/?version=${{ needs.verificar.outputs.sha }}
+    # `deployments: read` es para la guarda de los 30 días (B54, ADR-027 §5).
+    permissions:
+      contents: read
+      deployments: read
     env:
       # Versión fijada de la CLI y SHA-256 del binario oficial
       # (github.com/railwayapp/cli/releases, v5.71.0 del 19 de octubre de 2026). Para subir de
@@ -147,6 +153,20 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archivo" -C "$RUNNER_TEMP/bin" railway
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/railway" --version
+
+      # AC-49.24 y AC-49.27 (T-4.112): lo que cambia en los términos o en un proveedor se avisa 30
+      # días antes, contados desde el primer despliegue a producción que lo llevó. Va después de la
+      # aprobación y antes de `railway up`: es lo último que puede detener el despliegue.
+      - name: Plazos de los textos legales (30 días de aviso)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.verificar.outputs.sha }}
+        run: |
+          if [ ! -f scripts/guarda_plazos_legales.py ]; then
+            echo "$ETIQUETA es anterior a esta comprobación."
+            exit 0
+          fi
+          python3 scripts/guarda_plazos_legales.py
 
       - name: railway up (sube el código de la etiqueta y espera a que el despliegue quede activo)
         # Sin --detach ni --ci la CLI espera al final del despliegue: sale con 0 si llega a

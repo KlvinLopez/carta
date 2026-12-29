@@ -380,7 +380,7 @@ def test_tomar_una_cuenta_solo_lleva_el_total_que_se_vio(openapi: dict[str, Any]
     assert cuerpo["additionalProperties"] is False
     respuestas = openapi["paths"][TOMAR_CUENTA]["post"]["responses"]
     assert set(respuestas) == {
-        *("200", "400", "401", "403", "404", "408", "409", "410", "413", "422", "429", "503")
+        *("200", "400", "401", "403", "404", "408", "409", "410", "413", "422", "429", "500", "503")
     }
 
 
@@ -711,6 +711,12 @@ RUTAS_T_4_70 = {
     ("post", f"{OP}/avisos/{accion}") for accion in ("este", "activar", "prueba", "quitar", "acuse")
 }
 
+# T-4.116 (US-49): el dueño acepta los términos por su restaurante.
+RUTAS_T_4_116 = {("post", f"{A}/restaurantes/{{rid}}/aceptacion")}
+
+# T-4.112 (ADR-027): los textos legales, sin sesión. Sólo lectura.
+RUTAS_T_4_112 = {("get", f"{P}/textos"), ("get", f"{A}/textos")}
+
 # ---------------------------------------------------------------------------
 # B13 · listas cerradas: ni rutas ni campos de entrada de más
 # ---------------------------------------------------------------------------
@@ -779,6 +785,8 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_59
         | RUTAS_T_4_54
         | RUTAS_T_4_70
+        | RUTAS_T_4_112
+        | RUTAS_T_4_116
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

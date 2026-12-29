@@ -31,7 +31,7 @@ Con Carta subes tu carta en PDF, revisas el menú que proponemos y lo publicas. 
 1. **Es tuya.** El menú, las fotos, los textos y el logo siguen siendo tuyos o de quien te dio permiso de usarlos.
 2. **Nos das permiso para mostrarla.** Como parte de este contrato y a cambio del servicio, nos autorizas, sin cobrarnos aparte y sin exclusividad, a guardar, adaptar de tamaño y formato, y mostrar lo que subas, sólo para que Carta funcione en tu restaurante. El permiso vale mientras uses Carta y el tiempo que tarden en borrarse las copias que indica la sección 11. Para usar tu nombre o tus fotos en publicidad de Carta te pediremos permiso por escrito.
 3. **Tienes derecho a usar lo que subes.** Si una foto la tomó otra persona, necesitas su permiso por escrito, aunque trabaje contigo. No subas datos de personas en la carta.
-4. **La revisas antes de publicarla.** Un servicio de inteligencia artificial lee tu PDF y propone nombres, descripciones, precios y alérgenos. Puede equivocarse. Nada se publica hasta que tú lo confirmas, y desde entonces la información es tuya.
+4. **La revisas antes de publicarla.** Un servicio de inteligencia artificial lee tu PDF, propone nombres, descripciones, precios y alérgenos, y supone qué más puede llevar cada platillo. Puede equivocarse. Nada se publica hasta que tú lo confirmas, y desde entonces la información es tuya.
 5. **Los precios son los que paga el comensal.** Ponlos completos, con IVA.
 6. **Los alérgenos los declaras tú.** Mantenlos al día y asegúrate de que tu personal sepa contestar. Carta le dice al comensal que esa información la declara tu restaurante y que no sustituye preguntar al personal.
 

@@ -84,6 +84,7 @@ from app.db.models import (
 )
 from app.services import analitica
 from app.services.alertas import Vigilante
+from app.services.como_se_agregaron import como_se_agregaron
 from app.services.listas_fijas import en_fijos, no_en_fijos
 
 if TYPE_CHECKING:
@@ -954,8 +955,9 @@ async def _huellas_de_cuenta(
     sesion: AsyncSession, sesion_id: UUID, miembros: Sequence[MiembroSesion]
 ) -> dict[UUID, str]:
     """La huella de la cuenta de cada miembro: los cargos de los que responde (ítem, parte y si
-    sigue vigente) y lo que el personal escribe en su cuenta (propina, quién la cerró y quién
-    validó el pago). Una consulta por índice (`idx_reparto_sesion`)."""
+    sigue vigente), en el orden en que los lee (T-4.132), y lo que el personal escribe en su cuenta
+    (propina, quién la cerró y quién validó el pago). Una consulta por índice
+    (`idx_reparto_sesion`)."""
     cargos: dict[UUID, list[list[Any]]] = {m.id: [] for m in miembros}
     for miembro_id, item_id, parte, estado in (
         await sesion.execute(
@@ -967,7 +969,7 @@ async def _huellas_de_cuenta(
             )
             .join(ItemOrden, ItemOrden.id == RepartoCargo.item_id)
             .where(RepartoCargo.sesion_id == sesion_id)
-            .order_by(RepartoCargo.miembro_id, RepartoCargo.item_id)
+            .order_by(RepartoCargo.miembro_id, *como_se_agregaron())
         )
     ).all():
         cargos.setdefault(miembro_id, []).append([str(item_id), parte, estado])
@@ -1025,7 +1027,7 @@ async def _ordenes_vivas(
                 select(ItemOrden, Platillo.nombre)
                 .join(Platillo, Platillo.id == ItemOrden.platillo_id)
                 .where(ItemOrden.orden_id.in_(por_orden), ItemOrden.estado == "vigente")
-                .order_by(ItemOrden.id)
+                .order_by(*como_se_agregaron())
             )
         ).all()
         for item, nombre in filas:

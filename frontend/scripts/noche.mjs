@@ -789,7 +789,9 @@ async function noche() {
         await hoja.getByLabel('Buscar platillo').fill(agotado);
         const interruptor = hoja.getByRole('switch', { name: `${agotado}: agotado`, exact: true });
         await interruptor.waitFor();
+        await p.waitForFunction(() => document.querySelectorAll('[role=dialog] [role=switch]').length === 1);
         await revisar(p, 'personal: agotado', capitana.quien);
+        await esperar(700); // otros resultados mueven las filas, y «Agotado» ignora los toques 600 ms (T-4.83)
         const guardado = respuestaDe(p, (url) => url.includes('/api/v1/op/platillos/') && url.endsWith('/disponible'));
         await interruptor.click();
         await guardado;
