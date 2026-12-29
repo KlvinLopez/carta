@@ -188,3 +188,90 @@ async def test_un_platillo_con_preguntas_o_que_se_contradice_se_agota_igual(
     await sesion.refresh(platillo)
     assert (platillo.alergenos, platillo.etiquetas) == (["huevo"], ["vegano"])
     assert platillo.no_lo_lleva == [{"alergeno": "lacteos", "trozo": "Con mayonesa y queso"}]
+
+
+# Todo lo que `/op` dice de un platillo (T-4.83). Un campo más se decide aquí, no se cuela.
+CAMPOS_DEL_PLATILLO = {
+    "id",
+    "nombre",
+    "categoria",
+    "disponible",
+    "no_disponible_desde",
+    "no_disponible_por",
+    "alergenos",
+    "que_lleva",
+}
+
+
+@pytest.mark.ac("AC-47.19")
+async def test_la_busqueda_y_el_interruptor_dicen_los_alergenos_y_que_lleva_y_nada_mas(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_personal: Fabrica,
+) -> None:
+    """El mole de Marisol: lo mismo al buscarlo y al marcarlo, porque la hoja pinta lo que contesta
+    el interruptor en lugar de la fila. Las respuestas del dueño, la descripción, las etiquetas y
+    el precio no salen."""
+    platillo.nombre, platillo.descripcion = "Mole de la casa", "Pierna de pato confitada"
+    platillo.que_lleva = "almendra, cacahuate, ajonjolí, chocolate"
+    # Ni el orden de la lista de la carta ni el alfabético: el que guardó el restaurante.
+    platillo.alergenos = ["frutos_secos", "cacahuate", "ajonjoli", "hoja_santa"]
+    platillo.etiquetas = ["de_temporada"]
+    platillo.no_lo_lleva = [{"alergeno": "gluten", "trozo": "pan de ayer"}]
+    await sesion.commit()
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante, nombre="Marisol"))
+
+    async def buscado() -> tuple[dict, str]:  # type: ignore[type-arg]
+        respuesta = await cliente.get(f"{OP}/platillos", params={"q": "mole"}, headers=cabecera)
+        assert respuesta.status_code == 200, respuesta.text
+        (unico,) = respuesta.json()
+        return unico, respuesta.text
+
+    async def marcado(disponible: bool) -> tuple[dict, str]:  # type: ignore[type-arg]
+        respuesta = await cliente.post(
+            f"{OP}/platillos/{platillo.id}/disponible",
+            json={"disponible": disponible},
+            headers=cabecera,
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        return respuesta.json(), respuesta.text
+
+    # Agotarlo, repetirlo (la rama que no escribe) y regresarlo.
+    for cuerpo, texto in (
+        await buscado(),
+        await marcado(False),
+        await marcado(False),
+        await buscado(),
+        await marcado(True),
+    ):
+        assert set(cuerpo) == CAMPOS_DEL_PLATILLO
+        assert cuerpo["alergenos"] == ["frutos_secos", "cacahuate", "ajonjoli", "hoja_santa"]
+        assert cuerpo["que_lleva"] == "almendra, cacahuate, ajonjolí, chocolate"
+        for callado in ("no_lo_lleva", "gluten", "pan de ayer", "Pierna", "de_temporada", "precio"):
+            assert callado not in texto, callado
+
+
+@pytest.mark.ac("AC-47.19")
+async def test_sin_marcar_la_lista_viene_vacia_y_lo_corregido_sale_en_la_siguiente(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_personal: Fabrica,
+) -> None:
+    """Vacía y no ausente: «el restaurante no dijo» y «no lo sé» no son lo mismo. No hay ninguna
+    memoria en medio, y nada de esto mueve la versión del piso."""
+    platillo.alergenos, platillo.que_lleva = [], None
+    await sesion.commit()
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
+    piso = (await cliente.get(f"{OP}/mesas", headers=cabecera)).headers["etag"]
+    (antes,) = (await cliente.get(f"{OP}/platillos", headers=cabecera)).json()
+    assert (antes["alergenos"], antes["que_lleva"]) == ([], None)
+
+    platillo.alergenos, platillo.que_lleva = ["lacteos"], "crema"
+    await sesion.commit()
+    (despues,) = (await cliente.get(f"{OP}/platillos", headers=cabecera)).json()
+    assert (despues["alergenos"], despues["que_lleva"]) == (["lacteos"], "crema")
+    assert (await cliente.get(f"{OP}/mesas", headers=cabecera)).headers["etag"] == piso
