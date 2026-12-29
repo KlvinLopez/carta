@@ -233,6 +233,10 @@ uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o 
 
 **Si una orden tuya no puede pasar de 10 minutos** (T-4.113), córrela por cuartos, uno detrás de otro: `--parte 1/4 --carpeta X/p1` … `4/4`, de 3 a 7 min cada uno en 4 núcleos. Para `--reunir`, copia sólo los cuatro `X/pN/parte.json` a una carpeta limpia: en `X` quedan también los de juguete que dejan las pruebas del propio guion, y sale rojo.
 
+**Una prueba que corre otras pruebas en un subproceso** (T-4.113) lleva su propio `@pytest.mark.timeout`: cortada a los 60 s de siempre, la de dentro deja en la base las filas que confirmó, y fallan otras que no tienen nada que ver. Si varias pruebas fallan juntas y solas pasan, mira primero `SELECT count(*) FROM restaurante`; tu base nueva se crea, no se borra.
+
+**Una sentencia que alguien pega a mano** (T-4.113) se prueba con lo que de verdad se pega mal —un espacio o una comilla delante, cortada por el final, `?v=2`, la del renglón de al lado— cruzado con los estados de la base, y se pregunta una sola cosa: ¿manda a hacer algo sobre lo que todavía se usa? Con los casos sueltos estaba en verde y fallaban 36 de 270.
+
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
 - **Con un `TEST_DATABASE_URL` de nombre nuevo, esa base se crea antes** (`create database …`): sin ella el guion falla al crear las de los grupos (T-4.118).
