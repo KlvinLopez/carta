@@ -32,7 +32,15 @@ from tests.conftest import Fabrica
 A = "/api/v1/admin"
 UUID_X = "00000000-0000-4000-8000-0000000000aa"
 PIN = "739518"  # distinto de cualquier otro dato de la prueba: se busca en filas, logs y cuerpos
-CLAVES_RESPUESTA = {"id", "nombre", "rol", "activo", "ultimo_acceso_en", "creado_en"}
+CLAVES_RESPUESTA = {
+    "id",
+    "nombre",
+    "rol",
+    "activo",
+    "ultimo_acceso_en",
+    "creado_en",
+    "datos_quitados",
+}
 
 
 def _codigo(respuesta: httpx.Response) -> str:

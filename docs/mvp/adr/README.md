@@ -29,9 +29,10 @@ Registro de decisiones técnicas del MVP de Carta. Cada una documenta el context
 | [023](ADR-023-panel-en-su-subdominio.md) | El panel del dueño vive en su propia dirección, servido por la misma imagen | Aceptada · 2026-12-23 (Calvin, tarjetas A18, A19, A20 y B23) |
 | [024](ADR-024-baja-de-un-restaurante.md) | Un restaurante se da de baja en dos etapas: primero se apaga, y se borra cuando se sepa qué hay que guardar | Aceptada en su etapa 1 · 2026-12-23 (Calvin, tarjeta E3); la etapa 2, propuesta |
 | [025](ADR-025-avisos-fuera-del-panel.md) | Carta avisa al dueño fuera del panel: notificación en su teléfono hasta que la confirme, y correo a un buzón comprobado | Aceptada · 2026-12-23 (Calvin, tarjetas B21, B22 y B25) |
-| [027](ADR-027-los-textos-legales.md) | Los textos legales salen de `docs/legal/`, los sirve la API con un solo interruptor, y la aceptación se guarda por restaurante | Aceptada · 2026-12-27 (Calvin, tarjeta B54; Spec 011). El 026 lo escribe T-4.108 |
+| [026](ADR-026-una-nota-se-vacia-nunca-se-escribe.md) | La nota de un pedido confirmado se puede vaciar, nunca escribir | Aceptada · 2026-12-26 (Calvin, tarjeta B48); ajusta INV-3 por segunda vez |
+| [027](ADR-027-los-textos-legales.md) | Los textos legales salen de `docs/legal/`, los sirve la API con un solo interruptor, y la aceptación se guarda por restaurante | Aceptada · 2026-12-27 (Calvin, tarjeta B54; Spec 011) |
 
-**Pospuestas a v2 por ADR-011:** 005 y 006 (3D). **Vigentes:** 001, 002, 003 (enmendada por 017), 008, 009, 011 a 025 y 027 (017 enmendada por 021; 016, por 023; 018 y 023, por 025; de la 024 sólo la etapa 1); 004 sustituida por 018; 007 en espíritu (dos buckets) sobre R2.
+**Pospuestas a v2 por ADR-011:** 005 y 006 (3D). **Vigentes:** 001, 002, 003 (enmendada por 017), 008, 009, 011 a 027 (017 enmendada por 021; 016, por 023; 018 y 023, por 025; de la 024 sólo la etapa 1); 004 sustituida por 018; 007 en espíritu (dos buckets) sobre R2.
 
 El plan vigente para construir la v1 está en [`docs/plan/`](../../plan/README.md).
 

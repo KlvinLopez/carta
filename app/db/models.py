@@ -397,6 +397,12 @@ class CategoriaMenu(Base):
     )
 
 
+# Lo que queda en `pin_hash` al quitar los datos de alguien (T-4.108): pasa el CHECK de INV-7 y no es un
+# hash de nada. Ningún PIN lo produce, así que además dice, sin que nadie lo pueda escribir desde el
+# panel, que esa fila ya no es de nadie.
+SIN_PIN = "$argon2id$sin-pin"
+
+
 class PersonalRestaurante(Base):
     """Mesero o capitán; entra con PIN. El PIN nunca se guarda en claro (regla dura 11)."""
 
@@ -427,6 +433,11 @@ class PersonalRestaurante(Base):
     actualizado_en: Mapped[datetime] = _marca_tiempo(al_actualizar=True)
 
     restaurante: Mapped[Restaurante] = relationship(back_populates="personal")
+
+    @property
+    def datos_quitados(self) -> bool:
+        """La fila firma lo que hizo alguien que pidió que se quitara su nombre: no la usa nadie más."""
+        return self.pin_hash == SIN_PIN
 
     __table_args__ = (
         _unico_con(),
@@ -1030,7 +1041,7 @@ class ItemOrden(Base):
     precio_unitario: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Costuras de la Spec 001 §7 (0004): quién lo pidió, de dónde vino y «cancelado por el
-    # personal» (INV-3 ajustada: es el único cambio que admite un ítem confirmado).
+    # personal». INV-3 admite dos cambios en un ítem confirmado: ése y vaciar `notas` (ADR-026).
     pedido_por_miembro_id: Mapped[uuid.UUID | None] = _fk_uuid(
         "miembro_sesion.id", ondelete="SET NULL", nullable=True
     )
@@ -1071,6 +1082,8 @@ class ItemOrden(Base):
         Index("idx_item_pedido_por", "pedido_por_miembro_id"),
         Index("idx_item_cancelado_por_personal", "cancelado_por_personal_id"),
         Index("idx_item_cancelado_por_usuario", "cancelado_por_usuario_id"),
+        # Sólo los que tienen nota: los recorre el paso que las vacía a los 30 días (T-4.108, `0027`).
+        Index("idx_item_con_nota", "orden_id", postgresql_where=text("notas IS NOT NULL")),
     )
 
 

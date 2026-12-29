@@ -101,11 +101,16 @@ class SesionResumen(Esquema):
     restaurante: RestauranteDeSesion
 
 
+def _sin_apodo(valor: object) -> object:
+    return "Comensal" if valor is None else valor
+
+
 class MiembroRespuesta(Esquema):
-    """Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa."""
+    """Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa. Quien pidió que se
+    quitaran sus datos ya no tiene alias y se lee «Comensal» (T-4.108)."""
 
     id: UUID
-    alias: str = Field(examples=["Comensal 2"])
+    alias: Annotated[str, BeforeValidator(_sin_apodo)] = Field(examples=["Comensal 2"])
     color_avatar: ColorAvatar
     rol: RolMiembro
 

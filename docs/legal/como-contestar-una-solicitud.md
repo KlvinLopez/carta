@@ -2,7 +2,7 @@
 
 Guía para quien opera Carta. Una persona sola puede seguirla. Cumple los plazos que promete la sección 8 del [aviso de privacidad](aviso-de-privacidad.md); los días son **hábiles**. Las fuentes están en [Qué le exige la ley a Carta](../research/2026-12-26-marco-legal-de-carta.md), §2.
 
-> **Todavía no se puede completar el paso 4 para quien comió en un restaurante.** El apodo y el conteo de uso se pueden quitar de la base. La nota para la cocina de un pedido confirmado no: la base rechaza el cambio (INV-3). Hace falta la herramienta de la fila 1 de [lo que falta antes de publicar](LEEME.md). El aviso no se publica antes. Está construida (T-4.108) y entra después de la v0.3.0.
+Cómo se buscan y se quitan los datos en la base, línea por línea: [05 §11](../plan/05_Operacion.md). No hace falta saber programar.
 
 ## Los pasos
 
@@ -10,8 +10,8 @@ Guía para quien opera Carta. Una persona sola puede seguirla. Cumple los plazos
 |---|---|---|
 | 1. Acusar | El día que llega | Contestas con el mensaje A y anotas la fecha |
 | 2. Entender | En 5 días | Si falta algo para encontrar los datos, lo pides **una sola vez**, con el mensaje B. El plazo de 20 días empieza cuando contesta. Si en 10 días no contesta, se cierra |
-| 3. Decidir | En 20 días desde el acuse | Buscas, decides y contestas con el mensaje C, D o E |
-| 4. Hacerlo | En 15 días desde tu respuesta | Quitas, corriges o mandas los datos, y avisas |
+| 3. Decidir | En 20 días desde el acuse | Buscas ([05 §11](../plan/05_Operacion.md)), decides y contestas con el mensaje C, D o E |
+| 4. Hacerlo | En 15 días desde tu respuesta | Quitas, corriges o mandas los datos, y avisas. Si quitaste algo, guardas la constancia |
 | 5. Guardar | 12 meses | Dejas la conversación en una carpeta «Solicitudes». A los 12 meses de cerrada, la borras |
 
 Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por qué, y tienes otro igual. Sólo una vez.
@@ -27,16 +27,18 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 
 | Pide | Quien comió | Dueño o gerente |
 |---|---|---|
-| Ver sus datos | Apodo, lo que pidió, notas, propina, horas y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, su restaurante y su actividad. Su carta la descarga en el panel |
-| Corregir | Su apodo. El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
-| Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y los datos de contacto, y se borra su usuario de Firebase. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo |
-| No contar el uso | Desde ese momento, lo apaga en «Mis ajustes». Lo ya contado se borra, con los minutos que vio el menú | No aplica |
+| Ver sus datos | Todo lo que enseña el comando: apodo, lo que pidió y a qué hora, notas, cuenta y propina, cuándo cerró, avisó y pagó, cuántas veces llamó al mesero o dio entrada a alguien, y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, sus restaurantes, los aparatos con su nombre (sólo los suyos: el comando enseña todos, y los otros llevan nombres de otras personas) y cuántas acciones firmó. Su carta la descarga en el panel |
+| Corregir | Su apodo lo cambia en su teléfono mientras está en la mesa. Después lo corriges tú, con el comando ([05 §11](../plan/05_Operacion.md)), cuando el restaurante libere la mesa. El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
+| Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y su cuenta, y se borra su usuario de Firebase; los datos de contacto del restaurante, si está dado de baja y no tiene otro dueño. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo |
+| No contar el uso | Desde ese momento, lo apaga en «Mis ajustes». Lo ya contado se borra, con los minutos que vio el menú, cuando el restaurante libere la mesa. Su apodo, sus notas y su cuenta se quedan. La búsqueda te da la línea y, al terminar, la constancia | No aplica |
+
+**Una cosa que el comando no enseña, y hay que decir:** si alguien de su mesa tocó «No lo conozco» sobre esa persona, o ella sobre alguien. Ese aviso habla de dos personas, y enseñarlo le diría a una qué hizo la otra. No lleva nombres. Si pidió ver sus datos, dile: «También puede haber un aviso de tu mesa sobre quién entró; no te lo damos porque es de otra persona».
 
 **Lo de quien comió se quita después de que el restaurante libera su mesa, nunca antes,** aunque insista (decisión de Calvin, registro B55). Vale para el apodo, las notas y el conteo: la nota es para preparar su comida y puede decir una alergia. Si escribe todavía sentado, acusas recibo ese mismo día con el mensaje A y lo haces cuando la mesa se libere. Los plazos no cambian. Ningún reloj libera una mesa: si al acercarse el día 20 sigue abierta, llama al restaurante para que la libere. Ya liberada, se quita aunque la cuenta haya quedado sin cobrar.
 
 **No** se quitan datos si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
 
-Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de seguridad y nadie lo usa. La ley pide decírselo a la persona en la respuesta (mensaje C). Si en ese tiempo hay que restaurar una, vuelve a quitarlo: por eso anotas la fecha y qué quitaste.
+Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de seguridad y nadie lo usa. La ley pide decírselo a la persona en la respuesta (mensaje C). Si en ese tiempo hay que restaurar una, vuelve a quitarlo con la constancia que te dio el comando: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
 
 ## Mensajes
 
@@ -62,4 +64,4 @@ Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de s
 
 ## Registro
 
-Una hoja de cálculo privada, **fuera del repositorio**, con: número, fecha de llegada, qué pide, fecha límite, fecha de respuesta, qué se hizo y qué día. Sin copiar los datos de la persona.
+Una hoja de cálculo privada, **fuera del repositorio**, con: número, fecha de llegada, qué pide, fecha límite, fecha de respuesta, qué se hizo, qué día y **la constancia** entera, con los `--aparato` del final si los lleva, si quitaste algo, o el renglón que empieza con `corregido`, si corregiste un apodo. Ninguno de los dos dice quién es. Sin copiar los datos de la persona.

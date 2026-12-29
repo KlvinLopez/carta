@@ -181,6 +181,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         rol: datos.rol,
         activo: true,
         creado_en: AHORA,
+        datos_quitados: false,
       };
       personal.push(creado);
       return creado;

@@ -1801,7 +1801,7 @@ export interface paths {
         /**
          * Editar Personal
          * @description Nombre, rol y alta/baja. Dar de baja, reactivar o cambiar el rol revoca de inmediato
-         *     la sesión vigente de la persona (AC-26.3).
+         *     la sesión vigente de la persona (AC-26.3). 409 `DATOS_QUITADOS` si se quitaron sus datos (T-4.108).
          */
         patch: operations["editar_personal_api_v1_admin_personal__personal_id__patch"];
         trace?: never;
@@ -1817,7 +1817,8 @@ export interface paths {
         put?: never;
         /**
          * Cambiar Pin
-         * @description Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta.
+         * @description Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta. 409 `DATOS_QUITADOS` si se
+         *     quitaron los datos de esa persona (T-4.108).
          */
         post: operations["cambiar_pin_api_v1_admin_personal__personal_id__pin_post"];
         delete?: never;
@@ -4982,7 +4983,8 @@ export interface components {
         };
         /**
          * MiembroRespuesta
-         * @description Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa.
+         * @description Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa. Quien pidió que se
+         *     quitaran sus datos ya no tiene alias y se lee «Comensal» (T-4.108).
          */
         MiembroRespuesta: {
             /**
@@ -5315,6 +5317,12 @@ export interface components {
              * Format: date-time
              */
             creado_en: string;
+            /**
+             * Datos Quitados
+             * @description Se quitaron sus datos (T-4.108): sólo firma lo que hizo. Editarla, reactivarla o cambiarle el PIN es 409 `DATOS_QUITADOS`.
+             * @default false
+             */
+            datos_quitados: boolean;
         };
         /**
          * PinNuevo
@@ -14680,6 +14688,15 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

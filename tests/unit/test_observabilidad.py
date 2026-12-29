@@ -823,8 +823,15 @@ def test_una_plantilla_ya_formateada_por_otro_pasa_por_la_misma_regla(
 
 def _literales_de_app() -> list[tuple[str, str]]:
     """Los textos fijos que `app/` lanza o registra con traza. Un `ErrorCarta` sale tachado entero, y
-    los de `config.py` sólo salen dentro de un `ValidationError`, cuya primera línea es su cabecera."""
-    redactan_para_la_persona = {"ErrorCarta", "campo_invalido", "_invalido", "_rango_invalido"}
+    los de `config.py` sólo salen dentro de un `ValidationError`, cuya primera línea es su cabecera. Un
+    `Rechazo` (T-4.108) lo imprime `scripts/derechos.py` en la terminal de quien lo corre."""
+    redactan_para_la_persona = {
+        "ErrorCarta",
+        "Rechazo",
+        "campo_invalido",
+        "_invalido",
+        "_rango_invalido",
+    }
     salida: list[tuple[str, str]] = []
     raiz = Path(__file__).parents[2] / "app"
     for archivo in sorted(raiz.rglob("*.py")):

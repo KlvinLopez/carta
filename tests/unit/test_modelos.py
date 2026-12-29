@@ -13,6 +13,7 @@ método (GIN) ni los triggers: esas partes se comprueban contra el catálogo de 
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 import subprocess
 import sys
@@ -33,6 +34,8 @@ from app.db import models
 from app.db.database import Base
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
 from tests.borrado_pruebas import CON_CANDADO, SIN_VACIADO, borrado_fisico, en_su_lugar
+from tests.derechos_pruebas import ABRIR as ABRIR_LAS_NOTAS
+from tests.derechos_pruebas import abrir_mesa, hace, local, sentar
 
 TABLAS_V1 = {
     "restaurante",
@@ -118,6 +121,7 @@ PREDICADOS = {
         "((sustituida_en IS NULL) AND ((dada_por)::text = 'comensal'::text))"
     ),
     "uq_baja_restaurante_viva": "(deshecha_en IS NULL)",  # 0018
+    "idx_item_con_nota": "(notas IS NOT NULL)",  # 0027 (T-4.108)
 }
 INDICES_UNICOS_PARCIALES = {
     "uq_sesion_viva_por_mesa",  # INV-1
@@ -384,6 +388,7 @@ FUNCIONES = {
     "fn_evento_analitica_sin_ip",  # 0014 (T-4.28)
     "fn_sin_borrado_fisico",  # 0015 (T-4.38)
     "fn_puerta_de_borrado",
+    "fn_puerta_de_las_notas",  # 0027 (T-4.108)
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -2650,6 +2655,54 @@ async def test_0025_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
                         await _definiciones(conexion),
                         await conexion.scalar(forma),
                     ) == antes
+        finally:
+            await motor.dispose()
+
+
+@pytest.mark.ac("AC-48.7")
+async def test_0027_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0027_vaciar_notas` (T-4.108): quita la puerta y el índice, y las dos
+    funciones que cambió vuelven letra por letra. Con la puerta vaciada una nota; sin ella, ninguna, y
+    lo vaciado no vuelve al bajar."""
+    # La de antes la dice la propia migración: al integrarla puede colgar de otra.
+    guion = importlib.import_module("migrations.versions.0027_vaciar_notas")
+    anterior = guion.down_revision
+    vaciar = text("UPDATE item_orden SET notas = NULL WHERE notas = :n")
+    async with base_desechable(url_bd, "vaciar_notas") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", anterior, url=url)
+            async with motor.begin() as conexion:
+                antes = await _definiciones(conexion)
+                donde = await local(conexion)
+                mesa = await abrir_mesa(conexion, donde, hace(0))
+                await sentar(conexion, donde, mesa, "Ana", ("una", "otra", "tercera"))
+            for vuelta, nota in enumerate(("una", "otra"), start=1):  # sube, baja y vuelve a subir
+                alembic("upgrade", guion.revision, url=url)
+                async with motor.begin() as conexion:
+                    despues = await _definiciones(conexion)
+                    assert despues.keys() - antes.keys() == {"fn_puerta_de_las_notas"}
+                    assert {f for f in antes if antes[f] != despues[f]} == {
+                        "fn_item_orden_inmutable",
+                        "fn_avisar_cambio",
+                    }
+                    await conexion.execute(text(ABRIR_LAS_NOTAS))
+                    await conexion.execute(vaciar, {"n": nota})
+                alembic("downgrade", anterior, url=url)
+                async with motor.begin() as conexion:
+                    assert await _definiciones(conexion) == antes
+                    quedan = await conexion.scalar(
+                        text(
+                            "SELECT count(*) FROM pg_indexes WHERE indexname = 'idx_item_con_nota'"
+                        )
+                    )
+                    assert quedan == 0
+                    con_nota = text("SELECT count(*) FROM item_orden WHERE notas IS NOT NULL")
+                    assert await conexion.scalar(con_nota) == 3 - vuelta
+                    await conexion.execute(text(ABRIR_LAS_NOTAS))  # aquí no abre nada
+                    with pytest.raises(IntegrityError, match="INV-3"):
+                        async with conexion.begin_nested():
+                            await conexion.execute(vaciar, {"n": "tercera"})
         finally:
             await motor.dispose()
 

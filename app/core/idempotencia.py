@@ -26,13 +26,13 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   búsqueda; la segunda ve en la otra lo que confirmó la primera (READ COMMITTED).
 
 **Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
-además `purgar` borra en lotes las vencidas. No hay una tarea de fondo propia: `purga.toca()`
-deja pasar una purga por worker cada `INTERVALO_PURGA` (1 h) y la corre quien escribe, después
-de su `commit()`: lotes de `LOTE_PURGA` hasta vaciar lo vencido o agotar
-`PLAZO_PURGA_SEGUNDOS`. Cada lote corre con `SET LOCAL statement_timeout` igual a lo que queda
+además `purgar_vencidas` las borra en lotes de `LOTE_PURGA` hasta terminar o agotar
+`PLAZO_PURGA_SEGUNDOS`. La corren dos: quien escribe, después de su `commit()`, una vez por worker
+cada `INTERVALO_PURGA` (1 h, `purga.toca()`), y el trabajo de fondo (`TrabajoPeriodico`), en cada
+vuelta. Sin el segundo, con el restaurante cerrado nadie escribe y lo vencido se quedaba: lo
+guardado puede repetir una nota para la cocina (T-4.108). Cada lote corre con `SET LOCAL statement_timeout` igual a lo que queda
 del plazo (piso de `PISO_LOTE_MS`): un lote lento (un índice lleno de entradas muertas) se
-cancela y el resto queda para la hora siguiente. Un fallo de la purga nunca tumba la escritura. Sin
-escrituras no se crean filas, así que no hace falta purgar.
+cancela y el resto queda para la siguiente. Un fallo de la purga nunca tumba la escritura.
 
 Sin FastAPI (regla dura 2): la ruta lee la cabecera y la pasa como texto.
 """
@@ -241,18 +241,29 @@ async def purgar_si_toca(
     lote: int = LOTE_PURGA,
     reloj: Callable[[], float] = time.monotonic,
 ) -> None:
-    """Después del `commit()` de quien escribe: una vez por hora y por worker, lotes hasta
-    vaciar lo vencido o agotar `plazo` (revisión A1). Cada lote lleva de `statement_timeout` lo
-    que queda del plazo (ronda 2: el plazo sólo se miraba entre lotes y un lote lento lo
-    rebasaba). Un fallo o una cancelación se registran y se deshacen; nunca suben a la ruta."""
-    if not purga.toca():
-        return
+    """Después del `commit()` de quien escribe: `purgar_vencidas` una vez por hora y por worker."""
+    if purga.toca():
+        await purgar_vencidas(sesion, plazo=plazo, lote=lote, reloj=reloj)
+
+
+async def purgar_vencidas(
+    sesion: AsyncSession,
+    *,
+    ahora: datetime | None = None,
+    plazo: float = PLAZO_PURGA_SEGUNDOS,
+    lote: int = LOTE_PURGA,
+    reloj: Callable[[], float] = time.monotonic,
+) -> None:
+    """Lotes hasta vaciar lo vencido o agotar `plazo` (revisión A1). Cada lote lleva de
+    `statement_timeout` lo que queda del plazo (ronda 2: el plazo sólo se miraba entre lotes y un
+    lote lento lo rebasaba). Un fallo o una cancelación se registran y se deshacen; nunca suben a
+    quien llama."""
     limite = reloj() + plazo
     borradas = 0
     try:
         while True:
             queda_ms = int((limite - reloj()) * 1000)
-            n = await purgar(sesion, lote=lote, plazo_ms=queda_ms)
+            n = await purgar(sesion, ahora=ahora, lote=lote, plazo_ms=queda_ms)
             borradas += n
             if n < lote or reloj() >= limite:
                 break
@@ -262,13 +273,13 @@ async def purgar_si_toca(
             getattr(error.orig, "__cause__", None), "sqlstate", None
         )
         if codigo == CANCELADA:
-            log.warning("idempotencia: la purga agotó su plazo; el resto, en la siguiente hora")
+            log.warning("idempotencia: la purga agotó su plazo; el resto, en la siguiente")
         else:
-            log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")
+            log.exception("idempotencia: la purga falló; se reintenta en la siguiente")
         return
     except Exception:
         await sesion.rollback()
-        log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")
+        log.exception("idempotencia: la purga falló; se reintenta en la siguiente")
         return
     if borradas:
         log.info("idempotencia: %d claves vencidas purgadas", borradas)

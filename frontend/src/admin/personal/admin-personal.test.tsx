@@ -280,6 +280,58 @@ describe('dar de baja y reactivar (AC-26.3)', () => {
   });
 });
 
+describe('quien pidió que se quitaran sus datos (AC-48.5, T-4.108)', () => {
+  const AVISO = 'Quitamos los datos de esta persona. Da de alta a una persona nueva.';
+  const SIN_NOMBRE = 'Alguien que ya no trabaja aquí';
+
+  // @ac AC-48.5
+  it('se ve en «Dados de baja» y no ofrece nada que hacer con ella', async () => {
+    const { u } = montarPersonal({
+      personal: [
+        personaDe(1, { nombre: 'Ana' }),
+        personaDe(2, { nombre: SIN_NOMBRE, activo: false, datos_quitados: true }),
+        personaDe(3, { nombre: 'Jorge', activo: false }),
+      ],
+    });
+    await screen.findByRole('heading', { name: 'Ana' });
+    await u.click(screen.getByRole('button', { name: 'Dados de baja (2)' }));
+    const fila = tarjeta(SIN_NOMBRE);
+    expect(within(fila).queryAllByRole('button')).toEqual([]);
+    expect(within(fila).getByText('Quitamos sus datos. Lo que hizo se conserva, sin su nombre.')).toBeInTheDocument();
+    expect(within(tarjeta('Jorge')).getAllByRole('button')).toHaveLength(2);
+  });
+
+  // @ac AC-48.5
+  it('una pantalla de antes que lo intenta lee por qué no, y nada más', async () => {
+    // Los datos se quitaron con la pantalla ya abierta: aquí todavía se llama Jorge.
+    const { sim, u } = await cargada();
+    sim.quitarDatos('Jorge Peña');
+    sim.quitarDatos('Luis Ortega');
+    await u.click(screen.getByRole('button', { name: 'Dados de baja (1)' }));
+    await u.click(screen.getByRole('button', { name: 'Reactivar a Jorge Peña' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(AVISO);
+    expect(screen.getByRole('button', { name: 'Dados de baja (1)' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+
+    await u.click(screen.getByRole('button', { name: 'Cambiar el PIN de Jorge Peña' }));
+    let hoja = await screen.findByRole('dialog');
+    await u.type(within(hoja).getByLabelText('PIN nuevo (4 a 6 números)'), '4829');
+    await u.type(within(hoja).getByLabelText('Repite el PIN nuevo'), '4829');
+    await u.click(within(hoja).getByRole('button', { name: 'Cambiar PIN' }));
+    expect((await within(hoja).findByRole('alert')).textContent).toBe(AVISO);
+    await u.click(within(hoja).getByRole('button', { name: 'Cancelar' }));
+
+    await u.click(screen.getByRole('button', { name: 'Activos (3)' }));
+    await u.click(screen.getByRole('button', { name: 'Editar a Luis Ortega' }));
+    hoja = await screen.findByRole('dialog');
+    await u.click(within(hoja).getByRole('button', { name: 'Capitán' }));
+    await u.click(within(hoja).getByRole('button', { name: 'Guardar cambios' }));
+    expect((await within(hoja).findByRole('alert')).textContent).toBe(AVISO);
+    // No es del nombre: aquí ni se tocó.
+    expect(within(hoja).getByLabelText('Nombre')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
 describe('lo que se ve en cada botón va en su nombre (WCAG 2.5.3, T-4.69)', () => {
   it('«Editar», «Cambiar el PIN» y «Dar de baja» de cada persona', async () => {
     await cargada();
