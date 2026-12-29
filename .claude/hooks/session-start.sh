@@ -106,6 +106,11 @@ traer_etiqueta() {
 }
 traer_etiqueta v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
 traer_etiqueta v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
+# La v0.3.0 todavía no tiene etiqueta (T-4.116): al publicarse, `traer_etiqueta v0.3.0` y su commit.
+antes_de_v030=4b1c1c4afc2846d745cbe0eb9138b6614d7aaf3d
+git cat-file -e "$antes_de_v030^{commit}" 2>/dev/null \
+  || timeout 20 git fetch --no-tags --depth=1 origin "$antes_de_v030" >>"$registro" 2>&1 \
+  || log "no pude traer el commit de la v0.3.0 (ver $registro)"
 
 log "listo. Comandos: uv run ruff check app · uv run pytest -q · uv run uvicorn app.main:app --port 8000"
 exit 0

@@ -14,9 +14,9 @@
 -- `sesiones_desde` se adelanta al dar de baja, reactivar, cambiar el rol o reasignar el PIN; el
 -- `actualizado_en` del personal no sirve: también lo mueve cada PIN que alguien escribe.
 --
--- Los aparatos nacen en la migración 0007 y producción puede estar en una anterior (v0.2.0 llega a la
--- 0004). Una consulta que nombra una tabla que no existe falla entera, así que ésa se arma como texto
--- y sólo si la tabla está.
+-- Los aparatos nacen en la migración 0007 y las aceptaciones de los términos en la 0032, y producción
+-- puede estar en una anterior (v0.2.0 llega a la 0004). Una consulta que nombra una tabla que no existe
+-- falla entera, así que ésas se arman como texto y sólo si la tabla está.
 WITH corte AS (SELECT CAST(:'corte' AS timestamptz) AS hora),
 aparatos AS (
   SELECT x.restaurante_id, x.autorizado_en, x.baja_en, x.activo
@@ -25,6 +25,13 @@ aparatos AS (
           END AS doc) leido,
          XMLTABLE('/table/row' PASSING leido.doc COLUMNS restaurante_id uuid, autorizado_en timestamptz,
                   baja_en timestamptz, activo boolean) x
+),
+aceptaciones AS (
+  SELECT x.restaurante_id, x.aceptada_en
+    FROM (SELECT CASE WHEN to_regclass('aceptacion_terminos') IS NOT NULL THEN query_to_xml(
+            'SELECT restaurante_id, aceptada_en FROM aceptacion_terminos', false, false, '')
+          END AS doc) leido,
+         XMLTABLE('/table/row' PASSING leido.doc COLUMNS restaurante_id uuid, aceptada_en timestamptz) x
 ),
 cuentas AS (
   SELECT 1 AS n, 'LLAMA PRIMERO: personas dadas de baja, o con otro PIN o rol; vuelven como antes' AS que,
@@ -57,6 +64,9 @@ cuentas AS (
   UNION ALL
   SELECT 10, 'pagos validados que ya no constan', s.restaurante_id
     FROM miembro_sesion m JOIN sesion_grupal s ON s.id = m.sesion_id, corte WHERE m.pago_validado_en > hora
+  UNION ALL
+  SELECT 11, 'aceptaciones de los términos: guárdalas antes de borrar esta base', a.restaurante_id
+    FROM aceptaciones a, corte WHERE a.aceptada_en > hora
 )
 SELECT r.nombre AS restaurante, c.que AS "después del respaldo", count(*) AS cuántos
   FROM cuentas c JOIN restaurante r ON r.id = c.restaurante_id

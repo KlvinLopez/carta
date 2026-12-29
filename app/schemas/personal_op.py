@@ -423,7 +423,8 @@ class MesaDetalleOp(Esquema):
 
 
 class PlatilloOp(Esquema):
-    """Búsqueda rápida de «Agotado» (US-27)."""
+    """Búsqueda rápida de «Agotado» (US-27), con lo que el personal contesta sobre alérgenos
+    (AC-47.19). Lo que el dueño contestó «No lo lleva» no sale aquí."""
 
     id: UUID
     nombre: str = Field(examples=["Pozole rojo"])
@@ -431,6 +432,17 @@ class PlatilloOp(Esquema):
     disponible: bool
     no_disponible_desde: datetime | None = None
     no_disponible_por: str | None = Field(default=None, examples=["Marisol"])
+    alergenos: list[str] | None = Field(
+        default=None,
+        description="Los marcados. Vacía: el restaurante no dijo cuáles lleva. Ausente o `null`: "
+        "no se sabe (un servidor anterior a T-4.83).",
+        examples=[["frutos_secos", "cacahuate"]],
+    )
+    que_lleva: str | None = Field(
+        default=None,
+        description="«Algo de lo que lleva», con las palabras del restaurante. Nunca es todo.",
+        examples=["almendra, cacahuate, ajonjolí, chocolate"],
+    )
 
 
 class DisponibleCuerpo(Entrada):

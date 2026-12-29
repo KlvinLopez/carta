@@ -84,7 +84,11 @@ export function escenariosDelPersonal(servidor) {
     await medir('agotado', async () => {
       await mesas();
       await boton('Agotado').click();
-      await hoja.getByText('Guacamole de la casa').waitFor();
+      // Con una ficha abierta: los alérgenos y qué lleva también crecen (T-4.83).
+      await hoja.getByRole('button', { name: 'Mole negro de Oaxaca', exact: true }).click();
+      await hoja.getByText('pregunta en la cocina').waitFor();
+      // Lo que se desplaza se mide entero y desde arriba: con la lista abajo, sus filas saldrían «encima» del título.
+      await hoja.evaluate((h) => (h.querySelector('header').nextElementSibling.scrollTop = 0));
     });
     await medir('el turno', async () => {
       await mesas();

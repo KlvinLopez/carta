@@ -26,6 +26,7 @@ from app.schemas.sin_movimiento import (
     MesasSinMovimientoCambios,
     sin_default,
 )
+from app.schemas.terminos import TerminosDelRestaurante
 
 Tema = Literal["vino", "verde", "azul", "ocre", "cafe"]
 # Cómo se entra a una mesa (T-4.22, Spec 004, AC-42.13, AC-42.14).
@@ -62,6 +63,15 @@ class RestauranteRespuesta(Esquema):
         ),
         json_schema_extra=sin_default,
     )
+    terminos: TerminosDelRestaurante | None = Field(
+        default=None,
+        description=(
+            "Si le falta aceptar los términos (T-4.116, AC-49.19). Sólo va si quien pregunta es su "
+            "propietario y los textos están publicados; si no, el campo no está."
+        ),
+        json_schema_extra=sin_default,
+        exclude_if=lambda valor: valor is None,
+    )
 
     @computed_field(  # type: ignore[prop-decorator]
         description=(
@@ -79,14 +89,14 @@ class RestauranteRespuesta(Esquema):
         """El modelo ORM guarda `horarios` (JSONB) y `zona_horaria` sueltos: se agrupan en
         `horario` (T-3.19); `fuera_de_horario` ya no se publica (T-4.26). Un JSON ilegible se
         muestra como sin horario (la evaluación al escanear hace lo mismo).
-        `mesas_sin_movimiento` vive en otra tabla (`ajuste_restaurante`): la pone la ruta."""
+        `mesas_sin_movimiento` y `terminos` viven en otras tablas: los pone la ruta."""
         if isinstance(datos, dict) or not hasattr(datos, "horarios"):
             return datos
         try:
             horario = Horario.model_validate(datos.horarios) if datos.horarios else None
         except ValueError:
             horario = None
-        de_otro_sitio = {"horario", "mesas_sin_movimiento"}
+        de_otro_sitio = {"horario", "mesas_sin_movimiento", "terminos"}
         campos = {
             nombre: getattr(datos, nombre)
             for nombre in cls.model_fields

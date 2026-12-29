@@ -321,6 +321,11 @@ _BAJA = "dar de baja un restaurante: una vez, y sólo lo de ese restaurante"
 _IMPORTACION = "importar una carta: sólo al subirla, al reintentarla o al ver las que siguen"
 _PURGA = "la purga de importaciones, en el trabajo periódico"
 FUERA_DE_LA_MESA: dict[tuple[str, str, str, str], tuple[int, str]] = {
+    ("aceptaciones", "de_sus_restaurantes", "OperadorRestaurante.rol", "IN"): (1, _PANEL),
+    ("aceptaciones", "todos", "OperadorRestaurante.rol", "IN"): (
+        1,
+        "la lista de a quién escribirle, que alguien de Carta pide a mano: lee todos los restaurantes",
+    ),
     ("alertas", "leer_destino", "OperadorRestaurante.rol", "IN"): (1, _CORREO),
     ("bajas", "_del_propietario", "OperadorRestaurante.rol", "IN"): (1, _BAJA),
     ("bajas", "_exigir_mesas_cerradas", "SesionGrupal.estado", "IN"): (1, _BAJA),

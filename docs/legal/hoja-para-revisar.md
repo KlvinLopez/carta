@@ -54,7 +54,7 @@ Salen de poner los textos en las pantallas. Se puede contestar en un renglón.
 1. **Si el aviso corto no llega al teléfono por un corte,** la persona se une igual. Se le enseña en cuanto llega y no la contamos en nada hasta entonces. ¿Vale, o hay que detenerla?
 2. **Si el restaurante no escribió su domicilio,** el aviso de su personal dice «Su domicilio te lo da el dueño». Se lo pedimos y no se lo exigimos. ¿Basta?
 3. **De quien acepta los términos guardamos** la versión, la hora, el restaurante y un identificador de su cuenta, no su nombre. Si pide que quitemos sus datos, eso se queda. ¿Basta como prueba? ¿Los 10 años corren desde que acepta o desde que el contrato termina?
-4. **Si quien opera Carta cambia de domicilio,** el dato nuevo sale ese día en los avisos y en los términos, sin esperar 30 días. ¿Es un cambio de los términos?
+4. **Si quien opera Carta cambia de nombre o de domicilio,** el dato nuevo sale ese día en los avisos y en los términos, sin esperar 30 días. ¿Es un cambio de los términos? La huella que se guarda al aceptar es la del texto con esos huecos sin llenar: con quién se firmó sólo lo dice el PDF guardado de ese día.
 5. **Para reclamar una foto** hay una página pública que dice qué datos dar y abre un correo ya escrito. ¿Vale como el «formulario público» del reglamento? ¿Obliga antes de tener la carta de un restaurante real?
 6. **Al unirse a la mesa,** el aviso corto va debajo del botón, en la misma pantalla. Mientras la persona escribe el código, el teclado lo tapa y sólo ve la frase de junto al botón, que nombra las condiciones, los conteos y quién ve lo suyo. ¿Basta, o el aviso va antes, con su propio «Seguir»?
 

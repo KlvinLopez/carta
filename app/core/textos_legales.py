@@ -61,6 +61,9 @@ FRASES = {
     "correo_de_reclamo": "Correo ya escrito para reclamar una foto o un texto",
     "correo_de_respuesta": "Correo ya escrito para que el restaurante conteste un reclamo",
     "correo_de_cambio": "Correo para cada dueño, 30 días antes de que cambien los términos",
+    "se_conserva_la_aceptacion": (
+        "En la respuesta a un dueño que pidió quitar sus datos, si aceptó los términos"
+    ),
 }
 # Las que Carta arma sola y van en una pantalla: un párrafo cada una.
 FRASES_DE_UN_PARRAFO = ("al_unirse", "bajo_la_nota", "acepto_al_crear")
