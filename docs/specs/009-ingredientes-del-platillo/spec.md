@@ -118,7 +118,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 - **AC-47.18** — CUANDO el propietario descargue su carta, EL sistema DEBERÁ incluir qué lleva cada platillo. *(Amplía AC-44.23.)*
 - **AC-47.22** — EL sistema DEBERÁ pasar a «¿Qué lleva?» sólo las cosas propuestas que el dueño toque, una por una y en ese platillo, quitarlas si las toca otra vez, y mientras estén ahí tratarlas como texto suyo (reglas 1 a 9).
 - **AC-47.23** — EL sistema NO DEBERÁ usar para nada una propuesta que nadie tocó: ni publicarla, ni marcar un alérgeno por ella, ni volver a enseñarla después de confirmar.
-- **AC-47.24** — EL sistema NO DEBERÁ preguntar por nada que no esté en la lista del anexo, ni de un alérgeno que la carta ya nombra o niega en ese platillo, ni que contradiga una de sus etiquetas (regla 9). Se decide al abrir la revisión: lo que el dueño ponga en el renglón no quita fichas.
+- **AC-47.24** — EL sistema NO DEBERÁ preguntar por nada que no esté en la lista del anexo, ni de un alérgeno que la carta ya nombra, niega o trae marcado en ese platillo, ni que contradiga una de sus etiquetas (regla 9). Se decide al abrir la revisión: lo que el dueño ponga en el renglón no quita fichas.
 - **AC-47.25** — SI las propuestas fallan, tardan o llegan cortadas, ENTONCES EL sistema DEBERÁ entregar el borrador de la carta igual que sin ellas.
 - **AC-47.26** — CUANDO el dueño abra un borrador leído antes de que hubiera propuestas, EL sistema DEBERÁ enseñarlo completo y sin ninguna.
 
@@ -179,6 +179,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
   | «Aguacate, chile serrano, totopos de maíz azul» | aguacate, chile | Nada: no están en la lista |
   | «Mole sin cacahuate» | cacahuate, almendra | almendra |
   | «Elote criollo, epazote, mayonesa de chile pasilla» | huevo, queso | queso |
+  | «Ensalada de la casa», con el símbolo de nueces de la carta: la lectura lo trae marcado | almendra, queso | queso |
   | Etiqueta «Vegano» | crema, ajonjolí | ajonjolí |
   | «Pierna de pato, arroz blanco» | «nada de cacahuate, cocina certificada» | cacahuate, y ni una palabra más |
 

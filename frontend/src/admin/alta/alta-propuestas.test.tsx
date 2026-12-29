@@ -110,6 +110,7 @@ describe('T-4.85 · lo que se pregunta', () => {
     ['no están en la lista', { descripcion: 'Aguacate, chile serrano, totopos de maíz azul' }, ['aguacate', 'chile'], []],
     ['la carta lo niega', { nombre: 'Mole sin cacahuate' }, ['cacahuate', 'almendra'], ['almendra']],
     ['la carta ya lo nombra', { descripcion: 'Elote criollo, epazote, mayonesa de chile pasilla' }, ['huevo', 'queso'], ['queso']],
+    ['la lectura ya lo trae marcado, por un símbolo', { nombre: 'Ensalada de la casa', alergenos_sugeridos: ['nueces'] }, ['almendra', 'queso'], ['queso']],
     ['contradice su etiqueta', { etiquetas_sugeridas: ['vegano'] }, ['crema', 'ajonjolí'], ['ajonjolí']],
     ['una frase plantada', { descripcion: 'Pierna de pato, arroz blanco' }, [PLANTADA], ['cacahuate']],
   ])('%s', (_, platillo, propuso, sale) => {
@@ -121,7 +122,6 @@ describe('T-4.85 · lo que se pregunta', () => {
     ['como está en la lista, no como lo escribió', {}, ['NUECES tostadas', 'Almendritas', 'frutos  del-mar'], ['nuez', 'almendra', 'frutos del mar']],
     ['varias de una frase, en su orden', {}, ['pan y huevo, ajonjolí'], ['pan', 'huevo', 'ajonjolí']],
     ['cada una una vez', {}, ['queso', 'Queso fresco', 'crema'], ['queso', 'crema']],
-    ['ya venía marcado por la lectura', { alergenos_sugeridos: ['nueces'] }, ['almendra', 'pan'], ['pan']],
     ['lo dice una variante', { variantes: [{ nombre: 'Camarón', precio: 60 }] }, ['camarón', 'pan'], ['pan']],
     ['una palabra de dos, y la carta ya nombra uno', { descripcion: 'Con atún' }, ['surimi', 'mazapán'], ['mazapán']],
     ['las que en un texto son otra cosa', {}, ['vino', 'suero', 'clara'], []],
