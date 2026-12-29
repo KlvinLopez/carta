@@ -78,6 +78,46 @@ export const consultas = (servidor) => ({
 });
 const filas = (texto) => texto.split('\n').filter(Boolean).map((f) => f.split('|'));
 
+/** Los platillos del restaurante como están ahora: lo que la dueña puede cambiar desde su teléfono. */
+const leerMenu = (servidor) =>
+  filas(servidor.sql(`select p.id, p.nombre, p.precio, p.disponible, p.activo from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' order by p.nombre collate "C"`)).map(([id, nombre, precio, disponible, activo]) => ({ id, nombre, precio, disponible: disponible === 't', activo: activo === 't' }));
+
+/** Lo que cambió en el menú entre dos lecturas, en palabras: nombre, precio, agotado, alta y baja. */
+function cambiosDelMenu(antes, ahora) {
+  const de = new Map(antes.map((p) => [p.id, p]));
+  return ahora.flatMap((p) => {
+    const a = de.get(p.id);
+    if (!a) return [`«${p.nombre}»: nuevo`];
+    if (a.activo !== p.activo) return [`«${p.nombre}»: ${p.activo ? 'de vuelta en la carta' : 'dado de baja'}`];
+    return [
+      ...(a.nombre === p.nombre ? [] : [`«${a.nombre}»: ahora se llama «${p.nombre}»`]),
+      ...(a.precio === p.precio ? [] : [`«${p.nombre}»: de $${a.precio} a $${p.precio}`]),
+      ...(a.disponible === p.disponible ? [] : [`«${p.nombre}»: ${p.disponible ? 'disponible otra vez' : 'agotado'}`]),
+    ];
+  });
+}
+
+/**
+ * Lo que quedó en la base de la última sesión de la mesa. Son **los mismos campos en todos los mundos**: así el informe
+ * no confunde «no se leyó» con «ninguna». Una mesa que nunca se abrió está libre.
+ */
+function loQueQuedo(servidor, mesaId, menuAntes) {
+  const c = consultas(servidor);
+  const sesiones = filas(servidor.sql(`select id from sesion_grupal where mesa_id = '${mesaId}' order by inicio`));
+  const ultima = sesiones.at(-1)?.[0];
+  const miembros = ultima ? c.miembros(ultima) : [];
+  return {
+    sesiones: sesiones.length,
+    mesaLibre: !ultima || c.terminada(ultima),
+    entraron: miembros.length,
+    comandas: ultima ? c.comandas(ultima).map((x) => x.estado) : [],
+    llamadas: ultima ? c.llamadas(ultima).map((l) => (l.atendida ? 'atendida' : 'sin atender')) : [],
+    cuentasCerradas: miembros.filter((m) => m.cerrada).length,
+    pagosValidados: miembros.filter((m) => m.pagada).length,
+    menu: cambiosDelMenu(menuAntes, leerMenu(servidor)),
+  };
+}
+
 const comensalDe = (servidor) => new ComensalHttp(new ClienteHttp(`${servidor.origen}/api/v1/p`, servidor.puerto));
 
 export async function pedirLoSuyo(comensal, platillos, desde) {
@@ -92,6 +132,7 @@ export async function pedirLoSuyo(comensal, platillos, desde) {
 export function mesaConGuion({ servidor, codigo, decir, ritmo }) {
   const c = consultas(servidor);
   const mesaId = c.mesa(MESA);
+  const menuAntes = leerMenu(servidor);
   const reloj = relojes(ritmo);
   const comensales = [comensalDe(servidor), comensalDe(servidor)];
   let fase = 'esperan-entrada';
@@ -200,31 +241,17 @@ export function mesaConGuion({ servidor, codigo, decir, ritmo }) {
         }
       }
     },
-    resumen() {
-      const sesiones = filas(c.mesa(MESA) && servidor.sql(`select id, fin is not null from sesion_grupal where mesa_id = '${mesaId}' order by inicio`));
-      const ultima = sesiones.at(-1)?.[0];
-      const comandas = ultima ? c.comandas(ultima) : [];
-      const miembros = ultima ? c.miembros(ultima) : [];
-      return {
-        sesiones: sesiones.length,
-        mesaLibre: Boolean(ultima) && c.terminada(ultima),
-        entraron: miembros.length,
-        comandas: comandas.map((x) => x.estado),
-        llamadas: ultima ? c.llamadas(ultima).map((l) => (l.atendida ? 'atendida' : 'sin atender')) : [],
-        pagosValidados: miembros.filter((m) => m.pagada).length,
-        faseDeLaGente: fase,
-        hitos,
-      };
-    },
+    resumen: () => ({ ...loQueQuedo(servidor, mesaId, menuAntes), faseDeLaGente: fase, hitos }),
   };
 }
 
 /** Un mesero con guion, para cuando el visitante come: se acerca, da el número, atiende, sirve y cobra. */
-export async function meseroConGuion({ servidor, decir, ritmo, mesa = MESA }) {
+export async function meseroConGuion({ servidor, decir, ritmo, mesa = MESA, entrar = () => PersonalDeGuion.entrar(servidor, { persona: 'Chema', aparato: 'El del mesero' }) }) {
   const c = consultas(servidor);
   const mesaId = c.mesa(mesa);
+  const menuAntes = leerMenu(servidor);
   const reloj = relojes(ritmo);
-  const mesero = await PersonalDeGuion.entrar(servidor, { persona: 'Chema', aparato: 'El del mesero' });
+  const mesero = await entrar();
   let visitas = 0;
   let sirvio = 0;
   let yaHubo = false;
@@ -280,18 +307,7 @@ export async function meseroConGuion({ servidor, decir, ritmo, mesa = MESA }) {
         hito('el mesero limpió la mesa');
       }
     },
-    resumen() {
-      const todas = filas(servidor.sql(`select id from sesion_grupal where mesa_id = '${mesaId}' order by inicio`));
-      const ultima = todas.at(-1)?.[0];
-      const miembros = ultima ? c.miembros(ultima) : [];
-      return {
-        entro: miembros.length,
-        comandas: ultima ? c.comandas(ultima).map((x) => x.estado) : [],
-        cuentasCerradas: miembros.filter((m) => m.cerrada).length,
-        pagosValidados: miembros.filter((m) => m.pagada).length,
-        hitos,
-      };
-    },
+    resumen: () => ({ ...loQueQuedo(servidor, mesaId, menuAntes), hitos }),
   };
 }
 
@@ -309,6 +325,12 @@ async function cenaEnCurso({ servidor }) {
   }
   // La ronda sale cuando confirman los dos.
   for (const comensal of comensales) await comensal.confirmar();
+}
+
+/** La gente de cada mundo. */
+export async function genteDe(tipo, { servidor, codigo, decir, ritmo, entrar }) {
+  if (tipo === 'atiende') return mesaConGuion({ servidor, codigo, decir, ritmo });
+  return meseroConGuion({ servidor, decir, ritmo, entrar, mesa: tipo === 'cena' ? MESA : MESA_DE_LA_CENA });
 }
 
 /**
@@ -354,15 +376,15 @@ export async function prepararMundo(personaje, { carpeta, tope, ritmo = 1 }) {
     const pagina = telefono.principal;
 
     if (personaje.mundo === 'atiende') {
-      gente = mesaConGuion({ servidor, codigo, decir, ritmo });
+      gente = await genteDe(personaje.mundo, { servidor, codigo, decir, ritmo });
       await autorizarAparato(servidor, pagina, `Teléfono de ${personaje.personal}`);
     } else if (personaje.mundo === 'cena') {
-      gente = await meseroConGuion({ servidor, decir, ritmo });
+      gente = await genteDe(personaje.mundo, { servidor, codigo, decir, ritmo });
       await pagina.goto(`${servidor.origen}/m/${codigo}`);
       await pagina.getByRole('button', { name: /^Unirme a la mesa \d+$/ }).waitFor({ timeout: 30_000 });
     } else {
       await cenaEnCurso({ servidor });
-      gente = await meseroConGuion({ servidor, decir, ritmo, mesa: MESA_DE_LA_CENA });
+      gente = await genteDe(personaje.mundo, { servidor, codigo, decir, ritmo });
       await pagina.goto(`${frente.panel}/admin`);
       await pagina.locator('#correo-acceso').waitFor({ timeout: 30_000 });
     }

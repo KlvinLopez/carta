@@ -23,6 +23,7 @@ import { abrirMcp } from './mcp.mjs';
 import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, lectorDePeticiones, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
 import { instrucciones, PERSONAJES } from './personajes.mjs';
 import { cliente } from './robot.mjs';
+import { genteDe } from './mundo.mjs';
 import { herramientas, Telefono } from './telefono.mjs';
 import { apartarSalida, guardar, leerArgumentos, ponerCandado, tachar, tacharTodo } from './visitante.mjs';
 
@@ -562,6 +563,62 @@ test('al llegar al tope de acciones no hace ninguna más y le dice que diga qué
   }
 });
 
+/** Un aviso como los de Carta: se ve un rato y una animación lo esconde; el teléfono espera a que acabe. */
+const AVISOS_DE_JUGUETE = `
+<style>.corto { animation: irse 100ms linear 600ms forwards } @keyframes irse { to { opacity: 0; visibility: hidden } }</style>
+<button style="height:80px;width:200px" onclick="avisar()">Agregar</button>
+<div id="avisos"></div>
+<div style="position:relative;height:60px"><div id="debajo"></div><div style="position:absolute;inset:0;background:#000">Tapa</div></div>
+<script>
+  function poner(donde, texto, papel, estilo, dura) {
+    const p = document.createElement('p');
+    Object.assign(p, { textContent: texto, style: estilo });
+    p.setAttribute('role', papel);
+    if (dura) p.className = 'corto';
+    document.getElementById(donde).append(p);
+    return p;
+  }
+  function avisar() {
+    document.getElementById('avisos').textContent = '';
+    poner('avisos', 'Agregado a tu orden', 'status', '', true);
+    poner('avisos', 'Tu número es 482913', 'alert', 'pointer-events:none', true);
+    poner('avisos', 'Sólo para el lector', 'status', 'position:absolute;width:1px;height:1px;overflow:hidden', true);
+    poner('avisos', 'Transparente', 'status', 'opacity:0', true);
+    poner('debajo', 'Tapado', 'status', '', true);
+    poner('avisos', 'Esto se queda', 'alert', '', false);
+    const cuenta = poner('avisos', 'Reintentar (9 s)', 'status', '', false);
+    cuenta.id = 'cuenta';
+    setTimeout(() => (cuenta.textContent = 'Reintentar (8 s)'), 300);
+  }
+</script>`;
+
+// @ac AC-46.7
+test('lo que apareció y se fue antes de la captura se le dice una vez, y nada más', { timeout: 60_000 }, async () => {
+  const { telefono, cerrar } = await telefonoDePrueba(AVISOS_DE_JUGUETE);
+  try {
+    // Antes de que la persona tome el teléfono (mientras se monta su mundo): eso no lo vio.
+    await telefono.principal.evaluate(() => window.poner('avisos', 'Antes de mirar', 'status', '', true));
+    await new Promise((r) => setTimeout(r, 1000));
+    const { texto } = await telefono.tocar({ x: 60, y: 30 });
+    assert.deepEqual(texto.split('\n').sort(), ['Un momento se leyó: «Agregado a tu orden»', 'Un momento se leyó: «Tu número es ···»']);
+    assert.deepEqual([...telefono.registro[0].unMomento].sort(), ['Agregado a tu orden', 'Tu número es ···']);
+    const despues = await telefono.mirar();
+    assert.equal(despues.texto, '');
+    assert.ok(!('unMomento' in telefono.registro[1]));
+    // El que ya iba en la captura, si cambia de número y se va, no es nuevo.
+    await telefono.principal.evaluate(() => (document.getElementById('cuenta').textContent = 'Reintentar (7 s)'));
+    await new Promise((r) => setTimeout(r, 500));
+    await telefono.principal.evaluate(() => document.getElementById('cuenta').remove());
+    assert.equal((await telefono.mirar()).texto, '');
+    // Lo que pasó mientras no hacía nada también lo leyó.
+    await telefono.principal.evaluate(() => window.poner('avisos', 'Tu mesero va en camino', 'status', '', true));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal((await telefono.mirar()).texto, 'Un momento se leyó: «Tu mesero va en camino»');
+  } finally {
+    await cerrar();
+  }
+});
+
 // @ac AC-46.10
 test('de lo que se teclea en un teclado de PIN no se guarda ni dónde se tocó', { timeout: 60_000 }, async () => {
   const teclas = [...'1234567890'].map((n) => `<button style="width:100px;height:60px">${n}</button>`).join('');
@@ -748,4 +805,104 @@ test('el informe pone lo repetido a mano tal como se midió', () => {
   assert.match(informe, /\| 4 \| 1,873 px \|/);
   assert.match(informe, /\| llama la misma mesa \| al final \| sí \| idéntico \|/);
   assert.doesNotMatch(redacta(), /Repetido a mano/);
+});
+
+// @ac AC-46.8
+test('sin dato no es «ninguna» ni «sin liberar»: lo que la corrida no leyó se dice así', () => {
+  const { llamadas, mesaLibre, ...sinLeer } = CORRIDA.mundo;
+  const informe = redacta({ ...CORRIDA, mundo: sinLeer });
+  assert.match(informe, /llamadas: no se leyó; pagos validados, 2; mesa: no se leyó\./);
+  assert.match(redacta(), /llamadas: ninguna; pagos validados, 2; mesa liberada\./);
+  assert.match(redacta({ ...CORRIDA, mundo: { ...CORRIDA.mundo, mesaLibre: false } }), /mesa \*\*sin liberar\*\*/);
+  assert.match(redacta({ ...CORRIDA, mundo: { ...CORRIDA.mundo, sesiones: 0 } }), /mesa sin abrir/);
+  assert.match(redacta({ ...CORRIDA, mundo: {} }), /entraron, no se leyó; comandas: no se leyó; llamadas: no se leyó; pagos validados, no se leyó; mesa: no se leyó\./);
+});
+
+// @ac AC-46.8
+test('el informe dice lo que cambió en el menú, y aparte lo que comprobó después quien lo revisó', () => {
+  const duena = { ...CORRIDA, personaje: 'duena-sin-tecnologia' };
+  assert.match(redacta(duena), /cambió en el menú:\*\* no se leyó\./);
+  assert.match(redacta({ ...duena, mundo: { ...CORRIDA.mundo, menu: [] } }), /cambió en el menú:\*\* nada\./);
+  assert.match(redacta({ ...duena, mundo: { ...CORRIDA.mundo, menu: ['«A»: de $1.00 a $2.00', '«B»: agotado'] } }), /cambió en el menú:\*\* «A»: de \$1\.00 a \$2\.00; «B»: agotado\./);
+  assert.doesNotMatch(redacta(), /cambió en el menú|Revisado después/);
+  assert.match(redacta(CORRIDA, { ...JUICIO, enLaBase: 'una llamada atendida' }), /\*\*Revisado después por quien leyó la corrida:\*\* una llamada atendida/);
+});
+
+/** Un servidor de juguete para la gente con guion: una mesa cuya sesión está cerrada, con una llamada atendida. */
+function servidorDeJuguete() {
+  const menu = [['p1', 'Guacamole', '145.00', 't', 't'], ['p2', 'Tostadas', '98.00', 't', 't'], ['p3', 'Flan', '60.00', 't', 't']];
+  const sql = (consulta) => {
+    if (consulta.includes('p.precio')) return menu.map((f) => f.join('|')).join('\n');
+    if (consulta.startsWith('select m.id from mesa')) return 'mesa-1';
+    if (consulta.startsWith('select id from sesion_grupal')) return consulta.includes('fin is null') ? '' : 's1';
+    if (consulta.startsWith('select id, fin is not null')) return 's1|t';
+    if (consulta.startsWith('select fin is not null')) return 't';
+    if (consulta.includes('from llamada_mesero')) return 'l1|t';
+    if (consulta.includes('from comanda')) return 'c1|servida';
+    if (consulta.includes('from miembro_sesion')) return 'm1|t|t';
+    throw new Error(`consulta sin respuesta: ${consulta}`);
+  };
+  return { sql, menu, mesas: () => [{ numero: 5, codigo: 'x' }], puerto: 1, origen: 'http://localhost:1' };
+}
+
+// @ac AC-46.8
+test('todos los mundos resumen lo mismo y lo leen de la base', async () => {
+  const tipos = [...new Set(Object.values(PERSONAJES).map((p) => p.mundo))];
+  assert.equal(tipos.length, 3);
+  for (const tipo of tipos) {
+    const servidor = servidorDeJuguete();
+    const gente = await genteDe(tipo, { servidor, codigo: 'x', decir: () => {}, ritmo: 1, entrar: async () => ({}) });
+    const igual = gente.resumen();
+    assert.deepEqual(
+      { entraron: igual.entraron, comandas: igual.comandas, llamadas: igual.llamadas, pagosValidados: igual.pagosValidados, mesaLibre: igual.mesaLibre, sesiones: igual.sesiones, menu: igual.menu },
+      { entraron: 1, comandas: ['servida'], llamadas: ['atendida'], pagosValidados: 1, mesaLibre: true, sesiones: 1, menu: [] },
+      tipo,
+    );
+    servidor.menu[0][2] = '155.00';
+    servidor.menu[1][3] = 'f';
+    servidor.menu[2][4] = 'f';
+    // El orden lo pone la consulta, que aquí no corre.
+    assert.deepEqual([...gente.resumen().menu].sort(), ['«Flan»: dado de baja', '«Guacamole»: de $145.00 a $155.00', '«Tostadas»: agotado'], tipo);
+  }
+});
+
+/** Lo que mide `repetir-cuatro.mjs`, de juguete. */
+const DE_LOS_CUATRO = {
+  commit: 'abc1234', fecha: '2026-01-02', ancho: 390, alto: 844, letraPct: 150,
+  fases: [{ comensales: 2, fase: 'servida', listos: '0 de 2 listos', veLoQuePidio: false, vePrecio: true, ronda: 'Servida' }],
+  cuentaCerrada: { aLaVista: ['Cerraste tu cuenta.'], diceComoSePaga: false },
+  agregado: { salio: true, seFueMs: 2500, huecoPx: 157, despues: ['Ver mi orden'] },
+  letra: [{ pantalla: 'Mi cuenta', comparados: 21, noCrecen: ['Consumo', 'Propina'] }],
+  picante: { platillos: 22, conNivel: 0, conEtiqueta: 1 },
+  entradas: [{ que: 'la misma llave', tarjeta: 'Entraron 2 de 4' }],
+  pestana: [{ que: 'con una mesa abierta, «Turno»', pestanaMarcada: 'Turno', pantalla: 'el detalle de la mesa' }],
+};
+
+// @ac AC-46.8
+test('de una medición para varios, cada informe lleva sólo lo de su personaje', () => {
+  const de = (personaje) => redacta({ ...CORRIDA, personaje }, JUICIO, { repeticion: DE_LOS_CUATRO });
+  const fila = /\| 2 \| servida \| 0 de 2 listos \| no \| sí \| Servida \|/;
+  const prisa = de('comensal-con-prisa');
+  assert.match(prisa, fila);
+  assert.match(prisa, /2,500 ms después del toque ya no está; después sigue ocupando su sitio sin verse \(157 px de ancho\)/);
+  assert.match(prisa, /¿Algún texto dice cómo o con quién se paga\?\*\* no/);
+  assert.doesNotMatch(prisa, /al 150 %|Picante|tarjeta de la mesa|pestañas/);
+  const mayor = de('comensal-mayor');
+  assert.match(mayor, fila);
+  assert.match(mayor, /\| Mi cuenta \| 21 \| 2 \| «Consumo» · «Propina» \|/);
+  assert.match(mayor, /de 22 platillos, 0 con nivel y 1 con la etiqueta/);
+  assert.doesNotMatch(mayor, /Agregado a tu orden|tarjeta de la mesa|pestañas/);
+  const capitana = de('capitan-primer-dia');
+  assert.match(capitana, /\| con una mesa abierta, «Turno» \| Turno \| el detalle de la mesa \|/);
+  assert.doesNotMatch(capitana, /servida \||Entraron 2 de 4/);
+  const duena = de('duena-sin-tecnologia');
+  assert.match(duena, /\| la misma llave \| Entraron 2 de 4 \|/);
+  assert.doesNotMatch(duena, /servida \||pestañas/);
+  assert.throws(() => de('mesero-distraido'), /No hay nada repetido para mesero-distraido/);
+});
+
+// @ac AC-46.8
+test('lo que costarían los demás sólo lo dice la corrida en que no se habían corrido', () => {
+  assert.doesNotMatch(redacta(), /otros cuatro/);
+  assert.match(redacta(CORRIDA, { ...JUICIO, otrosSinCorrer: true }), /Lo que costarían los otros cuatro \(supuesto\)/);
 });

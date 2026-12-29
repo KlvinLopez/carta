@@ -1,0 +1,543 @@
+{
+  "pasos": 39,
+  "tope": 60,
+  "rechazadas": 0,
+  "registro": [
+    {
+      "paso": 1,
+      "accion": "mirar",
+      "pantalla": "«¿Quién eres?»",
+      "queda": "«¿Quién eres?»",
+      "nota": "",
+      "oido": [],
+      "captura": "01-paso-01.jpg"
+    },
+    {
+      "paso": 2,
+      "accion": "tocar",
+      "x": 195,
+      "y": 408,
+      "pantalla": "«¿Quién eres?»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "02-paso-02.jpg"
+    },
+    {
+      "paso": 3,
+      "accion": "mirar",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "03-paso-03.jpg"
+    },
+    {
+      "paso": 4,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [
+        "«Joven, ya vimos la carta en el celular, pero para pedir nos dice que usted nos tiene que dar un número.»"
+      ],
+      "captura": "04-paso-04.jpg"
+    },
+    {
+      "paso": 5,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "05-paso-05.jpg"
+    },
+    {
+      "paso": 6,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "06-paso-06.jpg"
+    },
+    {
+      "paso": 7,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Hola, Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "07-paso-07.jpg"
+    },
+    {
+      "paso": 8,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "08-paso-08.jpg"
+    },
+    {
+      "paso": 9,
+      "accion": "tocar",
+      "x": 104,
+      "y": 610,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "09-paso-09.jpg"
+    },
+    {
+      "paso": 10,
+      "accion": "tocar",
+      "x": 80,
+      "y": 369,
+      "pantalla": "«Marisol»",
+      "queda": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "10-paso-10.jpg"
+    },
+    {
+      "paso": 11,
+      "accion": "enseñar la pantalla",
+      "pantalla": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "queda": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "nota": "Le enseñas tu pantalla a la gente de la mesa.",
+      "oido": [
+        "«¡Ya! Con ese número ya entramos.»"
+      ],
+      "captura": "11-paso-11.jpg"
+    },
+    {
+      "paso": 12,
+      "accion": "esperar",
+      "segundos": 15,
+      "pantalla": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "queda": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "12-paso-12.jpg"
+    },
+    {
+      "paso": 13,
+      "accion": "tocar",
+      "x": 195,
+      "y": 787,
+      "pantalla": "hoja «Mesa 5: dar entrada» sobre «Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "Tu teléfono sonó."
+      ],
+      "captura": "13-paso-13.jpg"
+    },
+    {
+      "paso": 14,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "14-paso-14.jpg"
+    },
+    {
+      "paso": 15,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "15-paso-15.jpg"
+    },
+    {
+      "paso": 16,
+      "accion": "tocar",
+      "x": 195,
+      "y": 771,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "16-paso-16.jpg"
+    },
+    {
+      "paso": 17,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "Tu teléfono sonó."
+      ],
+      "captura": "17-paso-17.jpg"
+    },
+    {
+      "paso": 18,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "18-paso-18.jpg"
+    },
+    {
+      "paso": 19,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "19-paso-19.jpg"
+    },
+    {
+      "paso": 20,
+      "accion": "tocar",
+      "x": 306,
+      "y": 421,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "20-paso-20.jpg"
+    },
+    {
+      "paso": 21,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "21-paso-21.jpg"
+    },
+    {
+      "paso": 22,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "22-paso-22.jpg"
+    },
+    {
+      "paso": 23,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "23-paso-23.jpg"
+    },
+    {
+      "paso": 24,
+      "accion": "tocar",
+      "x": 195,
+      "y": 771,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "«Qué rico se ve, gracias.»"
+      ],
+      "captura": "25-paso-24.jpg"
+    },
+    {
+      "paso": 25,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "26-paso-25.jpg"
+    },
+    {
+      "paso": 26,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "«Ya terminamos, ¿nos cobra, por favor? Vamos a pagar cada quien lo suyo, en efectivo.»"
+      ],
+      "captura": "27-paso-26.jpg"
+    },
+    {
+      "paso": 27,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "«Aquí le dejo el dinero de los dos.»"
+      ],
+      "captura": "28-paso-27.jpg"
+    },
+    {
+      "paso": 28,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "29-paso-28.jpg"
+    },
+    {
+      "paso": 29,
+      "accion": "tocar",
+      "x": 107,
+      "y": 697,
+      "pantalla": "«Marisol»",
+      "queda": "hoja «Validar el pago de Ana» sobre «Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "30-paso-29.jpg"
+    },
+    {
+      "paso": 30,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Validar el pago de Ana» sobre «Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "31-paso-30.jpg"
+    },
+    {
+      "paso": 31,
+      "accion": "mirar",
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "32-paso-31.jpg"
+    },
+    {
+      "paso": 32,
+      "accion": "tocar",
+      "x": 107,
+      "y": 832,
+      "pantalla": "«Marisol»",
+      "queda": "hoja «Validar el pago de Beto» sobre «Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "33-paso-32.jpg"
+    },
+    {
+      "paso": 33,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Validar el pago de Beto» sobre «Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "34-paso-33.jpg"
+    },
+    {
+      "paso": 34,
+      "accion": "mirar",
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "35-paso-34.jpg"
+    },
+    {
+      "paso": 35,
+      "accion": "tocar",
+      "x": 210,
+      "y": 402,
+      "pantalla": "«Marisol»",
+      "queda": "hoja «Mesa 5 limpia» sobre «Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "36-paso-35.jpg"
+    },
+    {
+      "paso": 36,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Mesa 5 limpia» sobre «Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "37-paso-36.jpg"
+    },
+    {
+      "paso": 37,
+      "accion": "tocar",
+      "x": 126,
+      "y": 212,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [
+        "«Muchas gracias, ¡hasta luego!»"
+      ],
+      "captura": "38-paso-37.jpg"
+    },
+    {
+      "paso": 38,
+      "accion": "tocar",
+      "x": 195,
+      "y": 273,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "40-paso-38.jpg"
+    },
+    {
+      "paso": 39,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Marisol»",
+      "queda": "«Marisol»",
+      "nota": "",
+      "oido": [],
+      "captura": "41-paso-39.jpg"
+    }
+  ],
+  "dudas": [
+    {
+      "numero": 1,
+      "paso": 23,
+      "pantalla": "«Marisol»",
+      "texto": "La comanda dice «En cocina» y no sé si la app me va a avisar cuando los platos estén listos, ni si «Servida» la marco yo al llevarlos.",
+      "captura": "24-duda-01.jpg"
+    },
+    {
+      "numero": 2,
+      "paso": 37,
+      "pantalla": "«Marisol»",
+      "texto": "Toqué «Turno»: el botón se marcó, pero la pantalla sigue mostrando la Mesa 5. No veo cómo va el turno.",
+      "captura": "39-duda-02.jpg"
+    },
+    {
+      "numero": 3,
+      "paso": 39,
+      "pantalla": "«Marisol»",
+      "texto": "En «Turno de hoy» no aparece cuánto se cobró ($555) ni las propinas; no sé dónde ver el dinero del turno.",
+      "captura": "42-duda-03.jpg"
+    }
+  ],
+  "fin": {
+    "queria": "Atender la mesa 5 hasta que se fueran y ver cómo va el turno.",
+    "logrado": "si",
+    "resumen": "Di entrada, atendí la comanda y la llamada, marqué servida, registré los dos pagos en efectivo ($405 y $150) y dejé la mesa libre. Turno: 1 comanda, 1 servida, 1 mesa, 1 llamada, 7 s de atención media. Dudas: cómo saber cuándo la comida está lista; «Turno» no cambió la pantalla estando dentro de una mesa; y el turno no muestra dinero ni propinas.",
+    "paso": 39,
+    "pantalla": "«Marisol»",
+    "captura": "43-final.jpg"
+  },
+  "personaje": "capitan-primer-dia",
+  "fecha": "2026-12-29T04:23:20.667Z",
+  "conModelo": true,
+  "modelo": "claude-sonnet-5-6",
+  "esfuerzo": "medium",
+  "sabia": {
+    "instrucciones": "Eres Marisol y hoy es tu primer día como capitana de meseros en un restaurante. Traes en la mano tu teléfono con la aplicación del restaurante abierta. Tu PIN es <pin>. Hay gente en la mesa 5.\nSabes de restaurantes, pero nunca has usado esta aplicación y no quieres equivocarte delante de la gente.\nQuieres atender la mesa 5 hasta que se vayan y, al final, saber cómo va el turno.\n\nTienes un teléfono en la mano. Sólo puedes mirar la pantalla, tocar un punto, escribir, deslizar, volver atrás, esperar unos segundos, enseñarle la pantalla a la gente de la mesa. No sabes de la aplicación más que lo que ves en la pantalla y lo que oigas.\nActúa como esa persona, no como alguien que prueba programas: haz lo que de verdad harías.\nSi algo te hace dudar (no sabes dónde tocar, no entiendes algo, no pasa lo que esperabas o no encuentras lo que buscas), anótalo con `dudar` en ese momento, con la pantalla delante, y sigue. No anotes dudas que no tuviste.\nCuando termines lo que querías hacer, o te rindas, usa `terminar` y di qué querías y si lo lograste.\nTienes como mucho 60 acciones. Habla poco: haz.",
+    "primerMensaje": "Empieza tu turno. Hay gente en la mesa 5."
+  },
+  "segundosEnTotal": 170,
+  "mundo": {
+    "sesiones": 1,
+    "mesaLibre": true,
+    "entraron": 2,
+    "comandas": [
+      "servida"
+    ],
+    "llamadas": [
+      "atendida"
+    ],
+    "pagosValidados": 2,
+    "faseDeLaGente": "se-fueron",
+    "hitos": [
+      {
+        "t": 1798518055954,
+        "que": "entraron los dos"
+      },
+      {
+        "t": 1798518074841,
+        "que": "pidieron"
+      },
+      {
+        "t": 1798518100343,
+        "que": "llamaron desde el teléfono"
+      },
+      {
+        "t": 1798518164461,
+        "que": "pidieron la cuenta"
+      },
+      {
+        "t": 1798518189403,
+        "que": "se fueron (la mesa se cerró)"
+      }
+    ],
+    "fallosDelGuion": []
+  },
+  "consumo": {
+    "entrada": 62,
+    "salida": 3766,
+    "cacheLeida": 385966,
+    "cacheEscrita": 24050,
+    "usd": 0.17258059999999997,
+    "modelos": [
+      "claude-sonnet-5-6"
+    ],
+    "de": "resultado"
+  },
+  "segundos": 155,
+  "turnos": 44,
+  "salida": "success",
+  "primeraPeticion": 1989,
+  "revision": {
+    "peticiones": 30,
+    "sinRevisar": [],
+    "ajeno": []
+  },
+  "dicho": [
+    "Ahora, cómo va el turno.",
+    "Terminé el turno de la mesa 5: les di entrada, atendí la comanda y la llamada, cobré en efectivo $405 a Ana y $150 a Beto, y dejé la mesa libre.\n\n**Cómo va el turno:** 1 comanda, 1 servida, 1 mesa atendida, 1 llamada y 7 s de atención media.\n\nMe quedaron tres dudas:\n- **Cocina:** no supe si la aplicación avisa cuando los platos están listos. Marqué «Servida» dando por hecho que la comida ya se había entregado.\n- **Botón «Turno»:** estando dentro de la mesa 5, al tocarlo se marcó, pero la pantalla no cambió. Solo vi el resumen después de tocar «← Mesas».\n- **Dinero:** el resumen del turno no muestra cuánto se cobró ($555 en esta mesa) ni las propinas."
+  ],
+  "corte": null
+}
