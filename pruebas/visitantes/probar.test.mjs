@@ -584,6 +584,7 @@ const AVISOS_DE_JUGUETE = `
     poner('avisos', 'Tu número es 482913', 'alert', 'pointer-events:none', true);
     poner('avisos', 'Sólo para el lector', 'status', 'position:absolute;width:1px;height:1px;overflow:hidden', true);
     poner('avisos', 'Transparente', 'status', 'opacity:0', true);
+    poner('avisos', 'Escondido', 'status', 'visibility:hidden', true);
     poner('debajo', 'Tapado', 'status', '', true);
     poner('avisos', 'Esto se queda', 'alert', '', false);
     const cuenta = poner('avisos', 'Reintentar (9 s)', 'status', '', false);
@@ -614,6 +615,10 @@ test('lo que apareció y se fue antes de la captura se le dice una vez, y nada m
     await telefono.principal.evaluate(() => window.poner('avisos', 'Tu mesero va en camino', 'status', '', true));
     await new Promise((r) => setTimeout(r, 1000));
     assert.equal((await telefono.mirar()).texto, 'Un momento se leyó: «Tu mesero va en camino»');
+    // De muchos de golpe se cuentan los últimos.
+    await telefono.principal.evaluate(() => ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis'].forEach((n) => window.poner('avisos', `Aviso ${n}`, 'status', '', true)));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.deepEqual((await telefono.mirar()).texto.split('\n'), ['dos', 'tres', 'cuatro', 'cinco', 'seis'].map((n) => `Un momento se leyó: «Aviso ${n}»`));
   } finally {
     await cerrar();
   }
@@ -828,14 +833,17 @@ test('el informe dice lo que cambió en el menú, y aparte lo que comprobó desp
   assert.match(redacta(CORRIDA, { ...JUICIO, enLaBase: 'una llamada atendida' }), /\*\*Revisado después por quien leyó la corrida:\*\* una llamada atendida/);
 });
 
-/** Un servidor de juguete para la gente con guion: una mesa cuya sesión está cerrada, con una llamada atendida. */
-function servidorDeJuguete() {
-  const menu = [['p1', 'Guacamole', '145.00', 't', 't'], ['p2', 'Tostadas', '98.00', 't', 't'], ['p3', 'Flan', '60.00', 't', 't']];
+/**
+ * Un servidor de juguete para la gente con guion. La mesa tuvo dos sesiones: una vieja sin nada y la última, cerrada,
+ * con una llamada atendida. Con `abierta: false` nunca se abrió.
+ */
+function servidorDeJuguete({ abierta = true } = {}) {
+  const menu = [['p1', 'Guacamole', '145.00', 't', 't'], ['p2', 'Tostadas', '98.00', 't', 't'], ['p3', 'Flan', '60.00', 't', 't'], ['p4', 'Agua', '30.00', 't', 't']];
   const sql = (consulta) => {
     if (consulta.includes('p.precio')) return menu.map((f) => f.join('|')).join('\n');
     if (consulta.startsWith('select m.id from mesa')) return 'mesa-1';
-    if (consulta.startsWith('select id from sesion_grupal')) return consulta.includes('fin is null') ? '' : 's1';
-    if (consulta.startsWith('select id, fin is not null')) return 's1|t';
+    if (consulta.startsWith('select id from sesion_grupal')) return consulta.includes('fin is null') || !abierta ? '' : 's0\ns1';
+    if (consulta.includes("'s0'")) return consulta.startsWith('select fin is not null') ? 'f' : '';
     if (consulta.startsWith('select fin is not null')) return 't';
     if (consulta.includes('from llamada_mesero')) return 'l1|t';
     if (consulta.includes('from comanda')) return 'c1|servida';
@@ -855,15 +863,40 @@ test('todos los mundos resumen lo mismo y lo leen de la base', async () => {
     const igual = gente.resumen();
     assert.deepEqual(
       { entraron: igual.entraron, comandas: igual.comandas, llamadas: igual.llamadas, pagosValidados: igual.pagosValidados, mesaLibre: igual.mesaLibre, sesiones: igual.sesiones, menu: igual.menu },
-      { entraron: 1, comandas: ['servida'], llamadas: ['atendida'], pagosValidados: 1, mesaLibre: true, sesiones: 1, menu: [] },
+      { entraron: 1, comandas: ['servida'], llamadas: ['atendida'], pagosValidados: 1, mesaLibre: true, sesiones: 2, menu: [] },
       tipo,
     );
     servidor.menu[0][2] = '155.00';
     servidor.menu[1][3] = 'f';
     servidor.menu[2][4] = 'f';
+    servidor.menu[3][1] = 'Agua de jamaica';
+    servidor.menu.push(['p5', 'Churros', '70.00', 't', 't']);
     // El orden lo pone la consulta, que aquí no corre.
-    assert.deepEqual([...gente.resumen().menu].sort(), ['«Flan»: dado de baja', '«Guacamole»: de $145.00 a $155.00', '«Tostadas»: agotado'], tipo);
+    const cambios = ['«Agua»: ahora se llama «Agua de jamaica»', '«Churros»: nuevo', '«Flan»: dado de baja', '«Guacamole»: de $145.00 a $155.00', '«Tostadas»: agotado'];
+    assert.deepEqual([...gente.resumen().menu].sort(), cambios, tipo);
+
+    const sinAbrir = await genteDe(tipo, { servidor: servidorDeJuguete({ abierta: false }), codigo: 'x', decir: () => {}, ritmo: 1, entrar: async () => ({}) });
+    const { sesiones, mesaLibre, entraron, comandas, llamadas } = sinAbrir.resumen();
+    assert.deepEqual({ sesiones, mesaLibre, entraron, comandas, llamadas }, { sesiones: 0, mesaLibre: true, entraron: 0, comandas: [], llamadas: [] }, tipo);
   }
+});
+
+// @ac AC-46.8
+test('si el juicio nombra una medición y el archivo no está, no hay informe', () => {
+  const dir = temporal();
+  const carpeta = join(dir, 'informe');
+  mkdirSync(carpeta);
+  writeFileSync(join(carpeta, 'corrida.json'), JSON.stringify({ ...CORRIDA, personaje: 'duena-sin-tecnologia' }));
+  writeFileSync(join(carpeta, 'juicio.json'), JSON.stringify({ ...JUICIO, repeticion: '../medido.json' }));
+  for (const captura of ['02-duda.jpg', '02-paso.jpg', '03-final.jpg']) writeFileSync(join(carpeta, captura), 'x');
+  const generar = () => spawnSync(process.execPath, [fileURLToPath(new URL('./informe.mjs', import.meta.url)), '-', `${carpeta}.md`], { encoding: 'utf8', timeout: 30_000 });
+  const sin = generar();
+  assert.notEqual(sin.status, 0);
+  assert.match(sin.stderr, /Falta lo repetido: \.\.\/medido\.json/);
+  assert.ok(!existsSync(`${carpeta}.md`));
+  writeFileSync(join(dir, 'medido.json'), JSON.stringify(DE_LOS_CUATRO));
+  assert.equal(generar().status, 0);
+  assert.match(readFileSync(`${carpeta}.md`, 'utf8'), /\| la misma llave \| Entraron 2 de 4 \|/);
 });
 
 /** Lo que mide `repetir-cuatro.mjs`, de juguete. */

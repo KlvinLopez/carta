@@ -8,6 +8,7 @@
 - **Si lo logró (según él):** Sí. Subí el Guacamole de la casa de $145 a $155, puse las Tostadas de atún como agotadas y vi la mesa 3: un Agua del día y unos Churros, en cocina. Me salió fácil. Sólo me confundió lo de «2 comensales» junto a «Entraron 1 de 4» y «0 min sin acciones».
 - **Lo que quedó en la base (no es su palabra):** comensales que entraron, 2; comandas: atendida; llamadas: no se leyó; pagos validados, 0; mesa: no se leyó.
 - **Lo que cambió en el menú:** no se leyó.
+- **Revisado después por quien leyó la corrida:** el 29 de diciembre, en la base de esa corrida: el guacamole de la casa quedó en $155.00 (estaba en $145.00) y las tostadas de atún, agotadas; en la mesa 3 no hubo llamadas y seguía abierta.
 - **Acciones:** 13 de 60; dudas que anotó: 1; duró 0 min 21 s.
 - **Consumo del visitante:** 0.06 USD (estimación del CLI, no una factura).
 

@@ -40,8 +40,9 @@ CLI lleva su propio tope (`--max-turns`).
 ## Los cinco personajes (`personajes.mjs`)
 
 `mesero-distraido`, `capitan-primer-dia`, `comensal-con-prisa`, `comensal-mayor` (letra grande) y
-`duena-sin-tecnologia`. Los cinco se han corrido una vez con modelo (el mesero, el 28 de diciembre; los otros cuatro, el
-29). El robot comprueba que sus montajes arrancan.
+`duena-sin-tecnologia`. Los cinco se han corrido con modelo (el mesero, el 28 de diciembre; los otros cuatro, el 29),
+una vez cada uno salvo la dueña, que fueron dos porque la primera se cortó. El robot comprueba que sus montajes
+arrancan.
 
 ## Qué recibe el visitante (AC-46.6)
 
