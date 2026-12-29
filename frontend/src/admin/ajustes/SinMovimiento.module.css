@@ -18,6 +18,7 @@
 }
 
 .zona {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-2);
@@ -70,8 +71,21 @@
   color: var(--carbon-suave);
 }
 
+/* Con la letra grande, los minutos bajan a su renglón, a la derecha (T-4.130). El corte va por debajo de lo que mide la
+   zona a 320 px con la letra normal (208 px): ahí nada cambia. */
+@container (max-width: 12rem) {
+  .verde,
+  .fila {
+    flex-wrap: wrap;
+  }
+
+  .minutos {
+    margin-left: auto;
+  }
+}
+
 .entrada {
-  width: 72px;
+  width: 4.5rem;
   min-height: var(--tactil);
   padding: 0 var(--esp-2);
   border: 0;

@@ -1,5 +1,6 @@
 /* Regla "no-line": todo se separa por tono, espacio y sombra. */
 .cabecera {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
@@ -53,6 +54,7 @@
   gap: var(--esp-2);
 }
 .seccion {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
@@ -70,7 +72,7 @@
 }
 .rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 9rem)), 1fr)); /* con la letra grande, una mesa por renglón */
   gap: var(--esp-3);
 }
 .mesa {
@@ -461,14 +463,16 @@
 /* Aparato sin autorizar (T-3.29): el código en grande y su QR sobre blanco (un QR necesita fondo claro). */
 .codigoAparato {
   align-self: center;
-  padding: var(--esp-4) var(--esp-6);
+  max-width: 100%;
+  padding: var(--esp-4) min(var(--esp-6), 7.5vw);
   border-radius: var(--radio);
   background: var(--superficie);
   box-shadow: var(--sombra-tarjeta);
   font-family: var(--fuente-cuerpo);
-  font-size: 2.25rem;
+  font-size: min(2.25rem, 14.5vw); /* con la letra grande se parte en el guion y cabe a 320 px (T-4.130) */
   font-weight: 700;
   letter-spacing: 0.12em;
+  text-align: center;
   user-select: all;
 }
 .qr {
@@ -548,4 +552,17 @@
   flex-direction: column;
   align-items: flex-end;
   gap: var(--esp-2);
+}
+
+/* Con la letra grande (el `rem` de una consulta de contenedor crece con ella) lo que iba en un renglón pasa a dos; los
+   botones y los avisos parten su rótulo (T-4.130). Con la letra normal no cambia nada. */
+@container (max-width: 15rem) {
+  .cabeceraFila,
+  .comandaCabeza {
+    flex-wrap: wrap;
+  }
+
+  .cifras {
+    grid-template-columns: 1fr;
+  }
 }

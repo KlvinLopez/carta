@@ -16,6 +16,13 @@
     color 150ms ease;
 }
 
+/* Letra grande: dentro de una caja que se declare contenedor, el aviso se parte en vez de salirse (T-4.130). */
+@container (max-width: 15rem) {
+  .chip {
+    white-space: normal;
+  }
+}
+
 .neutro {
   background: var(--crema-alta);
   color: var(--carbon-suave);

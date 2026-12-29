@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * El panel y el comensal con la letra grande y en un teléfono angosto (T-4.88, T-4.90, T-4.92), contra uvicorn con dos workers. Google y
+ * El panel, el comensal y el personal con la letra grande y en un teléfono angosto (T-4.88, T-4.90, T-4.92, T-4.130), contra
+ * uvicorn con dos workers. Google y
  * Firebase se simulan: nada sale a internet.
  *
  *   npm --prefix frontend ci
@@ -10,9 +11,10 @@
  * A 320, 375 y 390 px, con la letra al 100 % y al 200 % (la del navegador, no el zoom), **comprueba** la barra de
  * secciones, la tabla de las cuentas y cada pantalla y hoja del panel: ningún texto encima de otro, partido, cortado,
  * fuera de su botón o celda ni de la pantalla (se comparan las cajas de los textos: el `scrollWidth` de la página no ve
- * dos rótulos encimados), ningún rótulo pegado al borde de su botón, y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
+ * dos rótulos encimados), ningún rótulo pegado al borde de su botón, y ningún control de menos de 44 px ni encimado con otro.
+ * Y que **todo texto crezca** con la letra: lo que no, va en `NO_CRECEN` con su motivo (T-4.130). En la barra, además, cada sección de
  * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`** y una del comensal,
- * en `letra-comensal.mjs`.
+ * en `letra-comensal.mjs`; una del personal, en `letra-personal.mjs`.
  *
  * **En WebKit** se miden 320 y 390 px (375 lo mide Chromium): los pasos que faltan se saltan diciéndolo, así que el número de
  * pasos es el mismo en los dos motores.
@@ -33,6 +35,7 @@ import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
 import { escenariosDelComensal } from './letra-comensal.mjs';
+import { escenariosDelPersonal } from './letra-personal.mjs';
 
 const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
 const ANCHOS = [320, 375, 390];
@@ -45,7 +48,7 @@ const POR_QUE_SIN_375 = 'WebKit mide 320 y 390; 375 lo mide Chromium.';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 653;
+const PASOS = 813;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -478,6 +481,35 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
   return faltas;
 };
 
+// ── Que cada texto crezca (T-4.130) ──────────────────────────────────────────────────────────────────────────────
+
+/** Crece «con la letra» lo que al 200 % mide al menos un cuarto más que al 100 % [supuesto]: un tope en `vw` puede frenar. */
+const CRECE = 1.25;
+/** Lo que no crece a propósito, por lo que es en el DOM, y por qué. Corta: cada renglón nuevo dice su motivo. */
+const NO_CRECEN = [
+  { selector: '[data-testid="iniciales"]', motivo: 'las iniciales van en un círculo de tamaño fijo (Avatar)' },
+];
+
+/** Apunta la letra de cada texto y campo a la vista de toda la página, para volver a mirarlos con la letra grande. */
+const anotarLetra = (excepciones) => {
+  const suyos = [...document.body.querySelectorAll('*')].filter(
+    (el) =>
+      !el.closest('svg, [inert]') &&
+      !excepciones.some((selector) => el.matches(selector)) &&
+      (el.matches('input:not([type="hidden"], [type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea, select') || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) &&
+      el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      el.getBoundingClientRect().width > 1,
+  );
+  window.letraDeAntes = suyos.map((el) => ({ el, px: parseFloat(getComputedStyle(el).fontSize) }));
+};
+const sinCrecer = (crece) =>
+  (window.letraDeAntes ?? []).flatMap(({ el, px }) => {
+    const ahora = parseFloat(getComputedStyle(el).fontSize);
+    if (!el.isConnected || ahora >= px * crece) return [];
+    const dice = el.textContent.trim() || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.tagName.toLowerCase();
+    return [`«${dice.replace(/\s+/g, ' ').slice(0, 30)}» ${px}→${ahora} px`];
+  });
+
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
 
@@ -617,6 +649,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     const enHoja = raiz !== 'main' && !comensal;
+    const quietos = new Set();
     for (const ancho of ANCHOS) {
       for (const letra of LETRAS) {
         if (omitido(ancho)) {
@@ -624,6 +657,11 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
           continue;
         }
         await acomodar(pagina, ancho, letra);
+        // Con todo pintado: lo que `content-visibility` salta conserva el estilo de la medida anterior.
+        await pagina.evaluate(TODO_PINTADO);
+        if (letra === 100) await pagina.evaluate(anotarLetra, NO_CRECEN.map((e) => e.selector));
+        else for (const uno of await pagina.evaluate(sinCrecer, CRECE)) quietos.add(uno);
+        await pagina.evaluate(SIN_TODO_PINTADO);
         const faltas = (await faltasEn(pagina, raiz, comensal)) ?? [`no está ${raiz}`];
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
@@ -631,6 +669,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
         if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja, comensal);
       }
     }
+    comprobar(`${nombre}: todo texto crece con la letra`, quietos.size === 0, [...quietos].join(', '));
     // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
     if (CAPTURAS) {
       for (const ancho of [430, 768, 1100]) {
@@ -728,6 +767,7 @@ async function main() {
   process.on('exit', limpiar);
   let servidor;
   let servidorComensal;
+  let servidorPersonal;
   let navegador;
   try {
     const dist = await construir(carpeta, 'hoy');
@@ -737,6 +777,7 @@ async function main() {
     servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -987,7 +1028,7 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
-    const delComensal = escenariosDelComensal(servidorComensal);
+    const delComensal = [...escenariosDelComensal(servidorComensal), ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.
@@ -999,6 +1040,7 @@ async function main() {
     await navegador?.close();
     await servidor?.detener();
     await servidorComensal?.detener();
+    await servidorPersonal?.detener();
     process.off('exit', limpiar);
     limpiar();
   }

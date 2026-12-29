@@ -1,0 +1,84 @@
+/**
+ * Las pantallas del personal que mide `verificar-letra.mjs` (T-4.130), contra la API real y en su propio servidor.
+ *
+ * **Una pantalla u hoja nueva del personal entra aquí.**
+ */
+import { ComensalHttp, PIN_DESARROLLO, PersonalDeGuion, secreto, SLUG } from './comun.mjs';
+
+export function escenariosDelPersonal(servidor) {
+  const { origen, sql } = servidor;
+  const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
+  const platilloId = (nombre) => sql(`select id from platillo where restaurante_id = '${rid}' and nombre = '${nombre}'`);
+  const mesa = (numero) => servidor.mesas().find((m) => m.numero === numero);
+
+  const personal = async (g) => {
+    const { pagina, pantalla, boton, hoja } = g;
+    const medir = (nombre, abrir) => pantalla(nombre, abrir, 'body', { comensal: true });
+    g.titulo('15. El personal');
+
+    // Una mesa con comanda, otra con una llamada: la lista y el detalle traen de todo.
+    const guion = await PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'Teléfono del guion' });
+    const pide = await ComensalHttp.sentar(servidor, guion, mesa(1));
+    await pide.agregar(platilloId('Guacamole de la casa'), 2);
+    await pide.confirmar();
+    const llama = await ComensalHttp.sentar(servidor, guion, mesa(2));
+    const llamada = await llama.http.pedir('POST', '/llamar-mesero');
+    if (llamada.estado >= 300) throw new Error(`No se pudo llamar al mesero: ${llamada.estado}`);
+
+    const entrada = `${origen}/staff/${SLUG}`;
+    const codigoALaVista = () => pagina.getByRole('img', { name: /^Código QR de / });
+    await medir('el personal sin autorizar', async () => {
+      await pagina.goto(entrada);
+      await codigoALaVista().waitFor();
+    });
+    const codigo = /([2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4})/.exec(await codigoALaVista().getAttribute('aria-label'))[1];
+    await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'Teléfono de la letra');
+    // Sin recargar: la pantalla que pidió el código es la que recoge la autorización.
+    await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 30_000 });
+    const quien = async () => {
+      await pagina.goto(entrada);
+      await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor();
+    };
+    await medir('quién eres', quien);
+    const pin = async () => {
+      await quien();
+      await boton('Entrar como Marisol').click();
+      await pagina.getByRole('button', { name: '1', exact: true }).waitFor();
+    };
+    await medir('el PIN', pin);
+    await pin();
+    for (const d of PIN_DESARROLLO) await pagina.getByRole('button', { name: d, exact: true }).click();
+    await boton('Entrar').click();
+    await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    const mesas = async () => {
+      await pagina.goto(entrada);
+      await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    };
+    await medir('las mesas del personal', mesas);
+    const piso = (await guion.http.pedir('GET', '/mesas')).datos;
+    const idDe = (numero) => piso.mesas.find((m) => m.numero === numero).id;
+    const detalle = async (numero) => {
+      await pagina.goto(`${entrada}/mesa/${idDe(numero)}`);
+      await pagina.getByRole('heading', { name: `Mesa ${numero}`, exact: true }).waitFor();
+    };
+    await medir('una mesa con comanda', () => detalle(1));
+    await medir('una mesa con una llamada', () => detalle(2));
+    await medir('dar entrada', async () => {
+      await detalle(3);
+      await boton('Dar entrada').click();
+      await hoja.getByLabel(/^Cifras de la llave: /).waitFor();
+    });
+    await medir('agotado', async () => {
+      await mesas();
+      await boton('Agotado').click();
+      await hoja.getByText('Guacamole de la casa').waitFor();
+    });
+    await medir('el turno', async () => {
+      await mesas();
+      await boton('Turno').click();
+      await pagina.getByRole('heading', { name: 'Turno de hoy' }).waitFor();
+    });
+  };
+
+  return [personal];
+}
