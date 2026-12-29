@@ -75,11 +75,20 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.waitFor();
     };
     await pantalla('los filtros', filtros);
-    const filtrado = async () => {
-      // Sin filtros de antes: quedan guardados en el teléfono.
+    /** El menú sin los filtros de la pantalla anterior, que quedan guardados en el teléfono: se quitan con el botón de la app. */
+    const sinFiltros = async () => {
       await menu();
-      await pagina.evaluate(() => localStorage.clear());
-      await filtros();
+      await boton(/^Filtros/).waitFor();
+      if ((await boton(/^Filtros, \d+ activos$/).count()) > 0) {
+        await boton(/^Filtros/).click();
+        await hoja.getByRole('button', { name: 'Quitar filtros' }).click();
+        await hoja.getByRole('button', { name: /^Ver \d+ platillos$/ }).click();
+      }
+      await boton(/^Filtros$/).waitFor();
+    };
+    const filtrado = async () => {
+      await sinFiltros();
+      await boton(/^Filtros/).click();
       await hoja.getByRole('button', { name: /Lácteos/ }).click();
       await hoja.getByRole('button', { name: /^Ver \d+ platillos$/ }).click();
       await pagina.getByText(/^Dice "/).first().waitFor();
@@ -91,10 +100,7 @@ export function escenariosDelComensal(servidor, textos) {
       await boton(/^Agregar a mi orden/).waitFor();
     });
     await pantalla('el menú sin resultados', async () => {
-      // Sin filtros: los de antes quedan guardados en el teléfono.
-      await menu();
-      await pagina.evaluate(() => localStorage.clear());
-      await menu();
+      await sinFiltros();
       await pagina.getByRole('searchbox', { name: 'Buscar en el menú' }).fill('zzzzzz');
       await pagina.getByText(/^No encontramos platillos con/).waitFor();
     });

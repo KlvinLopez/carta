@@ -265,7 +265,7 @@ export interface Contradiccion {
  * Los alérgenos que de verdad dice una marca. Para comparar con una etiqueta, `opcionesDe` se pasa: «leche_de_coco» o
  * «crema_de_cacahuate» no le quitan lo vegano a un platillo. Una de varias palabras se lee como un texto.
  */
-function loQueDice(marca: string): string[] {
+export function loQueDice(marca: string): string[] {
   if (palabrasDe(marca).length <= 1) return opcionesDe(marca);
   return alergenosDelTexto([marca.replace(/_/g, ' ')]).nombra.map((x) => x.alergeno);
 }
@@ -324,16 +324,17 @@ export interface Pregunta {
   huella: string;
 }
 
+const pregunta = (alergeno: string, escritas: AlergenoEscrito['palabras'], choque: Contradiccion | null, marcado = false): Pregunta => ({
+  alergeno,
+  palabras: sinRepetir(escritas),
+  marcado,
+  choque,
+  huella: JSON.stringify([alergeno, marcado, escritas.map((x) => claveDelTrozo(x.trozo)).sort(), choque?.etiquetas ?? []]),
+});
+
 export function preguntasDe(p: Publicado): Pregunta[] {
   // Un servidor que no manda las respuestas tampoco las guarda (la versión anterior, tras una marcha atrás).
   if (!p.no_lo_lleva) return [];
-  const pregunta = (alergeno: string, escritas: AlergenoEscrito['palabras'], choque: Contradiccion | null, marcado = false): Pregunta => ({
-    alergeno,
-    palabras: sinRepetir(escritas),
-    marcado,
-    choque,
-    huella: JSON.stringify([alergeno, marcado, escritas.map((x) => claveDelTrozo(x.trozo)).sort(), choque?.etiquetas ?? []]),
-  });
   const seContradice = contradicciones(p.alergenos, p.etiquetas);
   const nombra = seContradice.length > 0 ? alergenosDelTexto(loEscrito(textosDe(p), marcasDe(p))).nombra : [];
   return [
@@ -341,6 +342,31 @@ export function preguntasDe(p: Publicado): Pregunta[] {
       pregunta(alergeno, palabras, contradicciones([alergeno], p.etiquetas)[0] ?? null),
     ),
     ...seContradice.map((x) => pregunta(x.alergeno, nombra.find((y) => y.alergeno === x.alergeno)?.palabras ?? [], x, true)),
+  ];
+}
+
+/** «Sí lo lleva» ya quedó: está marcado y ninguna etiqueta dice lo contrario. */
+export const constaQueSi = (p: Publicado, alergeno: string): boolean =>
+  loTieneMarcado(p, alergeno) && contradicciones([alergeno], p.etiquetas).length === 0;
+
+/**
+ * Con las de los «sí lo lleva» que no quedaron (`sies`), aunque el platillo de hoy ya no las haga: otra respuesta quitó la marca o la
+ * palabra (T-4.125). Sin eso, el último «Lleva huevo» se perdería sin que nadie lo dijera.
+ */
+export function preguntasConSies(p: Publicado, sies: string[], deHoy = preguntasDe(p)): Pregunta[] {
+  const faltan = sies.filter((alergeno) => !constaQueSi(p, alergeno) && deHoy.every((x) => x.alergeno !== alergeno));
+  if (faltan.length === 0) return deHoy;
+  const { nombra } = alergenosDelTexto(loEscrito(textosDe(p), marcasDe(p)));
+  return [
+    ...deHoy,
+    ...faltan.map((alergeno) =>
+      pregunta(
+        alergeno,
+        nombra.find((x) => x.alergeno === alergeno)?.palabras ?? [],
+        contradicciones([alergeno], p.etiquetas)[0] ?? null,
+        loTieneMarcado(p, alergeno),
+      ),
+    ),
   ];
 }
 
@@ -365,16 +391,20 @@ export function cambiosPorRespuesta(p: Publicado, x: Pregunta, lleva: boolean): 
 
 const loNombra = (p: Publicado, alergeno: string): boolean =>
   alergenosDelTexto(loEscrito(textosDe(p), marcasDe(p))).nombra.some((x) => x.alergeno === alergeno);
-const loTieneMarcado = (p: Publicado, alergeno: string): boolean => p.alergenos.flatMap(opcionesDe).includes(alergeno);
+export const loTieneMarcado = (p: Publicado, alergeno: string): boolean => p.alergenos.flatMap(opcionesDe).includes(alergeno);
 
 /**
  * «Marcar» sobre un platillo que ya no es el que se enseñó: si su texto todavía nombra ese alérgeno, vale. Es lo que se pidió y el lado
- * seguro. No, si además hay una etiqueta que dice lo contrario y no se enseñó: antes hay que escoger (AC-47.11).
+ * seguro. También si lo cambió otra respuesta de esta misma pantalla (`fueDeAqui`), que pudo quitar la palabra. No, si además hay una
+ * etiqueta que dice lo contrario y no se enseñó: antes hay que escoger (AC-47.11).
  */
-export function sobreElDeHoy(p: Publicado, x: Pregunta): Pregunta | undefined {
+export function sobreElDeHoy(p: Publicado, x: Pregunta, fueDeAqui = false): Pregunta | undefined {
   const sinEnsenar = contradicciones([x.alergeno], p.etiquetas).flatMap((y) => y.etiquetas).filter((e) => !x.choque?.etiquetas.includes(e));
-  return loNombra(p, x.alergeno) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
+  return (fueDeAqui || loNombra(p, x.alergeno)) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
 }
+
+/** En `Cosas`, un alérgeno cuya marca se quitó con un toque: eso contesta por él. Borrar la palabra que lo nombra, no (regla 6). */
+export const quito = (alergeno: string): string => `quitó ${alergeno}`;
 
 /** Ya está contestado que no, como se pidió: por una respuesta que se perdió, o desde otra pantalla. */
 export const yaDiceQueNo = (p: Publicado, x: Pregunta): boolean =>
@@ -533,6 +563,10 @@ export function porQueChoca(x: Contradiccion, puesta?: Puesta, palabras: string[
 /** Lo que se le enseña al dueño de lo ya publicado: `Dice "queso" y "crema" y no tiene marcado Lácteos.` */
 export function loQuePasa(x: Pregunta, escogiendo: boolean): string {
   if (x.marcado && x.choque) return porQueChoca(x.choque, undefined, x.palabras);
+  if (x.palabras.length === 0) {
+    const falta = `o tiene marcado ${nombreDeClave(x.alergeno)}`;
+    return x.choque ? `T${tieneLaEtiqueta(x.choque).slice(1)} y n${falta}.` : `N${falta}.`;
+  }
   const dice = `Dice ${entreComillas(x.palabras)}`;
   return escogiendo && x.choque ? `${dice}, pero ${tieneLaEtiqueta(x.choque)}.` : `${dice} y no tiene marcado ${nombreDeClave(x.alergeno)}.`;
 }

@@ -68,6 +68,9 @@
  *   p. (T-4.113, AC-49.2) con el worker al mando, las páginas de los textos legales salen del servidor; sin red ninguna
  *      sale de una copia, mientras la mesa sí (el control), y ninguna caché las guarda. Corre contra otra API con los
  *      textos publicados: con ellos apagados no existen.
+ *   q. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
+ *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
+ *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -81,6 +84,7 @@ import {
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { conTextos, leerTextosPublicados } from './textos-publicados.mjs';
 import { DATOS_LEGALES_DE_PRUEBA } from './verificar-todo.mjs';
+import { medirMenuViejo, sumar } from './medir-menu-viejo.mjs';
 
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
 let ORIGEN = '';
@@ -90,7 +94,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 196;
+const PASOS = 198;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1465,6 +1469,13 @@ async function main() {
     await pasoF();
 
     await textosLegalesSinCopia(navegador, codigo);
+    decir('q. un menú viejo no regresa (T-4.125)');
+    const medido = await medirMenuViejo(servidor, { vueltas: 1 });
+    const [vieron, ocasiones, regresaron] = ['vieron', 'conLoViejoVivo', 'regresaron'].map((que) => sumar(medido, 'perfil', que));
+    const elControl = sumar(medido, 'control', 'regresaron');
+    comprobar('control: sin la caché del navegador, un platillo agotado sí vuelve a verse disponible', ocasiones > 0 && elControl > 0, `${ocasiones} ocasiones, ${elControl} regresos`);
+    // @ac AC-04.4
+    comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
   } finally {
     await navegador.close();
     proxy.frente?.closeAllConnections();
