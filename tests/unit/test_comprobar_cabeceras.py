@@ -25,7 +25,7 @@ GUION = Path(guion.__file__)
 CARTA = guion.Direccion("carta", "https", "carta.cooking", 443)
 PANEL = guion.Direccion("panel", "https", "panel.carta.cooking", 443)
 DOMINIO = "carta.cooking"
-POCAS = 30  # [supuesto] las que se piden tras cada despliegue: caben unas pocas filas más
+POCAS = 40  # [supuesto] las que se piden tras cada despliegue: caben unas pocas filas más
 
 
 def _como_staging(**cambios: str) -> Settings:
@@ -326,10 +326,10 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("panel", "/staff/comprobacion-de-cabeceras"),
         ("panel", "/admin/avisos/"),
         ("panel", "/admin/avisos/sw.js"),
-        # Los textos legales: en las dos direcciones, y la del correo ya escrito.
-        ("carta", "/privacidad"),
-        ("carta", "/derechos-de-autor"),
-        ("panel", "/derechos-de-autor"),
+        # Los textos legales: todas sus páginas y su hoja de estilo, en las dos direcciones.
+        *((sitio, ruta) for sitio in ("carta", "panel") for ruta in paginas_legales.HOJAS),
+        ("carta", "{carta_estilo}"),
+        ("panel", "{panel_estilo}"),
     } <= rutas
     del_borde = [f for f in tabla if f.borde]
     assert bool(del_borde) is not local

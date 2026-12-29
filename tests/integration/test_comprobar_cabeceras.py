@@ -40,6 +40,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
+from app.core.paginas_legales import HOJA, HOJAS, RECLAMOS
 from scripts import comprobar_cabeceras as guion
 from tests.textos_pruebas import DATOS
 
@@ -384,10 +385,12 @@ def test_publicados_en_una_direccion_y_no_en_la_otra_es_rojo(
 
     informe = _pasada(borde, APartes())
     assert informe.salida == 1
-    # Una sola es la que va distinta: la del panel, publicada o no.
-    (diferencia,) = informe.diferencias
-    assert (diferencia.direccion, diferencia.ruta) == (borde.bases()[1], "/derechos-de-autor")
-    assert "como las demás páginas de los textos legales" in diferencia.esperado
+    # Las cinco páginas y su hoja de una dirección no van con las de la otra.
+    assert {d.direccion for d in informe.diferencias} == {borde.bases()[otra == "carta"]}
+    assert {d.ruta for d in informe.diferencias} == {*HOJAS, HOJA}
+    assert all(
+        "como las demás páginas de los textos legales" in d.esperado for d in informe.diferencias
+    )
 
 
 @pytest.mark.ac("AC-49.28")
@@ -692,7 +695,9 @@ class Grabada:
     local: bool = False
 
     def pedir(self, direccion: guion.Direccion, ruta: str) -> guion.Respuesta:
-        return self.respuestas[(direccion.nombre, _MARCA.sub("", ruta))]
+        # Lo que no se grabó es una ruta inventada: el 404 de siempre.
+        no_existe = self.respuestas[(direccion.nombre, "/panel.html")]
+        return self.respuestas.get((direccion.nombre, _MARCA.sub("", ruta)), no_existe)
 
 
 @pytest.fixture(scope="module")
@@ -815,19 +820,109 @@ def test_cada_pagina_legal_publicada_se_pone_en_rojo(
     grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
     fila: guion.Fila,
 ) -> None:
-    assert grabacion_con_textos[(fila.sitio, fila.ruta)].estado == 200
-    _se_pone_en_rojo(borde_del_modulo, grabacion_con_textos, fila)
+    assert grabacion_con_textos[_llave(fila, HOJA)].estado == 200
+    _se_pone_en_rojo(borde_del_modulo, grabacion_con_textos, fila, HOJA)
 
 
-def _se_pone_en_rojo(
-    borde_del_modulo: Borde, grabacion: dict[tuple[str, str], guion.Respuesta], fila: guion.Fila
+_MITAD = "llegó cortada"
+_HUECO = "se lee un hueco sin llenar"
+
+
+def _cambiar(viejo: bytes, nuevo: bytes) -> Callable[[bytes], bytes]:
+    def hacer(cuerpo: bytes) -> bytes:
+        assert re.search(viejo, cuerpo), viejo
+        return re.sub(viejo, nuevo, cuerpo)
+
+    return hacer
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.ac("AC-49.28")
+@pytest.mark.parametrize("sitio", ["carta", "panel"])
+@pytest.mark.parametrize(
+    ("rutas", "romper", "dice"),
+    [
+        (tuple(HOJAS), lambda cuerpo: cuerpo[: len(cuerpo) // 2], _MITAD),
+        (tuple(HOJAS), _cambiar(rb"</html>", b""), _MITAD),
+        (tuple(HOJAS), _cambiar(rb"</h1>", b" [NOMBRE DEL RESPONSABLE]</h1>"), _HUECO),
+        (tuple(HOJAS), _cambiar(rb"</h1>", " {qué cambia}</h1>".encode()), _HUECO),
+        (tuple(HOJAS), _cambiar(rb'<link rel="stylesheet"[^>]*>', b""), "no pide su hoja"),
+        (
+            ("/terminos",),
+            _cambiar(rb'<article id="restaurantes">', b"<article>"),
+            "le falta el texto",
+        ),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=[^\"]*", b"&amp;body="), "no trae su texto"),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=[^\"]*", b""), "no trae su texto"),
+        ((RECLAMOS,), _cambiar(rb"subject=[^&]*", b"subject="), "no trae asunto"),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=", b"&amp;body=%5BSU%20NOMBRE%5D%0D%0A"), "un hueco"),
+        ((RECLAMOS,), _cambiar(rb"mailto:[^?]*", b"mailto:otro@ejemplo.mx"), "no va a hola@"),
+        ((RECLAMOS,), _cambiar(rb'href="mailto:[^"]*"', b'href="/terminos"'), "0 correos"),
+        ((HOJA,), lambda cuerpo: cuerpo[: len(cuerpo) // 2], "no es la hoja de estilo entera"),
+    ],
+    ids=[
+        *("a la mitad", "sin su cierre", "un corchete sin llenar", "una llave sin llenar"),
+        *("sin pedir su hoja", "sin uno de sus textos", "correo vacío", "correo sin texto"),
+        *("correo sin asunto", "correo con un hueco", "correo a otra dirección", "sin correos"),
+        "la hoja a la mitad",
+    ],
+)
+def test_una_pagina_legal_rota_es_rojo_en_cada_direccion(
+    borde_del_modulo: Borde,
+    grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
+    sitio: str,
+    rutas: tuple[str, ...],
+    romper: Callable[[bytes], bytes],
+    dice: str,
 ) -> None:
+    for ruta in rutas:
+        buena = grabacion_con_textos[(sitio, ruta)]
+        rota = replace(buena, cuerpo=romper(buena.cuerpo))
+        informe = _pasada(borde_del_modulo, Grabada({**grabacion_con_textos, (sitio, ruta): rota}))
+        assert informe.salida == 1
+        suyas = [d for d in informe.diferencias if d.ruta == ruta]
+        assert [dice in d.recibido for d in suyas if d.que == "cuerpo"][:1] == [True], (ruta, suyas)
+        dicho: list[str] = []
+        guion.informar(informe, dicho.append)
+        assert not [dato for dato in DATOS.values() if dato in "\n".join(dicho)]
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.parametrize("sitio", ["carta", "panel"])
+@pytest.mark.parametrize("ruta", [*HOJAS, HOJA])
+@pytest.mark.parametrize("estado", [404, 500])
+def test_una_sola_pagina_legal_que_no_abre_es_rojo(
+    borde_del_modulo: Borde,
+    grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
+    sitio: str,
+    ruta: str,
+    estado: int,
+) -> None:
+    cerrada = replace(grabacion_con_textos[(sitio, "/panel.html")], estado=estado)
+    informe = _pasada(borde_del_modulo, Grabada({**grabacion_con_textos, (sitio, ruta): cerrada}))
+    assert informe.salida == 1
+    assert ruta in {d.ruta for d in informe.diferencias}
+
+
+def _llave(fila: guion.Fila, estilo: str) -> tuple[str, str]:
+    """Qué se pidió por esa fila. `estilo`: la hoja de los textos legales, que apagados es otra."""
     halladas = {
         "carta_js": "/assets/entrada-abc.js",
         "panel_js": "/panel-assets/entrada-abc.js",
         "fuente": "/fonts/letra.woff2",
+        "carta_estilo": estilo,
+        "panel_estilo": estilo,
     }
-    llave = (fila.sitio, fila.ruta.format(**halladas))
+    return fila.sitio, fila.ruta.format(**halladas)
+
+
+def _se_pone_en_rojo(
+    borde_del_modulo: Borde,
+    grabacion: dict[tuple[str, str], guion.Respuesta],
+    fila: guion.Fila,
+    estilo: str = "/privacidad/estilo-comprobacion.css",
+) -> None:
+    llave = _llave(fila, estilo)
     buena = grabacion[llave]
     if fila.borde:
         propio = grabacion[("carta", "/panel.html")]

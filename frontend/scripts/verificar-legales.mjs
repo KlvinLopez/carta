@@ -4,15 +4,16 @@
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-legales.mjs
- *   CAPTURAS=/una/carpeta node frontend/scripts/verificar-legales.mjs   # además, cada página a 320, 390 y 1280 px
+ *   CAPTURAS=/una/carpeta node frontend/scripts/verificar-legales.mjs   # además, cada página a cada ancho
  *
  * Prepara su propio servidor con los textos encendidos y datos inventados, que nunca imprime. Todas las páginas se abren
  * **sin JavaScript**. Comprueba:
  *   a. con la hoja de estilo que **nunca contesta**, el texto se pinta y se lee entero, hasta su último renglón, en las
  *      dos direcciones. Bloquearla no serviría: falla rápido y la página se pinta igual. Su control es la misma página
  *      con la hoja en el `head`, que se queda en blanco;
- *   b. con la hoja puesta, a 320, 390 y 1280 px y con la letra al 100 y al 200 %: nada se sale de lado, ninguna palabra de
- *      un título se parte, lo que se toca mide 44 px y una tabla que no cabe se apila con el nombre de cada columna;
+ *   b. con la hoja puesta, a 320, 390, 640, 768 y 1280 px y con la letra al 100 y al 200 %: nada se sale de lado, ninguna
+ *      palabra de un título ni de una tabla se parte, lo que se toca mide 44 px y una tabla que no cabe se apila con el
+ *      nombre de cada columna;
  *   c. un enlace del índice deja su sección a la vista y el de «aviso de privacidad», junto al reclamo, la sección 4;
  *   d. el texto del reclamo se selecciona entero, y la consola no dice nada: ni un recurso ni una regla negada.
  */
@@ -23,10 +24,11 @@ import { abrirNavegador, decir, esperar, limpio, prepararServidor, resumirMotor 
 import { DATOS_LEGALES_DE_PRUEBA } from './verificar-todo.mjs';
 
 const PAGINAS = ['/privacidad', '/privacidad/personal', '/terminos', '/acerca', '/derechos-de-autor'];
-const ANCHOS = [320, 390, 1280];
+/** Desde 640 px las tablas ya van en columnas: ahí es donde una palabra puede no caber. */
+const ANCHOS = [320, 390, 640, 768, 1280];
 const CAPTURAS = process.env.CAPTURAS;
 /** Cuántos pasos corre: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 46;
+const PASOS = 56;
 /** Lo que tarda como mucho en pintarse una página que ya llegó, y lo que se espera a la que no debe pintarse. [supuestos] */
 const PLAZO_DE_PINTAR_MS = 4_000;
 
@@ -109,15 +111,23 @@ function medir() {
     return seVe(el) && !el.closest('thead') && (caja.right > ancho + 1 || caja.left < -1);
   });
   if (deLado.length) mal.push(`se sale: ${deLado[0].tagName} «${deLado[0].textContent.slice(0, 30)}»`);
-  // Una palabra de un título que se parte ocupa dos renglones.
-  for (const titulo of document.querySelectorAll('h1, h2, h3, h4')) {
-    const pasos = document.createTreeWalker(titulo, NodeFilter.SHOW_TEXT);
+  // Una palabra que se parte ocupa dos renglones. En una tabla, sin contar un guion o una diagonal, donde sí se puede.
+  for (const caja of document.querySelectorAll('h1, h2, h3, h4, th, td')) {
+    if (caja.closest('thead') && getComputedStyle(caja.closest('thead')).position === 'absolute') continue;
+    const pasos = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
     for (let nodo = pasos.nextNode(); nodo; nodo = pasos.nextNode()) {
-      for (const { index, 0: palabra } of nodo.data.matchAll(/\S+/g)) {
+      for (const { index, 0: palabra } of nodo.data.matchAll(/^H/.test(caja.tagName) ? /\S+/g : /[\p{L}\p{N}_@.]+/gu)) {
         const rango = document.createRange();
         rango.setStart(nodo, index);
         rango.setEnd(nodo, index + palabra.length);
-        if (new Set([...rango.getClientRects()].map((r) => Math.round(r.top))).size > 1) mal.push(`se parte «${palabra}»`);
+        const trozos = [...rango.getClientRects()];
+        if (new Set(trozos.map((r) => Math.round(r.top))).size < 2) continue;
+        // Apilada, la celda ya mide todo el ancho: lo que ni así cabe («carta_aparato_codigo» a 320 px con la letra
+        // al 200 %) no tiene de otra. En columnas no hay excusa, porque la columna puede crecer.
+        const estilo = getComputedStyle(caja);
+        const dentro = caja.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+        const noCabe = trozos.reduce((suma, r) => suma + r.width, 0) > dentro;
+        if (!(caja.tagName === 'TD' && estilo.display === 'block' && noCabe)) mal.push(`se parte «${palabra}»`);
       }
     }
   }
