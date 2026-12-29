@@ -48,6 +48,7 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
     expect(screen.queryByRole('dialog')).toBeNull(); // pegado a que saliera: iba a otra cosa
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(leer()!);
+    expect(screen.queryByRole('button', { name: 'Leer el aviso', hidden: true })).toBeNull(); // no se queda asomada detrás
     const hoja = screen.getByRole('dialog', { name: 'Aviso de prueba' });
     expect(hoja).toHaveTextContent('Primer párrafo de prueba.');
     expect(hoja).toHaveTextContent('Último párrafo de prueba.');

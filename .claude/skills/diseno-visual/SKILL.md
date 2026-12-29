@@ -83,7 +83,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 Abrirlo no encoge la página, sólo `visualViewport`. **Las hojas ya lo resuelven** (`compartido/teclado.ts`, el único sitio que lo lee): un campo dentro de `HojaInferior` no necesita nada.
 
 - Lo tapado abajo es `innerHeight - offsetTop - height`, nunca `innerHeight - height`: Chrome de Android recorre la vista (`offsetTop` > 0) en vez de dejar algo debajo. `height` ya descuenta la barra flotante de Safari (medido, T-4.100).
-- El botón que se toca después de escribir lleva `data-junto-al-campo`: se deja a la vista con el campo.
+- El botón que se toca después de escribir lleva `data-junto-al-campo`: se deja a la vista con el campo. **Sólo él** (T-4.114): si todo cabe, marcar algo más no mueve nada, y si no cabe le quita su sitio al botón (con la letra al 130 % y el error marcado, 43 px cortados).
 - Nada se mueve con el dedo apretado: al tocar un botón el campo pierde el foco, el teclado baja entre el `mousedown` y el `click` y el toque se perdería.
 - **Lo que mide justo después de cambiar un estilo** quita la transición (`transition-property: none` dentro de `prefers-reduced-motion`): el 1 ms de `base.css` basta para medir lo de antes.
 - Un campo de texto lleva letra ≥ 16 px: con menos, iOS hace zoom y con zoom no se recoloca nada.
