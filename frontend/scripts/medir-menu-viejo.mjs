@@ -102,6 +102,8 @@ async function abrirFrente(servidor) {
       { host: '127.0.0.1', port: servidor.puerto, path: peticion.url, method: peticion.method, headers: { ...peticion.headers, ...proto }, agent: elegido?.agente ?? false },
       (r) => {
         if (elegido && r.headers['x-carta-worker'] !== elegido.worker) reparto.seCambio = true;
+        // El teléfono se fue antes de la respuesta: se lee igual, o la única conexión de ese worker se queda ocupada.
+        if (salida.destroyed) return void r.resume();
         salida.writeHead(r.statusCode, control ? { ...r.headers, 'cache-control': 'no-cache' } : r.headers);
         r.pipe(salida);
         if (elegido) salida.on('close', () => r.resume());
