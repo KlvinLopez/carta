@@ -32,8 +32,9 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
 
-from app.core.config import Settings, sin_puerto
+from app.core.config import Settings, settings, sin_puerto
 from app.core.errores import ErrorCarta, manejar_http_exception, responder_error
+from app.core.textos_legales import publicacion
 
 Sitio = Literal["carta", "panel"]
 CARTA: Final = "carta"
@@ -79,6 +80,13 @@ PAGINAS_PANEL = Fila("/admin", SOLO_PANEL, prefijo=True)
 # propio documento, sin la cámara.
 PAGINA_AVISOS = Fila("/admin/avisos", SOLO_PANEL, prefijo=True)
 API_PANEL = Fila("/api/v1/admin", SOLO_PANEL, prefijo=True)
+# Las páginas de los textos legales (ADR-027 §1), que arma `app.core.paginas_legales`. En las dos
+# direcciones: enlazan a ellas la carta, la app del personal y el panel. Sin publicar no existen en
+# ninguna (`MiddlewareSitios`).
+PAGINAS_LEGALES = tuple(
+    Fila(ruta, LAS_DOS, prefijo=True)
+    for ruta in ("/privacidad", "/terminos", "/acerca", "/derechos-de-autor")
+)
 # En la carta, el *service worker* del build. En el panel, que no lleva, uno que sólo quita el que
 # dejó ahí una versión anterior tras una marcha atrás (`worker_de_apagado.js`):
 # con un 404 el navegador conserva el viejo, que con la red lenta seguiría enseñando su documento.
@@ -108,6 +116,7 @@ TABLA: tuple[Fila, ...] = (
     # carta podía escribir (ADR-023).
     Fila("/panel-assets", SOLO_PANEL, prefijo=True),
     # Las dos.
+    *PAGINAS_LEGALES,
     WORKER,
     Fila("/assets", LAS_DOS, prefijo=True),
     Fila("/fonts", LAS_DOS, prefijo=True),
@@ -137,6 +146,10 @@ _TAL_CUAL = "".join(chr(c) for c in range(0x21, 0x7F) if chr(c) != "#")
 
 # Clave del `scope` con la dirección por la que entró la petición (`Sitio | None`).
 CLAVE_SITIO = "carta.sitio"
+
+
+def es_pagina_legal(ruta: str) -> bool:
+    return any(fila.cubre(ruta) for fila in PAGINAS_LEGALES)
 
 
 class Sitios:
@@ -220,6 +233,12 @@ def _redirigir(destino: str) -> Response:
     return Response(status_code=302, headers={"Location": destino, "Cache-Control": "no-store"})
 
 
+def _sin_publicar(ruta: str) -> bool:
+    """Una página legal con los textos apagados. Se decide aquí y no al servirla para que conteste, con
+    cualquier método y cuerpo, el mismo 404 de una ruta que nadie clasificó (AC-49.5)."""
+    return es_pagina_legal(ruta) and not publicacion(settings).publicados
+
+
 class MiddlewareSitios:
     """Deja pasar sólo lo que `TABLA` dice que existe en la dirección de la petición."""
 
@@ -234,7 +253,7 @@ class MiddlewareSitios:
         sitio = scope[CLAVE_SITIO] = self.sitios.sitio_de(scope)
         ruta: str = scope["path"]
         existe_en = self.sitios.sitios_de_ruta(ruta)
-        if existe_en is not None and sitio in existe_en:
+        if existe_en is not None and sitio in existe_en and not _sin_publicar(ruta):
             await self.app(scope, receive, send)
             return
         if scope["type"] != "http":

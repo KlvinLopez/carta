@@ -94,12 +94,14 @@ describe('sw.ts: montaje', () => {
     const permitidos = opciones.allowlist as RegExp[];
     expect(opciones.denylist).toBeUndefined();
     expect(permitidos.some((r) => r.test('/m/abc/menu'))).toBe(true);
-    expect(permitidos.some((r) => r.test('/api/v1/p/sesion'))).toBe(false);
+    for (const ruta of ['/api/v1/p/sesion', '/privacidad', '/privacidad/personal', '/terminos', '/acerca', '/derechos-de-autor']) {
+      expect(permitidos.some((r) => r.test(ruta)), ruta).toBe(false);
+    }
   });
 
   it('sólo el menú público de la API tiene ruta; `/assets` y `/fonts` van con caché primero', () => {
     expect(rutas.filter((r) => r.coincide(pide('/api/v1/p/menu/la-ceiba')))).toHaveLength(1);
-    for (const ruta of ['/api/v1/p/sesion', '/api/v1/p/sesion/entrar', '/api/v1/p/platillos/x', '/api/v1/op/x', '/api/v1/admin/x', '/health', '/docs', '/wp-admin', '/index']) {
+    for (const ruta of ['/api/v1/p/sesion', '/api/v1/p/sesion/entrar', '/api/v1/p/platillos/x', '/api/v1/op/x', '/api/v1/admin/x', '/health', '/docs', '/wp-admin', '/index', '/privacidad', '/privacidad/estilo-0123456789abcdef.css']) {
       expect(rutas.some((r) => r.coincide(pide(ruta))), ruta).toBe(false);
     }
     expect(rutas.some((r) => r.coincide(pide('/api/v1/p/menu/la-ceiba', 'POST')))).toBe(false);

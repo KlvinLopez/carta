@@ -40,7 +40,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
+from app.core.paginas_legales import HOJA, HOJAS, RECLAMOS
 from scripts import comprobar_cabeceras as guion
+from tests.textos_pruebas import DATOS
 
 RAIZ = Path(__file__).resolve().parents[2]
 CARTA, PANEL = "carta.prueba", "panel.carta.prueba"
@@ -90,13 +92,26 @@ def _build_de_mentira(dist: Path) -> None:
 @pytest.fixture(scope="module")
 def aplicacion(esquema_migrado: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[int]:
     """El puerto de la aplicación, configurada como staging en todo lo que cambia sus cabeceras."""
-    carpeta = tmp_path_factory.mktemp("cabeceras")
+    with _levantar(esquema_migrado, tmp_path_factory.mktemp("cabeceras")) as puerto:
+        yield puerto
+
+
+@pytest.fixture(scope="module")
+def con_textos(esquema_migrado: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[int]:
+    """La misma, con los textos legales publicados."""
+    carpeta = tmp_path_factory.mktemp("con-textos")
+    with _levantar(esquema_migrado, carpeta, LEGAL_PUBLICAR="si", **DATOS) as puerto:
+        yield puerto
+
+
+@contextlib.contextmanager
+def _levantar(base: str, carpeta: Path, **mas: str) -> Iterator[int]:
     _build_de_mentira(carpeta / "dist")
     puerto = _puerto_libre()
     entorno = {
         **os.environ,
         "PYTHONPATH": str(RAIZ),
-        "DATABASE_URL": esquema_migrado,
+        "DATABASE_URL": base,
         "ENTORNO": "pruebas",
         "DOMINIO": CARTA,
         "DOMINIO_PANEL": PANEL,
@@ -111,6 +126,8 @@ def aplicacion(esquema_migrado: str, tmp_path_factory: pytest.TempPathFactory) -
         # Armado de mitades: un DSN entero tiene forma de credencial.
         "VITE_SENTRY_DSN": "https://" + "publica@" + f"{INGESTA}/1",
         **dict.fromkeys(("SENTRY_DSN", "RESEND_API_KEY", "ANTHROPIC_API_KEY"), ""),
+        **dict.fromkeys(("LEGAL_PUBLICAR", *DATOS), ""),
+        **mas,
     }
     registro = carpeta / "api.log"
     orden = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1"]
@@ -140,6 +157,7 @@ def aplicacion(esquema_migrado: str, tmp_path_factory: pytest.TempPathFactory) -
 
 @dataclass
 class Borde:
+    aplicacion: int = 0  # el puerto de la que está detrás
     puerto: int = 0
     contexto: ssl.SSLContext = field(default_factory=ssl.create_default_context)
     regla: bool = True
@@ -197,7 +215,7 @@ def _certificado(carpeta: Path) -> tuple[Path, Path]:
 
 @pytest.fixture(scope="module")
 def borde_del_modulo(aplicacion: int, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Borde]:
-    borde = Borde()
+    borde = Borde(aplicacion=aplicacion)
 
     class Manejador(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -215,7 +233,7 @@ def borde_del_modulo(aplicacion: int, tmp_path_factory: pytest.TempPathFactory) 
             if borde.regla and nombre == PANEL and sin_consulta.startswith(cerradas):
                 estado, cabeceras, cuerpo = 403, [("Content-Type", "text/html")], PAGINA_DEL_BORDE
             else:
-                adentro = http.client.HTTPConnection("127.0.0.1", aplicacion, timeout=10)
+                adentro = http.client.HTTPConnection("127.0.0.1", borde.aplicacion, timeout=10)
                 adentro.request(
                     "GET", self.path, headers={"Host": host, "X-Forwarded-Proto": "https"}
                 )
@@ -260,7 +278,8 @@ def borde_del_modulo(aplicacion: int, tmp_path_factory: pytest.TempPathFactory) 
 
 
 @pytest.fixture
-def borde(borde_del_modulo: Borde) -> Borde:
+def borde(borde_del_modulo: Borde, aplicacion: int) -> Borde:
+    borde_del_modulo.aplicacion = aplicacion
     borde_del_modulo.regla, borde_del_modulo.alterar = True, None
     borde_del_modulo.pedidas.clear()
     borde_del_modulo.cabeceras_recibidas.clear()
@@ -332,6 +351,73 @@ def test_lo_que_el_borde_cambia_y_es_normal_no_es_rojo(borde: Borde) -> None:
     borde.alterar = como_cloudflare
     salida, texto = borde.correr()
     assert salida == 0, texto
+
+
+# --- Los textos legales ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-49.1")
+def test_los_textos_legales_valen_publicados_o_apagados_y_dice_cual(
+    borde: Borde, con_textos: int
+) -> None:
+    salida, texto = borde.correr()
+    assert salida == 0 and "Textos legales: sin publicar." in texto, texto
+    borde.aplicacion = con_textos
+    salida, texto = borde.correr()
+    assert salida == 0 and "Textos legales: publicados." in texto, texto
+    total = len(guion.filas(local=False))
+    assert f"{total} de {total} filas comprobadas · 0 diferencias" in texto
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.parametrize("otra", ["carta", "panel"])
+def test_publicados_en_una_direccion_y_no_en_la_otra_es_rojo(
+    borde: Borde, aplicacion: int, con_textos: int, otra: str
+) -> None:
+    sin_publicar = guion.Red(conectar_a=("127.0.0.1", borde.puerto), contexto=borde.contexto)
+
+    class APartes:
+        local = False
+
+        def pedir(self, direccion: guion.Direccion, ruta: str) -> guion.Respuesta:
+            borde.aplicacion = aplicacion if direccion.nombre == otra else con_textos
+            return sin_publicar.pedir(direccion, ruta)
+
+    informe = _pasada(borde, APartes())
+    assert informe.salida == 1
+    # Las cinco páginas y su hoja de una dirección no van con las de la otra.
+    assert {d.direccion for d in informe.diferencias} == {borde.bases()[otra == "carta"]}
+    assert {d.ruta for d in informe.diferencias} == {*HOJAS, HOJA}
+    assert all(
+        "como las demás páginas de los textos legales" in d.esperado for d in informe.diferencias
+    )
+
+
+@pytest.mark.ac("AC-49.28")
+def test_si_el_borde_cambia_el_correo_del_reclamo_por_un_script_es_rojo(
+    borde: Borde, con_textos: int
+) -> None:
+    """Lo que hace *Email Address Obfuscation* de Cloudflare con un HTML sin `no-transform`. Y lo que
+    llegó no se imprime: lleva el nombre y el domicilio de una persona."""
+
+    def esconde_los_correos(
+        nombre: str, ruta: str, estado: int, cabeceras: Cabeceras, cuerpo: bytes
+    ) -> tuple[int, Cabeceras, bytes]:
+        protegido = b'href="/cdn-cgi/l/email-protection#1a7275'
+        return estado, cabeceras, cuerpo.replace(b'href="mailto:hola@carta.cooking', protegido)
+
+    borde.aplicacion = con_textos
+    borde.alterar = esconde_los_correos
+    salida, texto = borde.correr()
+    assert salida == 1 and texto.count("el borde cambió la página") >= 2, texto
+    borde.alterar = lambda n, r, estado, cabeceras, cuerpo: (
+        estado,
+        cabeceras,
+        cuerpo.replace(b"<title>", b"<title>Otra "),
+    )
+    salida, texto = borde.correr()
+    assert salida == 1 and "no es «Aviso de privacidad»" in texto
+    assert not [dato for dato in DATOS.values() if dato in texto]
 
 
 # --- Rojo: algo no coincide -----------------------------------------------------------------------
@@ -609,11 +695,25 @@ class Grabada:
     local: bool = False
 
     def pedir(self, direccion: guion.Direccion, ruta: str) -> guion.Respuesta:
-        return self.respuestas[(direccion.nombre, _MARCA.sub("", ruta))]
+        # Lo que no se grabó es una ruta inventada: el 404 de siempre.
+        no_existe = self.respuestas[(direccion.nombre, "/panel.html")]
+        return self.respuestas.get((direccion.nombre, _MARCA.sub("", ruta)), no_existe)
 
 
 @pytest.fixture(scope="module")
-def grabacion(borde_del_modulo: Borde) -> dict[tuple[str, str], guion.Respuesta]:
+def grabacion(borde_del_modulo: Borde, aplicacion: int) -> dict[tuple[str, str], guion.Respuesta]:
+    return _grabar(borde_del_modulo, aplicacion)
+
+
+@pytest.fixture(scope="module")
+def grabacion_con_textos(
+    borde_del_modulo: Borde, con_textos: int
+) -> dict[tuple[str, str], guion.Respuesta]:
+    return _grabar(borde_del_modulo, con_textos)
+
+
+def _grabar(borde_del_modulo: Borde, puerto: int) -> dict[tuple[str, str], guion.Respuesta]:
+    borde_del_modulo.aplicacion = puerto
     borde_del_modulo.regla, borde_del_modulo.alterar = True, None
     grabadas: dict[tuple[str, str], guion.Respuesta] = {}
     red = borde_del_modulo.red()
@@ -652,6 +752,7 @@ REVISADAS = (
     "Strict-Transport-Security",
     "Cache-Control",
     "Location",
+    "X-Robots-Tag",
 )
 
 
@@ -701,22 +802,127 @@ def _mutaciones(respuesta: guion.Respuesta) -> Iterator[tuple[str, str, guion.Re
 
 
 _TODAS = guion.filas(local=False)
+_LEGALES = [f for f in _TODAS if f.apagada is not None]
 
 
 @pytest.mark.ac("AC-43.19")
-@pytest.mark.parametrize("indice", range(len(_TODAS)), ids=[f"{f.sitio}-{f.ruta}" for f in _TODAS])
+@pytest.mark.parametrize("fila", _TODAS, ids=[f"{f.sitio}-{f.ruta}" for f in _TODAS])
 def test_cada_fila_de_la_tabla_se_pone_en_rojo(
-    borde_del_modulo: Borde,
-    grabacion: dict[tuple[str, str], guion.Respuesta],
-    indice: int,
+    borde_del_modulo: Borde, grabacion: dict[tuple[str, str], guion.Respuesta], fila: guion.Fila
 ) -> None:
-    fila = _TODAS[indice]
+    _se_pone_en_rojo(borde_del_modulo, grabacion, fila)
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.parametrize("fila", _LEGALES, ids=[f"{f.sitio}-{f.ruta}" for f in _LEGALES])
+def test_cada_pagina_legal_publicada_se_pone_en_rojo(
+    borde_del_modulo: Borde,
+    grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
+    fila: guion.Fila,
+) -> None:
+    assert grabacion_con_textos[_llave(fila, HOJA)].estado == 200
+    _se_pone_en_rojo(borde_del_modulo, grabacion_con_textos, fila, HOJA)
+
+
+_MITAD = "llegó cortada"
+_HUECO = "se lee un hueco sin llenar"
+
+
+def _cambiar(viejo: bytes, nuevo: bytes) -> Callable[[bytes], bytes]:
+    def hacer(cuerpo: bytes) -> bytes:
+        assert re.search(viejo, cuerpo), viejo
+        return re.sub(viejo, nuevo, cuerpo)
+
+    return hacer
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.ac("AC-49.28")
+@pytest.mark.parametrize("sitio", ["carta", "panel"])
+@pytest.mark.parametrize(
+    ("rutas", "romper", "dice"),
+    [
+        (tuple(HOJAS), lambda cuerpo: cuerpo[: len(cuerpo) // 2], _MITAD),
+        (tuple(HOJAS), _cambiar(rb"</html>", b""), _MITAD),
+        (tuple(HOJAS), _cambiar(rb"</h1>", b" [NOMBRE DEL RESPONSABLE]</h1>"), _HUECO),
+        (tuple(HOJAS), _cambiar(rb"</h1>", " {qué cambia}</h1>".encode()), _HUECO),
+        (tuple(HOJAS), _cambiar(rb'<link rel="stylesheet"[^>]*>', b""), "no pide su hoja"),
+        (
+            ("/terminos",),
+            _cambiar(rb'<article id="restaurantes">', b"<article>"),
+            "le falta el texto",
+        ),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=[^\"]*", b"&amp;body="), "no trae su texto"),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=[^\"]*", b""), "no trae su texto"),
+        ((RECLAMOS,), _cambiar(rb"subject=[^&]*", b"subject="), "no trae asunto"),
+        ((RECLAMOS,), _cambiar(rb"&amp;body=", b"&amp;body=%5BSU%20NOMBRE%5D%0D%0A"), "un hueco"),
+        ((RECLAMOS,), _cambiar(rb"mailto:[^?]*", b"mailto:otro@ejemplo.mx"), "no va a hola@"),
+        ((RECLAMOS,), _cambiar(rb'href="mailto:[^"]*"', b'href="/terminos"'), "0 correos"),
+        ((HOJA,), lambda cuerpo: cuerpo[: len(cuerpo) // 2], "no es la hoja de estilo entera"),
+    ],
+    ids=[
+        *("a la mitad", "sin su cierre", "un corchete sin llenar", "una llave sin llenar"),
+        *("sin pedir su hoja", "sin uno de sus textos", "correo vacío", "correo sin texto"),
+        *("correo sin asunto", "correo con un hueco", "correo a otra dirección", "sin correos"),
+        "la hoja a la mitad",
+    ],
+)
+def test_una_pagina_legal_rota_es_rojo_en_cada_direccion(
+    borde_del_modulo: Borde,
+    grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
+    sitio: str,
+    rutas: tuple[str, ...],
+    romper: Callable[[bytes], bytes],
+    dice: str,
+) -> None:
+    for ruta in rutas:
+        buena = grabacion_con_textos[(sitio, ruta)]
+        rota = replace(buena, cuerpo=romper(buena.cuerpo))
+        informe = _pasada(borde_del_modulo, Grabada({**grabacion_con_textos, (sitio, ruta): rota}))
+        assert informe.salida == 1
+        suyas = [d for d in informe.diferencias if d.ruta == ruta]
+        assert [dice in d.recibido for d in suyas if d.que == "cuerpo"][:1] == [True], (ruta, suyas)
+        dicho: list[str] = []
+        guion.informar(informe, dicho.append)
+        assert not [dato for dato in DATOS.values() if dato in "\n".join(dicho)]
+
+
+@pytest.mark.ac("AC-49.1")
+@pytest.mark.parametrize("sitio", ["carta", "panel"])
+@pytest.mark.parametrize("ruta", [*HOJAS, HOJA])
+@pytest.mark.parametrize("estado", [404, 500])
+def test_una_sola_pagina_legal_que_no_abre_es_rojo(
+    borde_del_modulo: Borde,
+    grabacion_con_textos: dict[tuple[str, str], guion.Respuesta],
+    sitio: str,
+    ruta: str,
+    estado: int,
+) -> None:
+    cerrada = replace(grabacion_con_textos[(sitio, "/panel.html")], estado=estado)
+    informe = _pasada(borde_del_modulo, Grabada({**grabacion_con_textos, (sitio, ruta): cerrada}))
+    assert informe.salida == 1
+    assert ruta in {d.ruta for d in informe.diferencias}
+
+
+def _llave(fila: guion.Fila, estilo: str) -> tuple[str, str]:
+    """Qué se pidió por esa fila. `estilo`: la hoja de los textos legales, que apagados es otra."""
     halladas = {
         "carta_js": "/assets/entrada-abc.js",
         "panel_js": "/panel-assets/entrada-abc.js",
         "fuente": "/fonts/letra.woff2",
+        "carta_estilo": estilo,
+        "panel_estilo": estilo,
     }
-    llave = (fila.sitio, fila.ruta.format(**halladas))
+    return fila.sitio, fila.ruta.format(**halladas)
+
+
+def _se_pone_en_rojo(
+    borde_del_modulo: Borde,
+    grabacion: dict[tuple[str, str], guion.Respuesta],
+    fila: guion.Fila,
+    estilo: str = "/privacidad/estilo-comprobacion.css",
+) -> None:
+    llave = _llave(fila, estilo)
     buena = grabacion[llave]
     if fila.borde:
         propio = grabacion[("carta", "/panel.html")]

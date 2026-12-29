@@ -43,9 +43,11 @@ class Restaurante:
 def _partes(documento: Documento) -> tuple[str, str, str]:
     """Lo de antes del corto (título y versión), el corto y el completo, sin sus dos títulos."""
     inicio, hay_corto, resto = documento.markdown.partition(f"\n{CORTO}\n")
+    if not hay_corto:
+        raise ErrorTexto(f"{TEXTO}: falta el título «{CORTO}»")
     corto, hay_completo, completo = resto.partition(f"\n{COMPLETO}\n")
-    if not (hay_corto and hay_completo):
-        raise ErrorTexto(f"{TEXTO}: se esperaban «{CORTO}» y «{COMPLETO}»")
+    if not hay_completo:
+        raise ErrorTexto(f"{TEXTO}: falta el título «{COMPLETO}», después de «{CORTO}»")
     return inicio, corto, completo
 
 
@@ -122,3 +124,12 @@ def completo(
         publicacion.datos if datos is None else datos,
         suyos,
     )
+
+
+def comprobar(publicacion: Publicacion) -> None:
+    """Arma los dos con todo escrito y sin lo que un restaurante puede no haber escrito."""
+    for domicilio in ("-", None):
+        for correo in ("-", None):
+            restaurante = Restaurante("-", domicilio, correo)
+            corto(publicacion, restaurante)
+            completo(publicacion, restaurante)

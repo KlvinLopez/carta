@@ -27,7 +27,7 @@ from tests import fabricas
 from tests.aparato_pruebas import SIN_APARATO, autorizar, con_cookie_aparato
 from tests.auth_pruebas import cabecera_de as cabecera_del_token
 from tests.sitios_pruebas import SITIO_CARTA
-from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo
+from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, poner_numero
 
 OP = "/api/v1/op/personal"
 A = "/api/v1/admin/restaurantes"
@@ -58,7 +58,10 @@ def limpio(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
-def encendidos(monkeypatch: pytest.MonkeyPatch) -> None:
+def encendidos(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Publicados y sin ninguna versión congelada, también cuando el repositorio ya las tenga."""
+    carpeta = carpeta_legal(tmp_path_factory.mktemp("legal"))
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", carpeta)
     poner(monkeypatch, "si")
 
 
@@ -344,6 +347,7 @@ async def test_si_al_texto_le_falta_una_parte_salen_los_nombres_y_queda_una_line
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     r = await ceiba(sesion)
+    assert textos_legales.publicacion(settings).publicados  # después ya no se vuelve a comprobar
     monkeypatch.setattr(aviso_del_personal, "COMPLETO", "## Un título que el texto no tiene")
     with caplog.at_level(logging.ERROR):
         respuesta = await lista(cliente, r)
@@ -354,6 +358,29 @@ async def test_si_al_texto_le_falta_una_parte_salen_los_nombres_y_queda_una_line
     dicho = caplog.text
     for dato in (*DATOS.values(), DOMICILIO, CORREO):
         assert dato not in dicho
+
+
+@pytest.mark.ac("AC-49.13")
+async def test_con_un_texto_al_que_le_falta_una_parte_no_se_publica_nada_y_se_entra_igual(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    encendidos: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """La primera defensa (T-4.113): se comprueba al publicar, antes de que nadie lo pida."""
+    r = await ceiba(sesion)
+    monkeypatch.setattr(aviso_del_personal, "COMPLETO", "## Un título que el texto no tiene")
+    with caplog.at_level(logging.WARNING):
+        respuesta = await lista(cliente, r)
+        completo = await cliente.get(f"{OP}/{r.slug}/aviso")
+    assert set(respuesta.json()) == {"restaurante_nombre", "personas"}
+    assert completo.status_code == 404
+
+    dicho = [x.getMessage() for x in caplog.records if x.name == "carta.textos"]
+    assert len(dicho) == 1 and aviso_del_personal.TEXTO in dicho[0]
+    for dato in (*DATOS.values(), DOMICILIO, CORREO):
+        assert dato not in caplog.text
 
 
 # ── Sólo un aparato autorizado ────────────────────────────────────────────────────────────────
@@ -480,6 +507,7 @@ async def test_con_una_version_en_vigor_dice_su_numero_y_no_dice_en_revision(
     congelar_todo(carpeta, date(2020, 1, 1))
     texto = carpeta / f"{aviso_del_personal.TEXTO}.md"
     texto.write_text(texto.read_text(encoding="utf-8") + "\nUna línea más.\n", encoding="utf-8")
+    poner_numero(carpeta, aviso_del_personal.TEXTO, 2)
     congelar(
         carpeta,
         texto=aviso_del_personal.TEXTO,

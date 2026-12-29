@@ -4,6 +4,8 @@ Guía para quien opera Carta. Una persona sola puede seguirla. Cumple los plazos
 
 Cómo se buscan y se quitan los datos en la base, línea por línea: [05 §11](../plan/05_Operacion.md). No hace falta saber programar.
 
+**Cada semana, mira el correo no deseado.** Lo que llega a hola@carta.cooking se reenvía a tu correo de siempre: abre ahí esa carpeta. Los plazos corren desde que el mensaje llegó, no desde que lo viste, y un mensaje con el asunto «Derechos de autor» que nadie abre es una foto que nadie quita.
+
 ## Los pasos
 
 | Paso | Cuándo | Qué haces |
@@ -21,6 +23,7 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 - **Alguien que comió en un restaurante.** Da por buena su identidad si coinciden el restaurante, el día, la hora aproximada, la mesa, el apodo y dos cosas que pidió. Si algo no coincide, pregunta. Si no lo encuentras, contesta el mensaje E. **No le pidas una identificación.** Si te la manda, bórrala y dilo.
 - **El dueño o gerente.** Tiene que escribir desde el correo con que entra al panel. Compáralo en Firebase.
 - **Una persona del personal.** No decides tú: el responsable es su restaurante. Pásale la solicitud al dueño, avísale a la persona y ayuda a cumplirla.
+- **Alguien que reclama una foto o un texto como suyo.** No es una solicitud sobre datos: sigue [`deploy/README.md`](../../deploy/README.md), «Quitar una foto o un texto que alguien reclama como suyo».
 - **Alguien en nombre de otra persona.** Es el único caso con identificación: la de quien escribe, y además la carta poder firmada ante dos testigos o el documento que muestre que es madre, padre o tutor. Lo de la persona representada se comprueba como arriba. Borra los papeles cuando cierres el asunto.
 
 ## Qué se hace según lo que pide

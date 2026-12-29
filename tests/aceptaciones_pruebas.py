@@ -22,7 +22,7 @@ from pydantic import SecretStr
 from app.core import textos_legales, versiones_legales
 from app.core.config import settings
 from scripts.congelar_texto import congelar
-from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, indice
+from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, indice, poner_numero
 
 PRIMER_DIA = date(2027, 2, 8)
 
@@ -52,6 +52,7 @@ class TextosDePrueba:
         """La siguiente de los términos, con un renglón de más, anunciada 30 días antes."""
         archivo = self.carpeta / "terminos.md"
         archivo.write_text(archivo.read_text("utf-8") + f"\nRenglón de prueba {numero}.\n", "utf-8")
+        poner_numero(self.carpeta, versiones_legales.TERMINOS, numero)
         nueva = congelar(
             self.carpeta,
             texto=versiones_legales.TERMINOS,

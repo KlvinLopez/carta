@@ -323,13 +323,73 @@ def _html_de_trozos(trozos: Trozos) -> str:
     return "".join(partes)
 
 
-def a_html(elementos: Sequence[Elemento]) -> str:
-    """El cuerpo en HTML, con todo lo escrito escapado. Sin estilos ni código."""
+def solo_texto(trozos: Trozos) -> str:
+    return "".join(t.texto for t in trozos)
+
+
+# Las secciones de un texto son sus títulos `##`: a ellas llevan los índices y los enlaces.
+NIVEL_DE_SECCION = 2
+_SECCION_CON_NUMERO = re.compile(r"(Anexo )?(\d+)\.")
+
+
+def _ancla(titulo: str) -> str:
+    """«4. Si nos escribes» → `4`, «Anexo 2. …» → `anexo-2`, «Cómo funciona» → `como-funciona`."""
+    if con_numero := _SECCION_CON_NUMERO.match(titulo):
+        return f"anexo-{con_numero[2]}" if con_numero[1] else con_numero[2]
+    llano = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode("ascii")
+    return "-".join(re.findall(r"[a-z0-9]+", llano.lower())) or "seccion"
+
+
+def anclas(elementos: Sequence[Elemento], prefijo: str) -> dict[int, str]:
+    """El `id` de cada sección, por su lugar en `elementos`: letras, números y guiones, sin
+    repetirse entre ellas. `prefijo` las distingue de las de otro texto en la misma página."""
+    salida: dict[int, str] = {}
+    for i, elemento in enumerate(elementos):
+        if isinstance(elemento, Titulo) and elemento.nivel == NIVEL_DE_SECCION:
+            base = f"{prefijo}-{_ancla(solo_texto(elemento.trozos))}"
+            ancla, n = base, 1
+            while ancla in salida.values():
+                n += 1
+                ancla = f"{base}-{n}"
+            salida[i] = ancla
+    return salida
+
+
+def _html_de_tabla(tabla: Tabla) -> str:
+    """Los `role` conservan la tabla para un lector de pantalla aunque la hoja de estilo la apile, y
+    `data-columna` es el nombre que la hoja pone delante de cada dato (lo mismo que hace
+    `frontend/src/compartido/textos/TextoLegal.tsx`)."""
+    cabeza = "".join(
+        f'<th scope="col" role="columnheader">{_html_de_trozos(c)}</th>' for c in tabla.encabezado
+    )
+    columnas = [html.escape(solo_texto(c)) for c in tabla.encabezado]
+    filas = "".join(
+        '<tr role="row">'
+        + "".join(
+            f'<td role="cell" data-columna="{columna}">{_html_de_trozos(celda)}</td>'
+            for columna, celda in zip(columnas, fila, strict=True)
+        )
+        + "</tr>"
+        for fila in tabla.filas
+    )
+    return (
+        f'<table role="table"><thead role="rowgroup"><tr role="row">{cabeza}</tr></thead>'
+        f'<tbody role="rowgroup">{filas}</tbody></table>'
+    )
+
+
+def a_html(
+    elementos: Sequence[Elemento], *, ids: Mapping[int, str] | None = None, bajar: int = 0
+) -> str:
+    """El cuerpo en HTML, con todo lo escrito escapado. Sin estilos ni código. `ids` son los de
+    `anclas` y `bajar`, cuántos niveles baja cada título cuando la página ya tiene el suyo."""
+    ids = ids or {}
     lineas: list[str] = []
-    for elemento in elementos:
+    for i, elemento in enumerate(elementos):
         if isinstance(elemento, Titulo):
-            n = elemento.nivel
-            lineas.append(f"<h{n}>{_html_de_trozos(elemento.trozos)}</h{n}>")
+            n = elemento.nivel + bajar
+            ancla = f' id="{html.escape(ids[i])}"' if i in ids else ""
+            lineas.append(f"<h{n}{ancla}>{_html_de_trozos(elemento.trozos)}</h{n}>")
         elif isinstance(elemento, Parrafo):
             lineas.append(f"<p>{_html_de_trozos(elemento.trozos)}</p>")
         elif isinstance(elemento, Cita):
@@ -339,12 +399,5 @@ def a_html(elementos: Sequence[Elemento]) -> str:
             puntos = "".join(f"<li>{_html_de_trozos(e)}</li>" for e in elemento.elementos)
             lineas.append(f"<{etiqueta}>{puntos}</{etiqueta}>")
         else:
-            cabeza = "".join(
-                f'<th scope="col">{_html_de_trozos(c)}</th>' for c in elemento.encabezado
-            )
-            cuerpo = "".join(
-                "<tr>" + "".join(f"<td>{_html_de_trozos(c)}</td>" for c in fila) + "</tr>"
-                for fila in elemento.filas
-            )
-            lineas.append(f"<table><thead><tr>{cabeza}</tr></thead><tbody>{cuerpo}</tbody></table>")
+            lineas.append(_html_de_tabla(elemento))
     return "\n".join(lineas)
