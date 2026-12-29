@@ -325,7 +325,7 @@ def _respuesta_legal(ruta: str, scope: Scope) -> Response:
     }
     if _no_modificado(Headers(cabeceras), Headers(scope=scope)):
         return NotModifiedResponse(Headers(cabeceras))
-    return Response(b"" if scope["method"] == "HEAD" else pagina.cuerpo, headers=cabeceras)
+    return Response(pagina.cuerpo, headers=cabeceras)
 
 
 def _no_modificado(respuesta: Headers, peticion: Headers) -> bool:
