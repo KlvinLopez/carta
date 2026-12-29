@@ -184,6 +184,7 @@ describe('los términos cambiaron mientras los leía', () => {
     await avanzar(700);
     await u.type(nombre(), 'La Ceiba');
     await u.click(boton());
+    await avanzar(500); // con el dedo ya levantado, sólo los detiene que se esté creando
     expect(boton()).toBeDisabled();
     // Los trae otra parte del panel antes de que se cumplan los 3 s en que esta pantalla los oye.
     textos.responderCon(textosPublicados(2, 'Frase de ahora'));

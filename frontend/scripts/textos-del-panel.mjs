@@ -260,7 +260,7 @@ export async function nadaSeMueve({ pagina, panel, textos, avisos, comprobar }) 
   pagina.on('request', alPedir);
   const irA = (seccion) => pagina.getByRole('navigation', { name: 'Secciones del panel' }).getByRole('link', { name: seccion }).click();
   const caja = pagina.locator('[data-franja-legal]');
-  const mesa = pagina.getByRole('button', { name: /^Mesa \d+/ }).last();
+  const mesa = pagina.getByRole('button', { name: /^Mesa \d+/ }).first();
   await irA('Pedidos');
   await mesa.waitFor();
   const alEntrar = await caja.boundingBox();
@@ -276,12 +276,14 @@ export async function nadaSeMueve({ pagina, panel, textos, avisos, comprobar }) 
   await ocultar.click();
   await contarToques();
   const yaArriba = await mesa.boundingBox();
-  await pagina.mouse.click(yaArriba.x + yaArriba.width / 2, yaArriba.y + yaArriba.height / 2);
+  const enLaMesa = [yaArriba.x + yaArriba.width / 2, yaArriba.y + yaArriba.height / 2];
+  await pagina.mouse.click(...enLaMesa);
   const alCerrar = await tocados();
+  const cayoEnElla = await pagina.evaluate((p) => /^Mesa \d/.test(document.elementFromPoint(...p)?.closest('button')?.ariaLabel ?? ''), enLaMesa);
   await esperar(QUIETO_MS);
   await mesa.click();
   // @ac AC-49.19
-  comprobar('en Pedidos: al cerrarla, lo de abajo no atiende el toque que ya venía y sí el siguiente', alCerrar === 0 && (await tocados()) === 1, `${alCerrar} y ${await tocados()}`);
+  comprobar('en Pedidos: al cerrarla, lo de abajo no atiende el toque que ya venía y sí el siguiente', cayoEnElla && alCerrar === 0 && (await tocados()) === 1, `${cayoEnElla}, ${alCerrar} y ${await tocados()}`);
   // Cambia de tamaño al cambiar de sección: eso no puede costarle un toque a quien va a atender.
   await irA('Mesas');
   await pagina.getByRole('button', { name: 'Agregar mesas' }).first().waitFor();

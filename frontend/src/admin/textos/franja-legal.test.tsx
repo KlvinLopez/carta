@@ -392,15 +392,10 @@ describe('los términos cambian mientras los lee', () => {
   // @ac AC-49.20
   it.each([
     ['entra otra cuenta', () => cambiarCuenta(LUIS, 'token-luis')],
-    [
-      'la sesión se cerró en otra pestaña y entra otra',
-      () => {
-        cambiarCuenta(null, null);
-        cambiarCuenta(LUIS, 'token-luis');
-      },
-    ],
+    // En ese momento, y no al entrar otra: entre las dos puede haber una recarga, que no sabe quién estaba.
+    ['la sesión se cierra en otra pestaña', () => cambiarCuenta(null, null)],
     ['toca «Salir»', () => fireEvent.click(screen.getByRole('button', { name: 'Salir' }))],
-  ])('es de quien los tuvo delante: se olvida si %s', async (_caso, hacer) => {
+  ])('es de quien los tuvo delante: se olvida si %s', async (caso, hacer) => {
     const servidor = conAceptar();
     await montar(servidor);
     await region('Términos por aceptar');
@@ -408,7 +403,7 @@ describe('los términos cambian mientras los lee', () => {
     entraLaDos(servidor);
     const lecturas = servidor.lecturas();
     await act(async () => hacer());
-    if (_caso.includes('Salir')) {
+    if (!caso.includes('entra otra')) {
       await waitFor(() => expect(leerTerminosVistos()).toBeNull());
       return;
     }

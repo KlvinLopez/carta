@@ -3,6 +3,24 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import { ESPERA_TRAS_CAMBIO_MS } from '../menu/useToquePegado';
 
 /**
+ * Lo primero que ocupa sitio desde `desde`: a eso es a lo que la franja empuja. En Pedidos lo que la sigue es la envoltura
+ * de «qué mesa llama», que no tiene caja (`display: contents`: mide siempre cero) y dentro lleva una pegada, que no se
+ * corre; medidas ellas, nada parecía moverse nunca.
+ */
+function loQueOcupaSitio(desde: Element | null | undefined): Element | null {
+  for (let el = desde; el; el = el.nextElementSibling) {
+    const { display, position } = getComputedStyle(el);
+    if (display === 'contents') {
+      const dentro = loQueOcupaSitio(el.firstElementChild);
+      if (dentro) return dentro;
+    } else if (display !== 'none' && !/absolute|fixed|sticky/.test(position)) {
+      return el;
+    }
+  }
+  return null;
+}
+
+/**
  * Lo que está debajo de la franja no se mueve bajo el dedo cuando ella llega, cambia o se va (AC-49.19). `clave` dice qué
  * enseña.
  *
@@ -18,7 +36,7 @@ export function useSinMoverLoDeAbajo(franja: RefObject<HTMLElement>, clave: stri
   const hasta = useRef({ franja: 0, abajo: 0 });
   const pintada = useRef(clave);
   // Durante el render la página todavía es la de antes del cambio.
-  const sigue = franja.current?.nextElementSibling;
+  const sigue = loQueOcupaSitio(franja.current?.nextElementSibling);
   const antes = sigue?.getBoundingClientRect().top;
   const inicio = franja.current?.getBoundingClientRect().top ?? 0;
 
