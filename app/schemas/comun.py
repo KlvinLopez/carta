@@ -227,7 +227,8 @@ class ErrorRespuesta(BaseModel):
 
 
 def errores(*codigos: int) -> dict[int | str, dict[str, Any]]:
-    """`responses=` de FastAPI con la envoltura para cada código HTTP."""
+    """`responses=` de FastAPI con la envoltura para cada código HTTP. El 503 no está: el de la base
+    lo añade `app.api.esperas` a toda ruta, y el que una ruta tenga de suyo va con `error_503`."""
     descripciones = {
         400: "Petición malformada (multipart roto, `Content-Length` inválido, subida cortada)",
         408: "La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`)",
@@ -240,12 +241,14 @@ def errores(*codigos: int) -> dict[int | str, dict[str, Any]]:
         415: "Tipo de archivo no permitido",
         422: "Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`)",
         429: "Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`)",
-        503: (
-            "Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, "
-            "`IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`)"
-        ),
     }
     return {
         codigo: {"model": ErrorRespuesta, "description": descripciones[codigo]}
         for codigo in codigos
     }
+
+
+def error_503(propio: str) -> dict[int | str, dict[str, Any]]:
+    """El 503 propio de una ruta: sus códigos y cuándo salen. `app.api.esperas` le suma el de la
+    base."""
+    return {503: {"model": ErrorRespuesta, "description": propio}}

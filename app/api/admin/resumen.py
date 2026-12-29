@@ -27,7 +27,7 @@ router = APIRouter()
 
 
 @router.get(
-    "/restaurantes/{rid}/resumen", response_model=ResumenRestaurante, responses=errores(429, 503)
+    "/restaurantes/{rid}/resumen", response_model=ResumenRestaurante, responses=errores(429)
 )
 async def ver_resumen(
     response: Response,
@@ -70,7 +70,7 @@ async def ver_resumen(
 @router.get(
     "/restaurantes/{rid}/liberadas-sin-pago",
     response_model=LiberadasSinPago,
-    responses=errores(429, 503),
+    responses=errores(429),
 )
 async def ver_liberadas_sin_pago(
     response: Response,

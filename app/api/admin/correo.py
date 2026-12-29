@@ -25,7 +25,7 @@ from app.core import observabilidad
 from app.core.firebase import IdentidadFirebase
 from app.core.webpush import Mensajero
 from app.db import Restaurante, Usuario, get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.correo import CorreoRespuesta, EnlaceRespuesta, PaseDelEnlace
 from app.services import correo_comprobado, telefonos_dueno
 from app.services.correo_comprobado import Envio, Mandador, Situacion, obtener_mandador
@@ -64,7 +64,10 @@ async def ver_correo(
 @router.post(
     "/restaurantes/{rid}/correo/comprobacion",
     response_model=CorreoRespuesta,
-    responses=errores(409, 503),
+    responses={
+        **errores(409),
+        **error_503("`SIN_CORREO` o `CORREO_NO_SALIO`: no salió ningún correo."),
+    },
 )
 async def pedir_comprobacion(
     dueno: DuenoActual = Depends(dueno_del_restaurante),
@@ -117,9 +120,7 @@ async def ver_enlace(
     return EnlaceRespuesta(restaurante=await correo_comprobado.quien_pregunta(sesion, envio))
 
 
-@router_del_enlace.post(
-    "/aceptar", status_code=status.HTTP_204_NO_CONTENT, responses=errores(409, 503)
-)
+@router_del_enlace.post("/aceptar", status_code=status.HTTP_204_NO_CONTENT, responses=errores(409))
 async def aceptar(
     envio: Envio = Depends(envio_del_pase), sesion: AsyncSession = Depends(get_db_session)
 ) -> None:
@@ -128,7 +129,7 @@ async def aceptar(
     await correo_comprobado.aceptar(sesion, envio)
 
 
-@router_del_enlace.post("/rechazar", status_code=status.HTTP_204_NO_CONTENT, responses=errores(503))
+@router_del_enlace.post("/rechazar", status_code=status.HTTP_204_NO_CONTENT)
 async def rechazar(
     tareas: BackgroundTasks,
     envio: Envio = Depends(envio_del_pase),

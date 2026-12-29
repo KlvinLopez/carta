@@ -71,7 +71,7 @@ async def mi_cuenta(
     "/cuenta/cerrar",
     response_model=CuentaComensal,
     summary="Cierro mi cuenta con mi propina declarada (AC-29.3, AC-37.5)",
-    responses=errores(401, 403, 409, 410, 422, 503),
+    responses=errores(401, 403, 409, 410, 422),
 )
 async def cerrar_mi_cuenta(
     cuerpo: CerrarMiCuenta,
@@ -100,7 +100,7 @@ async def cerrar_mi_cuenta(
     "/cuenta/propina",
     response_model=CuentaComensal,
     summary="Cambio mi propina declarada hasta que el personal valide el pago (AC-37.8)",
-    responses=errores(401, 403, 409, 410, 422, 503),
+    responses=errores(401, 403, 409, 410, 422),
 )
 async def cambiar_mi_propina(
     cuerpo: PropinaDeclarada,
@@ -118,7 +118,7 @@ async def cambiar_mi_propina(
     "/cuenta/ya-pague",
     response_model=CuentaComensal,
     summary="«Ya pagué»: un aviso al personal, no un pago (AC-29.7)",
-    responses=errores(401, 403, 409, 410, 503),
+    responses=errores(401, 403, 409, 410),
 )
 async def ya_pague(
     response: Response,
@@ -135,7 +135,7 @@ async def ya_pague(
     "/miembros/{miembro_id}/tomar-cuenta",
     response_model=CuentaComensal,
     summary="«Yo pago la de Ana»: me quedo con la cuenta que quedó en la mesa (AC-31.14)",
-    responses=errores(401, 403, 404, 409, 410, 422, 503),
+    responses=errores(401, 403, 404, 409, 410, 422),
 )
 async def tomar_cuenta(
     miembro_id: UUID,

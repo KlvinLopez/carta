@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.admin import subidas
 from app.api.admin.dependencias import operador_actual, platillo_del_operador
 from app.db import Platillo, Usuario, get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.menu import PlatilloRespuesta
 from app.services import assets
 from app.services.assets import Almacen, obtener_almacen
@@ -69,7 +69,13 @@ CUERPO_MULTIPART = subidas.cuerpo_multipart(
     "/platillos/{platillo_id}/foto",
     response_model=PlatilloRespuesta,
     dependencies=[Depends(limite_por_cabecera)],
-    responses=errores(400, 408, 413, 415, 503),
+    responses={
+        **errores(400, 408, 413, 415),
+        **error_503(
+            "`ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO` sin "
+            "`Retry-After`: hay demasiadas fotos procesándose."
+        ),
+    },
     openapi_extra=CUERPO_MULTIPART,
 )
 async def subir_foto(

@@ -380,7 +380,7 @@ def test_tomar_una_cuenta_solo_lleva_el_total_que_se_vio(openapi: dict[str, Any]
     assert cuerpo["additionalProperties"] is False
     respuestas = openapi["paths"][TOMAR_CUENTA]["post"]["responses"]
     assert set(respuestas) == {
-        *("200", "400", "401", "403", "404", "408", "409", "410", "413", "422", "429", "503")
+        *("200", "400", "401", "403", "404", "408", "409", "410", "413", "422", "429", "500", "503")
     }
 
 

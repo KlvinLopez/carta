@@ -649,3 +649,8 @@ async with async_session() as s:
 
 - **La CI sólo importa los guiones de `pruebas/visitantes/`, no los corre:** si cambias qué pantalla deja un toque, corre el `repetir-*.mjs` que lo toca. `repetir-cuatro.mjs` seguía importando bien y se habría quedado esperando «← Mesas» con otra pantalla puesta.
 - **Una sección que es una ruta se prueba con el historial:** «atrás», recargar, el enlace directo, quien no tiene permiso y la entrada con PIN (`montar({ ruta: [antes, ahora] })` deja un paso detrás).
+
+## Guiones que cambian el código o tocan la pantalla (T-4.98 y T-4.85)
+
+- **Un guion de mutaciones restaura también con `SIGTERM` y corre en segundo plano:** cortado por tiempo deja el archivo mutado. Antes de un commit se comprueba que no quedó ninguna. En una copia de trabajo lleva `PYTHONPATH=<copia>`: sin eso, lo que se lanza como proceso aparte importa el código de `/home/user/carta` y la línea base falla.
+- **Un guion que toca un punto medido espera a que la página se quede quieta** y comprueba que debajo está lo que va a tocar; si no, un toque al aire se lee como un botón que no contesta.
