@@ -559,6 +559,10 @@
 .seccion [data-aviso] {
   scroll-margin-top: 96px;
 }
+.cuandoTocar {
+  margin: var(--esp-2) 0 0;
+  text-align: center;
+}
 /* «Atender» se ve sin bajar también con un pedido largo: fijo al pie mientras su tarjeta esté a la vista (AC-13.7).
    `--pie-fijo` es lo que ocupe una barra de navegación abajo (el panel en un teléfono). */
 .pieComanda[data-fijo] {

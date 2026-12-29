@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
@@ -24,6 +24,7 @@ import { UsarEsteTelefono } from './UsarEsteTelefono';
 import { useAhora } from './useAhora';
 import { usePiso } from './usePiso';
 import { QueMesaLlama } from './QueMesaLlama';
+import { useRutasPiso } from './rutasPiso';
 
 const servicioPorOmision = crearServicioOp();
 
@@ -40,8 +41,16 @@ interface PropsApp {
   alerta?: Alerta;
 }
 
+/** La dirección de «Turno» (T-4.129). La raíz es «Mesas», y el detalle de una mesa también es de «Mesas». */
+function useRutaDelTurno(): string {
+  return `${useRutasPiso().mesas}/turno`;
+}
+
 export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: PropsApp) {
   const { slug = '' } = useParams<{ slug: string }>();
+  const navegar = useNavigate();
+  const rutas = useRutasPiso();
+  const enTurno = useMatch(useRutaDelTurno()) !== null;
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   // El panel se intenta primero sólo si alguien entró aquí hace menos de lo que dura su cookie; si no, pedir el piso y
@@ -138,6 +147,8 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
         slug={slug}
         motivo={motivo}
         onEntrar={() => {
+          // Con PIN se empieza en «Mesas»; el enlace a una mesa se respeta.
+          if (enTurno) navegar(rutas.mesas, { replace: true });
           anotarEntrada(slug);
           setMotivo(null);
           setCiclo((c) => c + 1);
@@ -149,10 +160,14 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
   return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
 }
 
-type Pestana = 'mesas' | 'turno';
-
 function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void; onSinAparato: () => void }) {
-  const [pestana, setPestana] = useState<Pestana>('mesas');
+  // La sección sale de la dirección, así que «atrás» y recargar la respetan.
+  const rutas = useRutasPiso();
+  const rutaDelTurno = useRutaDelTurno();
+  const navegar = useNavigate();
+  const desdeLaLista = (useLocation().state as { desdeLaLista?: boolean } | null)?.desdeLaLista === true;
+  const enTurno = useMatch(rutaDelTurno) !== null;
+  const enLista = useMatch(rutas.mesas) !== null;
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
   // El único punto de decisión de un 401: `SESION_REVOCADA` (PIN, rol o autorización del aparato) lleva el mismo texto que el `fin` de la línea.
@@ -199,12 +214,22 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
     return <Cargando texto="Cargando las mesas…" />;
   }
 
+  function irAMesas() {
+    if (enLista) return;
+    // Si al turno se llegó desde la lista, es un paso atrás: ir y volver no amontona historial.
+    if (enTurno && desdeLaLista) navegar(-1);
+    else navegar(rutas.mesas);
+  }
+  function irAlTurno() {
+    if (!enTurno) navegar(rutaDelTurno, { state: { desdeLaLista: enLista } });
+  }
+
   const persona = yo?.persona ?? null;
   const esCapitan = persona?.rol === 'capitan';
   const puedeAgotar = yo?.permisos.includes('marcar_agotado') ?? false;
   return (
     <Pantalla>
-      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!esCapitan || pestana === 'mesas'} alIr={() => setPestana('mesas')} />
+      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!enTurno} />
       <header className={estilos.cabecera} data-bajo-franja="">
         <div className={estilos.cabeceraFila}>
           <div className={estilos.quien}>
@@ -236,17 +261,18 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
         )}
         {esCapitan && (
           <div className={estilos.pestanas} role="group" aria-label="Secciones">
-            <Chip activo={pestana === 'mesas'} onClick={() => setPestana('mesas')}>
+            <Chip activo={!enTurno} onClick={irAMesas}>
               Mesas
             </Chip>
-            <Chip activo={pestana === 'turno'} onClick={() => setPestana('turno')}>
+            <Chip activo={enTurno} onClick={irAlTurno}>
               Turno
             </Chip>
           </div>
         )}
       </header>
       <Routes>
-        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route index element={<Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route path="turno" element={esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Navigate replace to={rutas.mesas} />} />
         <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>
       {puedeAgotar && <Agotado servicio={servicio} abierta={agotado} onCerrar={() => setAgotado(false)} alNoAutorizado={alNoAutorizado} />}

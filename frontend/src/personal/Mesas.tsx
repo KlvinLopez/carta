@@ -182,7 +182,6 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
                   aparte,
                   estado !== 'armando' && m.comensales > 0 ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}` : null,
                   m.avisos_pagado > 0 ? 'Avisó que pagó' : null,
-                  m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora ? `Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}` : null,
                   m.marcada ? 'Marcada: no había nadie' : null,
                   (m.dudas ?? 0) > 0 ? '«No lo conozco»' : null,
                 ].filter((d): d is string => d !== null);

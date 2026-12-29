@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
@@ -1177,6 +1177,8 @@ function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAc
   // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
   const enfriando = useEnfriamientoTrasCambio(comanda.estado);
   const pendiente = comanda.estado === 'abierta';
+  const enCocina = comanda.estado === 'atendida';
+  const idCuando = useId();
   return (
     <Tarjeta
       className={estilos.comanda}
@@ -1231,6 +1233,7 @@ function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAc
             variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
             cargando={haciendo.has(comanda.id)}
             conservarFoco
+            aria-describedby={enCocina ? idCuando : undefined}
             onClick={() => {
               if (enfriando()) return;
               void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
@@ -1238,6 +1241,12 @@ function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAc
           >
             <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
           </Boton>
+          {/* «Servida» se leía como un estado (AC-13.8): va debajo, para que el botón no cambie de lugar. */}
+          {enCocina && (
+            <p id={idCuando} className={`${estilos.nota} ${estilos.cuandoTocar}`}>
+              Tócalo cuando la lleves a la mesa.
+            </p>
+          )}
         </div>
       )}
     </Tarjeta>
