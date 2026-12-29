@@ -49,3 +49,43 @@ def test_el_correo_que_cita_existe_y_dice_30_dias() -> None:
     assert "30 días antes" in terminos and "72 horas" in terminos
     assert "**72 horas como máximo**" in GUIA and "--anunciada-el" in GUIA
     assert "se_conserva_la_aceptacion" in FRASES
+
+
+def test_nadie_ve_el_correo_de_otro_y_se_les_escribe_tambien_a_los_cerrados() -> None:
+    assert "**Escribe uno por uno, o a todos en copia oculta (CCO).**" in GUIA
+    assert "**con los restaurantes cerrados también**" in GUIA
+
+
+def test_un_correo_del_boton_no_dispensa_de_buscar_el_de_cada_dueno() -> None:
+    (que_pasa,) = re.findall(r"^\| `Correo comprobado con el botón.*?` \| (.+) \|$", GUIA, re.M)
+    assert "**y además** a cada dueño" in que_pasa and "Firebase" in que_pasa
+    assert (
+        "«Su correo se busca en Firebase»" in GUIA and "Su correo se busca en Firebase: " in GUION
+    )
+
+
+@pytest.mark.ac("AC-49.21")
+def test_no_se_borra_la_base_de_antes_sin_guardar_quien_acepto() -> None:
+    """Una base recuperada de una copia no trae lo que se aceptó después, y no se le puede pasar."""
+    recuperar = (RAIZ / "deploy" / "README.md").read_text("utf-8")
+    borrar = recuperar.split("\n**Cuándo borrar la base de antes.**", 1)[1].split("\n---\n", 1)[0]
+    pasos = re.findall(r"^\d\. \*\*(.+?)\*\*", borrar, re.M)
+    assert [p.split()[0].strip(",:") for p in pasos[:4]] == [
+        "Guarda",
+        "Apágala",
+        "Espera",
+        "Bórrala",
+    ]
+    assert "[05 §12](../docs/plan/05_Operacion.md)" in borrar.split("\n2. ", 1)[0]
+    assert (
+        "| Aceptó los términos | No consta | Nada ese día: su panel se los vuelve a pedir |"
+        in recuperar
+    )
+
+    titulo = "\n### Antes de borrar la base de antes: guarda quién aceptó los términos\n"
+    guarda = GUIA.split(titulo, 1)[1]
+    assert "[`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql)" in guarda
+    assert "carpeta «Avisos»" in guarda and "10 años" in guarda and "**[ensayo]**" in guarda
+    # Con la terminal, la línea de siempre termina en otro archivo de la misma carpeta.
+    assert "-w /repo/deploy/recuperacion carta-respaldo psql" in recuperar
+    assert re.search(r"-v corte=\S+ -f que_se_perdio\.sql$", recuperar, re.M)

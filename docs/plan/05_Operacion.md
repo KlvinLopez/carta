@@ -441,7 +441,7 @@ La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción
      ```
 
    Sale cada restaurante con sus dueños, quién aceptó los términos y qué día, y al final los correos juntos.
-3. **Busca los que faltan.** De quien no ha comprobado su correo, Carta no lo tiene: sale un código. Pégalo en el buscador de [Firebase](https://console.firebase.google.com) → **carta-produccion** → **Authentication**, y ahí está el correo con el que entra.
+3. **Busca los que faltan.** Donde dice «Su correo se busca en Firebase», Carta no sabe cuál es el de esa persona: sale un código. Pégalo en el buscador de [Firebase](https://console.firebase.google.com) → **carta-produccion** → **Authentication**, y ahí está el correo con el que entra.
 4. **Escribe uno por uno, o a todos en copia oculta (CCO).** Nadie debe ver el correo de otro. El correo ya escrito lleva el nombre del restaurante: ése va uno por uno.
 5. **Guarda lo que mandaste** en una carpeta «Avisos» de hola@carta.cooking: es la prueba de que se avisó, y de qué día.
 6. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. La lista son datos de personas: no la guardes en un archivo, no le tomes captura y no la pegues en un chat, tampoco en el de una sesión de Claude.
@@ -451,9 +451,21 @@ La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción
 | `FALTA ACEPTAR` | Nadie de ese restaurante ha aceptado los términos que hoy se piden. Su dueño lo ve en su panel; puedes recordárselo |
 | `Los textos legales no están publicados` | Es lo normal antes de publicarlos (T-4.5). La lista sirve igual |
 | `No tiene dueño: no hay a quién escribirle.` | Su dueño pidió que se quitaran sus datos, o alguien le quitó el acceso |
-| `no se sabe de cuál dueño` | Tiene varios dueños y ese correo se comprobó con el botón. Escríbele ahí, y además busca a cada uno en Firebase |
+| `Correo comprobado con el botón, que puede no ser de un dueño:` | Es el del restaurante y puede ser el de su contador. Escríbele ahí **y además** a cada dueño, con el correo que salga en Firebase |
 | `La base no respondió (…)` | Vuelve a probar en unos minutos; si sigue igual, avisa a la maestra |
 | `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
+
+### Antes de borrar la base de antes: guarda quién aceptó los términos
+
+Sólo si recuperaste producción con una copia y te mandó aquí el final de [`deploy/README.md`](../../deploy/README.md) §8.10. Lo que alguien aceptó después de la hora de la copia está nada más en la base de antes. Es la prueba del contrato, y Carta promete guardarla 10 años. A la base nueva no se puede pasar: le pondría la hora de hoy. **¿La base de antes no abre?** No hay nada que guardar; cada panel se los vuelve a pedir a su dueño.
+
+1. **Copia la consulta.** En GitHub abre [`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql) → **Copy raw file**. Sólo lee, y no hay nada que cambiarle.
+2. **Córrela en la base de antes,** no en la nueva: Railway → selector en **produccion** → la tarjeta que **no** nombra `DATABASE_URL` → **Data** → **Query** → pega → **Run**.
+   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: usa la terminal, con la línea de §8.12, punto 3, y `aceptaciones.sql` al final en lugar de `que_se_perdio.sql`. Si no termina así, esa base es de antes de que se guardara esto: no hay nada que guardar.
+   - **¿No sale ningún renglón?** Nadie había aceptado. Regresa a §8.10.
+3. **Copia todos los renglones.** Cada uno dice su número y cuántos son («3 de 17»), el restaurante, el número de la cuenta, la versión, su huella (64 letras y números) y la hora en UTC. No lleva nombres ni correos de personas. Salen también los que la copia ya tenía: no estorban. Si la pestaña no los enseña todos, o corta la huella, usa la terminal **[ensayo]**.
+4. **Mándate un correo a hola@carta.cooking** con esos renglones y el asunto «Quién aceptó los términos, base de antes», y guárdalo en la carpeta «Avisos». Ésa no se borra a los 12 meses: esto se guarda 10 años.
+5. **Abre ese correo y compruébalo:** está el último («17 de 17») y ninguno viene cortado. Sólo entonces regresa a §8.10 y apaga la base.
 
 ---
 

@@ -61,6 +61,7 @@ El mismo guion ensaya ahora, en local, el día que se pierde: el código de **ay
 | Quien tenía la app abierta | 31 comprobaciones: «Al volver» de `deploy/README.md` §8.9 y lo que §8.8 le pide al dueño y al personal |
 | Respaldo de más de 3 días | todos los aparatos piden autorización otra vez |
 | Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó, en sus 10 renglones; también corre sobre una base de la `0004` (la de `v0.2.0`) |
+| Quién aceptó los términos (añadido el 29 de diciembre de 2026, T-4.116) | La lista lo cuenta en un renglón más, el 11. `deploy/recuperacion/aceptaciones.sql` trae las dos aceptaciones de la base de antes, y la nueva no tiene ninguna |
 | La base de antes | igual en sus 32 tablas: conteos y huella de cada fila |
 | Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, dice cuáles no salían en el menú y no trae nada de otro restaurante |
 | `pytest tests/integration -q` sobre la copia sin datos | 3,340 pasaron en 830 s, 0 fallaron |
@@ -166,4 +167,5 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | ¿Dónde se cambia la contraseña de PostgreSQL (**Config** → **Regenerate**)? ¿`DATABASE_URL` la toma sola? (Sólo míralo: no la cambies) | |
 | ¿En qué parte del despliegue de `api` de **producción** se lee la versión (`v…`)? | |
 | **Backups**: ¿qué plan tiene la cuenta?, ¿deja encender horarios y **Enable PITR**?, ¿cuánto mide el disco? | |
+| En **Data** → **Query**, si una consulta da muchos renglones, ¿los enseña todos? ¿Deja copiarlos sin cortar los largos? Prueba con `SELECT id, creado_en FROM platillo;` (Así se guarda quién aceptó los términos antes de borrar una base: [05 §12](../05_Operacion.md)) | |
 | Si se levantó una copia del disco o de PITR: ¿cuánto tardó?, ¿`PGHOST` lleva el nombre de la tarjeta nueva? | |
