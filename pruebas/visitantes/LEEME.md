@@ -40,8 +40,9 @@ CLI lleva su propio tope (`--max-turns`).
 ## Los cinco personajes (`personajes.mjs`)
 
 `mesero-distraido`, `capitan-primer-dia`, `comensal-con-prisa`, `comensal-mayor` (letra grande) y
-`duena-sin-tecnologia`. **Sólo el primero se ha corrido con modelo**; los otros cuatro esperan el sí de Calvin. El robot
-comprueba que sus montajes arrancan.
+`duena-sin-tecnologia`. Los cinco se han corrido con modelo (el mesero, el 28 de diciembre; los otros cuatro, el 29),
+una vez cada uno salvo la dueña, que fueron dos porque la primera se cortó. El robot comprueba que sus montajes
+arrancan.
 
 ## Qué recibe el visitante (AC-46.6)
 
@@ -60,20 +61,45 @@ La prueba siembra señuelos y antes comprueba que un CLI **sin** protecciones s�
 (y por eso la prueba no dice nada de ellos) el `CLAUDE.md` de una carpeta adicional ni la variable
 `CLAUDE_CODE_USER_EMAIL`, aunque la herramienta las quita igual.
 
+**Lo que el CLI mete solo a media corrida.** Tras cinco respuestas seguidas sin texto añade un mensaje «system» («The
+user hasn't heard from you in a while…») que el visitante lee. Con la API de mentira no se veía en corridas de dos
+vueltas; lo encontró la primera corrida de la dueña. Se apagan los adjuntos (`CLAUDE_CODE_DISABLE_ATTACHMENTS=1`; las
+capturas que contesta el teléfono siguen llegando) y las marcas remotas (`DISABLE_GROWTHBOOK=1`): con ellas lo que
+recibe un visitante puede cambiar de un día a otro sin cambiar la versión (la sesión maestra vio aparecer así una
+herramienta `advisor`; con una marca inventada no se ha reproducido, y la prueba usa otra marca que este CLI sí nota).
+**El mesero del 28 de diciembre pudo recibir ese recordatorio:** 26 de sus 27 peticiones quedaron sin revisar, así que
+no se sabe.
+
+Cada petición se revisa **al escribirse**: algo de fuera, o algo que no se puede revisar, corta ahí mismo, para no pagar
+entera una corrida que se va a tirar. El corte dice en qué petición, en qué mensaje y cuántas letras, no qué decía.
+
 **Lo que no se manda entero no se puede revisar.** Hablando con la API de verdad, el CLI usa «Message Threads»: tras la
 primera petición sólo manda lo nuevo. En la corrida del 28 de diciembre quedaron así 26 de 27 sin mirar. Ahora se apaga
 (`CLAUDE_CODE_TETHER_LIVE=0`), la corrida se corta en la segunda si volviera y una corrida con peticiones sin revisar no
 se da por buena. Una API de mentira en `127.0.0.1` no basta para verlo: el modo sólo se enciende cuando el CLI cree que
 habla con Anthropic, así que la prueba la usa de intermediario HTTP.
 
+**Lo que dura poco.** La captura sale con la pantalla quieta y las animaciones terminadas, así que un aviso de dos
+segundos («Agregado a tu orden») no queda en ninguna. La acción lo dice aparte, «Un momento se leyó: «…»»: los mensajes
+(`role="status"` y `role="alert"`) que **se vieron** desde la captura anterior y ya no están. No cuenta lo que es sólo
+para el lector de pantalla, lo transparente, lo tapado, lo que sigue a la vista (ya va en la captura) ni lo que pasó
+antes de que el visitante mirara por primera vez. Los números de un mismo mensaje no lo hacen otro («(5 s)» y «(4 s)»).
+Un aviso de la app que no use esos papeles no se dice. Las corridas del 28 y 29 de diciembre son de antes de esto.
+
 ## Repetir a mano (AC-46.8)
 
 ```bash
 NODE_PATH="$(npm root -g)" node pruebas/visitantes/repetir-mesero.mjs docs/research/<informe>/repeticion.json
+NODE_PATH="$(npm root -g)" node pruebas/visitantes/repetir-cuatro.mjs docs/research/<fecha>-visitantes-repeticion.json
 ```
 
 Sin modelo, en un teléfono con Lupita dentro: cuánto hay que bajar hasta «Atender» con 1, 2 y 4 comensales, y qué
 texto cambia en la ventana al llegar cada aviso con el detalle de una mesa abierto. El informe enseña lo que mida.
+
+`repetir-cuatro.mjs` (lo escribió la sesión maestra) repite lo de los otros cuatro: lo que enseña «Mi orden» en cada
+fase, el aviso al agregar, la cuenta cerrada, lo que no crece con la letra grande, «Entraron N de M», las pestañas de la
+capitana y el picante de la carta de prueba. Es una sola medición para cuatro informes: cada `juicio.json` la nombra en
+`repeticion` y `informe.mjs` pone en cada uno sólo lo de su personaje.
 
 ## El informe
 
@@ -82,13 +108,26 @@ node pruebas/visitantes/informe.mjs <carpeta de la corrida> docs/research/<fecha
 ```
 
 Antes, en la carpeta del informe (mismo nombre sin `.md`) va `juicio.json`: las sospechas con su gravedad, lo que se
-supone, cómo repetirlas y los límites. Las cifras salen de `corrida.json`; con `-` en vez de la carpeta se regenera.
+supone, cómo repetirlas y los límites. Las cifras salen de `corrida.json`; con `-` en vez de la carpeta se regenera. Dos
+campos opcionales del juicio: `repeticion` (otra ruta para lo medido; si falta el archivo, no se genera),
+`otrosSinCorrer` (añade cuánto costarían los demás; sólo la primera corrida) y `enLaBase` (lo que quien revisó
+comprobó después en la base de la corrida; el informe lo rotula como suyo).
+
+**Sin dato no es cero.** Todos los mundos resumen lo mismo de la base (entraron, comandas, llamadas, pagos validados,
+mesa libre y qué cambió en el menú). Un campo que la corrida no trae sale como «no se leyó», nunca como «ninguna» ni
+«sin liberar». Las corridas de los comensales del 29 de diciembre no leyeron llamadas ni mesa, y la de la dueña
+tampoco lo que ella cambió: su `corrida.json` se queda como salió.
 
 ## Qué se guarda (AC-46.10)
 
 Las capturas salen con cifras, QR, códigos y campos tapados (la lista de la noche, `TAPAR`). De los toques sobre el
 teclado del PIN no se guardan las coordenadas. `corrida.json` se escribe ya tachado y pasa la revisión de la noche
 (`loQueNoDebeSalir`). Los cuerpos de las peticiones, que llevan capturas sin tapar, se borran al acabar la corrida.
+
+**Una franja que sobra en algunas capturas.** La máscara se pinta sobre el sitio del campo aunque otra capa lo tape (con
+la hoja de un platillo abierta, el buscador del menú deja una franja oscura sobre la foto). Se deja así: decidir desde
+la página que un campo no se ve de verdad falla con un velo a medio transparentar, y el error saldría en una captura
+guardada.
 
 ## Las piezas
 
@@ -100,6 +139,7 @@ teclado del PIN no se guardan las coordenadas. `corrida.json` se escribe ya tach
 | `modelo.mjs` | El CLI aislado, la revisión de lo que recibe y el consumo |
 | `vigia.mjs` | Mata al CLI si quien lo lanzó muere o se cuelga |
 | `repetir-mesero.mjs` | La repetición a mano de lo que sospechó el mesero |
+| `repetir-cuatro.mjs` | La de los otros cuatro |
 | `cli-falso.mjs` | Para probar los cortes sin modelo |
 | `mundo.mjs` | El servidor local, el aparato autorizado y la gente con guion |
 | `robot.mjs` | El recorrido sin modelo |

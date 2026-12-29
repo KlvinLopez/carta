@@ -20,9 +20,10 @@ import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 import { abrirApiDeMentira } from './api-de-mentira.mjs';
 import { redactar } from './informe.mjs';
 import { abrirMcp } from './mcp.mjs';
-import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
+import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, lectorDePeticiones, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
 import { instrucciones, PERSONAJES } from './personajes.mjs';
 import { cliente } from './robot.mjs';
+import { genteDe } from './mundo.mjs';
 import { herramientas, Telefono } from './telefono.mjs';
 import { apartarSalida, guardar, leerArgumentos, ponerCandado, tachar, tacharTodo } from './visitante.mjs';
 
@@ -118,9 +119,9 @@ const unaVuelta = (n) => (n === 1 ? [MIRAR] : [{ type: 'text', text: 'Listo.' }]
 const telefonoFalso = () => abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA }) });
 
 /** El visitante (el CLI de verdad, con sus protecciones) contra la API de mentira, lanzado desde la carpeta sembrada. */
-async function lanzar({ entorno = () => ({}), casa = casaConSenuelos() } = {}) {
-  const api = await abrirApiDeMentira(unaVuelta);
-  const mcp = await telefonoFalso();
+async function lanzar({ entorno = () => ({}), casa = casaConSenuelos(), guion = unaVuelta, telefono = telefonoFalso } = {}) {
+  const api = await abrirApiDeMentira(guion);
+  const mcp = await telefono();
   const antes = process.cwd();
   process.chdir(casa.lanza);
   try {
@@ -181,20 +182,86 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
   assert.deepEqual(casa.LLEGAN.filter((senuelo) => todo.includes(senuelo)), []);
 });
 
+/** Para que el CLI crea que habla con Anthropic (por HTTP, con la API de mentira de intermediario): así enciende lo suyo. */
+const comoConAnthropic = (mentira) => ({
+  ANTHROPIC_BASE_URL: 'http://api.anthropic.com',
+  ANTHROPIC_API_KEY: ['de', 'mentira'].join('-'),
+  CLAUDE_CODE_OAUTH_TOKEN: undefined,
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: undefined,
+  HTTP_PROXY: mentira,
+  HTTPS_PROXY: mentira,
+  NO_PROXY: '127.0.0.1,localhost',
+});
+
+// ── Un visitante callado: lo que el CLI mete solo cuando pasan varias respuestas sin texto ───────────────────────
+
+/** Un píxel: la «captura» que contesta el teléfono. */
+const CAPTURA = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const CALLADAS = 9;
+/** Sólo herramientas, ni una palabra, y al final «Listo». Si dijera algo entre medias, la cuenta del CLI volvería a cero. */
+const callado = (n) => (n <= CALLADAS ? [{ ...MIRAR, id: `toolu_${n}` }] : [{ type: 'text', text: 'Listo.' }]);
+const telefonoConCapturas = () => abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA, imagen: CAPTURA }) });
+const conTexto = (cuerpos) => cuerpos.flatMap((c) => c.messages.filter((m) => m.role === 'system' && m.content.length > 0));
+
+/** El CLI de verdad con el entorno del visitante **menos** `sin`: el control de que la protección hace falta. */
+async function sinProteccion(sin, { entorno = () => ({}), config = temporal() } = {}) {
+  const casa = casaConSenuelos();
+  const api = await abrirApiDeMentira(callado);
+  const mcp = await telefonoConCapturas();
+  try {
+    const env = entornoAislado({ ...entornoDeMentira(casa, api.url), ...entorno(api.url) }, { config, crudos: temporal() });
+    if (sin) delete env[sin];
+    const lista = argumentosDelCli({ sistema: 'Eres Lupita.', primero: 'Empieza.', mcpUrl: mcp.url });
+    const codigo = await hastaQueSalga(spawn('claude', lista, { cwd: temporal(), env, stdio: 'ignore' }), 60_000);
+    return { codigo, cuerpos: api.cuerpos };
+  } finally {
+    mcp.cerrar();
+    api.cerrar();
+  }
+}
+
+// @ac AC-46.6
+test('un visitante callado nueve vueltas no recibe nada más, y las capturas le llegan', { timeout: 120_000 }, async () => {
+  const { corrida, cuerpos } = await lanzar({ guion: callado, telefono: telefonoConCapturas });
+  assert.equal(corrida.corte, null);
+  assert.deepEqual(corrida.revision.ajeno, []);
+  assert.equal(cuerpos.length, CALLADAS + 1);
+  assert.deepEqual(conTexto(cuerpos), []);
+  const ultima = cuerpos.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).flatMap((b) => (Array.isArray(b.content) ? b.content : []));
+  assert.equal(ultima.filter((b) => b.type === 'image').length, CALLADAS);
+});
+
+// @ac AC-46.6
+test('el control: sin apagar los adjuntos, al visitante callado sí le llega un recordatorio', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion('CLAUDE_CODE_DISABLE_ATTACHMENTS');
+  assert.equal(codigo, 0);
+  assert.ok(conTexto(cuerpos).length > 0, 'ya no llega: la prueba del visitante callado no prueba nada');
+});
+
+/** Una marca remota **inventada**, como la dejaría guardada el CLI: con ella leída, este CLI no pasa de la primera vuelta. */
+function conMarca() {
+  const config = temporal();
+  writeFileSync(join(config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, cachedGrowthBookFeatures: { tengu_classifier_disabled_surfaces: { inventada: true } } }));
+  return config;
+}
+
+// @ac AC-46.6
+test('una marca remota guardada no le cambia nada al visitante', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion(null, { entorno: comoConAnthropic, config: conMarca() });
+  assert.equal(codigo, 0);
+  assert.equal(cuerpos.length, CALLADAS + 1);
+});
+
+// @ac AC-46.6
+test('el control: sin apagar las marcas remotas, la misma marca sí cambia la corrida', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion('DISABLE_GROWTHBOOK', { entorno: comoConAnthropic, config: conMarca() });
+  assert.ok(codigo !== 0 || cuerpos.length !== CALLADAS + 1, 'la marca ya no hace nada: la prueba de arriba no prueba nada');
+});
+
 // @ac AC-46.6
 test('hablando como con la API de verdad, cada petición sigue llevando la conversación entera', { timeout: 120_000 }, async () => {
   // El CLI cree que habla con Anthropic (por HTTP, y el intermediario es la API de mentira) y trae los hilos encendidos.
-  const { corrida, cuerpos } = await lanzar({
-    entorno: (mentira) => ({
-      ANTHROPIC_BASE_URL: 'http://api.anthropic.com',
-      ANTHROPIC_API_KEY: ['de', 'mentira'].join('-'),
-      CLAUDE_CODE_OAUTH_TOKEN: undefined,
-      HTTP_PROXY: mentira,
-      HTTPS_PROXY: mentira,
-      NO_PROXY: '127.0.0.1,localhost',
-      CLAUDE_CODE_TETHER_LIVE: '1',
-    }),
-  });
+  const { corrida, cuerpos } = await lanzar({ entorno: (mentira) => ({ ...comoConAnthropic(mentira), CLAUDE_CODE_TETHER_LIVE: '1' }) });
   assert.equal(corrida.corte, null);
   assert.equal(cuerpos.length, 2);
   assert.equal(corrida.revision.peticiones, 2);
@@ -214,14 +281,20 @@ test('si al visitante le llegara algo de fuera, la corrida se corta y lo dice', 
   assert.ok(con({ messages: [...limpia.messages, { role: 'system', content: 'USD budget' }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: 'ok <system-reminder>x</system-reminder>' }] }] }] }).length);
   // El primer mensaje es la primera frase **exacta**, y sólo ella.
-  assert.deepEqual(con({ messages: [{ role: 'user', content: 'P y además el correo es…' }] }), ['el primer mensaje no es sólo la primera frase']);
-  assert.deepEqual(con({ messages: [{ role: 'assistant', content: 'P' }] }), ['el primer mensaje no es sólo la primera frase']);
+  const otra = 'P y además el correo es…';
+  assert.deepEqual(con({ messages: [{ role: 'user', content: otra }] }), [`el primer mensaje no es sólo la primera frase (mensaje 1, ${otra.length} letras)`]);
+  assert.deepEqual(con({ messages: [{ role: 'assistant', content: 'P' }] }), ['el primer mensaje no es sólo la primera frase (mensaje 1, 1 letras)']);
   // Por un mensaje posterior es por donde entraría un recordatorio: texto suelto, o junto a lo que contestó el teléfono.
   const resultado = { type: 'tool_result', content: [{ type: 'text', text: 'ok' }] };
   assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content: [resultado] }] }), []);
   for (const content of [[{ type: 'text', text: 'Recuerda que…' }], [resultado, { type: 'text', text: 'Recuerda que…' }], 'Recuerda que…']) {
-    assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content }] }), ['texto que no vino del teléfono']);
+    assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content }] }), ['texto que no vino del teléfono (mensaje 2, 13 letras)']);
   }
+  // Dice dónde está y cuánto mide, nunca qué dice.
+  const metido = [...limpia.messages, { role: 'assistant', content: [] }, { role: 'system', content: [{ type: 'text', text: 'SECRETO-AJENO' }] }];
+  assert.deepEqual(con({ messages: metido }), ['un mensaje «system» que no es del teléfono (mensaje 3, 13 letras)']);
+  assert.deepEqual(con({ system: [...limpia.system, { type: 'text', text: 'SECRETO-AJENO' }] }), ['texto de más en el encargo (bloque 2, 13 letras)']);
+  assert.deepEqual(revisar([limpia, { ...limpia, messages: metido }, { ...limpia, messages: metido }], esperado).ajeno, ['petición 2: un mensaje «system» que no es del teléfono (mensaje 3, 13 letras)']);
 });
 
 // @ac AC-46.6
@@ -255,6 +328,8 @@ const pide = (peticion = LIMPIA) => ({ peticion });
 const contesta = (id) => ({ di: { type: 'assistant', message: { id, model: 'un-modelo', usage: { input_tokens: 1, output_tokens: 1 }, content: [] } } });
 const fin = (cambio = {}) => ({ di: { type: 'result', subtype: 'success', is_error: false, num_turns: 1, ...cambio } });
 const NORMAL = [inicio(), pide(), contesta('m1')];
+/** Para que quien lanza haya leído la respuesta antes de la siguiente petición. */
+const SIN_PRISA = { espera: 500 };
 
 /** `correrModelo` con el CLI falso, con su carpeta temporal aparte para ver que no quede nada. */
 async function correrFalso(pasos, opciones = {}) {
@@ -297,7 +372,10 @@ const CORTES = [
   { caso: 'un servidor de más', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'connected' }, { name: 'otro', status: 'connected' }] })], corte: /los servidores no son sólo el teléfono/ },
   { caso: 'el teléfono sin conectar', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'failed' }] })], corte: /los servidores no son sólo el teléfono/ },
   { caso: 'contesta sin haber anunciado con qué arrancaba', antes: [pide(), contesta('m1')], corte: /no anunció con qué arrancaba/ },
-  { caso: 'la primera petición lleva algo de fuera', antes: [inicio(), pide(AJENA), contesta('m1')], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'la primera petición lleva algo de fuera', antes: [inicio(), pide(AJENA), contesta('m1')], corte: /algo de fuera en la petición 1: texto de más en el encargo \(bloque 2, 27 letras\)$/ },
+  { caso: 'algo de fuera aparece en la segunda petición', antes: [...NORMAL, pide(AJENA), contesta('m2')], corte: /algo de fuera en la petición 2: texto de más en el encargo/ },
+  { caso: 'una petición que no es del visitante', antes: [...NORMAL, pide({ messages: [] }), contesta('m2')], corte: /la petición 2 no se puede revisar/ },
+  { caso: 'una petición a medio escribir que al completarse trae algo de fuera', antes: [...NORMAL, pide('{"a":'), contesta('m2'), { espera: 500 }, { peticion: AJENA, como: 2 }, contesta('m2')], corte: /algo de fuera en la petición 2/ },
   { caso: 'vuelven los hilos: sólo lo nuevo', antes: [...NORMAL, pide({ ...LIMPIA, thread: { type: 'continue' } }), contesta('m2')], corte: /sólo lo nuevo/ },
   { caso: 'más respuestas que el tope', antes: [...NORMAL, pide(), contesta('m2'), pide(), contesta('m3')], opciones: { respuestasMax: 2 }, corte: /pasó de 2 respuestas/ },
   { caso: 'pasa el plazo', antes: NORMAL, opciones: { plazoMs: 1500 }, corte: /pasó de 0\.025 min/ },
@@ -316,12 +394,12 @@ for (const { caso, antes, opciones, corte } of CORTES) {
 
 /** Lo que sólo se puede saber al acabar. */
 const AL_FINAL = [
-  { caso: 'algo de fuera en la segunda petición', pasos: [...NORMAL, pide(AJENA), contesta('m2'), fin()], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'algo de fuera en una petición a la que ya no sigue respuesta', pasos: [...NORMAL, SIN_PRISA, pide(AJENA), fin()], corte: /algo de fuera: petición 2: texto de más en el encargo/ },
   { caso: 'el CLI sale con error', pasos: [...NORMAL, { salir: 3, error: 'se rompió' }], corte: /salió con 3: se rompió/ },
   { caso: 'el resultado dice que fue un error', pasos: [...NORMAL, fin({ is_error: true, result: 'sin cupo' })], corte: /salió con 0: sin cupo/ },
   { caso: 'no dejó ninguna petición', pasos: [inicio(), fin()], corte: /no dejó las peticiones/ },
   { caso: 'una petición que no se puede leer', pasos: [...NORMAL, pide('{"a":'), fin()], corte: /1 peticiones no se pudieron revisar/ },
-  { caso: 'una petición que no es del visitante', pasos: [...NORMAL, pide({ messages: [] }), fin()], corte: /1 peticiones no se pudieron revisar/ },
+  { caso: 'una petición que no es del visitante y a la que no sigue respuesta', pasos: [...NORMAL, SIN_PRISA, pide({ messages: [] }), fin()], corte: /1 peticiones no se pudieron revisar/ },
   { caso: 'menos peticiones que respuestas', pasos: [...NORMAL, contesta('m2'), contesta('m3'), fin()], corte: /hubo 3 respuestas y sólo 1 peticiones revisadas/ },
 ];
 
@@ -333,6 +411,26 @@ for (const { caso, pasos, corte } of AL_FINAL) {
     assert.deepEqual(quedaron, []);
   });
 }
+
+// @ac AC-46.6
+test('una petición a medio escribir no corta: se vuelve a leer cuando está entera', { timeout: 30_000 }, async () => {
+  const { corrida } = await correrFalso([...NORMAL, pide('{"a":'), contesta('m2'), { espera: 500 }, { peticion: LIMPIA, como: 2 }, fin()]);
+  assert.equal(corrida.corte, null);
+  assert.equal(corrida.revision.peticiones, 2);
+});
+
+test('mientras corre, cada petición se lee una sola vez', () => {
+  const carpeta = temporal();
+  const escribe = (n, texto) => writeFileSync(join(carpeta, `${n}.request.json`), texto);
+  const nuevas = lectorDePeticiones(carpeta);
+  escribe(1, '{"a":1}');
+  assert.deepEqual(nuevas(), [{ numero: 1, cuerpo: { a: 1 } }]);
+  escribe(2, '{"a":');
+  assert.deepEqual(nuevas(), []);
+  escribe(2, '{"a":2}');
+  assert.deepEqual(nuevas().map((p) => p.cuerpo), [{ a: 2 }]);
+  assert.deepEqual(nuevas(), []);
+});
 
 test('el CLI recibe su propio tope de respuestas, uno más que el corte que lo explica', () => {
   const lista = argumentosDelCli({ sistema: 'S', primero: 'P', mcpUrl: 'http://127.0.0.1:9/x', respuestasMax: 7 });
@@ -460,6 +558,67 @@ test('al llegar al tope de acciones no hace ninguna más y le dice que diga qué
     assert.equal(telefono.rechazadas, 1);
     await telefono.terminar({ queria: 'tocar cuatro veces', logrado: 'no', resumen: 'no pude' });
     assert.equal(telefono.fin.queria, 'tocar cuatro veces');
+  } finally {
+    await cerrar();
+  }
+});
+
+/** Un aviso como los de Carta: se ve un rato y una animación lo esconde; el teléfono espera a que acabe. */
+const AVISOS_DE_JUGUETE = `
+<style>.corto { animation: irse 100ms linear 600ms forwards } @keyframes irse { to { opacity: 0; visibility: hidden } }</style>
+<button style="height:80px;width:200px" onclick="avisar()">Agregar</button>
+<div id="avisos"></div>
+<div style="position:relative;height:60px"><div id="debajo"></div><div style="position:absolute;inset:0;background:#000">Tapa</div></div>
+<script>
+  function poner(donde, texto, papel, estilo, dura) {
+    const p = document.createElement('p');
+    Object.assign(p, { textContent: texto, style: estilo });
+    p.setAttribute('role', papel);
+    if (dura) p.className = 'corto';
+    document.getElementById(donde).append(p);
+    return p;
+  }
+  function avisar() {
+    document.getElementById('avisos').textContent = '';
+    poner('avisos', 'Agregado a tu orden', 'status', '', true);
+    poner('avisos', 'Tu número es 482913', 'alert', 'pointer-events:none', true);
+    poner('avisos', 'Sólo para el lector', 'status', 'position:absolute;width:1px;height:1px;overflow:hidden', true);
+    poner('avisos', 'Transparente', 'status', 'opacity:0', true);
+    poner('avisos', 'Escondido', 'status', 'visibility:hidden', true);
+    poner('debajo', 'Tapado', 'status', '', true);
+    poner('avisos', 'Esto se queda', 'alert', '', false);
+    const cuenta = poner('avisos', 'Reintentar (9 s)', 'status', '', false);
+    cuenta.id = 'cuenta';
+    setTimeout(() => (cuenta.textContent = 'Reintentar (8 s)'), 300);
+  }
+</script>`;
+
+// @ac AC-46.7
+test('lo que apareció y se fue antes de la captura se le dice una vez, y nada más', { timeout: 60_000 }, async () => {
+  const { telefono, cerrar } = await telefonoDePrueba(AVISOS_DE_JUGUETE);
+  try {
+    // Antes de que la persona tome el teléfono (mientras se monta su mundo): eso no lo vio.
+    await telefono.principal.evaluate(() => window.poner('avisos', 'Antes de mirar', 'status', '', true));
+    await new Promise((r) => setTimeout(r, 1000));
+    const { texto } = await telefono.tocar({ x: 60, y: 30 });
+    assert.deepEqual(texto.split('\n').sort(), ['Un momento se leyó: «Agregado a tu orden»', 'Un momento se leyó: «Tu número es ···»']);
+    assert.deepEqual([...telefono.registro[0].unMomento].sort(), ['Agregado a tu orden', 'Tu número es ···']);
+    const despues = await telefono.mirar();
+    assert.equal(despues.texto, '');
+    assert.ok(!('unMomento' in telefono.registro[1]));
+    // El que ya iba en la captura, si cambia de número y se va, no es nuevo.
+    await telefono.principal.evaluate(() => (document.getElementById('cuenta').textContent = 'Reintentar (7 s)'));
+    await new Promise((r) => setTimeout(r, 500));
+    await telefono.principal.evaluate(() => document.getElementById('cuenta').remove());
+    assert.equal((await telefono.mirar()).texto, '');
+    // Lo que pasó mientras no hacía nada también lo leyó.
+    await telefono.principal.evaluate(() => window.poner('avisos', 'Tu mesero va en camino', 'status', '', true));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal((await telefono.mirar()).texto, 'Un momento se leyó: «Tu mesero va en camino»');
+    // De muchos de golpe se cuentan los últimos.
+    await telefono.principal.evaluate(() => ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis'].forEach((n) => window.poner('avisos', `Aviso ${n}`, 'status', '', true)));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.deepEqual((await telefono.mirar()).texto.split('\n'), ['dos', 'tres', 'cuatro', 'cinco', 'seis'].map((n) => `Un momento se leyó: «Aviso ${n}»`));
   } finally {
     await cerrar();
   }
@@ -651,4 +810,132 @@ test('el informe pone lo repetido a mano tal como se midió', () => {
   assert.match(informe, /\| 4 \| 1,873 px \|/);
   assert.match(informe, /\| llama la misma mesa \| al final \| sí \| idéntico \|/);
   assert.doesNotMatch(redacta(), /Repetido a mano/);
+});
+
+// @ac AC-46.8
+test('sin dato no es «ninguna» ni «sin liberar»: lo que la corrida no leyó se dice así', () => {
+  const { llamadas, mesaLibre, ...sinLeer } = CORRIDA.mundo;
+  const informe = redacta({ ...CORRIDA, mundo: sinLeer });
+  assert.match(informe, /llamadas: no se leyó; pagos validados, 2; mesa: no se leyó\./);
+  assert.match(redacta(), /llamadas: ninguna; pagos validados, 2; mesa liberada\./);
+  assert.match(redacta({ ...CORRIDA, mundo: { ...CORRIDA.mundo, mesaLibre: false } }), /mesa \*\*sin liberar\*\*/);
+  assert.match(redacta({ ...CORRIDA, mundo: { ...CORRIDA.mundo, sesiones: 0 } }), /mesa sin abrir/);
+  assert.match(redacta({ ...CORRIDA, mundo: {} }), /entraron, no se leyó; comandas: no se leyó; llamadas: no se leyó; pagos validados, no se leyó; mesa: no se leyó\./);
+});
+
+// @ac AC-46.8
+test('el informe dice lo que cambió en el menú, y aparte lo que comprobó después quien lo revisó', () => {
+  const duena = { ...CORRIDA, personaje: 'duena-sin-tecnologia' };
+  assert.match(redacta(duena), /cambió en el menú:\*\* no se leyó\./);
+  assert.match(redacta({ ...duena, mundo: { ...CORRIDA.mundo, menu: [] } }), /cambió en el menú:\*\* nada\./);
+  assert.match(redacta({ ...duena, mundo: { ...CORRIDA.mundo, menu: ['«A»: de $1.00 a $2.00', '«B»: agotado'] } }), /cambió en el menú:\*\* «A»: de \$1\.00 a \$2\.00; «B»: agotado\./);
+  assert.doesNotMatch(redacta(), /cambió en el menú|Revisado después/);
+  assert.match(redacta(CORRIDA, { ...JUICIO, enLaBase: 'una llamada atendida' }), /\*\*Revisado después por quien leyó la corrida:\*\* una llamada atendida/);
+});
+
+/**
+ * Un servidor de juguete para la gente con guion. La mesa tuvo dos sesiones: una vieja sin nada y la última, cerrada,
+ * con una llamada atendida. Con `abierta: false` nunca se abrió.
+ */
+function servidorDeJuguete({ abierta = true } = {}) {
+  const menu = [['p1', 'Guacamole', '145.00', 't', 't'], ['p2', 'Tostadas', '98.00', 't', 't'], ['p3', 'Flan', '60.00', 't', 't'], ['p4', 'Agua', '30.00', 't', 't']];
+  const sql = (consulta) => {
+    if (consulta.includes('p.precio')) return menu.map((f) => f.join('|')).join('\n');
+    if (consulta.startsWith('select m.id from mesa')) return 'mesa-1';
+    if (consulta.startsWith('select id from sesion_grupal')) return consulta.includes('fin is null') || !abierta ? '' : 's0\ns1';
+    if (consulta.includes("'s0'")) return consulta.startsWith('select fin is not null') ? 'f' : '';
+    if (consulta.startsWith('select fin is not null')) return 't';
+    if (consulta.includes('from llamada_mesero')) return 'l1|t';
+    if (consulta.includes('from comanda')) return 'c1|servida';
+    if (consulta.includes('from miembro_sesion')) return 'm1|t|t';
+    throw new Error(`consulta sin respuesta: ${consulta}`);
+  };
+  return { sql, menu, mesas: () => [{ numero: 5, codigo: 'x' }], puerto: 1, origen: 'http://localhost:1' };
+}
+
+// @ac AC-46.8
+test('todos los mundos resumen lo mismo y lo leen de la base', async () => {
+  const tipos = [...new Set(Object.values(PERSONAJES).map((p) => p.mundo))];
+  assert.equal(tipos.length, 3);
+  for (const tipo of tipos) {
+    const servidor = servidorDeJuguete();
+    const gente = await genteDe(tipo, { servidor, codigo: 'x', decir: () => {}, ritmo: 1, entrar: async () => ({}) });
+    const igual = gente.resumen();
+    assert.deepEqual(
+      { entraron: igual.entraron, comandas: igual.comandas, llamadas: igual.llamadas, pagosValidados: igual.pagosValidados, mesaLibre: igual.mesaLibre, sesiones: igual.sesiones, menu: igual.menu },
+      { entraron: 1, comandas: ['servida'], llamadas: ['atendida'], pagosValidados: 1, mesaLibre: true, sesiones: 2, menu: [] },
+      tipo,
+    );
+    servidor.menu[0][2] = '155.00';
+    servidor.menu[1][3] = 'f';
+    servidor.menu[2][4] = 'f';
+    servidor.menu[3][1] = 'Agua de jamaica';
+    servidor.menu.push(['p5', 'Churros', '70.00', 't', 't']);
+    // El orden lo pone la consulta, que aquí no corre.
+    const cambios = ['«Agua»: ahora se llama «Agua de jamaica»', '«Churros»: nuevo', '«Flan»: dado de baja', '«Guacamole»: de $145.00 a $155.00', '«Tostadas»: agotado'];
+    assert.deepEqual([...gente.resumen().menu].sort(), cambios, tipo);
+
+    const sinAbrir = await genteDe(tipo, { servidor: servidorDeJuguete({ abierta: false }), codigo: 'x', decir: () => {}, ritmo: 1, entrar: async () => ({}) });
+    const { sesiones, mesaLibre, entraron, comandas, llamadas } = sinAbrir.resumen();
+    assert.deepEqual({ sesiones, mesaLibre, entraron, comandas, llamadas }, { sesiones: 0, mesaLibre: true, entraron: 0, comandas: [], llamadas: [] }, tipo);
+  }
+});
+
+// @ac AC-46.8
+test('si el juicio nombra una medición y el archivo no está, no hay informe', () => {
+  const dir = temporal();
+  const carpeta = join(dir, 'informe');
+  mkdirSync(carpeta);
+  writeFileSync(join(carpeta, 'corrida.json'), JSON.stringify({ ...CORRIDA, personaje: 'duena-sin-tecnologia' }));
+  writeFileSync(join(carpeta, 'juicio.json'), JSON.stringify({ ...JUICIO, repeticion: '../medido.json' }));
+  for (const captura of ['02-duda.jpg', '02-paso.jpg', '03-final.jpg']) writeFileSync(join(carpeta, captura), 'x');
+  const generar = () => spawnSync(process.execPath, [fileURLToPath(new URL('./informe.mjs', import.meta.url)), '-', `${carpeta}.md`], { encoding: 'utf8', timeout: 30_000 });
+  const sin = generar();
+  assert.notEqual(sin.status, 0);
+  assert.match(sin.stderr, /Falta lo repetido: \.\.\/medido\.json/);
+  assert.ok(!existsSync(`${carpeta}.md`));
+  writeFileSync(join(dir, 'medido.json'), JSON.stringify(DE_LOS_CUATRO));
+  assert.equal(generar().status, 0);
+  assert.match(readFileSync(`${carpeta}.md`, 'utf8'), /\| la misma llave \| Entraron 2 de 4 \|/);
+});
+
+/** Lo que mide `repetir-cuatro.mjs`, de juguete. */
+const DE_LOS_CUATRO = {
+  commit: 'abc1234', fecha: '2026-01-02', ancho: 390, alto: 844, letraPct: 150,
+  fases: [{ comensales: 2, fase: 'servida', listos: '0 de 2 listos', veLoQuePidio: false, vePrecio: true, ronda: 'Servida' }],
+  cuentaCerrada: { aLaVista: ['Cerraste tu cuenta.'], diceComoSePaga: false },
+  agregado: { salio: true, seFueMs: 2500, huecoPx: 157, despues: ['Ver mi orden'] },
+  letra: [{ pantalla: 'Mi cuenta', comparados: 21, noCrecen: ['Consumo', 'Propina'] }],
+  picante: { platillos: 22, conNivel: 0, conEtiqueta: 1 },
+  entradas: [{ que: 'la misma llave', tarjeta: 'Entraron 2 de 4' }],
+  pestana: [{ que: 'con una mesa abierta, «Turno»', pestanaMarcada: 'Turno', pantalla: 'el detalle de la mesa' }],
+};
+
+// @ac AC-46.8
+test('de una medición para varios, cada informe lleva sólo lo de su personaje', () => {
+  const de = (personaje) => redacta({ ...CORRIDA, personaje }, JUICIO, { repeticion: DE_LOS_CUATRO });
+  const fila = /\| 2 \| servida \| 0 de 2 listos \| no \| sí \| Servida \|/;
+  const prisa = de('comensal-con-prisa');
+  assert.match(prisa, fila);
+  assert.match(prisa, /2,500 ms después del toque ya no está; después sigue ocupando su sitio sin verse \(157 px de ancho\)/);
+  assert.match(prisa, /¿Algún texto dice cómo o con quién se paga\?\*\* no/);
+  assert.doesNotMatch(prisa, /al 150 %|Picante|tarjeta de la mesa|pestañas/);
+  const mayor = de('comensal-mayor');
+  assert.match(mayor, fila);
+  assert.match(mayor, /\| Mi cuenta \| 21 \| 2 \| «Consumo» · «Propina» \|/);
+  assert.match(mayor, /de 22 platillos, 0 con nivel y 1 con la etiqueta/);
+  assert.doesNotMatch(mayor, /Agregado a tu orden|tarjeta de la mesa|pestañas/);
+  const capitana = de('capitan-primer-dia');
+  assert.match(capitana, /\| con una mesa abierta, «Turno» \| Turno \| el detalle de la mesa \|/);
+  assert.doesNotMatch(capitana, /servida \||Entraron 2 de 4/);
+  const duena = de('duena-sin-tecnologia');
+  assert.match(duena, /\| la misma llave \| Entraron 2 de 4 \|/);
+  assert.doesNotMatch(duena, /servida \||pestañas/);
+  assert.throws(() => de('mesero-distraido'), /No hay nada repetido para mesero-distraido/);
+});
+
+// @ac AC-46.8
+test('lo que costarían los demás sólo lo dice la corrida en que no se habían corrido', () => {
+  assert.doesNotMatch(redacta(), /otros cuatro/);
+  assert.match(redacta(CORRIDA, { ...JUICIO, otrosSinCorrer: true }), /Lo que costarían los otros cuatro \(supuesto\)/);
 });

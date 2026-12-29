@@ -1,4 +1,5 @@
 {
+  "otrosSinCorrer": true,
   "titulo": "el mesero distraído",
   "sinRevisar": {
     "que": "La causa: hablando con la API de verdad, el CLI manda tras la primera petición sólo lo nuevo («Message Threads») y esas peticiones no traen ni el encargo ni las acciones. Con la API de mentira de las pruebas ese modo se apaga solo, por eso no se vio antes de correr.",

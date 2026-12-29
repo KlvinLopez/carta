@@ -1,0 +1,27 @@
+{
+  "repeticion": "../2026-12-29-visitantes-repeticion.json",
+  "enLaBase": "el 29 de diciembre, en la base de esa corrida: el guacamole de la casa quedó en $155.00 (estaba en $145.00) y las tostadas de atún, agotadas; en la mesa 3 no hubo llamadas y seguía abierta.",
+  "titulo": "la dueña que sabe poco de tecnología",
+  "sospechas": [
+    {
+      "titulo": "La mesa dice «2 comensales» y también «Entraron 1 de 4»",
+      "gravedad": "media",
+      "duda": 1,
+      "vio": "En Pedidos, la mesa 3 decía «2 comensales», «Entraron 1 de 4» y «0 min sin acciones». Lo anotó igual en las dos corridas.",
+      "supongo": "«Entraron 1 de 4» cuenta sólo la última llave que se dio, y dura los 3 minutos que ella vive. Con una llave por persona no cuadra con los comensales. Con la misma llave para los dos dice «2 de 4», que suena a que faltan otros dos.",
+      "repetir": "Dos personas con la misma llave y dos con una llave cada una. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale «Entraron 2 de 4» y «Entraron 1 de 4», las dos junto a «2 comensales».",
+      "pantalla": "lista de mesas de «Pedidos»"
+    }
+  ],
+  "observaciones": [
+    "La primera corrida se cortó sola: el programa `claude` le metió al visitante un recordatorio suyo («el usuario no sabe de ti hace rato») después de cinco pasos callados. Se apagó y se repitió; ésta es la repetición. En las dos hizo el mismo recorrido y tuvo la misma duda.",
+    "Subió el precio y marcó el platillo agotado sin una sola duda: 10 acciones desde que abrió la página.",
+    "Para saber qué estaban pidiendo tuvo que abrir la mesa: con varias ocupadas, serían varias."
+  ],
+  "limites": [
+    "Una corrida de un personaje: lo que no tropezó no está descartado.",
+    "La gente de la mesa es guion, sin modelo: sus tiempos y frases son los que se les escribieron, y van más rápido que una cena.",
+    "Es Chromium en la nube con ancho de teléfono, no un teléfono.",
+    "La herramienta no enseña lo que dura poco: espera a que acaben las animaciones antes de la captura. Un aviso de dos segundos nunca lo ve el visitante."
+  ]
+}

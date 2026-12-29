@@ -19,6 +19,10 @@ const RESPIRO_MS = 350;
 const PLAZO_ASENTAR_MS = 4000;
 /** El toque más largo que hace una persona esperando de una vez. */
 const ESPERA_MAXIMA_S = 20; // [supuesto]
+/** Cada cuánto se mira qué mensajes hay a la vista, y cuántos de los que duraron poco se cuentan de una vez. */
+const MIRAR_AVISOS_MS = 100; // [supuesto]
+const AVISOS_MAX = 5; // [supuesto]
+const LETRAS_DE_UN_AVISO = 160; // [supuesto]
 
 /** Cuando el teléfono suena: la app usa un oscilador, así que se cuenta lo que arranca. */
 const OIR = () => {
@@ -30,6 +34,46 @@ const OIR = () => {
     return arrancar.apply(this, a);
   };
 };
+
+/**
+ * Corre dentro de la página. Las capturas salen con la pantalla ya quieta, así que un aviso de dos segundos no queda en
+ * ninguna: esto anota cada mensaje (`status` o `alert`) en cuanto **se ve**. No cuenta lo que es sólo para el lector de
+ * pantalla (mide un píxel), lo transparente, lo que está fuera de la ventana ni lo que tiene otra cosa encima.
+ */
+const MIRAR_AVISOS = (cada) => {
+  const aLaVista = (raiz) => {
+    const trozos = [];
+    const nodos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    for (let nodo = nodos.nextNode(); nodo; nodo = nodos.nextNode()) {
+      const padre = nodo.parentElement;
+      const texto = nodo.textContent.trim();
+      if (!texto || !padre || getComputedStyle(padre).visibility === 'hidden') continue;
+      const caja = padre.getBoundingClientRect();
+      if (caja.width <= 1 || caja.height <= 1) continue;
+      let opacidad = 1;
+      for (let e = padre; e; e = e.parentElement) opacidad *= Number(getComputedStyle(e).opacity);
+      if (opacidad < 0.1) continue;
+      const rango = document.createRange();
+      rango.selectNodeContents(nodo);
+      const linea = rango.getClientRects()[0];
+      const encima = linea && document.elementFromPoint(linea.left + linea.width / 2, linea.top + linea.height / 2);
+      // Fuera de la ventana no hay nada en ese punto. Si no recibe toques, lo que hay es quien lo contiene.
+      if (!encima || !(encima.contains(padre) || padre.contains(encima))) continue;
+      trozos.push(texto);
+    }
+    return trozos.join(' ');
+  };
+  window.__avisosALaVista = () => [...document.querySelectorAll('[role="status"], [role="alert"]')].map(aLaVista).filter(Boolean);
+  let antes = new Set();
+  setInterval(() => {
+    const ahora = new Set(window.__avisosALaVista());
+    for (const texto of ahora) if (!antes.has(texto)) void window.__seLeyo?.(texto);
+    antes = ahora;
+  }, cada);
+};
+
+/** Lo que se guarda de un texto de la pantalla: sin secretos ni nada con forma de cifras o de código. */
+const tachado = (texto) => limpio(texto).replace(/\d{4}-?[A-Z0-9]{4}|(?:\d[\s·]?){4,}\d/g, '···');
 
 const entero = (v) => Number.isFinite(v) && Number.isInteger(Math.round(v));
 
@@ -51,6 +95,8 @@ export class Telefono {
     contexto.setDefaultTimeout(8000);
     await contexto.addInitScript(OIR);
     const telefono = new Telefono({ contexto, carpeta, mundo, letra, tope, puedeEnsenar, espera });
+    await contexto.exposeBinding('__seLeyo', (_origen, texto) => void telefono.leidos.push(String(texto)));
+    await contexto.addInitScript(MIRAR_AVISOS, MIRAR_AVISOS_MS);
     contexto.on('page', (p) => void telefono.#preparar(p));
     telefono.principal = await contexto.newPage();
     await telefono.#preparar(telefono.principal);
@@ -68,6 +114,8 @@ export class Telefono {
     this.preparadas = new WeakSet();
     this.cdp = new WeakMap();
     this.capturas = 0;
+    this.leidos = []; // lo que se vio aparecer desde la última captura
+    this.enLaCaptura = []; // los mensajes que se veían en ella
   }
 
   async #preparar(pagina) {
@@ -149,7 +197,7 @@ export class Telefono {
   /** Para quien revisa (nunca para el visitante): cómo se llama la pantalla que hay delante. */
   async nombreDePantalla() {
     try {
-      return limpio(
+      return tachado(
         await this.pagina.evaluate(() => {
           const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
           const rotulo = (e) => e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent;
@@ -158,7 +206,7 @@ export class Telefono {
           if (dialogo) return `hoja «${(rotulo(dialogo) ?? '').trim()}» sobre «${titulo.trim()}»`;
           return `«${titulo.trim()}»`;
         }),
-      ).replace(/\d{4}-?[A-Z0-9]{4}|(?:\d[\s·]?){4,}\d/g, '···');
+      );
     } catch {
       return '(sin pantalla)';
     }
@@ -188,6 +236,24 @@ export class Telefono {
     }
   }
 
+  /**
+   * Los mensajes que se vieron desde la captura anterior y en ésta ya no están: quien tiene el teléfono sí los leyó.
+   * El que sigue a la vista ya va en la captura, y «(5 s)» y «(4 s)» son el mismo mensaje.
+   */
+  async #loQueDuroPoco() {
+    let ahora = [];
+    try {
+      ahora = await this.pagina.evaluate(() => window.__avisosALaVista?.() ?? []);
+    } catch {
+      // navegando
+    }
+    const sinNumeros = (t) => t.replace(/\d+/g, '#');
+    const yaEnCaptura = new Set([...this.enLaCaptura, ...ahora].map(sinNumeros));
+    this.enLaCaptura = ahora;
+    const idos = new Map(this.leidos.splice(0).filter((t) => !yaEnCaptura.has(sinNumeros(t))).map((t) => [sinNumeros(t), t]));
+    return [...idos.values()].slice(-AVISOS_MAX).map((t) => tachado(t).slice(0, LETRAS_DE_UN_AVISO));
+  }
+
   /** Lo común a toda acción que mira o toca: cuenta el paso, hace, deja asentar y devuelve lo que se ve y se oye. */
   async #accion(nombre, datos, hacer) {
     if (this.fin) return { texto: 'Ya terminaste.' };
@@ -198,6 +264,8 @@ export class Telefono {
     this.pasos += 1;
     const paso = this.pasos;
     const antes = await this.nombreDePantalla();
+    // Lo que pasó mientras se montaba su mundo, antes de que mirara el teléfono por primera vez, no lo vio.
+    if (paso === 1) this.leidos.length = 0;
     const enElPin = nombre === 'tocar' && (await this.#hayTecladoDelPin());
     let nota = '';
     try {
@@ -213,11 +281,12 @@ export class Telefono {
     } catch {
       nota = `${nota} La pantalla no se ve ahora; vuelve a mirar.`.trim();
     }
+    const unMomento = await this.#loQueDuroPoco();
     const captura = await this.guardarCaptura(`paso-${String(paso).padStart(2, '0')}`);
     const avisos = [];
     if (this.tope - this.pasos === 10) avisos.push('(Se te acaba el turno: te quedan 10 acciones.)');
-    this.registro.push({ paso, accion: nombre, ...(enElPin ? { sinCoordenadas: 'teclado del PIN' } : datos), pantalla: antes, queda: await this.nombreDePantalla(), nota, oido, captura });
-    const texto = [nota, ...oido.map((l) => (l.startsWith('«') ? `Oyes: ${l}` : l)), ...avisos].filter(Boolean).join('\n');
+    this.registro.push({ paso, accion: nombre, ...(enElPin ? { sinCoordenadas: 'teclado del PIN' } : datos), pantalla: antes, queda: await this.nombreDePantalla(), nota, ...(unMomento.length > 0 ? { unMomento } : {}), oido, captura });
+    const texto = [nota, ...unMomento.map((l) => `Un momento se leyó: «${l}»`), ...oido.map((l) => (l.startsWith('«') ? `Oyes: ${l}` : l)), ...avisos].filter(Boolean).join('\n');
     return { texto, imagen };
   }
 

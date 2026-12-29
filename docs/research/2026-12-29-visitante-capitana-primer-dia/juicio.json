@@ -1,0 +1,43 @@
+{
+  "repeticion": "../2026-12-29-visitantes-repeticion.json",
+  "titulo": "la capitana en su primer día",
+  "sospechas": [
+    {
+      "titulo": "Con una mesa abierta, tocar «Turno» no cambia la pantalla",
+      "gravedad": "media",
+      "duda": 2,
+      "vio": "Dentro de la mesa 5 tocó «Turno»: el botón se marcó y la pantalla siguió en la mesa. Al tocar «← Mesas» apareció el turno.",
+      "supongo": "Es un fallo: la pestaña cambia un estado y no la dirección, y con una mesa abierta la dirección manda. «Mesas» tampoco sale de la mesa.",
+      "repetir": "Con una mesa abierta, tocar «Turno», «Mesas» y «← Mesas». Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual; desde la lista de mesas las dos funcionan.",
+      "pantalla": "detalle de la mesa, con las pestañas de la capitana"
+    },
+    {
+      "titulo": "No sabe si la app avisa cuando la comida está lista ni quién marca «Servida»",
+      "gravedad": "media",
+      "duda": 1,
+      "vio": "Con la comanda «En cocina» dudó si le avisarían y si «Servida» la tocaba ella. La marcó suponiendo que ya la había llevado.",
+      "supongo": "No hay pantalla de cocina, así que nadie avisa. «Servida» se lee como un estado y no como algo que toca quien lleva los platos. Al mesero del primer informe le pasó lo mismo: van dos de dos.",
+      "repetir": "No hace falta: es lo que la app hace hoy. Si se entiende, lo dice un mesero de verdad.",
+      "pantalla": "la comanda, en el detalle de la mesa"
+    },
+    {
+      "titulo": "El turno no dice cuánto se cobró",
+      "gravedad": "baja",
+      "duda": 3,
+      "vio": "Buscó en «Turno de hoy» los $555 que cobró y las propinas.",
+      "supongo": "No es un fallo: el resumen del turno (US-26) cuenta comandas, mesas, llamadas y tiempos, no dinero.",
+      "repetir": "No hace falta.",
+      "pantalla": "«Turno de hoy»"
+    }
+  ],
+  "observaciones": [
+    "Hizo sola el ciclo entero, de dar la entrada a dejar la mesa limpia, en 36 acciones.",
+    "Con la llamada de la mesa no se perdió, pero tuvo que subir a buscarla: es la primera sospecha del informe del mesero."
+  ],
+  "limites": [
+    "Una corrida de un personaje: lo que no tropezó no está descartado.",
+    "La gente de la mesa es guion, sin modelo: sus tiempos y frases son los que se les escribieron, y van más rápido que una cena.",
+    "Es Chromium en la nube con ancho de teléfono, no un teléfono.",
+    "La herramienta no enseña lo que dura poco: espera a que acaben las animaciones antes de la captura. Un aviso de dos segundos nunca lo ve el visitante."
+  ]
+}

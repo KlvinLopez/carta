@@ -1,0 +1,52 @@
+{
+  "repeticion": "../2026-12-29-visitantes-repeticion.json",
+  "enLaBase": "el 29 de diciembre, en la base de esa corrida: 1 llamada atendida y la mesa liberada.",
+  "titulo": "el comensal con prisa",
+  "sospechas": [
+    {
+      "titulo": "«0 de 1 listos» sigue ahí con el pedido ya enviado, y también servido",
+      "gravedad": "media",
+      "supongo": "El contador cuenta órdenes confirmadas que todavía no salen: al salir la ronda vuelve a 0, y con una sola persona nunca pasa de 0. Se lee «lo tuyo no está listo». Calvin ya lo vio en la primera mesa real (15 de diciembre) y en B1 dejó el contador sólo mientras piden; se corrigió en la app del personal, no en el teléfono de quien come.",
+      "repetir": "Con una y con dos personas, mirar «Mi orden» en cada fase. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual: «0 de 1» y «0 de 2» con la ronda enviada, en preparación y servida.",
+      "pantalla": "hoja «Mi orden»",
+      "duda": 2,
+      "vio": "Con el pedido ya enviado, arriba decía «0 de 1 listos». No supo si su platillo no estaba listo o si faltaba que alguien confirmara. «C1» tampoco le dijo nada."
+    },
+    {
+      "titulo": "Al cerrar la cuenta no dice cómo se paga",
+      "gravedad": "media",
+      "supongo": "AC-37.10 pide una vista «para enseñar al mesero», y así se llama para el lector de pantalla, pero a la vista sólo dice «Cerraste tu cuenta.». Quien no lo sabe duda entre esperar, ir a la caja o tocar «Ya pagué» sin haber pagado. Los dos comensales lo anotaron por separado y los dos llamaron al mesero.",
+      "repetir": "Cerrar la cuenta y leer lo que queda a la vista. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual: ningún texto dice quién cobra ni cómo.",
+      "pantalla": "hoja «Mi cuenta»",
+      "duda": 3,
+      "vio": "Cerró la cuenta, no supo si pagar ahí, en la caja o esperar, y llamó al mesero."
+    },
+    {
+      "titulo": "Agregó el platillo y no vio qué había pasado",
+      "gravedad": "baja",
+      "paso": 5,
+      "vio": "Al terminar dijo que «después de agregar el platillo no quedaba claro qué había pasado».",
+      "supongo": "Descartada en su mayor parte: Carta dice «Agregado a tu orden» unos dos segundos y la herramienta no se lo enseñó. Lo que sí es de Carta: al irse el aviso queda un hueco, y nada a la vista dice que ya hay algo en la orden.",
+      "repetir": "Agregar un platillo y mirar el pie hasta que se vaya el aviso. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`.",
+      "pantalla": "el platillo"
+    },
+    {
+      "titulo": "Sin las seis cifras no puede llamar a nadie desde el teléfono",
+      "gravedad": "baja",
+      "duda": 1,
+      "vio": "Quiso unirse, no tenía el número y no encontró un botón para llamar al mesero.",
+      "supongo": "No es un fallo: es la decisión A14, nada que llegue de fuera de la mesa llega a una persona. La hoja ya dice a quién pedírselo.",
+      "repetir": "No hace falta.",
+      "pantalla": "hoja «Unirme a la mesa»"
+    }
+  ],
+  "observaciones": [
+    "Armó su pedido antes de tener el número y no lo perdió: al entrar a la mesa subió con él."
+  ],
+  "limites": [
+    "Una corrida de un personaje: lo que no tropezó no está descartado.",
+    "La gente de la mesa es guion, sin modelo: sus tiempos y frases son los que se les escribieron, y van más rápido que una cena.",
+    "Es Chromium en la nube con ancho de teléfono, no un teléfono.",
+    "La herramienta no enseña lo que dura poco: espera a que acaben las animaciones antes de la captura. Un aviso de dos segundos nunca lo ve el visitante."
+  ]
+}
