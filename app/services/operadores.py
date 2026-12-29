@@ -6,8 +6,8 @@
 - Un operador ve sólo los restaurantes donde tiene una fila **activa** en
   `operador_restaurante` y el restaurante está activo (AC-15.2); cualquier otro es «no
   existe» para él (AC-15.3), y quien llama responde 404.
-- `crear_restaurante` crea el restaurante y al operador como `propietario` en una sola
-  transacción, con un `slug` único: el pedido (409 si ya existe) o uno derivado del nombre
+- `crear_restaurante` crea el restaurante, al operador como `propietario` y, si aceptó los
+  términos, su aceptación (T-4.116) en una sola transacción, con un `slug` único: el pedido (409 si ya existe) o uno derivado del nombre
   (`la-querencia`, `la-querencia-2`, ...). Una cuenta crea a lo sumo
   `MAX_RESTAURANTES_POR_CUENTA` (T-4.1, [supuesto] en `Settings`), contados con la fila del
   `usuario` bloqueada: dos altas a la vez no se cuelan. Cuentan todos los que creó (filas
@@ -21,7 +21,7 @@ import secrets
 import unicodedata
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import Select, String, cast, func, or_, select
@@ -31,11 +31,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
+from app.db.models import (
+    AceptacionTerminos,
+    OperadorRestaurante,
+    Platillo,
+    Restaurante,
+    RolOperador,
+    Usuario,
+)
 from app.schemas.restaurante import SLUGS_RESERVADOS
 from app.services import fotos_sin_uso, sin_movimiento
 from app.services.orden import es_interbloqueo
 from app.services.permisos import ROLES_DUENO
+
+if TYPE_CHECKING:
+    from app.services.aceptaciones import Terminos
 
 # Renovar `ultimo_login` en cada petición sería una escritura por petición.
 INTERVALO_ULTIMO_LOGIN = timedelta(hours=1)
@@ -204,10 +214,15 @@ async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) ->
 
 
 async def crear_restaurante(
-    sesion: AsyncSession, usuario: Usuario, datos: dict[str, Any]
+    sesion: AsyncSession,
+    usuario: Usuario,
+    datos: dict[str, Any],
+    *,
+    acepta: Terminos | None = None,
 ) -> Restaurante:
     """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe;
-    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`."""
+    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`. Con `acepta`, además
+    la aceptación de esos términos: quedan las tres filas o ninguna (AC-49.17)."""
     await exigir_cupo_de_restaurantes(sesion, usuario.id)
     pedido: str | None = datos.pop("slug", None)
     for intento in range(INTENTOS_SLUG):
@@ -229,6 +244,15 @@ async def crear_restaurante(
                         rol=RolOperador.propietario,
                     )
                 )
+                if acepta is not None:
+                    sesion.add(
+                        AceptacionTerminos(
+                            restaurante_id=restaurante.id,
+                            usuario_id=usuario.id,
+                            version=acepta.version,
+                            huella=acepta.huella,
+                        )
+                    )
                 await sesion.flush()
         except IntegrityError as error:
             if not _es_slug_repetido(error):

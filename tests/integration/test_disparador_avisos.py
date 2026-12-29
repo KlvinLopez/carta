@@ -100,6 +100,9 @@ EXCEPCIONES = {
         "ninguna línea la lee (T-4.47): lo que las cierra es `restaurante.activo`, que sí avisa y "
         "cambia en la misma transacción"
     ),
+    "aceptacion_terminos": (
+        "ninguna línea la lee (T-4.116, ADR-027 §6): el panel la recibe con su restaurante"
+    ),
 }
 
 
