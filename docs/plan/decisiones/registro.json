@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: hay una pregunta nueva, sin prisa, sobre la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado_texto": "29 de diciembre de 2026: hay dos preguntas, las dos sin prisa: si cada publicación anota qué versión salió (B62) y la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -349,9 +349,83 @@
       "archivo": "frontend/src/personal/Mesas.tsx",
       "contiene": "`Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}`"
     },
-    {"tarjeta": "B61", "archivo": "frontend/src/compartido/base.css", "contiene": "text-size-adjust: 100%"}
+    {"tarjeta": "B61", "archivo": "frontend/src/compartido/base.css", "contiene": "text-size-adjust: 100%"},
+    {
+      "tarjeta": "B62",
+      "archivo": ".github/workflows/publicar.yml",
+      "contiene": "gh workflow run deploy.yml --ref master"
+    }
   ],
   "tarjetas": [
+    {
+      "id": "B62", "seccion": "decidir", "grupo": "datos",
+      "corto": "Qué versión se publicó",
+      "titulo": "¿Dejo que cada publicación de Carta anote en GitHub qué versión exacta salió?",
+      "cuando": "Sin prisa: antes de publicar los textos legales",
+      "escena": {
+        "titulo": "Un cambio de los términos que nadie vio",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "En febrero algo sale mal y regresas a la versión anterior de Carta."},
+          {
+            "a": "carta",
+            "como": "GitHub",
+            "t": "Anota lo último que hay en el repositorio, no la versión que pusiste. Ahí ya estaban unos términos nuevos.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "La revisión de los 30 días",
+            "t": "En marzo cree que esos términos ya estuvieron a la vista un mes y los deja salir.",
+            "tipo": "alerta"
+          },
+          {"a": "dueno", "como": "Doña Lupe", "t": "Se encuentra con términos nuevos sin que nadie le avisara antes."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que lee la revisión de los 30 días",
+          "columnas": ["Hoy", "Con el cambio"],
+          "filas": [
+            [
+              "Publicas una versión nueva",
+              "Lo último del repositorio, que casi siempre es lo mismo",
+              "La versión que salió"
+            ],
+            [
+              "Regresas a una anterior",
+              "Lo último del repositorio, que no es lo que quedó puesto",
+              "La versión que quedó puesta"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Ya aprobaste que la publicación revise los 30 días de un cambio de términos. La revisión de seguridad encontró que, tal como quedó, lee un dato equivocado.",
+        "El arreglo es un renglón en el flujo que publica a producción. No cambia qué se publica ni cuándo, y tu aprobación se sigue pidiendo igual.",
+        "Lo único que verías distinto: en GitHub, el enlace de cada publicación termina con el código de la versión. Abre la misma página de siempre.",
+        "No detiene la v0.3.0. Hoy no hay ningún texto legal publicado, así que no ha pasado nada."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, que lo anote",
+          "rec": true,
+          "efectos": [
+            "La revisión de los 30 días lee siempre la versión de verdad.",
+            "Entra después de la v0.3.0, con los textos legales."
+          ]
+        },
+        {
+          "t": "No, que lo cuide una persona",
+          "efectos": [
+            "El flujo que publica no se toca.",
+            "Antes de cambiar los términos, alguien tiene que comprobar a mano desde cuándo están a la vista. Si se le olvida, nada lo detiene."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "scripts/guarda_plazos_legales.py y .github/workflows/deploy.yml (rama agente/integracion-tras-v0.3.0); .github/workflows/publicar.yml, que lanza el despliegue sobre master; GitHub, historial del Environment produccion leído el 29 de diciembre de 2026: 3 de sus 4 despliegues quedaron anotados sobre master"
+    },
     {
       "id": "B61", "seccion": "decidir", "grupo": "detalles",
       "corto": "La letra grande del teléfono",
