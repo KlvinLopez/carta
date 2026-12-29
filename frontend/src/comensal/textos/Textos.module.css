@@ -13,19 +13,16 @@
   color: var(--vino);
   text-underline-offset: 2px;
 }
-/* 44 px de alto para el dedo sin mover los renglones: arriba, menos que el hueco con las casillas. */
-.renglones a,
-.aviso a {
+/* 44 px de alto para el dedo sin mover los renglones. No los pone `.amplio` de `TextoLegal.module.css`, que crece igual por
+   los dos lados: con el teclado abierto taparía el pie de las casillas. Su relleno se quita aquí, o las dos áreas se suman. */
+.renglones a {
   position: relative;
+  padding: 0;
 }
-.renglones a::after,
-.aviso a::after {
+.renglones a::after {
   content: '';
   position: absolute;
   inset: -6px 0 -18px;
-}
-.aviso a::after {
-  inset: -12px 0;
 }
 
 .aviso {

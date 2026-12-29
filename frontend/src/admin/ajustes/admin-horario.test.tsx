@@ -25,7 +25,8 @@ const CON_VIERNES: HorarioRestaurante = {
 
 function Anfitrion({ sim, inicial }: { sim: AjustesSimulado; inicial: Restaurante }) {
   const [restaurante, setRestaurante] = useState(inicial);
-  return <PantallaAjustesConServicio servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />;
+  return <PantallaAjustesConServicio
+      avisoEquipo={null} servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />;
 }
 function montar(horario: HorarioRestaurante = SIN_HORARIO) {
   const restaurante = { ...restauranteSemilla, horario };
