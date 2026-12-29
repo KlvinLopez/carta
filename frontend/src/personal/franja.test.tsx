@@ -1,4 +1,4 @@
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
@@ -180,7 +180,8 @@ describe('la franja que dice qué mesa llama', () => {
   // @ac AC-14.2
   it('la llamada de la mesa abierta que el detalle todavía no trae también se dice', async () => {
     const { op } = await montarMesa(2, dos);
-    op.fallarSiguiente('mesa', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x'));
+    // Con `Retry-After`, la lectura no se repite sola antes del toque.
+    op.fallarSiguiente('mesa', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x', {}, null, 60));
     op.crearLlamada(2);
     await avanzar(500);
     expect(franja()).not.toBeInTheDocument(); // el detalle puede venir en camino
@@ -373,5 +374,358 @@ describe('el pedido sin atender va primero', () => {
     await avanzar(1000);
     // Lo de media pantalla bajó 100 px por el pedido nuevo: la página baja lo mismo.
     expect(correr.mock.calls).toEqual([[0, 100]]);
+  });
+});
+
+/** jsdom no coloca nada: cada bloque mide 100 px y va uno tras otro; con la franja puesta todo baja 65 px. */
+function pantallaQueMide({ desplaza }: { desplaza: boolean }) {
+  let corrido = 0;
+  vi.stubGlobal('scrollBy', (_x: number, y: number) => {
+    if (desplaza) corrido += y;
+  });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const i = this.matches('[data-franja]') || this.matches('[data-bajo-franja]') ? -2 : [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
+    const alto = i === -1 ? 0 : 100;
+    const top = i === -1 ? 0 : (i === -2 ? 0 : 200 + i * 100) + (franja() ? 65 : 0) - corrido;
+    return { top, bottom: top + alto, height: alto, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => null } as DOMRect;
+  });
+}
+
+const tocar = (u: Awaited<ReturnType<typeof montar>>['u'], nombre: string) => u.click(screen.getByRole('button', { name: nombre }));
+const comanda = (n: number) => within(screen.getByRole('region', { name: `Comanda ${n}` }));
+const gente = (o: OpSimulado) => {
+  o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }]);
+  o.abrirMesa(3, [{ alias: 'Carla' }]);
+  o.abrirMesa(4, [{ alias: 'Dora' }]);
+};
+const sinRed = (op: OpSimulado, metodo: 'mesas' | 'mesa', veces = 40) => {
+  for (let i = 0; i < veces; i++) op.fallarSiguiente(metodo, new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+};
+
+describe('un toque que iba a otra cosa no hace nada', () => {
+  /** Dos pedidos sin atender en la mesa 2, ya quietos: el detalle tarda en pintarlos y lo recién llegado no responde. */
+  async function dosPedidos() {
+    const r = await montarMesa(2, gente);
+    r.op.crearComanda(2, undefined, 10, false);
+    r.op.crearComanda(2, undefined, 5);
+    // En dos tiempos: React pinta al salir de cada espera, y lo recién llegado no responde.
+    await avanzar(1000);
+    await avanzar(1000);
+    return r;
+  }
+  const estados = (op: OpSimulado) => op.comandas.map((c) => c.estado);
+
+  // @ac AC-13.7
+  it('un doble toque en «Atender» no atiende el pedido que sube', async () => {
+    const { op, u } = await dosPedidos();
+    await u.click(comanda(1).getByRole('button', { name: 'Atender' }));
+    await avanzar(250);
+    expect(estados(op)).toEqual(['atendida', 'abierta']); // el primer toque sí contó
+    await u.click(comanda(2).getByRole('button', { name: 'Atender' }));
+    await avanzar(1000);
+    expect(estados(op)).toEqual(['atendida', 'abierta']);
+    await u.click(comanda(2).getByRole('button', { name: 'Atender' }));
+    await avanzar(100);
+    expect(estados(op)).toEqual(['atendida', 'atendida']);
+  });
+
+  // @ac AC-13.7
+  it('atendido el primero desde otro teléfono, un toque justo después no atiende el segundo', async () => {
+    const { op, u } = await dosPedidos();
+    await act(() => op.servicio.atenderComanda(op.comandas[0]!.id).then(() => undefined));
+    // Justo cuando la pantalla lo pinta.
+    for (let i = 0; i < 100 && !comanda(1).queryByRole('button', { name: 'Servida' }); i++) await avanzar(20);
+    await avanzar(100);
+    await u.click(comanda(2).getByRole('button', { name: 'Atender' }));
+    await avanzar(1000);
+    expect(estados(op)).toEqual(['atendida', 'abierta']);
+  });
+
+  // @ac AC-13.7
+  it('un doble toque en el «Atender» de la llamada no atiende el pedido', async () => {
+    const { op, u } = await montarMesa(2, gente);
+    op.crearComanda(2, undefined, 5, false);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    await avanzar(1000);
+    await u.click(within(screen.getByText('La mesa llama').closest('section')!).getByRole('button', { name: 'Atender' }));
+    await avanzar(250);
+    expect(screen.queryByText('La mesa llama')).not.toBeInTheDocument(); // el primer toque sí contó
+    await u.click(comanda(1).getByRole('button', { name: 'Atender' }));
+    await avanzar(1000);
+    expect(estados(op)).toEqual(['abierta']);
+  });
+
+  // @ac AC-14.2
+  it('la franja que aparece en una mesa que cabe entera no deja que el toque caiga en otro botón, tampoco arriba', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    await avanzar(100);
+    expect(franja()).toBeInTheDocument();
+    await tocar(u, 'Liberar la mesa');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await tocar(u, 'Agotado');
+    expect(titulo(3)).toBeInTheDocument();
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await tocar(u, 'Liberar la mesa');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('al abrir una mesa, la franja que entra con la pantalla no apaga sus botones', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montar({ preparar: gente });
+    op.crearLlamada(2);
+    await avanzar(1000);
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    expect(franja()).toBeInTheDocument();
+    await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('cuando la franja se va y lo de abajo sube, tampoco', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    const { id } = op.crearLlamada(2);
+    await avanzar(2000);
+    await act(() => op.servicio.atenderLlamada(id).then(() => undefined));
+    await avanzar(100);
+    expect(franja()).not.toBeInTheDocument();
+    await tocar(u, 'Liberar la mesa');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('en «Turno», sin ningún bloque marcado, basta con que baje el encabezado', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montar({ preparar: gente, rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: 'Turno' }));
+    await avanzar(1000);
+    op.crearLlamada(2);
+    await avanzar(100);
+    expect(franja()).toBeInTheDocument();
+    await tocar(u, 'Cambiar de persona');
+    expect(screen.queryByRole('button', { name: /^Entrar como/ })).not.toBeInTheDocument();
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await tocar(u, 'Cambiar de persona');
+    expect((await screen.findAllByRole('button', { name: /^Entrar como / })).length).toBeGreaterThan(0);
+  });
+
+  // @ac AC-14.2
+  it('si el desplazamiento repone lo que se movió, el toque cuenta', async () => {
+    pantallaQueMide({ desplaza: true });
+    const { op, u } = await montarMesa(3, gente);
+    op.crearLlamada(2);
+    await avanzar(100);
+    await tocar(u, 'Liberar la mesa');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('lo que está en una hoja abierta no se movió: su botón responde', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    await tocar(u, 'Cerrar todas las cuentas');
+    op.crearLlamada(2);
+    await avanzar(100);
+    expect(franja()).toBeInTheDocument();
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, cerrar' }));
+    await avanzar(100);
+    expect(op.cuantas('cerrarCuentasMesa')).toBe(1);
+  });
+
+  // @ac AC-13.7
+  it.each([
+    ['Dudas', 'Todo bien', (o: OpSimulado) => o.dudar(2, 'Beto')],
+    ['Recordatorio', 'Todo bien con la mesa', (o: OpSimulado) => o.ultimaAccion(2, 35)],
+    ['Sin movimiento', 'Todo bien', (o: OpSimulado) => o.ultimaAccion(2, 100)],
+  ])('%s: recién movida, su «%s» no atiende el toque', async (_tarjeta, boton, preparar) => {
+    const { op, u } = await montarMesa(2, (o) => {
+      gente(o);
+      preparar(o);
+    });
+    await avanzar(1000);
+    op.crearLlamada(2);
+    await avanzar(100);
+    await tocar(u, boton);
+    expect(op.cuantas('todoBien')).toBe(0);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await tocar(u, boton);
+    expect(op.cuantas('todoBien')).toBe(1);
+  });
+
+  // @ac AC-13.7
+  it('una tarjeta que sale sola, por lo que hizo otra persona, tampoco deja que el toque caiga en lo que movió', async () => {
+    const { op, u } = await montarMesa(2, gente);
+    await avanzar(1000);
+    op.dudar(2, 'Beto');
+    await act(async () => op.linea.latir(op.etagMesas()));
+    await avanzar(100);
+    expect(screen.getByRole('region', { name: 'Dudas de la mesa' })).toBeInTheDocument();
+    await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('lo que se mueve por una acción propia no apaga la página: el encabezado sigue respondiendo', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    await tocar(u, 'Cerrar todas las cuentas');
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, cerrar' }));
+    await avanzar(100);
+    expect(op.cuantas('cerrarCuentasMesa')).toBe(1);
+    await tocar(u, 'Agotado');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-13.7
+  it('la tarjeta de la mesa marcada también es un bloque que se mueve', async () => {
+    await montarMesa(2, (o) => {
+      gente(o);
+      o.marcar(2);
+    });
+    expect(screen.getByText('Marcada: no había nadie').closest('[data-ancla]')).not.toBeNull();
+  });
+});
+
+describe('la franja no calla ni dice de más', () => {
+  // @ac AC-14.2
+  it('con el detalle sin pintar, dice también lo de la mesa abierta', async () => {
+    const { op, u } = await montar({ preparar: gente });
+    sinRed(op, 'mesa');
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    op.crearComanda(2, undefined, 9, false);
+    op.crearLlamada(4);
+    await avanzar(500);
+    expect(dice()).toBe('La mesa 4 llama · Ver');
+    await avanzar(ESPERA_DEL_DETALLE_MS);
+    expect(dice()).toBe('La mesa 2 mandó su pedido y hay 1 más · Ver');
+  });
+
+  // @ac AC-14.2
+  it('lo que se acaba de atender no se vuelve a decir aunque el piso no llegue', async () => {
+    const { op, u } = await montarMesa(2, gente);
+    op.crearComanda(2);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    await avanzar(1000);
+    sinRed(op, 'mesas');
+    await u.click(comanda(1).getByRole('button', { name: 'Atender' }));
+    await avanzar(1000);
+    await u.click(within(screen.getByText('La mesa llama').closest('section')!).getByRole('button', { name: 'Atender' }));
+    await avanzar(ESPERA_DEL_DETALLE_MS + 500);
+    expect(franja()).not.toBeInTheDocument();
+    await tocar(u, '← Mesas');
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await avanzar(ESPERA_DEL_DETALLE_MS);
+    expect(franja()).not.toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('tocarla cuando el detalle no lo trae sube al principio y vuelve a pedir la mesa', async () => {
+    const subir = vi.fn();
+    vi.stubGlobal('scrollTo', subir);
+    const { op } = await montarMesa(2, gente);
+    // Con `Retry-After`, la lectura no se repite sola antes del toque.
+    op.fallarSiguiente('mesa', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x', {}, null, 60));
+    op.crearLlamada(2);
+    await avanzar(100);
+    await avanzar(ESPERA_DEL_DETALLE_MS);
+    expect(screen.queryByText('La mesa llama')).not.toBeInTheDocument();
+    await avanzar(ESPERA_TRAS_MOVERSE_MS); // recién aparecida no atiende
+    const antes = op.cuantas('mesa');
+    fireEvent.click(franja()!);
+    await avanzar(100);
+    expect(op.cuantas('mesa')).toBe(antes + 1);
+    expect(subir).toHaveBeenCalledWith(0, 0);
+    expect(document.activeElement).toBe(screen.getByText('La mesa llama').closest('section'));
+  });
+
+  // @ac AC-14.3
+  it('tras «Todo bien», no dice que la mesa sigue sin moverse aunque el piso no llegue', async () => {
+    const pantalla = pantallaQueSeVe();
+    pantalla.taparDeEntrada('estatus'); // se lee más abajo en la mesa: la franja lo dice estando en ella
+    const { op, u } = await montarMesa(2, (o) => {
+      dos(o);
+      o.cambiarSinMovimiento({ amarillo_min: 2, rojo_min: 40, revisar_min: 3, cerrar_primero_min: 40, sonidos: { amarillo: true, rojo: false, revisar: false, cerrar_primero: false } });
+      o.ultimaAccion(2, 0);
+      for (const n of [3, 4]) o.ultimaAccion(n, -60);
+    });
+    await pasar(op, 3);
+    expect(dice()).toMatch(/^La mesa 2 lleva/);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    sinRed(op, 'mesas');
+    await tocar(u, 'Todo bien');
+    await avanzar(1000);
+    expect(op.cuantas('todoBien')).toBe(1);
+    expect(franja()).not.toBeInTheDocument();
+  });
+
+  // @ac AC-14.3
+  it('la segunda zona que suena en la misma mesa se vuelve a decir', async () => {
+    const { op, u } = await montarMesa(3, (o) => {
+      dos(o);
+      o.cambiarSinMovimiento({ amarillo_min: 2, rojo_min: 4, revisar_min: 40, cerrar_primero_min: 40, sonidos: { amarillo: true, rojo: true, revisar: false, cerrar_primero: false } });
+      o.ultimaAccion(2, 0);
+      for (const n of [3, 4]) o.ultimaAccion(n, -60);
+    });
+    await pasar(op, 3);
+    await tocarFranja();
+    await u.click(screen.getByRole('button', { name: '← Mesas' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await avanzar(1000);
+    expect(franja()).not.toBeInTheDocument();
+    await pasar(op, 2);
+    expect(dice()).toMatch(/^La mesa 2 lleva \d+ min sin moverse · Ver$/);
+  });
+});
+
+describe('quien no ve la pantalla', () => {
+  // @ac AC-14.2
+  it('de dos avisos que llegan juntos, el segundo se anuncia cuando pasa a ser el que se ve', async () => {
+    const { op } = await montarMesa(3, gente);
+    op.crearComanda(4, undefined, 5, false);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    expect(anuncio()).toBe('La mesa 4 mandó su pedido');
+    await act(() => op.servicio.atenderComanda(op.comandas[0]!.id).then(() => undefined));
+    await avanzar(1000);
+    expect(anuncio()).toBe('La mesa 2 llama');
+  });
+
+  // @ac AC-14.2
+  it('si el foco estaba en la franja y otra persona atiende, no queda en el aire', async () => {
+    const { op } = await montarMesa(3, gente);
+    const { id } = op.crearLlamada(2);
+    await avanzar(1000);
+    franja()!.focus();
+    await act(() => op.servicio.atenderLlamada(id).then(() => undefined));
+    await avanzar(1000);
+    expect(franja()).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(titulo(3));
+  });
+
+  // @ac AC-14.2
+  it('la región que anuncia queda fuera de lo que una hoja deja inerte', async () => {
+    await montarMesa(3, gente);
+    expect(screen.getByTestId('anuncio-franja').parentElement).toBe(document.body);
+  });
+});
+
+describe('un solo «Atender» fijo al pie', () => {
+  // @ac AC-13.7
+  it('el del pedido más viejo; el de los demás, al final de su tarjeta', async () => {
+    const { op } = await montarMesa(2, gente);
+    op.crearComanda(2, undefined, 10, false);
+    op.crearComanda(2, undefined, 5);
+    await avanzar(1000);
+    const fijo = (n: number) => comanda(n).getByRole('button', { name: 'Atender' }).closest('[data-fijo]');
+    expect(fijo(1)).not.toBeNull();
+    expect(fijo(2)).toBeNull();
   });
 });

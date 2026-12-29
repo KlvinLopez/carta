@@ -51,6 +51,7 @@ export interface ZonaSonada {
   sesionId: string | null;
   /** Desde cuándo corría la cuenta al sonar (`desdeUltimaAccion`). */
   desde: string;
+  zona: (typeof ZONAS)[number];
 }
 
 /**
@@ -67,7 +68,7 @@ function zonasAlcanzadas(mesas: readonly MesaOp[], ajustes: AjustesDelPiso, desd
       const minutos = ajustes[`${zona}_min`];
       if (!ajustes.sonidos?.[zona] || minutos == null) continue;
       const cruce = t + minutos * 60_000;
-      if (cruce > desde && cruce <= hasta) alcanzadas.push({ llave: `${mesa.id}|${mesa.sesion_id}|${base}|${zona}`, mesaId: mesa.id, sesionId: mesa.sesion_id ?? null, desde: base! });
+      if (cruce > desde && cruce <= hasta) alcanzadas.push({ llave: `${mesa.id}|${mesa.sesion_id}|${base}|${zona}`, mesaId: mesa.id, sesionId: mesa.sesion_id ?? null, desde: base!, zona });
     }
   }
   return alcanzadas;

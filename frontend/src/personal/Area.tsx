@@ -205,7 +205,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   return (
     <Pantalla>
       <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!esCapitan || pestana === 'mesas'} alIr={() => setPestana('mesas')} />
-      <header className={estilos.cabecera}>
+      <header className={estilos.cabecera} data-bajo-franja="">
         <div className={estilos.cabeceraFila}>
           <div className={estilos.quien}>
             <Avatar nombre={persona?.nombre ?? yo?.restaurante.nombre ?? 'Carta'} tamano="chico" />

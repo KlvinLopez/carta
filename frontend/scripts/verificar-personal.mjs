@@ -59,7 +59,10 @@
  *      pantalla abajo, la llamada de otra mesa sale en la franja sin mover lo que se está viendo, se toca y lleva a ella,
  *      y desde ahí la franja regresa al pedido (T-4.128, AC-13.7, AC-14.2);
  *   T. un pedido que entra mientras se va a tocar «Cerrar todas las cuentas» no mueve el botón (AC-14.2; Safari no ancla
- *      el desplazamiento solo, así que este paso en `MOTOR=webkit` es el que lo prueba).
+ *      el desplazamiento solo, así que este paso en `MOTOR=webkit` es el que lo prueba);
+ *   U. en una mesa que cabe entera, donde no hay qué desplazar: la franja aparece, o se va, y el toque que iba a «Liberar
+ *      la mesa» no cae en otro botón (AC-14.2);
+ *   V. un doble toque en «Atender» con dos pedidos sin atender no atiende el segundo, que sube bajo el dedo (AC-13.7).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -75,7 +78,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 20;
+const PASOS = 22;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -909,6 +912,77 @@ async function main() {
       await espera(500);
       const enSuSitio = Math.round(Math.abs((await cerrar.boundingBox()).y - boton.y));
       anotar('T. tres pedidos que entran seguidos no mueven el botón que se iba a tocar', enSuSitio <= 2, `se corrió ${enSuSitio} px`);
+
+      // U. Una persona en la mesa y una tableta alta: la página cabe entera y lo que la franja empuja no se puede desplazar.
+      await pagina.setViewportSize({ width: 390, height: 1400 });
+      const [mesaU, mesaV] = [servidor.mesas()[6], servidor.mesas()[4]];
+      const limpiar = async () => {
+        const piso = (await salon.http.pedir('GET', '/comandas')).datos;
+        for (const c of piso.comandas.filter((x) => x.estado === 'abierta')) await salon.http.pedir('POST', `/comandas/${c.id}/atender`);
+        for (const l of piso.llamadas) await salon.http.pedir('POST', `/llamadas/${l.id}/atender`);
+      };
+      await limpiar();
+      servidor.sql(`update sesion_grupal s set estado = 'cerrada', fin = now() from mesa m where m.id = s.mesa_id and m.numero in (${mesaU.numero}, ${mesaV.numero}) and s.estado <> 'cerrada'`);
+      const sola = await sentar(mesaU);
+      const lejos = await sentar(mesaV);
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(mesaU.numero).click();
+      const liberar = pagina.getByRole('button', { name: 'Liberar la mesa' });
+      await liberar.waitFor({ timeout: 8000 });
+      await espera(1000);
+      /** Lo que hay para desplazar: con menos que el alto de la franja, lo que ella empuja no se repone. */
+      const sobra = await pagina.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      const cabe = sobra < 40;
+      const centro = async (b) => {
+        const r = await b.boundingBox();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      };
+      /** Toca donde estaba el botón y dice qué hay ahora ahí y si algo se abrió. */
+      const tocarDondeEstaba = async ([x, y]) => {
+        const ahi = await pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', [x, y]);
+        await pagina.mouse.click(x, y);
+        await espera(400);
+        return { ahi, abrio: await pagina.getByRole('dialog').count() };
+      };
+      const antesDeLaFranja = await centro(liberar);
+      const llamo = await lejos.http.pedir('POST', '/llamar-mesero');
+      if (llamo.estado !== 201) throw new Error(`llamar al mesero: HTTP ${llamo.estado}`);
+      await franja.waitFor({ timeout: 8000 });
+      const alAparecer = await tocarDondeEstaba(antesDeLaFranja);
+      await espera(700);
+      const antesDeIrse = await centro(liberar);
+      await limpiar();
+      await franja.waitFor({ state: 'detached', timeout: 8000 });
+      const alIrse = await tocarDondeEstaba(antesDeIrse);
+      await espera(700);
+      await liberar.click();
+      const responde = await pagina.getByRole('dialog').waitFor({ timeout: 4000 }).then(() => true, () => false);
+      await pagina.keyboard.press('Escape');
+      anotar(
+        'U. en una mesa que cabe entera, la franja que aparece o se va no deja que el toque caiga en otro botón',
+        cabe && alAparecer.ahi !== 'Liberar la mesa' && alAparecer.abrio === 0 && alIrse.ahi !== 'Liberar la mesa' && alIrse.abrio === 0 && responde,
+        `sobran ${sobra} px; al aparecer había «${alAparecer.ahi}», abrió ${alAparecer.abrio}; al irse había «${alIrse.ahi}», abrió ${alIrse.abrio}; después responde ${responde}`,
+      );
+
+      // V. Dos rondas sin atender: el «Atender» fijo del segundo queda donde estaba el del primero.
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      await pagina.evaluate(() => window.scrollTo(0, 0));
+      for (let ronda = 0; ronda < 2; ronda++) {
+        for (const p of disponibles.slice(0, 12)) await sola.agregar(p.id); // más altas que la pantalla
+        await sola.confirmar();
+      }
+      await pagina.getByLabel('Comanda 2').waitFor({ timeout: 8000 });
+      // Lo que llega se pinta arriba sin mover lo que se veía: se sube a leerlo.
+      await pagina.evaluate(() => window.scrollTo(0, 0));
+      await espera(1000);
+      const primero = await centro(pagina.getByLabel('Comanda 1').getByRole('button', { name: 'Atender' }));
+      await pagina.mouse.click(...primero);
+      await espera(250);
+      const debajo = await pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', primero);
+      await pagina.mouse.click(...primero);
+      await espera(1500);
+      const sinAtender = (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
+      anotar('V. un doble toque en «Atender» no atiende el pedido que sube bajo el dedo', debajo === 'Atender' && sinAtender === 1, `debajo del segundo toque «${debajo}» en ${primero.map(Math.round)}, sin atender ${sinAtender}`);
       await pagina.setViewportSize({ width: 820, height: 1180 });
     }
   } catch (error) {

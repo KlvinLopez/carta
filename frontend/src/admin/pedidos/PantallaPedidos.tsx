@@ -72,7 +72,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
   }
   const encabezado = (
     <>
-      <header className={e.encabezado}>
+      <header className={e.encabezado} data-bajo-franja="">
         <p className={e.sobretitulo}>{nombre}</p>
         <h1 className={e.titulo}>Pedidos</h1>
       </header>

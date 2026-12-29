@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /** Lo que puede quedarse quieto: los bloques marcados de la mesa y las tarjetas de sus comensales. */
 const ANCLAS = '[data-ancla], [data-miembro]';
+/** El encabezado de la pantalla: no se sigue al desplazar, pero si la franja lo empuja un toque que iba ahí ya no cae donde iba. */
+const BAJO_LA_FRANJA = '[data-bajo-franja]';
+/** Lo que no se mueve con la página: las hojas (van en un portal) y la barra fija del panel. */
+const FIJO = '[data-hoja], nav[aria-label="Secciones del panel"]';
 
 /**
  * Lo que estaba a la vista se queda donde estaba aunque algo aparezca, se vaya o cambie de lugar encima (AC-14.2,
@@ -11,11 +15,29 @@ const ANCLAS = '[data-ancla], [data-miembro]';
  * Se toma el bloque que está bajo el dedo. Sin dedo, primero los que tienen los botones de la mesa y de las personas
  * (ahí se está por tocar) mientras no asomen apenas por abajo, y entre iguales el más cercano a media pantalla: lo que
  * llega se pinta encima de ellos, así que dos pedidos seguidos tampoco los mueven. Uno que cambió de `data-ancla` se movió a
- * propósito (la comanda atendida baja a su lugar) y no se sigue. Con la página hasta arriba y sin más qué desplazar
- * no hay cómo: ahí lo cubre ignorar los toques (`ESPERA_TRAS_MOVERSE_MS`).
+ * propósito (la comanda atendida baja a su lugar) y no se sigue.
+ *
+ * Con la página hasta arriba, o que cabe entera, no hay qué desplazar: si **la franja** aparece, se va o cambia de alto
+ * y después de intentarlo el bloque o el encabezado siguen corridos, **nada de la página atiende un toque** durante `ms`.
+ * Salvo el bloque que se mudó a propósito, que ya tiene su guarda en su botón. Lo que se mueve por el detalle de la mesa
+ * lo cubre `useRecienMovido`: aquí no, o la acción propia apagaría la página.
+ *
+ * `pantalla` dice qué se está viendo: la franja que entra junto con una pantalla nueva no movió nada a nadie.
  */
-export function useConservarVista(): void {
+export function useConservarVista(ms: number, pantalla: string): void {
   const dedo = useRef<number | null>(null);
+  const bloqueo = useRef<{ hasta: number; libres: Element[] }>({ hasta: 0, libres: [] });
+  useEffect(() => {
+    // En la captura del documento: antes que cualquier botón o enlace de la página.
+    const frenar = (e: Event) => {
+      const donde = e.target as Element;
+      if (Date.now() >= bloqueo.current.hasta || donde.closest(FIJO) || bloqueo.current.libres.some((n) => n.contains(donde))) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('click', frenar, true);
+    return () => document.removeEventListener('click', frenar, true);
+  }, []);
   useEffect(() => {
     const poner = (e: PointerEvent) => (dedo.current = e.clientY);
     const quitar = () => (dedo.current = null);
@@ -31,13 +53,29 @@ export function useConservarVista(): void {
 
   // Durante el render el documento todavía es el de antes del cambio: aquí se mide, y después de aplicarlo se repone.
   const antes = medir(dedo.current);
+  const encabezado = typeof document === 'undefined' ? null : document.querySelector(BAJO_LA_FRANJA);
+  const encabezadoEn = encabezado?.getBoundingClientRect().top ?? 0;
+  const franjaAntes = altoDeLaFranja();
+  const pintada = useRef<string | null>(null);
   useLayoutEffect(() => {
+    const otraPantalla = pintada.current !== pantalla;
+    pintada.current = pantalla;
     const quieto = antes.find((a) => a.nodo.isConnected && a.nodo.getAttribute('data-ancla') === a.marca);
-    if (!quieto) return;
-    const corrido = quieto.nodo.getBoundingClientRect().top - quieto.arriba;
-    if (Math.abs(corrido) >= 1) window.scrollBy(0, corrido);
+    const corrido = () => (quieto ? quieto.nodo.getBoundingClientRect().top - quieto.arriba : 0);
+    const falta = corrido();
+    if (Math.abs(falta) >= 1) window.scrollBy(0, falta);
+    if (otraPantalla || altoDeLaFranja() === franjaAntes) return;
+    // El encabezado sólo cuenta si no hubo que desplazar (una pantalla sin bloques que seguir): si se desplazó para dejar
+    // quieto el bloque, que el encabezado se haya ido es parte de eso.
+    const subio = Math.abs(falta) < 1 && encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
+    if (Math.abs(corrido()) < 1 && Math.abs(subio) < 1) return;
+    const libres = antes.filter((a) => a.nodo.getAttribute('data-ancla') !== a.marca).map((a) => a.nodo);
+    bloqueo.current = { hasta: Date.now() + ms, libres };
   });
 }
+
+/** `null` sin franja: aparecer o irse es cambiar de alto. */
+const altoDeLaFranja = () => (typeof document === 'undefined' ? null : (document.querySelector('[data-franja]')?.getBoundingClientRect().height ?? null));
 
 /** Los bloques a la vista, primero el que está más cerca del punto que se mira. */
 function medir(dedo: number | null): { nodo: Element; marca: string | null; arriba: number }[] {
@@ -46,6 +84,7 @@ function medir(dedo: number | null): { nodo: Element; marca: string | null; arri
   const punto = dedo ?? alto / 2;
   const vistos: { nodo: Element; marca: string | null; arriba: number; turno: number; lejos: number }[] = [];
   for (const nodo of document.querySelectorAll(ANCLAS)) {
+    if (nodo.closest(FIJO)) continue;
     const r = nodo.getBoundingClientRect();
     if (r.height <= 0 || r.bottom <= 0 || r.top >= alto) continue;
     const lejos = punto < r.top ? r.top - punto : punto > r.bottom ? punto - r.bottom : 0;
@@ -60,25 +99,30 @@ function medir(dedo: number | null): { nodo: Element; marca: string | null; arri
 
 /**
  * ¿Acaba de moverse algo bajo el dedo? Devuelve si un toque en `donde` se ignora (T-4.128). Cuando **llega** algo que
- * espera (una llamada, un pedido) no atiende nada durante `ms`; cuando algo **se va**, lo que sube tampoco, salvo las
- * comandas, que ya tienen su propia guarda en su botón. Cambiar de mesa o terminar de cargarla no es moverse.
+ * espera (una llamada, un pedido) no atiende nada durante `ms`; cuando algo **se va**, lo que sube tampoco, salvo la
+ * comanda que se acaba de atender, que ya tiene su propia guarda en su botón. Las demás no: la siguiente queda justo
+ * bajo el dedo. Cambiar de mesa o terminar de cargarla no es moverse.
  */
 export function useRecienMovido(mesaId: string, esperan: readonly string[] | null, ms: number): (donde: Element) => boolean {
   const previas = useRef<{ mesaId: string; ids: readonly string[] } | null>(null);
-  const hasta = useRef({ todo: 0, lasDemas: 0 });
+  const hasta = useRef({ todo: 0, lasDemas: 0, idos: [] as readonly string[] });
   if (esperan !== null) {
     const antes = previas.current;
     if (antes?.mesaId === mesaId) {
       if (esperan.some((id) => !antes.ids.includes(id))) hasta.current.todo = Date.now() + ms;
-      else if (esperan.length < antes.ids.length) hasta.current.lasDemas = Date.now() + ms;
+      else if (esperan.length < antes.ids.length) {
+        hasta.current.lasDemas = Date.now() + ms;
+        hasta.current.idos = antes.ids.filter((id) => !esperan.includes(id));
+      }
     }
     previas.current = { mesaId, ids: esperan };
   }
   return (donde) => {
-    // Lo de arriba (el «← Mesas», el encabezado) no se mueve: sólo cuentan los bloques que sí.
+    // Aquí sólo los bloques de la mesa; si lo de arriba cambió de lugar lo dice `useConservarVista`.
     const bloque = donde.closest('[data-ancla], [data-miembro]');
     if (!bloque) return false;
     const ahora = Date.now();
-    return ahora < hasta.current.todo || (ahora < hasta.current.lasDemas && !bloque.getAttribute('data-ancla')?.startsWith('comanda:'));
+    const marca = bloque.getAttribute('data-ancla');
+    return ahora < hasta.current.todo || (ahora < hasta.current.lasDemas && !hasta.current.idos.some((id) => marca?.startsWith(`comanda:${id}:`)));
   };
 }

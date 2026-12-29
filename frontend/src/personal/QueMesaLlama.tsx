@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMatch, useNavigate } from 'react-router-dom';
 
 import { useEnfriamientoTrasCambio } from '../compartido/componentes';
 import { useConservarVista } from './conservarVista';
 import { minutosDesde } from './estado';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
+import { pedirLaMesa } from './releerMesa';
 import { useRutasPiso } from './rutasPiso';
 import { desdeUltimaAccion, type ZonaSonada } from './sinMovimiento';
 import estilos from './QueMesaLlama.module.css';
@@ -48,7 +50,7 @@ function loQueEspera(piso: Piso, sonaron: ReadonlyMap<string, ZonaSonada>, ahora
     const mesa = piso.mesas?.mesas.find((m) => m.id === z.mesaId);
     // Liberada, con otra gente o con alguna acción desde que sonó, ya se movió.
     if (!mesa || mesa.sesion_id !== z.sesionId || desdeUltimaAccion(mesa) !== z.desde) continue;
-    lista.push({ clave: `quieta|${z.mesaId}|${z.desde}`, mesaId: z.mesaId, numero: mesa.numero, desde: Date.parse(z.desde), tipo: 'quieta', ancla: 'estatus', minutos: minutosDesde(z.desde, ahora) ?? 0 });
+    lista.push({ clave: `quieta|${z.mesaId}|${z.desde}|${z.zona}`, mesaId: z.mesaId, numero: mesa.numero, desde: Date.parse(z.desde), tipo: 'quieta', ancla: 'estatus', minutos: minutosDesde(z.desde, ahora) ?? 0 });
   }
   return lista.sort((a, b) => Number(a.tipo === 'quieta') - Number(b.tipo === 'quieta') || a.desde - b.desde || a.numero - b.numero);
 }
@@ -58,9 +60,8 @@ const detalleDe = (mesaId: string) => document.querySelector(`[data-detalle="${m
 const enElDetalle = (mesaId: string, ancla: string) => detalleDe(mesaId)?.querySelector<HTMLElement>(`[data-aviso="${ancla}"]`) ?? null;
 
 /**
- * De lo que espera en la mesa abierta, lo que se ve y lo que no. Sin detalle pintado (cargando) no se sabe nada; con el
- * detalle pintado, lo que todavía no está en él no se ve. `pendiente` es a lo que se tocó ir desde otra pantalla: en
- * cuanto aparece se le da el foco.
+ * De lo que espera en la mesa abierta, lo que se ve y lo que no. Lo que el detalle no trae, esté pintado o no, cuenta
+ * como tapado pasados `ESPERA_DEL_DETALLE_MS`. `pendiente` es a lo que se tocó ir: en cuanto aparece se le da el foco.
  */
 function useALaVista(abierta: string | null, anclas: readonly string[], pendiente: { current: { mesaId: string; ancla: string } | null }) {
   const [estado, setEstado] = useState<{ visibles: ReadonlySet<string>; tapadas: ReadonlySet<string> }>({ visibles: new Set(), tapadas: new Set() });
@@ -80,22 +81,22 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
     const publicar = () => {
       const visibles = new Set<string>();
       const tapadas = new Set<string>();
-      if (detalleDe(abierta)) {
-        for (const ancla of pedidas.current) {
-          const nodo = enElDetalle(abierta, ancla);
-          if (nodo) falta.delete(ancla);
-          if (!nodo) {
-            const desde = falta.get(ancla) ?? Date.now();
-            falta.set(ancla, desde);
-            const queda = desde + ESPERA_DEL_DETALLE_MS - Date.now();
-            if (queda <= 0) tapadas.add(ancla);
-            else {
-              clearTimeout(despues);
-              despues = setTimeout(publicar, queda);
-            }
-          } else if (typeof IntersectionObserver === 'undefined' || seVe.get(nodo) === true) visibles.add(ancla);
-          else if (seVe.get(nodo) === false) tapadas.add(ancla);
+      for (const ancla of pedidas.current) {
+        const nodo = enElDetalle(abierta, ancla);
+        if (!nodo) {
+          const desde = falta.get(ancla) ?? Date.now();
+          falta.set(ancla, desde);
+          const queda = desde + ESPERA_DEL_DETALLE_MS - Date.now();
+          if (queda <= 0) tapadas.add(ancla);
+          else {
+            clearTimeout(despues);
+            despues = setTimeout(publicar, queda);
+          }
+          continue;
         }
+        falta.delete(ancla);
+        if (typeof IntersectionObserver === 'undefined' || seVe.get(nodo) === true) visibles.add(ancla);
+        else if (seVe.get(nodo) === false) tapadas.add(ancla);
       }
       setEstado((previo) => (igual(previo.visibles, visibles) && igual(previo.tapadas, tapadas) ? previo : { visibles, tapadas }));
     };
@@ -129,7 +130,7 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
     revisar.current = mirar;
     mirar();
     const cambios = new MutationObserver(mirar);
-    cambios.observe(document.body, { childList: true, subtree: true });
+    cambios.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-detalle', 'data-atendido', 'data-desde'] });
     return () => {
       revisar.current = () => undefined;
       clearTimeout(despues);
@@ -143,6 +144,33 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
   useEffect(() => revisar.current(), [llave]);
 
   return estado;
+}
+
+/**
+ * Lo que el detalle de una mesa ya sabe y el piso puede tardar en decir (con la lectura fallando, mucho): lo atendido y
+ * desde cuándo corre su reloj. Se recuerda al salir de la mesa: nada atendido vuelve a estar sin atender.
+ */
+function useLoSabidoPorElDetalle() {
+  const [sabido, setSabido] = useState<{ atendidas: ReadonlySet<string>; desde: ReadonlyMap<string, number> }>({ atendidas: new Set(), desde: new Map() });
+  useEffect(() => {
+    const leer = () => {
+      for (const nodo of document.querySelectorAll('[data-detalle]')) {
+        const mesaId = nodo.getAttribute('data-detalle')!;
+        const ids = (nodo.getAttribute('data-atendido') ?? '').split(' ').filter(Boolean);
+        const desde = Date.parse(nodo.getAttribute('data-desde') ?? '') || 0;
+        setSabido((s) => {
+          const nuevas = ids.filter((id) => !s.atendidas.has(id));
+          if (nuevas.length === 0 && desde <= (s.desde.get(mesaId) ?? 0)) return s;
+          return { atendidas: new Set([...s.atendidas, ...nuevas]), desde: new Map([...s.desde, [mesaId, Math.max(desde, s.desde.get(mesaId) ?? 0)]]) };
+        });
+      }
+    };
+    leer();
+    const cambios = new MutationObserver(leer);
+    cambios.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-detalle', 'data-atendido', 'data-desde'] });
+    return () => cambios.disconnect();
+  }, []);
+  return sabido;
 }
 
 const igual = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -165,13 +193,15 @@ interface Props {
  * lectura fallando se queda como la lista.
  */
 export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }: Props) {
-  useConservarVista();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
   const abierta = useMatch(rutas.mesa(':mesaId'))?.params.mesaId ?? null;
+  useConservarVista(ESPERA_TRAS_MOVERSE_MS, `${abierta}|${enLista}`);
   const pendiente = useRef<{ mesaId: string; ancla: string } | null>(null);
 
-  const todas = loQueEspera(piso, sonaron, ahora);
+  const sabido = useLoSabidoPorElDetalle();
+  // «La mesa lleva N min sin moverse» se va también si su detalle ya tiene una acción posterior.
+  const todas = loQueEspera(piso, sonaron, ahora).filter((e) => !sabido.atendidas.has(e.clave) && !(e.tipo === 'quieta' && (sabido.desde.get(e.mesaId) ?? 0) > e.desde));
   const { visibles, tapadas } = useALaVista(abierta, todas.filter((e) => e.mesaId === abierta).map((e) => e.ancla), pendiente);
 
   /** Las quietas que ya se vieron en su mesa: abrirla basta, y no vuelven. */
@@ -192,15 +222,29 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
   const primera = mostradas[0];
   const otras = primera ? new Set(mostradas.filter((e) => e.mesaId !== primera.mesaId).map((e) => e.mesaId)).size : 0;
 
-  // Se anuncia una vez cada aviso nuevo, no en cada lectura ni cuando corren los minutos. Lo que ya se vio en la lista
-  // o en su mesa no se anuncia después.
+  // Se anuncia una vez cada aviso, no en cada lectura ni cuando corren los minutos: lo que llega y, si llegó junto con
+  // otro, cuando pasa a ser el que se ve. Lo que ya se vio en la lista o en su mesa no se anuncia después.
+  const llegadas = useRef(new Set<string>());
   const anunciadas = useRef(new Set<string>());
   const [anuncio, setAnuncio] = useState<{ n: number; texto: string } | null>(null);
   useEffect(() => {
-    const nueva = mostradas.find((e) => !anunciadas.current.has(e.clave));
-    const conocidas = oculta ? todas : [...mostradas, ...todas.filter((e) => e.mesaId === abierta && visibles.has(e.ancla))];
-    for (const e of conocidas) anunciadas.current.add(e.clave);
-    if (nueva) setAnuncio((previo) => ({ n: (previo?.n ?? 0) + 1, texto: frase(nueva) }));
+    const enPantalla = oculta ? todas : todas.filter((e) => e.mesaId === abierta && visibles.has(e.ancla));
+    for (const e of enPantalla) anunciadas.current.add(e.clave);
+    const porDecir = mostradas.find((e) => !llegadas.current.has(e.clave)) ?? (primera && !anunciadas.current.has(primera.clave) ? primera : undefined);
+    for (const e of [...enPantalla, ...mostradas]) llegadas.current.add(e.clave);
+    if (!porDecir) return;
+    anunciadas.current.add(porDecir.clave);
+    setAnuncio((previo) => ({ n: (previo?.n ?? 0) + 1, texto: frase(porDecir) }));
+  });
+
+  // Si el foco estaba en la franja y ésta se va (la atendió otra persona), pasa al título de la pantalla.
+  const boton = useRef<HTMLButtonElement>(null);
+  const teniaFoco = boton.current !== null && document.activeElement === boton.current;
+  useLayoutEffect(() => {
+    if (!teniaFoco || primera || document.activeElement !== document.body) return;
+    const titulo = document.querySelector<HTMLElement>('[data-detalle] h2') ?? document.querySelector<HTMLElement>('[data-bajo-franja]');
+    titulo?.setAttribute('tabindex', '-1');
+    titulo?.focus({ preventScroll: true });
   });
 
   // Recién aparecida o ya de otra mesa no atiende el toque: el segundo de dos seguidos no salta a la que sigue.
@@ -210,8 +254,15 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
     if (recienCambiada()) return;
     if (e.mesaId === abierta) {
       const destino = enElDetalle(e.mesaId, e.ancla);
-      destino?.scrollIntoView?.({ block: 'start' });
-      destino?.focus({ preventScroll: true });
+      if (destino) {
+        destino.scrollIntoView?.({ block: 'start' });
+        destino.focus({ preventScroll: true });
+        return;
+      }
+      // El detalle no lo trae: arriba, a pedir la mesa otra vez y el foco en cuanto aparezca.
+      pendiente.current = { mesaId: e.mesaId, ancla: e.ancla };
+      window.scrollTo?.(0, 0);
+      pedirLaMesa(e.mesaId);
       return;
     }
     pendiente.current = { mesaId: e.mesaId, ancla: e.ancla };
@@ -222,12 +273,16 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
 
   return (
     <div className={`${estilos.envoltura} ${className ?? ''}`}>
-      <span className={estilos.soloLectores} aria-live="polite" data-testid="anuncio-franja">
-        {anuncio && <span key={anuncio.n}>{anuncio.texto}</span>}
-      </span>
+      {/* Fuera de la aplicación: con una hoja abierta queda `inert` y lo de dentro no se oye. */}
+      {createPortal(
+        <span className={estilos.soloLectores} aria-live="polite" data-testid="anuncio-franja">
+          {anuncio && <span key={anuncio.n}>{anuncio.texto}</span>}
+        </span>,
+        document.body,
+      )}
       {primera && (
         <div className={estilos.franja} data-franja="">
-          <button type="button" className={estilos.boton} onClick={() => ir(primera)}>
+          <button ref={boton} type="button" className={estilos.boton} onClick={() => ir(primera)}>
             {/* «· Ver» va pegado a la última palabra: no queda solo en un renglón. */}
             {frase(primera)}
             {otras > 0 ? ` y hay ${otras} más` : ''}
