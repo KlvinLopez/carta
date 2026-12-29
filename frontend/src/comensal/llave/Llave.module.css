@@ -84,8 +84,9 @@
 [data-teclado] .ayuda {
   order: -1;
 }
-/* Con los textos publicados caben también los renglones (AC-49.9): ceden los espacios y «Ese código no es» sube encima de las
-   casillas, donde iba el título. Se mide en el paso t de `verificar-pwa.mjs`. */
+/* Con los textos publicados caben también los renglones (AC-49.9): ceden los espacios y las casillas, y «Ese código no es» sube
+   encima de ellas, donde iba el título. A 320 × 548 sobran 22 px; sin ninguna de las dos cosas faltan 6, y con una sola cabe
+   justo. Lo mide el paso t de `verificar-pwa.mjs`. */
 [data-teclado] .conRenglones {
   gap: var(--esp-2);
 }
