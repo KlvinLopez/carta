@@ -161,6 +161,7 @@ NO_404: dict[tuple[str, str], tuple[int, str]] = {
     # Spec 003 (T-3.27): con el aparato de otro restaurante, un `slug` ajeno o inexistente da el
     # mismo 403 `APARATO_NO_AUTORIZADO` que no traer aparato (no revela qué `slug` existe).
     ("GET", f"{API}/op/personal/{{slug}}"): (403, "APARATO_NO_AUTORIZADO"),
+    ("GET", f"{API}/op/personal/{{slug}}/aviso"): (403, "APARATO_NO_AUTORIZADO"),
     # `entrar` con el `slug` y la persona de A desde el aparato de B: el mismo 403 del aparato.
     # Con el `slug` de B y la persona de A (variante «sólo `personal_id` de A») responde lo
     # mismo que con una persona que no existe: «nombre o PIN incorrectos».

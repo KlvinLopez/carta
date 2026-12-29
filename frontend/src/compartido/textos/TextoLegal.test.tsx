@@ -40,6 +40,23 @@ describe('TextoLegal', () => {
     expect(enlace.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  // @ac AC-49.4
+  it('sólo el enlace que va solo en su párrafo crece para el dedo: dos en el mismo se pisarían', () => {
+    const enlazar = (texto: string) => t(texto, { enlace: `/${texto}` });
+    render(
+      <TextoLegal
+        bloques={[
+          { tipo: 'parrafo', trozos: [t('Lee '), enlazar('privacidad'), t('.')] },
+          { tipo: 'parrafo', trozos: [t('Aceptas los '), enlazar('terminos'), t(' y el '), enlazar('aviso'), t('.')] },
+        ]}
+      />,
+    );
+    const crece = (nombre: string) => screen.getByRole('link', { name: nombre }).className.split(' ').some((c) => c.includes('amplio'));
+    expect(crece('privacidad')).toBe(true);
+    expect(crece('terminos')).toBe(false);
+    expect(crece('aviso')).toBe(false);
+  });
+
   it('la tabla conserva sus columnas y cada dato dice de cuál es sin repetirlo al lector', () => {
     render(<TextoLegal bloques={BLOQUES} />);
     const tabla = screen.getByRole('table');

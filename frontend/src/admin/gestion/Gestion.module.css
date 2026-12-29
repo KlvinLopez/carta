@@ -392,3 +392,12 @@ a.url {
 .video[hidden] {
   display: none;
 }
+
+/* El aviso que leerá el equipo (T-4.115): lleva el domicilio y el correo, que pueden no tener espacios. */
+.avisoLegal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

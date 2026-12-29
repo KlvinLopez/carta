@@ -154,6 +154,18 @@ describe('paso 1 · tu restaurante', () => {
     await waitFor(() => expect(screen.getByLabelText('Teléfono')).toHaveAccessibleDescription('Ese teléfono es muy largo.'));
   });
 
+  it('un nombre que el servidor no admite se dice en su campo (T-4.115)', async () => {
+    const { sim, u } = montar();
+    const mensaje = 'Escribe el nombre de tu restaurante: con sólo comas se queda vacío.';
+    sim.fallarUnaVez(
+      'crearRestaurante',
+      new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Datos inválidos', { errores: [{ campo: 'body.nombre', mensaje, tipo: 'nombre_sin_letras' }] }),
+    );
+    await u.type(screen.getByLabelText('Nombre del restaurante'), ',');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await waitFor(() => expect(screen.getByLabelText('Nombre del restaurante')).toHaveAccessibleDescription(mensaje));
+  });
+
   it('en el tope de la cuenta dice que los dados de baja también cuentan (T-4.48)', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'TOPE_DE_RESTAURANTES', 'Ya tienes el máximo de restaurantes que permite una cuenta.'));

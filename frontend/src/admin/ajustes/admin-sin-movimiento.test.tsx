@@ -41,6 +41,7 @@ function montar(opciones: OpcionesAjustesSimulado & { enPantalla?: Restaurante }
     if (!enAjustes) return null;
     return (
       <PantallaAjustesConServicio
+      avisoEquipo={null}
         servicio={sim.servicio}
         restaurante={restaurante}
         alGuardar={(r) => {

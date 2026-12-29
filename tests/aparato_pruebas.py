@@ -97,7 +97,7 @@ def _restaurante_del_token(token: str) -> UUID | None:
 def _slug(request: httpx.Request) -> str | None:
     ruta = request.url.path
     if ruta.startswith(OP + "personal/"):
-        return ruta.removeprefix(OP + "personal/") or None
+        return ruta.removeprefix(OP + "personal/").partition("/")[0] or None
     if ruta == OP + "entrar":
         try:
             cuerpo = json.loads(request.content or b"{}")
