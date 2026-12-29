@@ -14,6 +14,8 @@ Qué se sirve y con qué caché:
   arma `manifiesto_del_personal`. `no-cache`, y tampoco sale del build.
 - `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
   `WORKER_DE_APAGADO`, que no sale del build y se sirve aunque no lo haya.
+- `/privacidad`, `/terminos`, `/acerca`, `/derechos-de-autor` y lo que cuelga de ellas: el HTML que
+  arma `app.core.paginas_legales`, tampoco del build. Sin publicar no llegan aquí.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
 
 Qué no:
@@ -53,7 +55,9 @@ from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core import paginas_legales
 from app.core.cabeceras import marcar_documento_spa
+from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.sitios import (
     CLAVE_SITIO,
@@ -66,6 +70,7 @@ from app.core.sitios import (
     PANEL,
     WORKER,
     Sitios,
+    es_pagina_legal,
 )
 
 log = logging.getLogger("carta.estaticos")
@@ -203,6 +208,9 @@ class RespaldoSpa:
             )
             await apagado(scope, receive, send)
             return
+        if es_pagina_legal(ruta):
+            await _respuesta_legal(ruta, scope)(scope, receive, send)
+            return
         if PAGINA_AVISOS.cubre(ruta):
             await self._de_avisos(ruta, scope)(scope, receive, _sin_fecha(send))
             return
@@ -301,6 +309,23 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
     if _no_modificado(respuesta.headers, Headers(scope=scope)):
         return NotModifiedResponse(respuesta.headers)
     return respuesta
+
+
+def _respuesta_legal(ruta: str, scope: Scope) -> Response:
+    """Una página de los textos legales, su 304 o el 404 de siempre."""
+    pagina = paginas_legales.pagina(ruta, settings)
+    if pagina is None:
+        raise HTTPException(status_code=404)
+    cabeceras = {
+        "Content-Type": pagina.tipo,
+        "Content-Length": str(len(pagina.cuerpo)),
+        "Cache-Control": pagina.cache,
+        "ETag": f'"{pagina.huella}"',
+        "X-Robots-Tag": "noindex, noarchive",
+    }
+    if _no_modificado(Headers(cabeceras), Headers(scope=scope)):
+        return NotModifiedResponse(Headers(cabeceras))
+    return Response(b"" if scope["method"] == "HEAD" else pagina.cuerpo, headers=cabeceras)
 
 
 def _no_modificado(respuesta: Headers, peticion: Headers) -> bool:

@@ -1,0 +1,312 @@
+/* Las páginas de los textos legales (ADR-027, T-4.113). La sirve `app.core.paginas_legales`, que le
+   pone su huella en el nombre. Va al final del `body`: sin ella la página se lee igual. Los valores
+   son los de `frontend/src/compartido/tokens.css`. Nada de texto en px: crece con la letra. */
+@font-face {
+  font-family: 'DM Serif Display';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/DMSerifDisplay-Regular-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/DMSans-variable-latin.woff2') format('woff2');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 1rem clamp(16px, 5vw, 32px) calc(2rem + env(safe-area-inset-bottom));
+  background: #fef9f1;
+  color: #1a1a1a;
+  font:
+    400 1rem/1.6 'DM Sans',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+header,
+main,
+footer {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+/* El ancho de la columna, en `rem`, decide si una tabla se apila: con la letra grande, también en una
+   pantalla ancha. */
+main {
+  container-type: inline-size;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 1.75em 0 0.5em;
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  margin-top: 0.5em;
+  font-size: clamp(1.4rem, 7.5vw, 2.6rem);
+}
+
+h2 {
+  font-size: clamp(1.3rem, 6vw, 1.75rem);
+}
+
+h3 {
+  font-size: 1.25rem;
+}
+
+h4 {
+  font-size: 1.1rem;
+}
+
+p,
+ul,
+ol,
+dl,
+table,
+blockquote {
+  margin: 0 0 1rem;
+}
+
+ul,
+ol {
+  padding-left: 1.4em;
+}
+
+li + li {
+  margin-top: 0.4rem;
+}
+
+a {
+  color: #4f1728;
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid #b8860b;
+  outline-offset: 3px;
+}
+
+:target {
+  scroll-margin-top: 1rem;
+}
+
+header p {
+  margin: 0;
+  color: #4f1728;
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: 1.5rem;
+}
+
+/* El segundo texto de la misma página. */
+article + article {
+  margin-top: 3.5rem;
+}
+
+/* «Texto en revisión», «Esta versión valió del…» */
+.aviso {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1.1rem;
+  border-radius: 20px;
+  background: rgba(184, 134, 11, 0.14);
+  font-weight: 600;
+}
+
+.aviso p {
+  margin: 0;
+}
+
+blockquote {
+  padding: 0.75rem 1.1rem;
+  border-radius: 20px;
+  background: #f8f1e5;
+}
+
+blockquote p {
+  margin: 0;
+}
+
+/* Índices, versiones y el pie: cada enlace se toca con el dedo. */
+nav ul,
+.versiones ul {
+  margin: 0 0 1.5rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: 20px;
+  background: #f8f1e5;
+  list-style: none;
+}
+
+nav li + li,
+.versiones li + li {
+  margin-top: 0;
+}
+
+nav a,
+.versiones a {
+  display: flex;
+  align-items: center;
+  min-height: max(44px, 2.75rem);
+  padding: 0.35rem 0;
+  line-height: 1.35;
+}
+
+nav [aria-current] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+footer {
+  margin-top: 3rem;
+}
+
+table {
+  width: 100%;
+  border-spacing: 0 4px;
+}
+
+th,
+td {
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #ece8e0;
+}
+
+td {
+  background: #f8f1e5;
+}
+
+@container (max-width: 34rem) {
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+    width: 100%;
+  }
+
+  tr {
+    margin-bottom: 0.6rem;
+    padding: 0.5rem 0;
+    border-radius: 20px;
+    background: #f8f1e5;
+  }
+
+  td {
+    padding: 0.25rem 1.1rem;
+    background: none;
+  }
+
+  /* Fuera de la vista, no fuera de lo que lee un lector de pantalla. */
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* La segunda, donde se entiende, calla el nombre: el lector de pantalla ya dijo la columna. */
+  td::before {
+    display: block;
+    content: attr(data-columna);
+    content: attr(data-columna) / '';
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+}
+
+/* Un correo ya escrito: el botón y lo mismo para copiarlo. */
+.correo {
+  margin: 1.5rem 0 2.5rem;
+  padding: 1.25rem clamp(14px, 4vw, 24px);
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(79, 23, 40, 0.08);
+}
+
+.correo h4 {
+  margin-top: 1.25rem;
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(48px, 3rem);
+  padding: 0.6rem 1.6rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #4f1728 0%, #6b2d3e 100%);
+  color: #ffffff;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+
+dl {
+  margin: 0;
+}
+
+dt {
+  color: #5b4a3d;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 0.9rem;
+}
+
+dd:last-child {
+  margin-bottom: 0;
+  padding: 0.9rem 1.1rem;
+  border-radius: 20px;
+  background: #f8f1e5;
+}
+
+dd p {
+  margin: 0 0 0.75rem;
+}
+
+dd p:last-child {
+  margin-bottom: 0;
+}
+
+@media print {
+  body {
+    padding: 0;
+    background: none;
+  }
+
+  nav,
+  .boton {
+    display: none;
+  }
+}

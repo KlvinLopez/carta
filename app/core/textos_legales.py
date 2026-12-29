@@ -55,6 +55,12 @@ FRASES = {
     ),
     "version_por_venir": "Al principio de una versión que todavía no vale",
     "version_anterior": "Al principio de una versión anterior",
+    "anterior_sin_nombre": "En una versión anterior, en lugar del nombre",
+    "anterior_sin_domicilio": "En una versión anterior, en lugar del domicilio",
+    "anterior_sin_lugar": "En una versión anterior, en lugar de la ciudad y el estado",
+    "personal_sin_restaurante": (
+        "En la página del aviso del personal, en lugar del nombre del restaurante"
+    ),
     "junto_al_reclamo": "En la página para reclamar una foto, junto a cada botón",
     "correo_de_reclamo": "Correo ya escrito para reclamar una foto o un texto",
     "correo_de_respuesta": "Correo ya escrito para que el restaurante conteste un reclamo",

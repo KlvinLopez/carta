@@ -21,28 +21,13 @@ from app.core.markdown_legal import (
     visible,
 )
 from app.core.versiones_legales import TEXTOS
-from app.schemas.textos import bloques_de
-from tests.textos_pruebas import ajustes
+from tests.textos_pruebas import ajustes, plano
 
 RESTAURANTE = {
     "NOMBRE DEL RESTAURANTE": "La Ceiba",
     "DOMICILIO DEL RESTAURANTE": "Avenida Dos 2",
     "CORREO DEL RESTAURANTE": "hola@ceiba.example",
 }
-
-
-def plano(elementos: object) -> str:
-    """Todo lo que se lee, en orden."""
-    partes: list[str] = []
-    for bloque in bloques_de(elementos):  # type: ignore[arg-type]
-        volcado = bloque.model_dump()
-        grupos = (
-            volcado.get("elementos")
-            or [*volcado.get("encabezado", []), *[c for f in volcado.get("filas", []) for c in f]]
-            or [volcado["trozos"]]
-        )
-        partes += ["".join(t["texto"] for t in trozos) for trozos in grupos]
-    return "\n".join(partes)
 
 
 def leer(markdown: str, **datos: str) -> tuple:

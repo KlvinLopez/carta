@@ -779,7 +779,12 @@ async def test_un_logo_con_dos_puntos_seguidos_en_el_nombre_se_puede_cambiar(
 
 
 @pytest.mark.parametrize(
-    "slug", ["admin", "api", "staff", "assets", "fonts", "health", "ready", "static", "carta"]
+    "slug",
+    [
+        *("admin", "api", "staff", "assets", "fonts", "health", "ready", "static", "carta"),
+        # T-4.113: las páginas públicas de los textos legales.
+        *("privacidad", "terminos", "acerca", "derechos-de-autor"),
+    ],
 )
 async def test_un_slug_reservado_es_422(
     cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str], slug: str

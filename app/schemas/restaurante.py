@@ -123,6 +123,7 @@ SLUGS_RESERVADOS = frozenset(
         "acerca",
         "privacidad",
         "terminos",
+        "derechos-de-autor",
     }
 )
 

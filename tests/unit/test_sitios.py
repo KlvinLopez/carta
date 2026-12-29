@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,6 +18,8 @@ from fastapi.routing import iter_route_contexts
 from httpx import ASGITransport, AsyncClient
 from starlette.responses import Response
 
+from app.core import paginas_legales
+from app.core import sitios as sitios_del_modulo
 from app.core.config import settings
 from app.core.estaticos import archivos_de_la_raiz
 from app.core.sitios import (
@@ -77,6 +80,16 @@ ESPERADO = {
     "/admin/avisos/sw.js": "p",
     "/admin/avisos/app.webmanifest": "p",
 }
+# Los textos legales (T-4.113): así, publicados; sin publicar, en ninguna parte.
+ESPERADO_PUBLICADAS = {
+    "/privacidad": "cp",
+    "/privacidad/3": "cp",
+    "/privacidad/personal": "cp",
+    "/terminos": "cp",
+    "/terminos/restaurantes/2": "cp",
+    "/acerca": "cp",
+    "/derechos-de-autor": "cp",
+}
 ESPERADO_EN_DESARROLLO = {
     "/almacen": "cp",
     "/docs": "cp",
@@ -89,6 +102,7 @@ PARECIDAS = [
     "/api/v1/panel", "/api/v1/publico", "/api/v1/operacion", "/api/v1/administrador",
     "/api/v2/admin", "//admin", "//api/v1/admin", "/x/admin", "/health/", "/healthz", "/ready/x",
     "/index.html/", "/index.html.bak", "/sw.js.map", "/.env", "/robots.txt", "", "*",
+    "/privacidadx", "/terminos-y-condiciones", "/derechos",
 ]  # fmt: skip
 
 
@@ -110,7 +124,7 @@ def esperado_de(ruta: str) -> str:
     for prefijo, sitios in ESPERADO_POR_PREFIJO.items():
         if ruta.startswith(prefijo + "/"):
             return sitios
-    todo = {**ESPERADO, **ESPERADO_EN_DESARROLLO}
+    todo = {**ESPERADO, **ESPERADO_PUBLICADAS, **ESPERADO_EN_DESARROLLO}
     assert ruta in todo, f"{ruta} no está en `ESPERADO`: ¿en qué dirección contesta?"
     return todo[ruta]
 
@@ -173,7 +187,7 @@ def test_una_ruta_o_un_archivo_nuevo_sin_clasificar_sale_por_su_nombre(
 def test_ninguna_fila_sobra(entorno: str) -> None:
     """Una fila sin nada detrás es una puerta que alguien podría estrenar sin pensarlo."""
     existe = [*rutas_de(create_app()), *archivos_del_build(), "/", "/m", "/staff", "/admin"]
-    existe.append("/admin/avisos/")
+    existe += ["/admin/avisos/", *paginas_legales.HOJAS]
     filas = (*TABLA, *TABLA_DESARROLLO) if entorno == "desarrollo" else TABLA
     sobran = [f.ruta for f in filas if not any(f.cubre(ruta) for ruta in existe)]
     assert sobran == []
@@ -238,12 +252,19 @@ def _cabeceras(enviado: list[dict[str, Any]]) -> dict[str, str]:
 
 
 @pytest.mark.ac("AC-43.1", "AC-43.2", "AC-43.3")
-async def test_cada_ruta_contesta_solo_donde_dice_la_lista(entorno: str) -> None:
-    rutas = {*rutas_de(create_app()), *archivos_del_build(), *ESPERADO}
+@pytest.mark.parametrize("publicados", [True, False], ids=["publicados", "sin publicar"])
+async def test_cada_ruta_contesta_solo_donde_dice_la_lista(
+    entorno: str, publicados: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        sitios_del_modulo, "publicacion", lambda _: SimpleNamespace(publicados=publicados)
+    )
+    rutas = {*rutas_de(create_app()), *archivos_del_build(), *ESPERADO, *ESPERADO_PUBLICADAS}
     for ruta in sorted(rutas):
+        existe_en = esperado_de(ruta) if publicados or ruta not in ESPERADO_PUBLICADAS else ""
         for letra, host in (("c", CARTA_MX), ("p", PANEL_MX), ("o", OTRO)):
             detras, enviado = await pedir(ruta, host, entorno=entorno)
-            pasa = letra in esperado_de(ruta)
+            pasa = letra in existe_en
             assert bool(detras.vistas) is pasa, (ruta, host)
             if pasa:
                 assert detras.vistas == [(ruta, {"c": CARTA, "p": PANEL, "o": None}[letra])]
