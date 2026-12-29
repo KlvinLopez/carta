@@ -68,7 +68,7 @@
         },
         {
           "t": "Si la mesa no contesta (sin red, 429, 5xx o una respuesta ilegible), quien ya escaneó esa mesa ve la copia con un aviso y sin poder agregar; el teléfono vuelve a preguntar solo, de 8 a 60 s (supuestos). Sólo una respuesta definitiva del servidor la quita. Para reconocer la mesa guarda su huella, nunca su código.",
-          "fuente": "frontend/src/comensal/SesionMesa.tsx (`CONSERVAN_LA_COPIA`, `REINTENTO_COPIA_MS`, `REINTENTO_COPIA_MAX_MS`); docs/mvp/adr/ADR-016-service-worker-red-primero.md"
+          "fuente": "frontend/src/comensal/SesionMesa.tsx (`CONSERVAN_LA_COPIA`); frontend/src/comensal/menu/useReintentoSolo.ts (`REINTENTO_SOLO_MS`, `REINTENTO_SOLO_MAX_MS`); docs/mvp/adr/ADR-016-service-worker-red-primero.md"
         },
         {
           "t": "Lo que la persona arma mirando el menú vive sólo en su teléfono, sin el código de la mesa, caduca a las 12 h sin tocarlo y sube a la mesa cuando se une.",
@@ -997,6 +997,10 @@
           "d": "Motor asyncpg con `pool_pre_ping`, plazos cortos de conexión y de pool, y errores sin parámetros fuera de desarrollo."
         },
         {
+          "ruta": "app/db/conexion.py",
+          "d": "Una conexión que no espera para siempre: si la base no contesta en su plazo, se suelta y no vuelve al pool; con la base parada, cada worker prueba de una en una."
+        },
+        {
           "ruta": "app/db/models.py",
           "d": "Modelos con `Mapped[]`, en español (ADR-008); UUID generado en la base con `gen_random_uuid()`."
         },
@@ -1078,7 +1082,11 @@
         },
         {
           "t": "Una petición espera una conexión libre como mucho 5 s y la conexión tarda como mucho 5 s en abrirse.",
-          "fuente": "app/db/database.py"
+          "fuente": "app/db/database.py; app/db/conexion.py (`Plazos`)"
+        },
+        {
+          "t": "Una sentencia dura como mucho 10 s: la corta la base. Si no contesta en 12 s, la conexión se da por muerta. Una transacción que 10 s no le pide nada a la base también se corta (supuestos). La lista de quién usa la base y con qué plazo está en 02 §10.4.",
+          "fuente": "app/db/conexion.py (`Plazos`); docs/plan/02_Arquitectura_v1.md §10.4"
         },
         {
           "t": "Las consultas del camino caliente tardan 0.01–0.08 ms en la base: no es el cuello de botella; el costo está en Python.",
@@ -1107,6 +1115,11 @@
           "tipo": "error",
           "t": "503 `SERVICIO_OCUPADO` en ráfaga: el pool se agotó (esperó 5 s) o una escritura no consiguió el candado de su mesa a tiempo.",
           "fuente": "app/core/errores.py (`manejar_pool_lleno`, `manejar_base`)"
+        },
+        {
+          "tipo": "error",
+          "t": "`BASE_NO_DISPONIBLE` en una ruta que no es `/ready`: se perdió la conexión con la base a la mitad. Es 503 si leía y 500 si escribía, porque entonces no se sabe si quedó hecho. Llega a Sentry con su traza.",
+          "fuente": "app/core/errores.py (`se_perdio_la_base`, `manejar_base`)"
         },
         {
           "tipo": "log",
@@ -4373,7 +4386,10 @@
     },
     {"ref": "postgres", "archivo": "app/core/config.py", "contiene": "DB_POOL_SIZE: int = 10"},
     {"ref": "postgres", "archivo": "app/core/config.py", "contiene": "DB_MAX_OVERFLOW: int = 10"},
-    {"ref": "postgres", "archivo": "app/db/database.py", "contiene": "CONEXION_TIMEOUT_SEGUNDOS = 5"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "conectar_s: float = 5.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "sentencia_base_s: float = 10.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "sentencia_s: float = 12.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "transaccion_quieta_s: float = 10.0"},
     {"ref": "postgres", "archivo": "app/db/database.py", "contiene": "pool_pre_ping=True"},
     {
       "ref": "postgres",
@@ -5066,8 +5082,12 @@
       "archivo": "frontend/src/comensal/SesionMesa.tsx",
       "contiene": "CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico']"
     },
-    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MS = 8_000"},
-    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MAX_MS = 60_000"},
+    {"ref": "pwa", "archivo": "frontend/src/comensal/menu/useReintentoSolo.ts", "contiene": "REINTENTO_SOLO_MS = 8_000"},
+    {
+      "ref": "pwa",
+      "archivo": "frontend/src/comensal/menu/useReintentoSolo.ts",
+      "contiene": "REINTENTO_SOLO_MAX_MS = 60_000"
+    },
     {
       "ref": "configuracion",
       "archivo": "scripts/escanear_secretos.py",

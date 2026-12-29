@@ -379,11 +379,13 @@ El comando lo pasa a `Se renombran` y te da la línea para confirmar. **La const
 
 ### Volver a quitar después de restaurar una copia
 
-Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de **tu** hoja **desde el día anterior al de la copia** (la copia lleva la hora UTC, y la constancia el día del restaurante), una por una, entera:
+Una copia de antes trae de vuelta lo que ya se había quitado. Se repite cada constancia de **tu** hoja que hayas hecho **desde el día anterior al de la copia** (la copia lleva la hora UTC, y la constancia el día del restaurante), una por una. Abre la terminal como en el paso 1 de «Si comió en un restaurante», toma la orden de su paso 2 y, en lugar de `buscar` y lo que sigue, pega `repetir` y la constancia entera:
 
 ```text
 repetir constancia-comensal-…
 ```
+
+Si contesta `Ese número no es de nadie en esta base.`, esa persona llegó después de la copia: no hay nada que quitar. Al terminar, cierra la ventana y, en otra, corre `railway logout`.
 
 Si la línea de tu hoja termina con `--aparato` y un código, cópiala con eso: son los que tú dijiste que eran suyos. Si en la copia no está uno de ellos, el comando lo dice y sigue.
 

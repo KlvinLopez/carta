@@ -445,11 +445,11 @@ El menú tarda hasta 1 minuto en dejar de verse, o en volver.
 Una copia de antes trae de vuelta los datos de quien ya había pedido que se quitaran: su apodo y sus notas vuelven a estar en la base. La ley obliga a quitarlos otra vez. Se hace **el mismo día, con la aplicación ya encendida sobre la base nueva** (§8.7) y los restaurantes atendidos. Con una restauración de prueba en tu computadora (§7) no hace falta: esa base se borra al terminar.
 
 1. **Abre tu hoja de solicitudes** ([cómo se contesta una solicitud](../docs/legal/como-contestar-una-solicitud.md)) y mira la hora de la copia que restauraste. Sólo se repiten las constancias de esa hoja, **nunca una que te llegó por correo o por chat**: quitan sin preguntar otra vez.
-2. **Apunta las constancias desde el día anterior al de la copia.** La copia lleva la hora UTC y la constancia el día del restaurante: lo que se quitó el 3 a las 20:30 en México falta en una copia que se llama del día 4. Lo de antes ya viene quitado. Si dudas, ponla: repetir de más no toca a nadie más.
-3. **Repítelas una por una**, enteras, también si terminan con `--aparato` y un código, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:` o `Ya no quedaba nada que quitar de esta persona.` ¿Se cerró la terminal? Repite la misma.
+2. **Apunta las constancias desde el día anterior al de la copia.** Cuenta el día en que lo quitaste, no el día en que llegó la solicitud, y el día que dice el nombre de la copia. Ese nombre lleva la hora UTC y la constancia el día del restaurante: lo que se quitó el 3 a las 20:30 en México puede faltar en una copia que se llama del día 4. Lo de antes ya viene quitado. Si dudas, ponla: repetir de más no toca a nadie más.
+3. **Repítelas una por una**, enteras, también si terminan con `--aparato` y un código, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:`, `Ya no quedaba nada que quitar de esta persona.` o, si llegó después de la copia, `Ese número no es de nadie en esta base.` Las tres están bien. ¿Se cerró la terminal? Repite la misma.
 4. **¿Dice que es la única dueña o el único dueño de un restaurante que sigue abierto?** Lo dio de baja después de la copia, y la copia lo trajo abierto. Suspéndelo primero («Suspender un restaurante», aquí arriba) y repite la constancia.
 
-5. **¿Corregiste el apodo de alguien desde el día anterior al de la copia?** En tu hoja el renglón empieza con `corregido` y no dice el apodo: búscalo en su solicitud y corrígelo otra vez, como en 05 §11.
+5. **¿Corregiste el apodo de alguien desde el día anterior al de la copia?** En tu hoja el renglón empieza con `corregido` y no dice el apodo: búscalo en su solicitud y corrígelo otra vez, como en 05 §11. ¿Dice que la mesa sigue abierta? Es la de la copia, ya sin nadie: que la liberen (8.8) y repite. ¿Dice que ese número no es de nadie? Llegó después de la copia: no hay nada que corregir.
 
 Las notas para la cocina de hace más de 30 días se vacían solas en cuanto la aplicación arranca: de ésas no hay que hacer nada.
 
@@ -682,7 +682,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
 
 **Dos servicios usan la base: `api` y `respaldo`.** Si olvidas el segundo, la aplicación funciona, pero cada hora se respalda la base vieja.
 
-> **¿Vas a encender `v0.2.0` o `v0.1.0`?** Ahí no hay app del personal ni «Pedidos» (§4). En el paso 6 comprueba sólo la carta y que el dueño abra su panel. En el mensaje de 8.8, cambia los puntos 2 y 3 por «La app del personal sigue apagada: tomen los pedidos y cobren de palabra»; el 1 vale sólo para las personas: los teléfonos, cuando vuelva la versión nueva. En 8.10 no aplican la casilla «de principio a fin» ni las bajas de aparatos.
+> **¿Vas a encender `v0.2.0` o `v0.1.0`?** Ahí no hay app del personal ni «Pedidos» (§4). En el paso 6 comprueba sólo la carta y que el dueño abra su panel. En el mensaje de 8.8, cambia los puntos 2 y 3 por «La app del personal sigue apagada: tomen los pedidos y cobren de palabra»; el 1 vale sólo para las personas: los teléfonos, cuando vuelva la versión nueva. En 8.10 no aplican la casilla «de principio a fin» ni las bajas de aparatos; lo de tu hoja de solicitudes espera a la versión nueva.
 
 1. **Apaga la aplicación**, ya con la copia revisada, su puerta cerrada y las mesas en papel. Empieza entre el minuto 10 y el 45 de la hora: en punto corre el respaldo y puede estorbar. **Apunta la versión con la que vas a encender:** la etiqueta que escribiste en **Run workflow**, si volviste el código atrás; si no, la del último despliegue que aprobaste (GitHub → **Actions** → **Despliegue a producción**). Después, Railway → **produccion** → **api** → **Deployments** → el activo → menú **⋮** → **Remove** → confirma. No borra el servicio. Bien: `https://carta.cooking/ready` da una página de error.
    - **¿Te arrepientes?** Mientras no cambies `DATABASE_URL`, haz sólo el paso 5 y todo queda como estaba.
@@ -727,7 +727,7 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Dio de baja a una persona o un teléfono | **Pueden volver a entrar** | El dueño los da de baja otra vez. **Es lo primero** |
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
-| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Busca las dos cosas en el correo de Carta: la petición, y el aviso de que un restaurante se dio de baja, que trae su id y la hora. La orden para borrar o para apagarlo, ese mismo día, la hace la maestra |
+| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Ese mismo día, y lo haces tú. Los datos: 8.10, con tu hoja de solicitudes. El restaurante: busca en el correo de Carta el aviso de su baja, que trae su id y la hora, y apágalo como en **Suspender un restaurante**, antes de la sección 8 |
 | Cambió un precio, alérgenos, etiquetas, «¿Qué lleva?», un platillo o una categoría | Todo como antes, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
 | Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
 | Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
@@ -781,6 +781,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 - [ ] **Cada** restaurante confirmó que su menú abre desde el QR, con sus precios.
 - [ ] En un restaurante, de principio a fin: un comensal entra con las 6 cifras que le da el mesero, pide, el mesero lo atiende, y la cuenta se cierra.
 - [ ] Cada dueño contestó y repitió sus bajas (personas y aparatos) y sus cambios de PIN y de puesto.
+- [ ] Repetiste lo que **quitaste o corregiste** desde el día anterior al de la copia, según tu hoja de solicitudes: «Después de restaurar una copia», justo antes de la sección 8. ¿No hay nada? Márcala.
 - [ ] La puerta está cerrada: ninguna base tiene **Public Access** en **Settings → Networking**. Y en tu carpeta personal ya no están la llave ni los `.env` (8.6, paso 8).
 - [ ] `api` y `respaldo` tienen **el mismo** `DATABASE_URL`.
 - [ ] Si la base de antes tenía copias en **Backups**, la nueva también. Si no, enciéndelas con el mismo horario: puede nacer sin ellas **[ensayo]**.
@@ -896,7 +897,7 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
 - [ ] **En tu gestor de contraseñas, no en el disco:** la llave de `age` y el contenido de `restaurar-produccion.env` (§7, pasos 3 a 5). Los dos archivos se crean al empezar y se borran al terminar: juntos abren todos los respaldos.
 - [ ] La llave de `age`, además, en un segundo lugar fuera de tu computadora. Sin ella, los respaldos de R2 no se abren y no hay forma de recuperarla.
 - [ ] El teléfono de cada dueño, fuera de Carta.
-- [ ] Tu hoja de solicitudes, con sus constancias. El mismo día de la recuperación se vuelve a quitar lo ya quitado: «Después de restaurar una copia», antes de §8.
+- [ ] Tu hoja de solicitudes, con sus constancias, y tu computadora lista para la herramienta ([05 §10](../docs/plan/05_Operacion.md), pasos 2 y 3). El mismo día de la recuperación se vuelve a quitar lo ya quitado: «Después de restaurar una copia», antes de §8.
 - [ ] El nombre exacto de la base de producción (`Postgres` o `Postgres-…`), apuntado.
 - [ ] Visto en R2 que `respaldos/produccion/` tiene el archivo de cada hora (§7, «Producción»; si sólo llega uno al día, cambia antes el horario).
 - [ ] Decidido si se encienden las copias de Railway (8.13).
