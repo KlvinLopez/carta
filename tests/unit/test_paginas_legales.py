@@ -49,6 +49,14 @@ def limpio() -> Iterator[None]:
 
 
 @pytest.fixture
+def sin_congelar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Los textos sin ninguna versión: en la carpeta del repositorio puede haberlas."""
+    destino = carpeta_legal(tmp_path)
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", destino)
+    return destino
+
+
+@pytest.fixture
 def carpeta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Los textos con su versión 1 desde el 8 de febrero, y el reloj parado en ese día."""
     destino = carpeta_legal(tmp_path)
@@ -148,7 +156,7 @@ def test_los_terminos_llevan_primero_lo_de_quien_come(carpeta: Path) -> None:
 
 
 @pytest.mark.ac("AC-49.6")
-def test_en_revision_lo_dice_cada_texto_y_ya_publicado_no() -> None:
+def test_en_revision_lo_dice_cada_texto(sin_congelar: Path) -> None:
     aviso = "Texto en revisión: todavía no vale"
     for ruta in PAGINAS:
         veces = 2 if ruta == "/terminos" else 1
@@ -439,7 +447,7 @@ def test_lo_que_no_existe_no_tiene_pagina(carpeta: Path, ruta: str) -> None:
 
 
 @pytest.mark.ac("AC-49.6")
-def test_la_copia_de_trabajo_no_tiene_numero(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_la_copia_de_trabajo_no_tiene_numero(sin_congelar: Path) -> None:
     assert paginas_legales.pagina("/privacidad", ajustes()) is not None
     assert paginas_legales.pagina("/privacidad/1", ajustes()) is None
 
@@ -594,12 +602,34 @@ def test_si_una_pagina_no_se_puede_armar_el_error_no_lleva_ningun_dato(
     def falla(*_: object, **__: object) -> str:
         raise ValueError(f"<p>{NOMBRE}, con domicilio en {DOMICILIO}</p>")
 
+    crudo("/acerca")  # ya publicados: con un fallo así antes, no se publicarían
     monkeypatch.setattr(paginas_legales, "a_html", falla)
     with pytest.raises(PaginaIlegible) as error:
         paginas_legales.pagina("/privacidad", de_produccion())
     assert str(error.value) == "/privacidad: no se pudo armar (ValueError)"
     # Sin la excepción de antes encadenada: el registro y Sentry escriben toda la cadena.
     assert error.value.__cause__ is None and error.value.__context__ is None
+
+
+@pytest.mark.ac("AC-49.23")
+def test_cada_pagina_lee_el_dia_una_sola_vez(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A medianoche, dos lecturas darían los textos de un día con las versiones del otro."""
+    nueva_version(carpeta, "aviso-de-privacidad", SEGUNDA)
+    dias = [SEGUNDA - timedelta(days=1), SEGUNDA]
+    leidos: list[date] = []
+
+    def hoy(ahora: object = None) -> date:
+        leidos.append(dias[len(leidos) % 2])
+        return leidos[-1]
+
+    monkeypatch.setattr(versiones_legales, "hoy", hoy)
+    for ruta in (*PAGINAS, "/privacidad/1", "/privacidad/2", paginas_legales.HOJA):
+        for _ in dias:  # una vez cada lado de la medianoche
+            antes = len(leidos)
+            assert paginas_legales.pagina(ruta, de_produccion()) is not None
+            assert len(leidos) == antes + 1, ruta
 
 
 @pytest.mark.ac("AC-49.23")

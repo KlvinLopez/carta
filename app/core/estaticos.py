@@ -51,6 +51,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -58,7 +59,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core import paginas_legales
 from app.core.cabeceras import marcar_documento_spa
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, error_ya_registrado
 from app.core.sitios import (
     CLAVE_SITIO,
     DOCUMENTO_AVISOS,
@@ -312,8 +313,14 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
 
 
 def _respuesta_legal(ruta: str, scope: Scope) -> Response:
-    """Una página de los textos legales, su 304 o el 404 de siempre."""
-    pagina = paginas_legales.pagina(ruta, settings)
+    """Una página de los textos legales, su 304 o el 404 de siempre. Si no se puede armar, el 500 de
+    cualquier fallo, que se registra una vez al día por página: se repetiría en cada visita."""
+    try:
+        pagina = paginas_legales.pagina(ruta, settings)
+    except paginas_legales.PaginaIlegible as error:
+        if not error.ya_se_dijo:
+            raise
+        return error_ya_registrado(Request(scope))
     if pagina is None:
         raise HTTPException(status_code=404)
     cabeceras = {

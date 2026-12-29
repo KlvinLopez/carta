@@ -12,7 +12,8 @@ sirve `app.core.estaticos`, igual en las dos direcciones, y con los textos sin p
 - **Una versión anterior no lleva los datos de hoy**: el nombre y el domicilio de entonces pudieron
   ser otros. En su lugar van tres frases de `frases-de-las-pantallas.md`.
 - **Si algo falla al armar una página** sale `PaginaIlegible`, con la ruta y el tipo del error y nada
-  más: ni el registro ni Sentry saben tachar un dato ya escapado en HTML.
+  más: ni el registro ni Sentry saben tachar un dato ya escapado en HTML. Se registra una vez al día.
+- **Un texto con el que no se arma alguna no se congela ni se publica** (`comprobar`).
 """
 
 from __future__ import annotations
@@ -117,7 +118,12 @@ class Pagina:
 
 
 class PaginaIlegible(Exception):
-    """Una página que no se pudo armar. El mensaje no lleva nada de lo que dice."""
+    """Una página que no se pudo armar. El mensaje no lleva nada de lo que dice. `ya_se_dijo`: no es la
+    primera vez en el día, y no hace falta registrarla de nuevo."""
+
+    def __init__(self, mensaje: str, *, ya_se_dijo: bool = False) -> None:
+        super().__init__(mensaje)
+        self.ya_se_dijo = ya_se_dijo
 
 
 def _pagina(contenido: str, tipo: str, cache: str) -> Pagina:
@@ -163,7 +169,46 @@ def _sin_datos_en_el_error(
         return _armar(publicacion, dia, ruta, numero, dominio)
     except Exception as error:
         tipo = type(error).__name__
-    raise PaginaIlegible(f"{ruta}: no se pudo armar ({tipo})")
+    primera = textos_legales.primera_vez(dia, ruta)
+    raise PaginaIlegible(f"{ruta}: no se pudo armar ({tipo})", ya_se_dijo=not primera)
+
+
+def comprobar(publicacion: Publicacion, texto: str) -> None:
+    """Arma todo lo que lleva ese texto y no se ve en `armar`: su página como vigente, como versión
+    anterior y como anunciada, el reclamo, los correos y el aviso del personal. `ErrorTexto` si algo
+    falta, con su nombre."""
+    try:
+        _comprobar(publicacion, texto)
+    except ErrorTexto:
+        raise
+    except Exception as error:
+        # Sólo el tipo: el mensaje puede llevar un pedazo del texto.
+        tipo = type(error).__name__
+    else:
+        return
+    raise ErrorTexto(f"{texto}: una de sus páginas falla ({tipo})")
+
+
+def _comprobar(publicacion: Publicacion, texto: str) -> None:
+    documento = publicacion.documentos[texto]
+    dia = documento.desde or versiones_.hoy()
+    for ruta, hoja in HOJAS.items():
+        for sitio in hoja.sitios:
+            if sitio.texto != texto:
+                continue
+            ediciones = [Edicion(documento)]
+            if sitio.versiones is not None:
+                # La vigente lleva lo mismo y, además, enlaces que salen del índice.
+                ediciones = [Edicion(documento, valio=(dia, dia)), Edicion(documento, empieza=dia)]
+            for edicion in ediciones:
+                _articulo(publicacion, dia, sitio, edicion, ruta, bajar=0)
+    if texto == versiones_.TERMINOS:
+        _reclamos(publicacion)
+    elif texto == textos_legales.FRASES_DE_LAS_PANTALLAS:
+        for _, clave, junto, boton in _CORREOS:
+            _correo(publicacion, clave, junto, boton)
+    if texto in (aviso_del_personal.TEXTO, textos_legales.FRASES_DE_LAS_PANTALLAS):
+        aviso_del_personal.comprobar(publicacion)
 
 
 # ── Qué versión es cada número ──────────────────────────────────────────────────────────────────
@@ -319,8 +364,10 @@ def _articulo(
 ) -> str:
     """Un texto entero: su título, sus avisos, su versión, el índice si es largo y lo demás."""
     elementos = _elementos(publicacion, edicion)
-    if not isinstance(elementos[0], Titulo) or not isinstance(elementos[1], Parrafo):
-        raise ErrorTexto(f"{sitio.texto}: se esperaba un título y su versión")
+    if [type(e) for e in elementos[:2]] != [Titulo, Parrafo]:
+        raise ErrorTexto(
+            f"{sitio.texto}: falta el título o, debajo, el renglón con la versión y su fecha"
+        )
     ids = anclas(elementos, sitio.ancla)
     # El índice va después de la entrada, justo antes de la primera sección.
     corte = min(ids, default=len(elementos))
@@ -371,7 +418,7 @@ _CORREOS = (
 )
 
 
-def _escrito(frase: Sequence[Elemento]) -> tuple[str, list[str]]:
+def _escrito(frase: Sequence[Elemento], titulo: str) -> tuple[str, list[str]]:
     """El asunto y los párrafos de un correo. La lista numerada se vuelve renglones con su número: un
     correo es texto llano."""
     asunto, parrafos = "", []
@@ -385,13 +432,14 @@ def _escrito(frase: Sequence[Elemento]) -> tuple[str, list[str]]:
             else:
                 parrafos.append(texto)
     if not asunto or not parrafos:
-        raise ErrorTexto("un correo ya escrito sin asunto o sin texto")
+        falta = "el renglón «Asunto: …»" if not asunto else "lo que dice el correo"
+        raise ErrorTexto(f"{textos_legales.FRASES_DE_LAS_PANTALLAS}: en «{titulo}» falta {falta}")
     return asunto, parrafos
 
 
 def _correo(publicacion: Publicacion, clave: str, junto: str, boton: str) -> str:
     """El botón que abre el correo y, debajo, lo mismo para copiarlo."""
-    asunto, parrafos = _escrito(publicacion.frase(clave))
+    asunto, parrafos = _escrito(publicacion.frase(clave), textos_legales.FRASES[clave])
     # RFC 6068: UTF-8 y `%20` (un `+` saldría escrito), con `%0D%0A` entre renglones.
     cuerpo = quote("\r\n\r\n".join(parrafos), safe="")
     destino = f"mailto:{CORREO}?subject={quote(asunto, safe='')}&body={cuerpo}"
@@ -429,12 +477,16 @@ def _reclamos(publicacion: Publicacion) -> str:
     terminos = publicacion.documentos[versiones_.TERMINOS]
     elementos = publicacion.texto(versiones_.TERMINOS)
     ids = anclas(elementos, _RESTAURANTES.ancla)
-    (inicio,) = (
+    donde = [
         i
         for i in ids
         if isinstance(e := elementos[i], Titulo)
         and solo_texto(e.trozos).startswith(ANEXO_DE_RECLAMOS)
-    )
+    ]
+    if len(donde) != 1:
+        cuantos = "falta el título" if not donde else "está dos veces el título"
+        raise ErrorTexto(f"{versiones_.TERMINOS}: {cuantos} «## {ANEXO_DE_RECLAMOS}»")
+    inicio = donde[0]
     fin = min((i for i in ids if i > inicio), default=len(elementos))
     anexo = elementos[inicio:fin]
     # Cada subsección, de su título al siguiente.

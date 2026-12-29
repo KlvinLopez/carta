@@ -5,7 +5,8 @@
         --motivo cambio --que-cambia "…"
 
 **Congelar no publica**: eso es el PR que lo lleva a producción, con el interruptor encendido.
-Se niega, sin escribir nada, si el texto no se puede leer entero, si no dice el número con que se
+Se niega, sin escribir nada, si el texto no se puede leer entero, si con él no se arma alguna página,
+aviso corto o correo (dice qué le falta: «## Anexo 2.», «Asunto:»…), si no dice el número con que se
 congela («Versión 2.», en su segundo renglón) o si rompe una regla (30 días de anticipación, números
 seguidos…). Nunca reescribe una versión ya congelada.
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from app.core import versiones_legales as v
 from app.core.markdown_legal import ErrorTexto
-from app.core.textos_legales import RAIZ_LEGAL, Documento, comprobar_texto
+from app.core.textos_legales import RAIZ_LEGAL, Biblioteca, Documento, comprobar_ese_dia
 
 # Sólo para leer el texto de punta a punta: lo que llena los huecos de Carta.
 _DATOS_DE_MUESTRA = {
@@ -63,9 +64,10 @@ def congelar(
         que_cambia=que_cambia or None,
     )
     escrito = contenido.decode("utf-8")
-    comprobar_texto(Documento(texto, numero, desde, escrito), _DATOS_DE_MUESTRA)
     if mal := v.version_mal_escrita(texto, numero, escrito):
         raise ErrorTexto(f"{texto}.md: {mal}. Corrígelo ahí y vuelve a congelar")
+    documento = Documento(texto, numero, desde, escrito)
+    comprobar_ese_dia(Biblioteca(carpeta), documento, desde, _DATOS_DE_MUESTRA)
     archivo = carpeta / nueva.archivo
     archivo.parent.mkdir(parents=True, exist_ok=True)
     try:

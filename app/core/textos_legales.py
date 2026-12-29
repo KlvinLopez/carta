@@ -74,8 +74,16 @@ FRASES = {
     "correo_de_respuesta": "Correo ya escrito para que el restaurante conteste un reclamo",
     "correo_de_cambio": "Correo para cada dueño, 30 días antes de que cambien los términos",
 }
-# Las que Carta arma sola y van en una pantalla: un párrafo cada una.
-FRASES_DE_UN_PARRAFO = ("al_unirse", "bajo_la_nota", "acepto_al_crear")
+# Las que van en un renglón de una pantalla o de una página: un párrafo cada una.
+FRASES_DE_UN_PARRAFO = (
+    "al_unirse",
+    "bajo_la_nota",
+    "acepto_al_crear",
+    "anterior_sin_nombre",
+    "anterior_sin_domicilio",
+    "anterior_sin_lugar",
+    "personal_sin_restaurante",
+)
 # Con qué se prueba, antes de publicar, que las demás frases se pueden leer.
 _DATOS_DE_PRUEBA = {
     marcador: "-"
@@ -187,11 +195,11 @@ def armar_frase(
     return Armador(datos, rellenos).leer(escrito, FRASES_DE_LAS_PANTALLAS)
 
 
-def un_parrafo(elementos: tuple[Elemento, ...]) -> Trozos:
+def un_parrafo(elementos: tuple[Elemento, ...], titulo: str = "esa frase") -> Trozos:
     """Los trozos de una frase que va en un renglón de una pantalla."""
     if len(elementos) == 1 and isinstance(elementos[0], Parrafo):
         return elementos[0].trozos
-    raise ErrorTexto(f"{FRASES_DE_LAS_PANTALLAS}: esa frase debe ser un solo párrafo")
+    raise ErrorTexto(f"{FRASES_DE_LAS_PANTALLAS}: «{titulo}» debe ser un solo párrafo")
 
 
 @dataclass(frozen=True, eq=False)  # se compara por identidad: sirve de clave de una caché
@@ -230,17 +238,34 @@ def _sin_publicar(*motivos: str) -> Publicacion:
     return Publicacion(False, motivos, {}, {})
 
 
-def comprobar_texto(documento: Documento, datos: Mapping[str, str]) -> None:
-    """Lanza `ErrorTexto` si ese texto no se puede leer entero. Los datos del restaurante y lo que va
-    entre llaves se prueban con un guion. El mensaje lleva archivos y marcadores, ningún dato."""
-    todos = {**datos, **_DATOS_DE_PRUEBA}
-    if documento.texto != FRASES_DE_LAS_PANTALLAS:
+def comprobar_texto(publicacion: Publicacion, nombre: str) -> None:
+    """Lanza `ErrorTexto` si ese texto no se puede leer entero o si no se puede armar algo que lo
+    lleva: una página, el aviso corto del personal o un correo ya escrito. Los datos del restaurante
+    y lo que va entre llaves se prueban con un guion. El mensaje dice qué falta y en qué archivo;
+    ningún dato."""
+    from app.core import paginas_legales  # importa este módulo
+
+    todos = {**publicacion.datos, **_DATOS_DE_PRUEBA}
+    documento = publicacion.documentos[nombre]
+    if nombre != FRASES_DE_LAS_PANTALLAS:
         armar(documento, todos)
-        return
-    for clave in FRASES:
-        elementos = armar_frase(documento, clave, todos, _RELLENOS_DE_PRUEBA)
-        if clave in FRASES_DE_UN_PARRAFO:
-            un_parrafo(elementos)
+    else:
+        for clave in FRASES:
+            elementos = armar_frase(documento, clave, todos, _RELLENOS_DE_PRUEBA)
+            if clave in FRASES_DE_UN_PARRAFO:
+                un_parrafo(elementos, FRASES[clave])
+    paginas_legales.comprobar(publicacion, nombre)
+
+
+def comprobar_ese_dia(
+    los_textos: Biblioteca, documento: Documento, dia: date, datos: Mapping[str, str]
+) -> None:
+    """`comprobar_texto` de una versión con los demás textos como estarán ese día: una página lleva
+    también las frases, y la del reclamo, los términos."""
+    demas = {t: los_textos.documento(t, dia, produccion=False) for t in TEXTOS}
+    documentos = {t: d for t, d in demas.items() if d is not None}
+    documentos[documento.texto] = documento
+    comprobar_texto(Publicacion(True, (), datos, documentos), documento.texto)
 
 
 _NO_SE_PUDO_ARMAR = "no se pudo armar"
@@ -251,9 +276,10 @@ def _comprobar(publicacion: Publicacion) -> list[str]:
     ilegibles = []
     for nombre in TEXTOS:
         try:
-            comprobar_texto(publicacion.documentos[nombre], publicacion.datos)
+            comprobar_texto(publicacion, nombre)
         except ErrorTexto as error:
-            ilegibles.append(f"{_NO_SE_PUDO_ARMAR} {nombre} ({error})")
+            motivo = str(error).removeprefix(f"{nombre}: ")
+            ilegibles.append(f"{_NO_SE_PUDO_ARMAR} {nombre} ({motivo})")
     return ilegibles
 
 
@@ -279,7 +305,16 @@ def _publicacion(
 
 
 APAGADOS = _sin_publicar()
-_dias_avisados: set[date] = set()  # los días en que ya salió la línea, en este proceso
+_ya_dicho: set[tuple[date, str]] = set()  # lo que ya salió en el registro ese día, en este proceso
+
+
+def primera_vez(dia: date, que: str) -> bool:
+    """Si eso no ha salido hoy en el registro. Lo que se repite en cada visita sale una vez al día."""
+    if (dia, que) in _ya_dicho:
+        return False
+    _ya_dicho.difference_update([dicho for dicho in _ya_dicho if dicho[0] != dia])
+    _ya_dicho.add((dia, que))
+    return True
 
 
 def publicacion(
@@ -308,8 +343,7 @@ def publicacion(
         # Con un dato de menos ningún texto se puede armar: se dice el dato, no cada texto.
         otros = [m for m in resultado.motivos if not m.startswith(_NO_SE_PUDO_ARMAR)]
         resultado = _sin_publicar(*motivos, *otros)
-    if not resultado.publicados and dia not in _dias_avisados:
-        _dias_avisados.add(dia)
+    if not resultado.publicados and primera_vez(dia, "sin publicar"):
         log.warning("textos legales: sin publicar; %s", "; ".join(resultado.motivos))
     return resultado
 
@@ -318,7 +352,7 @@ def olvidar() -> None:
     """Suelta lo leído de los archivos (las pruebas)."""
     biblioteca.cache_clear()
     _publicacion.cache_clear()
-    _dias_avisados.clear()
+    _ya_dicho.clear()
 
 
 def registrar_estado(ajustes: Settings) -> None:

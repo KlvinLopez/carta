@@ -166,6 +166,43 @@ async def test_head_y_la_copia_que_ya_se_tiene(pedir: Pedir, publicados: Path, r
         assert (await pedir(host, "GET", ruta, headers={"If-None-Match": '"otra"'})).content
 
 
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.parametrize("cambia", ["un dato", "el texto"])
+async def test_al_cambiar_el_texto_o_un_dato_ya_no_vale_la_copia_guardada(
+    pedir: Pedir, publicados: Path, monkeypatch: pytest.MonkeyPatch, cambia: str
+) -> None:
+    async def huellas() -> dict[str, str]:
+        return {r: (await pedir(SITIO_CARTA, "GET", r)).headers["etag"] for r in PAGINAS}
+
+    antes = await huellas()
+    assert await huellas() == antes
+    if cambia == "un dato":
+        encender(monkeypatch, LEGAL_DOMICILIO="Avenida Inventada 505, Colonia Ficticia")
+        nuevas, trae = set(PAGINAS) - {"/derechos-de-autor"}, "Avenida Inventada 505"
+    else:
+        archivo = publicados / "aviso-de-privacidad.md"
+        archivo.write_text(archivo.read_text("utf-8") + "\nLo nuevo.\n", encoding="utf-8")
+        poner_numero(publicados, "aviso-de-privacidad", 2)
+        congelar(
+            publicados,
+            texto="aviso-de-privacidad",
+            desde=DIA,
+            motivo="cambio",
+            anunciada_el=DIA,
+            que_cambia="Un punto",
+        )
+        textos_legales.olvidar()
+        nuevas, trae = {"/privacidad"}, "Lo nuevo."
+    for host in LAS_DOS:
+        for ruta, vieja in antes.items():
+            respuesta = await pedir(host, "GET", ruta, headers={"If-None-Match": vieja})
+            if ruta in nuevas:
+                assert respuesta.status_code == 200 and trae in respuesta.text, ruta
+                assert respuesta.headers["etag"] != vieja
+            else:
+                assert respuesta.status_code == 304, ruta
+
+
 @pytest.mark.ac("AC-49.1")
 async def test_una_barra_al_final_no_deja_a_nadie_fuera(pedir: Pedir, publicados: Path) -> None:
     for ruta in PAGINAS:
@@ -286,6 +323,7 @@ async def test_un_fallo_no_lleva_un_pedazo_de_la_pagina_a_ningun_lado(
     """El registro tacha los datos tal cual, pero no como quedan escapados en HTML."""
     malo = "Calle <Uno & \"Dos\" 3, Colonia 'Cuatro'"
     encender(monkeypatch, LEGAL_DOMICILIO=malo)
+    assert (await pedir(SITIO_CARTA, "GET", "/acerca")).status_code == 200  # ya publicados
     de_verdad = paginas_legales.a_html
 
     def falla(*a: Any, **k: Any) -> str:
@@ -305,3 +343,52 @@ async def test_un_fallo_no_lleva_un_pedazo_de_la_pagina_a_ningun_lado(
     assert "/privacidad: no se pudo armar (ValueError)" in escrito
     for pedazo in ("Calle", "Colonia", html.escape(malo), DATOS["LEGAL_NOMBRE"], "<p>"):
         assert pedazo not in escrito, pedazo
+
+
+@pytest.mark.ac("AC-49.7")
+async def test_una_pagina_que_no_se_puede_armar_se_registra_una_vez_al_dia(
+    pedir: Pedir,
+    publicados: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Cualquiera puede recargarla: en cada visita, llenaría el registro y Sentry."""
+    de_verdad = paginas_legales._armar
+    rotas = {"/privacidad", "/terminos"}
+
+    def falla(publicacion: Any, dia: date, ruta: str, *mas: Any) -> Any:
+        if ruta in rotas:
+            raise ValueError("algo")
+        return de_verdad(publicacion, dia, ruta, *mas)
+
+    monkeypatch.setattr(paginas_legales, "_armar", falla)
+
+    async def visitar() -> list[str]:
+        """Las páginas que salieron en el registro, tras tres visitas a cada una."""
+        caplog.clear()
+        contestaron = []
+        for _ in range(3):
+            for host in LAS_DOS:
+                assert (await pedir(host, "GET", "/acerca")).status_code == 200
+                contestaron += [
+                    todo(await pedir(host, "GET", r)) for r in ("/privacidad", "/terminos")
+                ]
+        for estado, cuerpo, cabeceras in contestaron:
+            assert estado == 500 and cabeceras["cache-control"] == "no-store"
+            assert b'"ERROR_INTERNO"' in cuerpo and "content-security-policy" in cabeceras
+        # Quien la pide no nota si ya se registró: la misma respuesta en las dos direcciones.
+        assert len({cuerpo for _, cuerpo, _ in contestaron}) == 1
+        assert len({frozenset(c.items()) for _, _, c in contestaron}) == len(LAS_DOS)
+        errores = [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert all(r.exc_info for r in errores)
+        return [str(r.exc_info[1]) for r in errores if r.exc_info]
+
+    una_vez = [f"{ruta}: no se pudo armar (ValueError)" for ruta in ("/privacidad", "/terminos")]
+    with caplog.at_level(logging.INFO):
+        assert await visitar() == una_vez
+        assert await visitar() == []
+        manana = DIA + timedelta(days=1)
+        monkeypatch.setattr(versiones_legales, "hoy", lambda ahora=None: manana)
+        assert await visitar() == una_vez
+        rotas.clear()  # arreglada, vuelve sola
+        assert (await pedir(SITIO_CARTA, "GET", "/privacidad")).status_code == 200
