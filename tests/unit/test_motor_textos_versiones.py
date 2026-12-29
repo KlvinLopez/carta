@@ -13,9 +13,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from app.core import textos_legales, versiones_legales
-from app.core.datos_legales import VARIABLES_DE_LOS_DATOS
+from app.core.config import settings
+from app.core.datos_legales import VARIABLES_DE_LOS_DATOS, tachar_datos
 from app.core.markdown_legal import ErrorTexto
 from app.core.versiones_legales import TEXTOS, Version, anteriores, por_venir, vigente
 from scripts.congelar_texto import congelar
@@ -74,7 +76,18 @@ def test_con_dos_de_los_tres_datos_no_se_publica(carpeta: Path, falta: str) -> N
 
 @pytest.mark.ac("AC-49.6")
 @pytest.mark.parametrize(
-    "valor", ["x" * 10_000, "x" * 301, "[DOMICILIO]", "[NOMBRE DEL RESPONSABLE]", "{lugar}"]
+    "valor",
+    [
+        "x" * 10_000,
+        "x" * 301,
+        "abcd",
+        "[DOMICILIO]",
+        "[NOMBRE DEL RESPONSABLE]",
+        "[tu calle y número]",
+        "<tu domicilio>",
+        "Calle <número> 4",
+        "{lugar}",
+    ],
 )
 def test_un_dato_que_no_vale_no_se_publica_y_se_dice_cual(carpeta: Path, valor: str) -> None:
     congelar_todo(carpeta, HOY)
@@ -82,6 +95,17 @@ def test_un_dato_que_no_vale_no_se_publica_y_se_dice_cual(carpeta: Path, valor: 
     assert not publicacion.publicados
     assert publicacion.motivos == ("no vale LEGAL_DOMICILIO",)
     assert valor not in " ".join(publicacion.motivos)
+
+
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.ac("AC-49.7")
+def test_el_dato_mas_corto_que_se_publica_tambien_se_tacha(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    congelar_todo(carpeta, HOY)
+    assert estado(carpeta, LEGAL_LUGAR="Zzyzx").publicados
+    monkeypatch.setattr(settings, "LEGAL_LUGAR", SecretStr("Zzyzx"))
+    assert tachar_datos("en Zzyzx hoy") == "en <dato> hoy"
 
 
 @pytest.mark.ac("AC-49.6")

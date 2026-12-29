@@ -675,9 +675,11 @@ Cuatro variables del servicio `api`, en `staging` primero y después en `producc
 | Variable | Qué es | ¿Se sella? |
 |---|---|---|
 | `LEGAL_NOMBRE` | Tu nombre completo, como responsable de los datos | **Sí** |
-| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas. Hasta 300 letras | **Sí** |
+| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas | **Sí** |
 | `LEGAL_LUGAR` | La ciudad y el estado de los juzgados que nombran los términos | **Sí** |
 | `LEGAL_PUBLICAR` | `si` enciende los textos. Cualquier otro valor, o sin la variable, los deja apagados | No |
+
+Cada dato lleva de 5 a 300 letras y ningún hueco sin llenar (`[…]`, `<…>` o `{…}`): si no, no se publica. Una ciudad de menos de 5 letras se escribe entera y con su estado.
 
 **En este orden:**
 
