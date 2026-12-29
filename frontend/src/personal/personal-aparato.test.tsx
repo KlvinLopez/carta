@@ -170,6 +170,17 @@ describe('la espera (AC-41.2)', () => {
     expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
   });
 
+  it('con la base caída pregunta cada vez menos, aunque el 503 pida 2 s: 21 veces en 10 minutos, y no 298', async () => {
+    vi.useFakeTimers(); // el reloj de verdad no lo mueve: la cuenta es exacta
+    const { servicio } = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const consultar = vi.spyOn(servicio, 'consultarCodigoAparato').mockRejectedValue(new ErrorApi(503, 'BASE_NO_DISPONIBLE', 'x', {}, null, 2));
+    render(<AparatoNoAutorizado servicio={servicio} slug={SLUG_SIMULADO} onAutorizado={() => undefined} />);
+    await avanzar(0);
+    expect(codigoEnPantalla()).not.toBeNull();
+    await avanzar(600_000);
+    expect(consultar).toHaveBeenCalledTimes(21);
+  });
+
   // @ac AC-41.1
   it('410 CODIGO_VENCIDO pide uno nuevo: botón, otro código y la espera sigue', async () => {
     const { op, u } = await sinAutorizar();

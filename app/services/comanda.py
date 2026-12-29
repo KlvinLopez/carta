@@ -346,11 +346,11 @@ async def entrar_con_pin(
             await sesion.rollback()
             raise demasiados_intentos(espera)
         existe = guardado != ""
-        if not existe:
-            guardado = await hash_de_relleno()
         antes = await _antes_del_intento(sesion, rid, personal_id) if existe else None
         await sesion.commit()  # confirma el intento y suelta la conexión mientras se verifica
         try:
+            if not existe:
+                guardado = await hash_de_relleno()
             bueno = await personal.verificar_pin(guardado, pin)
         except BaseException:
             # El pool de Argon2 no atendió (503) o se canceló: el PIN no se comprobó y el

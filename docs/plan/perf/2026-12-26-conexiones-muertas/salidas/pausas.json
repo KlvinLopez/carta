@@ -1,0 +1,139 @@
+{
+ "clientes": 15,
+ "dura_s": 30.0,
+ "cada_s": 5.0,
+ "parada_s": 20.0,
+ "se_van_s": 1.0,
+ "pausas": [
+  {
+   "codigo": "antes",
+   "pausa_s": 1.5,
+   "hechas": 10014,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 1.5,
+   "hechas": 9683,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 2.5,
+   "hechas": 7301,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 2.5,
+   "hechas": 7225,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 4.0,
+   "hechas": 4172,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 4.0,
+   "hechas": 4145,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 1.5,
+   "hechas": 9824,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 1.5,
+   "hechas": 9665,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 2.5,
+   "hechas": 7634,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 2.5,
+   "hechas": 7175,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 4.0,
+   "hechas": 4191,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 4.0,
+   "hechas": 4049,
+   "fallidas": 5
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 1.5,
+   "hechas": 9700,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 1.5,
+   "hechas": 9301,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 2.5,
+   "hechas": 7449,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 2.5,
+   "hechas": 7627,
+   "fallidas": 0
+  },
+  {
+   "codigo": "antes",
+   "pausa_s": 4.0,
+   "hechas": 4198,
+   "fallidas": 0
+  },
+  {
+   "codigo": "ahora",
+   "pausa_s": 4.0,
+   "hechas": 4233,
+   "fallidas": 0
+  }
+ ],
+ "paradas": [
+  {
+   "codigo": "antes",
+   "se_van": false,
+   "abiertas": 30
+  },
+  {
+   "codigo": "antes",
+   "se_van": true,
+   "abiertas": 280
+  },
+  {
+   "codigo": "ahora",
+   "se_van": false,
+   "abiertas": 9
+  },
+  {
+   "codigo": "ahora",
+   "se_van": true,
+   "abiertas": 280
+  }
+ ]
+}
