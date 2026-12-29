@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-28",
-  "actualizado_texto": "28 de diciembre de 2026: hay tres preguntas, y ninguna detiene la v0.3.0. Las dos primeras son de la pantalla del mesero: una franja que diga qué mesa llama (B56) y el pedido nuevo arriba de las personas (B57). La tercera, si corren los otros cuatro visitantes simulados (B58). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
-  "edicion": "2026-12-28-1",
+  "actualizado": "2026-12-29",
+  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, una franja le dirá al mesero qué mesa llama (B56), el pedido nuevo irá arriba de las personas (B57) y los otros cuatro visitantes simulados ya corren (B58). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
+  "edicion": "2026-12-29-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -342,9 +342,9 @@
   ],
   "tarjetas": [
     {
-      "id": "B56", "seccion": "decidir", "grupo": "mesa",
+      "id": "B56", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Una franja que diga qué mesa llama",
-      "titulo": "Si suena por otra mesa mientras el mesero tiene una abierta, ¿una franja arriba le dice cuál es?",
+      "titulo": "Una franja arriba dice qué mesa llama, aunque el mesero tenga otra abierta",
       "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "Sábado, 21:00: Lupita tiene abierta la mesa 5",
@@ -370,13 +370,13 @@
           "items": [
             {
               "quien": "mesero",
-              "titulo": "Hoy",
+              "titulo": "Como estaba",
               "nota": "Sólo se oye",
               "tarjetas": [{"t": "Mesa 5", "d": "En cocina · 12 min"}, {"t": "Ana", "d": "cobrar $405.00"}]
             },
             {
               "quien": "mesero",
-              "titulo": "Con la franja",
+              "titulo": "Como queda",
               "nota": "Se toca y lleva a la mesa 2",
               "tarjetas": [
                 {"t": "La mesa 2 llama · Ver", "color": "amarillo"},
@@ -393,24 +393,16 @@
         "Si esperan varias, la franja enseña la que lleva más tiempo y cuántas más hay. Se va cuando alguien la atiende.",
         "El prototipo ya tenía una franja así, pero sólo en la lista de mesas."
       ],
-      "opciones": [
-        {
-          "t": "Sí, una franja fija arriba",
-          "rec": true,
-          "efectos": [
-            "Sale en todas las pantallas del personal menos «Mesas», donde ya se ve, y también en los pedidos en vivo de tu panel.",
-            "Ocupa un renglón mientras haya algo sin atender."
-          ]
-        },
-        {"t": "Como hoy", "efectos": ["Suena, y hay que volver a «Mesas» para saber quién fue."]},
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026); prototipo/js/mesero.jsx (alertaActiva); frontend/src/personal/Mesas.tsx; docs/mvp/01_PRD.md (AC-13.2 y AC-14.1)"
+      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026); prototipo/js/mesero.jsx (alertaActiva); frontend/src/personal/Mesas.tsx; docs/mvp/01_PRD.md (AC-13.2 y AC-14.1); AC-14.2 y AC-14.3",
+      "tu_respuesta": "Sí, una franja fija arriba.",
+      "decision": "En las pantallas del personal que no enseñan la lista de mesas sale arriba, siempre a la vista, qué mesa llama o mandó su pedido. Se toca y lleva a ella. Si esperan varias, la que lleva más tiempo y cuántas más hay. Se va cuando alguien la atiende. Vale también en los pedidos en vivo del panel, y cuando suena por una mesa que lleva demasiado sin moverse.",
+      "quien": "Una sesión hija, con T-4.128. Entra después de la v0.3.0.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B57", "seccion": "decidir", "grupo": "mesa",
+      "id": "B57", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "El pedido nuevo, arriba de las personas",
-      "titulo": "Mientras una mesa tenga un pedido sin atender, ¿ese pedido va antes que las personas?",
+      "titulo": "Mientras una mesa tenga un pedido sin atender, ese pedido va antes que las personas",
       "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "La mesa 7, de cuatro personas, manda su pedido",
@@ -436,7 +428,7 @@
           "items": [
             {
               "quien": "mesero",
-              "titulo": "Hoy",
+              "titulo": "Como estaba",
               "nota": "El pedido, al final",
               "tarjetas": [
                 {"t": "Mesa 7", "d": "Comanda lista · 0 min"},
@@ -447,7 +439,7 @@
             },
             {
               "quien": "mesero",
-              "titulo": "Con el cambio",
+              "titulo": "Como queda",
               "nota": "El pedido, primero, hasta que lo atienda",
               "tarjetas": [{"t": "Mesa 7", "d": "Comanda lista · 0 min"}, {"t": "Comanda 1", "d": "Nueva", "color": "amarillo"}],
               "botones": [{"t": "Atender", "primario": true}]
@@ -470,22 +462,17 @@
         "Las alturas son de un teléfono simulado de 390 × 844, con la letra normal.",
         "Nada se pierde hoy: el mesero simulado encontró el botón, después de bajar dos veces."
       ],
-      "opciones": [
-        {
-          "t": "Sí, arriba mientras no se atienda",
-          "rec": true,
-          "efectos": ["Lo que hay que hacer es lo primero que se ve.", "Vale también en los pedidos en vivo de tu panel."]
-        },
-        {"t": "Como hoy", "efectos": ["Todo en el mismo lugar siempre, y hay que bajar para atender."]},
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026), hallazgo 3, y la medición a mano de la segunda sesión maestra en Chromium a 390 × 844, el mismo día; frontend/src/personal/DetalleMesa.tsx"
+      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026), hallazgo 3, y la medición a mano de la segunda sesión maestra en Chromium a 390 × 844, el mismo día; frontend/src/personal/DetalleMesa.tsx; AC-13.7",
+      "tu_respuesta": "Sí, arriba mientras no se atienda.",
+      "decision": "El pedido nuevo es lo primero que se ve al abrir la mesa, con «Atender» a la vista sin bajar. Al atenderlo vuelve a su lugar de hoy, debajo de las personas. Vale también en los pedidos en vivo del panel.",
+      "quien": "Una sesión hija, con T-4.128. Entra después de la v0.3.0.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B58", "seccion": "decidir", "grupo": "mesa",
+      "id": "B58", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Los otros cuatro visitantes simulados",
-      "titulo": "El primer visitante simulado encontró cosas que nadie había visto. ¿Corren los otros cuatro?",
-      "cuando": "Cuando quieras; no detiene la v0.3.0",
+      "titulo": "Los otros cuatro visitantes simulados corren ya",
+      "cuando": "Ahora; no detiene la v0.3.0",
       "escena": {
         "titulo": "Qué hizo el primero, el mesero distraído",
         "pasos": [
@@ -522,19 +509,11 @@
         "Con el primero no quedó comprobado del todo que sólo viera la pantalla. Ya se arregló; el siguiente lo confirma y, si sale mal, ahí se detiene.",
         "El mesero leyó «Comanda lista» como «la comida está lista». Fue uno solo y simulado: antes de proponerte otro nombre, lo pregunto a un mesero de verdad en el primer restaurante."
       ],
-      "opciones": [
-        {
-          "t": "Sí, los cuatro",
-          "rec": true,
-          "efectos": ["Uno por uno, contra una copia de prueba.", "Te enseño sólo lo que se pueda repetir a mano."]
-        },
-        {
-          "t": "Con uno basta",
-          "efectos": ["Lo que confunda a un comensal, a una capitana o a una dueña se verá en el primer restaurante."]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026), «Consumo» y «Lo que costarían los otros cuatro»; docs/specs/008-usuarios-simulados/spec.md (AC-46.6)"
+      "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026), «Consumo» y «Lo que costarían los otros cuatro»; docs/specs/008-usuarios-simulados/spec.md (AC-46.6)",
+      "tu_respuesta": "Sí, los cuatro.",
+      "decision": "Corren uno por uno, contra una copia de prueba. El siguiente confirma que sólo ven la pantalla y, si algo queda sin comprobar, ahí se detiene. De lo que encuentren sólo te llega lo que se pueda repetir a mano, junto con lo que gastaron de tu plan.",
+      "quien": "La segunda maestra, con T-4.68.",
+      "tu_parte": "Nada por ahora. Si algo de lo que encuentren pide una decisión tuya, te llega como pregunta aquí."
     },
     {
       "id": "B48", "seccion": "por_hacer", "grupo": "datos",
@@ -2003,7 +1982,7 @@
       "tu_respuesta": "Sí a las dos.",
       "decision": "Antes del primer restaurante corren las dos. Una noche entera con dieciséis navegadores a la vez, y después también antes de cada versión. Y cinco agentes con personaje, sin guion: corre uno, te digo cuánto gastó de tu plan de Claude y los otros cuatro esperan tu sí.",
       "quien": "La maestra, con T-4.67 y T-4.68. Van después de mudar el panel, porque usan los mismos guiones.",
-      "tu_parte": "El primero ya corrió. Decir en B58 si siguen los otros cuatro.",
+      "tu_parte": "Nada. Con tu sí en B58 corren los otros cuatro.",
       "cuando": "Antes del primer restaurante",
       "escena": {
         "titulo": "Un viernes a las 21:00, sin clientes de verdad",
