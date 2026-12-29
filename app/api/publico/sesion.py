@@ -107,7 +107,7 @@ ClaveDeUnirse = Annotated[
     responses={
         **errores(403, 404, 409, 410),
         **error_503(
-            "`SERVICIO_OCUPADO` sin `Retry-After`: otra petición cambió de mesa a esta persona "
+            "`SERVICIO_OCUPADO`, con `Retry-After`: otra petición cambió de mesa a esta persona "
             "mientras ésta esperaba; no cambió nada."
         ),
     },

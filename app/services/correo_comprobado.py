@@ -88,7 +88,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errores import ErrorCarta, mensaje_por_http, sqlstate_de
+from app.core.errores import ErrorCarta, mensaje_por_http, servicio_ocupado, sqlstate_de
 from app.db.models import ComprobacionCorreo, OperadorRestaurante, Restaurante
 from app.services import permisos
 from app.services.alertas import (
@@ -504,9 +504,7 @@ async def _con_el_restaurante_tomado(
         if sqlstate_de(error) != "55P03":
             raise
         await sesion.rollback()
-        raise ErrorCarta(
-            "SERVICIO_OCUPADO", MENSAJE_OCUPADO, 503, cabeceras={"Retry-After": "3"}
-        ) from None
+        raise servicio_ocupado(MENSAJE_OCUPADO, 3) from None
 
 
 async def _guardar_comprobado(

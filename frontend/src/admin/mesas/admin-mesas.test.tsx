@@ -1,13 +1,14 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ErrorApi } from '../../compartido/http';
+import { crearCliente, ErrorApi } from '../../compartido/http';
 import { crearServicioMesasSimulado, mesaDe, mesasSemilla } from '../../mocks/servicioMesasSimulado';
 import * as descarga from '../alta/descarga';
 import { PantallaMesasConServicio } from './PantallaMesas';
 import { montarMesas, RESTAURANTE } from './utilesPrueba';
-import type { Mesa, ServicioMesas } from './servicio';
+import { crearServicioMesas, type Mesa, type ServicioMesas } from './servicio';
 import { useMesas } from './useMesas';
 
 const tarjeta = (numero: number) => screen.getByRole('heading', { name: `Mesa ${numero}` }).closest('li')!;
@@ -334,21 +335,38 @@ describe('ronda de revisión (A5, B1, B2, B8)', () => {
   });
 
   it('503 con Retry-After apaga «Descargar» con cuenta regresiva y lo enciende al terminar', async () => {
-    vi.spyOn(descarga, 'guardarComoArchivo').mockImplementation(() => {});
-    const { sim } = await cargada();
-    sim.fallarUnaVez('descargarQr', new ErrorApi(503, 'SERVICIO_OCUPADO', 'Ocupado', {}, null, 3));
+    // Lo que contesta el servidor con otro PDF en camino: `tests/integration/test_qr_pdf.py` compara
+    // con este mismo archivo, así que la espera que se cuenta aquí es la de verdad (T-4.133).
+    const ocupado = JSON.parse(readFileSync('../tests/fixtures/pdf_ocupado.json', 'utf8')) as {
+      estado: number;
+      cabeceras: Record<string, string>;
+      error: { codigo: string; mensaje: string };
+    };
+    const fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ error: ocupado.error }), {
+        status: ocupado.estado,
+        headers: { 'Content-Type': 'application/json', ...ocupado.cabeceras },
+      }),
+    );
+    const real = crearServicioMesas(crearCliente({ token: () => 'tok', fetch }));
+    const servicio: ServicioMesas = { ...crearServicioMesasSimulado().servicio, descargarQr: real.descargarQr };
+    render(<PantallaMesasConServicio servicio={servicio} restaurante={RESTAURANTE} />);
+    await screen.findByRole('heading', { name: 'Mesa 1' });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await u.click(screen.getByRole('button', { name: 'Descargar QR (PDF)' }));
-      const boton = await screen.findByRole('button', { name: /Descargar QR \(PDF\) · 3 s/ });
+      const boton = await screen.findByRole('button', { name: /Descargar QR \(PDF\) · 5 s/ });
       expect(boton).toBeDisabled();
-      await act(async () => vi.advanceTimersByTime(1000));
-      expect(screen.getByRole('button', { name: /· 2 s/ })).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('Estamos preparando otro PDF. Inténtalo de nuevo en un momento.');
       // Un segundo por vez: cada tic se programa al repintar.
-      await act(async () => vi.advanceTimersByTime(1000));
+      for (const quedan of [4, 3, 2, 1]) {
+        await act(async () => vi.advanceTimersByTime(1000));
+        expect(screen.getByRole('button', { name: new RegExp(`· ${quedan} s`) })).toBeDisabled();
+      }
       await act(async () => vi.advanceTimersByTime(1000));
       expect(screen.getByRole('button', { name: 'Descargar QR (PDF)' })).toBeEnabled();
+      expect(fetch).toHaveBeenCalledOnce(); // la espera no pide el PDF por su cuenta
     } finally {
       vi.useRealTimers();
     }
