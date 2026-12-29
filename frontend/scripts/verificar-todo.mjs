@@ -35,6 +35,8 @@ const TODOS = [
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
 const PLAZO_MS = 10 * 60_000;
+// El que corre solo tiene lo que deja el trabajo de WebKit (25 min, con unos 9 de preparación y de los demás guiones).
+const PLAZO_SOLO_MS = 13 * 60_000;
 // Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y todos a la vez casi las
 // gastan. Así la corrida dura lo mismo: lo que el más lento. Cuántas usa: `select count(*) from pg_stat_activity`.
 // En WebKit, tres: con cinco, en las máquinas lentas de la CI salían en rojo pasos que esperan a que la página pinte (un
@@ -90,7 +92,7 @@ function correr(nombre, registro) {
     const plazo = setTimeout(() => {
       process.kill(-hijo.pid, 'SIGTERM');
       setTimeout(() => vivos.has(hijo) && process.kill(-hijo.pid, 'SIGKILL'), 20_000).unref();
-    }, PLAZO_MS);
+    }, SOLOS.includes(nombre) ? PLAZO_SOLO_MS : PLAZO_MS);
     hijo.on('close', (codigo, senal) => {
       clearTimeout(plazo);
       vivos.delete(hijo);

@@ -41,9 +41,13 @@ const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
 const ANCHOS = [320, 375, 390];
 const LETRAS = [100, 200];
 const ALTO = 844;
-/** WebKit tarda bastante más que Chromium: mide 320 y 390 en todas las pantallas; 375 lo mide Chromium (T-4.92). */
-const omitido = (ancho) => WEBKIT && ancho === 375;
-const POR_QUE_SIN_375 = 'WebKit mide 320 y 390; 375 lo mide Chromium.';
+/**
+ * WebKit tarda seis o siete veces más que Chromium (de 384 a más de 600 s con los mismos pasos, según la máquina que
+ * toque; 29 de diciembre de 2026): mide lo más apretado, 320 px al 200 %, y el teléfono común a las dos letras. Lo demás
+ * lo mide Chromium.
+ */
+const omitido = (ancho, letra) => WEBKIT && (ancho === 375 || (ancho === 320 && letra === 100));
+const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide Chromium.';
 
 const fallos = [];
 let corridos = 0;
@@ -670,8 +674,8 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     const quietos = new Set();
     for (const ancho of ANCHOS) {
       for (const letra of LETRAS) {
-        if (omitido(ancho)) {
-          saltar(`${nombre}, ${ancho} px al ${letra} %`, POR_QUE_SIN_375);
+        if (omitido(ancho, letra)) {
+          saltar(`${nombre}, ${ancho} px al ${letra} %`, POR_QUE_OMITIDO);
           continue;
         }
         await acomodar(pagina, ancho, letra);
@@ -722,8 +726,8 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     for (const ancho of ANCHOS) {
       for (const letra of LETRAS) {
         const donde = `${ancho} px al ${letra} %`;
-        if (omitido(ancho)) {
-          for (const que of ['la letra', 'la barra', 'las secciones', 'la tabla', 'las cifras', 'el pie']) saltar(`${donde}: ${que}`, POR_QUE_SIN_375);
+        if (omitido(ancho, letra)) {
+          for (const que of ['la letra', 'la barra', 'las secciones', 'la tabla', 'las cifras', 'el pie']) saltar(`${donde}: ${que}`, POR_QUE_OMITIDO);
           continue;
         }
         await acomodar(pagina, ancho, letra);
