@@ -512,6 +512,7 @@
   font-family: var(--fuente-cuerpo);
   font-size: 2.75rem;
   font-weight: 700;
+  text-align: center; /* con la letra grande se parte en dos renglones */
   letter-spacing: 0.1em;
   font-variant-numeric: tabular-nums;
 }
@@ -558,7 +559,8 @@
    botones y los avisos parten su rótulo (T-4.130). Con la letra normal no cambia nada. */
 @container (max-width: 15rem) {
   .cabeceraFila,
-  .comandaCabeza {
+  .comandaCabeza,
+  .llamada {
     flex-wrap: wrap;
   }
 
