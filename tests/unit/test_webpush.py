@@ -276,7 +276,8 @@ async def test_si_el_nombre_lleva_a_la_red_interna_no_se_abre_ninguna_conexion(
 async def test_un_dns_que_no_contesta_no_le_quita_hilos_a_nadie(red: Red) -> None:
     """Ni al proceso, que comparte el ejecutor de asyncio con la base, ni a los otros dos servicios."""
     bucle, calla = asyncio.get_running_loop(), threading.Event()
-    bucle.set_default_executor(ThreadPoolExecutor(1))
+    uno = ThreadPoolExecutor(1)
+    bucle.set_default_executor(uno)
     red.dns = {"web.push.apple.com": calla, "fcm.googleapis.com": ["142.250.0.95"]}
     mensajero = Mensajero(llave_nueva(), CONTACTO, plazo_s=0.3)
     try:
@@ -288,6 +289,9 @@ async def test_un_dns_que_no_contesta_no_le_quita_hilos_a_nadie(red: Red) -> Non
         assert await asyncio.wait_for(bucle.run_in_executor(None, lambda: "libre"), 1) == "libre"
     finally:
         calla.set()
+        # El bucle es el de toda la sesión de pytest: con un solo hilo se quedaban las que siguen.
+        bucle.set_default_executor(ThreadPoolExecutor())
+        uno.shutdown()
 
 
 @pytest.fixture
