@@ -91,6 +91,40 @@ class TextosDueno(BaseModel):
     )
 
 
+class AvisoDeTextos(BaseModel):
+    """Algo que quien abre el panel tiene que leer o aceptar (`app.services.avisos_legales`)."""
+
+    tipo: Literal[
+        "falta_aceptar",
+        "nuevos_piden_aceptarse",
+        "antes_de_que_cambien",
+        "cambia_un_proveedor",
+        "cambio_un_proveedor",
+        "uso_nuevo",
+    ]
+    clave: str = Field(
+        description="Estable: con ella recuerda el aparato que ya se dio por leído. No dice de quién ni qué."
+    )
+    bloques: list[BloqueTexto]
+    acepta: int | None = Field(
+        ge=1,
+        description="La versión de los términos que se acepta con su botón, la que se manda en "
+        "`X-Carta-Acepto: terminos/<versión>`. `null`: no se acepta nada, se da por leído.",
+    )
+    pagina: str | None = Field(description="Dónde está completa la versión de la que habla.")
+    pagina_aceptada: str | None = Field(
+        description="Dónde están los términos que le siguen valiendo mientras no acepte los nuevos."
+    )
+
+
+class AvisosDeTextos(BaseModel):
+    """Lo que falta leer o aceptar en un restaurante, lo que pide aceptarse primero. Vacío con los
+    textos sin publicar."""
+
+    en_revision: bool
+    avisos: list[AvisoDeTextos]
+
+
 def trozos_de(trozos: Trozos) -> list[TrozoTexto]:
     return [TrozoTexto(texto=t.texto, negrita=t.negrita, enlace=t.enlace) for t in trozos]
 

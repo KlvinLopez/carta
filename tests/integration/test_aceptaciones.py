@@ -279,6 +279,14 @@ async def test_con_una_version_que_no_es_la_vigente_no_se_crea_nada(
 
 
 @pytest.mark.ac("AC-49.20")
+def test_el_panel_dice_lo_mismo_que_este_rechazo() -> None:
+    """Cuando se entera solo, en su siguiente lectura (`useTerminosVistos.ts`)."""
+    panel = Path(__file__).parents[2] / "frontend/src/admin/textos/useTerminosVistos.ts"
+    texto = f"TERMINOS_CAMBIARON = '{aceptaciones.MENSAJE_TERMINOS_CAMBIADOS}';"
+    assert texto in panel.read_text(encoding="utf-8")
+
+
+@pytest.mark.ac("AC-49.20")
 async def test_la_version_nueva_no_se_acepta_antes_de_su_dia(
     escena: Escena, textos: TextosDePrueba
 ) -> None:

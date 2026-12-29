@@ -37,6 +37,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 import { escenariosDelComensal } from './letra-comensal.mjs';
 import { leerTextosPublicados } from './textos-publicados.mjs';
 import { escenariosDelPersonal } from './letra-personal.mjs';
+import { aceptarPorLaApi, dosAvisos } from './textos-del-panel.mjs';
 
 const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
 const ANCHOS = [320, 375, 390];
@@ -53,7 +54,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 917;
+const PASOS = 941;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -843,6 +844,8 @@ async function main() {
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
+    // Con los términos aceptados la franja no sale (T-4.117): al llegar frena los toques, y se mide en su propia pantalla.
+    await aceptarPorLaApi(servidor, rid);
 
     // Chromium, con las letras a píxel entero, como las pinta la máquina de la CI: son las más anchas («Comensales» mide
     // 78 px y no 75), y así lo que aquí sale en verde no sale allá en rojo.
@@ -865,7 +868,7 @@ async function main() {
     const entradaYMenu = async (g) => {
       const { pagina, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato } = g;
       g.titulo('1. Entrar');
-      await pantalla('el acceso', () => ir('/admin/acceso', pagina.locator('#correo-acceso')));
+      await pantalla('el acceso', () => ir('/admin/acceso', pagina.getByRole('region', { name: 'Aviso de privacidad' })));
       await pantalla('el acceso con el enlace enviado', async () => {
         await ir('/admin/acceso', pagina.locator('#correo-acceso'));
         await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
@@ -1014,7 +1017,22 @@ async function main() {
     };
     const ajustesYAlta = async (g) => {
       const { pagina, pantalla, ir, tocar, boton, esperarUnRato } = g;
-      g.titulo('7. Los ajustes');
+      g.titulo('7. La franja y los ajustes');
+      await pantalla('la franja, con dos cosas que decir', async () => {
+        await pagina.route('**/avisos-legales', (r) => r.fulfill({ json: dosAvisos }));
+        await ir('/admin/mesas', boton('Acepto'));
+      });
+      await pantalla('la franja en Pedidos, abierta', async () => {
+        await ir('/admin/pedidos', boton('Ver'));
+        await esperar(700); // lo que acaba de llegar no atiende un toque
+        await tocar(boton('Ver'), boton('Acepto'));
+      });
+      // Cerrada, con el nombre más largo que cabe en su renglón.
+      await pantalla('la franja en Pedidos, cerrada', async () => {
+        await pagina.route('**/avisos-legales', (r) => r.fulfill({ json: { ...dosAvisos, avisos: dosAvisos.avisos.slice(0, 1) } }));
+        await ir('/admin/pedidos', boton('Ver'));
+      });
+      await pagina.unroute('**/avisos-legales');
       const ajustes = () => ir('/admin/ajustes', pagina.getByRole('heading', { name: 'Avisos' }));
       await pantalla('los ajustes', async () => {
         await ajustes();
@@ -1059,7 +1077,7 @@ async function main() {
         await ir('/admin/alta', lista);
       };
       const paso = (nombre) => pagina.getByRole('heading', { name: nombre });
-      await pantalla('el alta, tu restaurante', () => alta(null, pagina.getByRole('textbox').first()));
+      await pantalla('el alta, tu restaurante', () => alta(null, boton('Acepto y sigo')));
       await pantalla('el alta, tu carta', () => alta({ paso: 'carta' }, pagina.getByText('Elegir archivo PDF').or(pagina.locator('input[type="file"]')).first()));
       await pantalla('el alta, con un archivo elegido', async () => {
         await alta({ paso: 'carta' }, pagina.locator('input[type="file"]'));
@@ -1093,7 +1111,10 @@ async function main() {
         await tocar(boton('Continuar'), boton('Confirmar y crear mi menú'));
       });
       await pantalla('el alta, las mesas', () => alta({ paso: 'mesas' }, paso('¿Cuántas mesas tienes?')));
-      await pantalla('el alta, el personal', () => alta({ paso: 'personal', mesas: lasMesas }, paso(/equipo|personal|mesero/i)));
+      await pantalla('el alta, el personal', async () => {
+        await alta({ paso: 'personal', mesas: lasMesas }, paso(/^Tu equipo$/));
+        await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
+      });
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 

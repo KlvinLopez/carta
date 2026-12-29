@@ -5,7 +5,7 @@
  *
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
-import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+import { ComensalHttp, esperarA, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
 import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
@@ -395,8 +395,12 @@ export function escenariosDelComensal(servidor, textos) {
     await carta(g, numero).menu();
     await sinAvisos(g, 1);
     await g.boton(/^Mi orden/).click();
-    await g.hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-    await g.hoja.getByRole('region', { name: 'Desglose' }).waitFor();
+    // Lo pedido puede llegar justo ahora y hacer crecer la hoja, que entonces ignora los toques 600 ms (T-4.131): se toca otra
+    // vez, como una persona. Sólo en «Mi orden»: la hoja de la cuenta tiene otro botón con ese nombre, que sí la cierra.
+    const desglose = g.hoja.getByRole('region', { name: 'Desglose' });
+    const cerrar = g.pagina.getByRole('dialog', { name: 'Mi orden' }).getByRole('button', { name: 'Cerrar mi cuenta' });
+    await esperarA(async () => (await desglose.count()) > 0 || (await cerrar.click({ timeout: 1000 }).catch(() => {}), false), { plazo: 5_000 });
+    await desglose.waitFor();
   };
 
   // ── La cuenta ya cerrada ────────────────────────────────────────────────────────────────────────────────────

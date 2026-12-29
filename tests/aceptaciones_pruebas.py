@@ -50,20 +50,38 @@ class TextosDePrueba:
 
     def version(self, numero: int, *, desde: date, pide_aceptar: bool = False) -> None:
         """La siguiente de los términos, con un renglón de más, anunciada 30 días antes."""
-        archivo = self.carpeta / "terminos.md"
+        nueva = self.cambia(versiones_legales.TERMINOS, desde=desde, pide_aceptar=pide_aceptar)
+        assert nueva == numero
+
+    def cambia(
+        self,
+        texto: str,
+        *,
+        desde: date,
+        motivo: str = "cambio",
+        que_cambia: str = "Cambia un renglón de prueba.",
+        urgente: str | None = None,
+        pide_aceptar: bool = False,
+    ) -> int:
+        """La siguiente versión de un texto, con un renglón de más. Se anuncia 30 días antes, o el mismo día si
+        es urgente."""
+        numero = len(versiones_legales.de(indice(self.carpeta), texto)) + 1
+        archivo = self.carpeta / f"{texto}.md"
         archivo.write_text(archivo.read_text("utf-8") + f"\nRenglón de prueba {numero}.\n", "utf-8")
-        poner_numero(self.carpeta, versiones_legales.TERMINOS, numero)
+        poner_numero(self.carpeta, texto, numero)
+        dias = 0 if urgente else versiones_legales.DIAS_DE_AVISO
         nueva = congelar(
             self.carpeta,
-            texto=versiones_legales.TERMINOS,
+            texto=texto,
             desde=desde,
-            motivo="cambio",
-            anunciada_el=desde - timedelta(days=versiones_legales.DIAS_DE_AVISO),
-            que_cambia="Cambia un renglón de prueba.",
+            motivo=motivo,
+            anunciada_el=desde - timedelta(days=dias),
+            que_cambia=que_cambia,
+            urgente=urgente,
             pide_aceptar=pide_aceptar,
         )
-        assert nueva.version == numero
         textos_legales.olvidar()
+        return nueva.version
 
     def huella(self, numero: int) -> str:
         suyas = versiones_legales.de(indice(self.carpeta), versiones_legales.TERMINOS)

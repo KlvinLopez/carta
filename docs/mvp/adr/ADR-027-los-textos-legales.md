@@ -74,6 +74,7 @@ Fuera de producción, un texto sin ninguna versión en vigor enseña la primera 
 - **La anunciada se puede leer entera antes de valer,** en su número y con su fecha: quien puede irse antes de un cambio tiene que poder leerlo. No sale como la vigente en ningún sitio.
 - Las anteriores: `/privacidad/<n>`, `/privacidad/personal/<n>`, `/terminos/comensal/<n>`, `/terminos/restaurantes/<n>`. Con una frase en lugar del nombre y el domicilio. Las de los avisos cortos se guardan y no tienen página.
 - **Lo que no puede fallar lo dice una prueba:** la huella coincide, los números son seguidos, el texto congelado no cambia nunca, todo texto que el código pide tiene una versión en vigor (así un texto nuevo sin congelar no apaga todos los demás), y una versión de los términos posterior a la primera tiene `desde` ≥ `anunciada_el` + 30 días, sin excepción. Una del aviso con motivo `proveedor`, también, salvo `urgente` (términos, Anexo 1, punto 5).
+- **Corregir una anunciada no la calla:** la que sustituye, el mismo día, a una `proveedor` o `uso_nuevo` lleva su mismo motivo y su plazo, o empieza al día siguiente (T-4.117).
 - **Y otra al publicar Carta,** en `deploy.yml`, dentro del trabajo `produccion` y **después** de la aprobación, que puede tardar días. Para cada versión de los términos que todavía no vale, y de un proveedor sin urgencia, los 30 días se cuentan **desde el primer despliegue a producción que terminó bien y la llevaba** (GitHub guarda esa lista por Environment); si ninguno la llevaba, desde hoy.
   - No se compara con la etiqueta anterior: una que se rechazó existe y nunca le avisó a nadie.
   - Volver a una etiqueta que ya estuvo en producción pasa siempre.
@@ -101,6 +102,10 @@ La franja del panel sale de `indice.json` (`que_cambia`, `desde`). El correo de 
 **Un uso nuevo de los datos** cambia primero el aviso corto, y sólo se aplica a quien se unió con una versión que lo dice: la de `X-Carta-Conteo`. No sirve comparar la hora en que se unió con `desde`: una pestaña abierta a las 23:50 tiene en memoria el aviso de ayer y se une a las 00:05. Guardar esa versión por persona pide una columna, y la crea la tarea que traiga el primer uso nuevo: hoy no hay ninguno. La franja lo dice también a los gerentes, porque el aviso del dueño es para quien «tiene o administra» un restaurante.
 
 **La franja puede llevar dos cosas a la vez:** que falta aceptar y que los términos van a cambiar. La primera no tapa la segunda.
+
+**En Pedidos es un renglón** con el nombre de lo que hay que leer, o cuántos son, y «Ver», que la abre ahí mismo. Entera empujaba «Atender» fuera de la pantalla de quien atiende, y aceptar para quitársela de en medio no es un consentimiento limpio (decisión de la maestra del 29 de diciembre de 2026, T-4.117).
+
+**Si la versión que se pide cambia entre que alguien la lee y toca,** la pantalla lo dice antes de aceptar: la frase no lleva el número y se vería igual. La pestaña recuerda cuál enseñó.
 
 ## Alternativas
 

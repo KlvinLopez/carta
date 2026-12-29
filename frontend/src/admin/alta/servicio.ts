@@ -1,4 +1,5 @@
 import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { cabeceraAcepto } from '../textos/servicioAvisos';
 import { empiezaConPdf } from './archivo';
 import type { Importacion, Mesa, Personal, Resultado, Restaurante, RolPersonal } from './tipos';
 
@@ -11,6 +12,8 @@ export interface ServicioAlta {
   crearRestaurante(
     datos: { nombre: string; direccion?: string; telefono?: string; email?: string; logo_url?: string },
     signal?: AbortSignal,
+    /** La versión de los términos que estaba en pantalla al tocar «Acepto y sigo»; sin ella no se acepta nada. */
+    acepta?: number,
   ): Promise<Restaurante>;
   subirCarta(rid: string, archivo: File, signal?: AbortSignal): Promise<Importacion>;
   consultarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
@@ -29,10 +32,14 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
   const base = (rid: string) => `/admin/restaurantes/${encodeURIComponent(rid)}`;
   const importacion = (rid: string, id: string) => `${base(rid)}/importaciones/${encodeURIComponent(id)}`;
   return {
-    async crearRestaurante({ logo_url, ...datos }, signal) {
+    async crearRestaurante({ logo_url, ...datos }, signal, acepta) {
       // Lo que no se escribió no viaja (`JSON.stringify` quita lo `undefined`).
       const cuerpo = datos;
-      const creado = await api.solicitar<Restaurante>('POST', '/admin/restaurantes', { cuerpo, signal });
+      const creado = await api.solicitar<Restaurante>('POST', '/admin/restaurantes', {
+        cuerpo,
+        signal,
+        ...(acepta !== undefined && { cabeceras: cabeceraAcepto(acepta) }),
+      });
       if (!logo_url) return creado;
       // El alta no recibe el logo (RestauranteCrear): se pone con un PATCH. Si falla, el restaurante
       // ya existe y no se pierde el paso; el logo se puede cambiar luego en Ajustes.

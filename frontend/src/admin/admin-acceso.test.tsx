@@ -145,14 +145,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('acceso del operador (US-15)', () => {
-  it('AC-15.1: sin sesión, una ruta del panel lleva al acceso y no llama a la API', async () => {
+  it('AC-15.1: sin sesión, una ruta del panel lleva al acceso y sólo pide los textos legales, sin credencial', async () => {
     const prov = crearProveedor();
     const { fabrica } = prov;
     montar('/admin/mesas', fabrica);
     await iniciar(prov, null);
     expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tu restaurante, listo en minutos' })).toBeInTheDocument();
-    expect(pedir).not.toHaveBeenCalled();
+    expect(pedir.mock.calls.map(([url]) => new URL(String(url), 'http://x').pathname)).toEqual(['/api/v1/admin/textos']);
+    expect(new Headers(pedir.mock.calls[0]![1]?.headers).has('Authorization')).toBe(false);
   });
 
   const ESTRENO = 'Tu panel estrena dirección. Guárdala en tus favoritos y entra una vez más.';

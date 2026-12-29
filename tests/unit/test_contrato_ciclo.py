@@ -714,6 +714,9 @@ RUTAS_T_4_70 = {
 # T-4.116 (US-49): el dueño acepta los términos por su restaurante.
 RUTAS_T_4_116 = {("post", f"{A}/restaurantes/{{rid}}/aceptacion")}
 
+# T-4.117 (US-49): lo que falta leer o aceptar de los textos, en la franja del panel. Sólo lectura.
+RUTAS_T_4_117 = {("get", f"{A}/restaurantes/{{rid}}/avisos-legales")}
+
 # T-4.112 (ADR-027): los textos legales, sin sesión. Sólo lectura.
 RUTAS_T_4_112 = {("get", f"{P}/textos"), ("get", f"{A}/textos")}
 # T-4.115 (AC-49.13 a .15): el aviso completo del personal y el que ve quien administra. Sólo lectura;
@@ -793,6 +796,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_70
         | RUTAS_T_4_112
         | RUTAS_T_4_116
+        | RUTAS_T_4_117
         | RUTAS_T_4_115
     )
     assert publicadas - esperadas == set(), "rutas de más"

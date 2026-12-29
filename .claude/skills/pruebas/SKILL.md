@@ -678,3 +678,13 @@ async with async_session() as s:
 - **Una medición que da 0 no prueba nada si no cuenta las ocasiones** en que pudo fallar y no lleva su control (T-4.125).
 - **Quien toque la lista del menú del panel corre `admin-menu-al-azar.test.tsx` con `SECUENCIAS=6000`** (10 minutos): la CI corre unas pocas.
 - **Un doble toque de guion no espera un tiempo fijo:** pregunta qué hay bajo el punto hasta que deje de ser lo que se tocó, con un tope menor que la guarda que prueba (`tocarYVerQueQueda`, `verificar-personal.mjs`).
+
+## Lo que llega tarde a una pantalla (T-4.117)
+
+1. **«No se movió» se mide en lo que está a la vista y en lo de abajo, con decimales, y el mensaje dice qué bloque se corrió** (`nadaSeMueve` en `frontend/scripts/textos-del-panel.mjs`). WebKit sólo corre en la CI: un «de 3357 a 3359 px» no decía de dónde salían los dos píxeles.
+2. **Para vaciar un almacén del navegador no se pasa por `/health`** en un guion que escucha a la política: WebKit pinta un documento de texto con un `style` suyo y sale un aviso de `style-src-attr` que no es de Carta. Se pasa por otra pantalla del mismo sitio.
+3. **`GET /admin/textos` se guarda 5 minutos en el navegador:** un guion que cambia de versión en segundos pone una ruta de paso (`contexto.route(…, (r) => r.continue())`), que evita esa copia.
+4. **Con los textos publicados, la franja acaba de llegar cuando el guion toca:** lo de abajo no atiende un toque durante 600 ms. El guion acepta los términos antes (`aceptarPorLaApi`) o espera; no se quita la guarda.
+5. **El simulado dice las frases como las dice el servidor.** El de los textos escribía la versión dentro de la frase para distinguirlas, y por eso ninguna prueba vio que la de verdad es idéntica en las dos: la persona aceptaba una que no leyó.
+6. **Antes de un `goto`, se espera el título de la pantalla en que se está, no su barra.** Con un trozo todavía bajando, irse lo cancela, el panel lo toma por un despliegue y se recarga (`recarga.ts`), y esa recarga interrumpe el salto («is interrupted by another navigation»). Sólo se vio en WebKit.
+7. **«Se movió lo de al lado» no se mide en `nextElementSibling` a secas:** un elemento con `display: contents` mide siempre cero y uno pegado no se corre (`loQueOcupaSitio`, `useSinMoverLoDeAbajo.ts`). Un guion que prueba una guarda así la prueba en **cada** pantalla donde el siguiente sea otro: en Ajustes estaba en verde y en Pedidos nunca funcionó.

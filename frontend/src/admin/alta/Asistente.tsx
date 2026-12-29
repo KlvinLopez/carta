@@ -7,6 +7,7 @@ import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import { guardarRestauranteElegido } from '../almacen';
+import { crearServicioAvisoEquipo, type ServicioAvisoEquipo } from '../personal/servicioAviso';
 import c from './Alta.module.css';
 import { aBorrador, type Borrador } from './borrador';
 import PasoCarta from './PasoCarta';
@@ -65,7 +66,7 @@ type Hidratacion = 'lista' | 'cargando' | { error: string };
  * la sesión o volver con «atrás» no obliga a repetir el paso 1 (que crearía otro restaurante). El
  * borrador se vuelve a leer de la importación; las ediciones sin confirmar no se conservan.
  */
-export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
+export function AsistenteConServicio({ servicio, avisoEquipo }: { servicio: ServicioAlta; avisoEquipo?: ServicioAvisoEquipo }) {
   const navegar = useNavigate();
   const [inicial] = useState<Progreso | null>(leerProgreso);
 
@@ -276,6 +277,7 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
         {restaurante && paso === 'personal' && (
           <PasoPersonal
             servicio={servicio}
+            avisoEquipo={avisoEquipo}
             restaurante={restaurante}
             equipo={equipo}
             alAgregar={(m) => setEquipo((actual) => [...actual, m])}
@@ -332,5 +334,6 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
 export default function AsistenteAlta() {
   const { api } = useSesion();
   const servicio = useMemo(() => crearServicioAlta(api), [api]);
-  return <AsistenteConServicio servicio={servicio} />;
+  const avisoEquipo = useMemo(() => crearServicioAvisoEquipo(api), [api]);
+  return <AsistenteConServicio servicio={servicio} avisoEquipo={avisoEquipo} />;
 }

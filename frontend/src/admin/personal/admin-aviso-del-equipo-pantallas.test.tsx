@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restauranteSemilla } from '../../mocks/servicioAjustesSimulado';
 import { avisoDelEquipoSimulado } from '../../mocks/servicioAvisoEquipoSimulado';
 import type { ProveedorAcceso } from '../acceso/proveedor';
+import { CLAVE_ALTA } from '../almacen';
 import AreaOperador from '../Area';
 import { RESTAURANTE } from './utilesPrueba';
 
@@ -52,6 +53,7 @@ function abrir(ruta: string): string[] {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -61,6 +63,14 @@ describe('las pantallas de verdad del panel', () => {
   // @ac AC-49.15
   it('`/admin/personal` pide el aviso de su restaurante y lo ofrece', async () => {
     const pedidas = abrir('/admin/personal');
+    expect(await screen.findByRole('heading', { name: 'El aviso que leerá tu equipo' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(pedidas).toContain(RUTA_DEL_AVISO);
+  });
+
+  // @ac AC-49.15
+  it('al crear un restaurante, «Tu equipo» lo ofrece con los datos de ése', async () => {
+    window.sessionStorage.setItem(CLAVE_ALTA, JSON.stringify({ paso: 'personal', restaurante: RESTAURANTE, mesas: [], equipo: [] }));
+    const pedidas = abrir('/admin/alta');
     expect(await screen.findByRole('heading', { name: 'El aviso que leerá tu equipo' }, { timeout: 5000 })).toBeInTheDocument();
     expect(pedidas).toContain(RUTA_DEL_AVISO);
   });

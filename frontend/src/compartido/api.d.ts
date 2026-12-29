@@ -2640,6 +2640,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/avisos-legales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que falta leer o aceptar de los textos legales
+         * @description Que falta aceptar los términos, que van a cambiar o que cambia un servicio que guarda datos del personal,
+         *     sólo al propietario; que los datos se van a usar para algo nuevo, también al gerente.
+         */
+        get: operations["ver_avisos_legales_api_v1_admin_restaurantes__rid__avisos_legales_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/correo": {
         parameters: {
             query?: never;
@@ -3212,6 +3233,39 @@ export interface components {
             bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
         };
         /**
+         * AvisoDeTextos
+         * @description Algo que quien abre el panel tiene que leer o aceptar (`app.services.avisos_legales`).
+         */
+        AvisoDeTextos: {
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "falta_aceptar" | "nuevos_piden_aceptarse" | "antes_de_que_cambien" | "cambia_un_proveedor" | "cambio_un_proveedor" | "uso_nuevo";
+            /**
+             * Clave
+             * @description Estable: con ella recuerda el aparato que ya se dio por leído. No dice de quién ni qué.
+             */
+            clave: string;
+            /** Bloques */
+            bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
+            /**
+             * Acepta
+             * @description La versión de los términos que se acepta con su botón, la que se manda en `X-Carta-Acepto: terminos/<versión>`. `null`: no se acepta nada, se da por leído.
+             */
+            acepta: number | null;
+            /**
+             * Pagina
+             * @description Dónde está completa la versión de la que habla.
+             */
+            pagina: string | null;
+            /**
+             * Pagina Aceptada
+             * @description Dónde están los términos que le siguen valiendo mientras no acepte los nuevos.
+             */
+            pagina_aceptada: string | null;
+        };
+        /**
          * AvisoDelEquipo
          * @description `GET /admin/restaurantes/{rid}/aviso-del-equipo`: lo que leerá su personal (AC-49.15). Con
          *     los textos sin publicar, `publicados` es `false` y lo demás va vacío.
@@ -3246,6 +3300,17 @@ export interface components {
             en_revision: boolean;
             /** Bloques */
             bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
+        };
+        /**
+         * AvisosDeTextos
+         * @description Lo que falta leer o aceptar en un restaurante, lo que pide aceptarse primero. Vacío con los
+         *     textos sin publicar.
+         */
+        AvisosDeTextos: {
+            /** En Revision */
+            en_revision: boolean;
+            /** Avisos */
+            avisos: components["schemas"]["AvisoDeTextos"][];
         };
         /**
          * AvisosDelAparato
@@ -20921,6 +20986,100 @@ export interface operations {
                 };
             };
             /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    ver_avisos_legales_api_v1_admin_restaurantes__rid__avisos_legales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisosDeTextos"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
