@@ -305,7 +305,10 @@ async function deslizarSobreElEsqueleto(contexto, { ruta, barra, dedo }) {
   };
 }
 
-/** m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba. */
+/**
+ * m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba.
+ * El alto de la página se cuenta y no se exige: al desplazarse, WebKit mide otra categoría de abajo y puede encoger.
+ */
 const crecerArriba = (pagina) =>
   pagina.evaluate(async () => {
     const cuadros = () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
@@ -1294,7 +1297,7 @@ async function main() {
                 // @ac AC-04.3
                 comprobar(
                   anclado,
-                  c.enVista && c.despues.alto - c.antes.alto >= 200 && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
+                  c.enVista && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
                   JSON.stringify(c),
                 );
               }
