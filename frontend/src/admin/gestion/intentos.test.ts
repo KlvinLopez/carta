@@ -20,6 +20,7 @@ describe('los intentos de crear que recuerda el panel', () => {
     expect(leerIntento('restaurante')).toEqual(uno);
     vi.advanceTimersByTime(1);
     expect(leerIntento('restaurante')).toBeNull();
+    expect(window.localStorage).toHaveLength(0); // lo vencido no se queda en el navegador
     guardarIntento('restaurante', { ...uno, desde: Date.now() + 1_000 });
     expect(leerIntento('restaurante')).toBeNull();
   });

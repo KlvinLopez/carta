@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import { crearServicioMesasSimulado, type MesasSimulado } from '../../mocks/servicioMesasSimulado';
+import { crearServicioMesasSimulado, mesaDe, type MesasSimulado } from '../../mocks/servicioMesasSimulado';
 import { SIN_RESPUESTA } from '../../mocks/unaVez';
 import { leerIntento } from '../gestion/intentos';
 import { PantallaMesasConServicio } from './PantallaMesas';
@@ -110,6 +110,25 @@ describe('agregar mesas, si se pierde la respuesta', () => {
     expect(titulos()).toHaveLength(habia + 4);
     expect(sim.mesas()).toHaveLength(habia + 4);
   });
+
+  // @ac AC-21.1
+  it('si las pedidas llenaron el tope, tocar otra vez en la hoja también las encuentra', async () => {
+    const primera = await montar(crearServicioMesasSimulado({ mesas: Array.from({ length: 497 }, (_, i) => mesaDe(i + 1)) }));
+    const { sim } = primera;
+    sim.perderRespuesta();
+    const hoja = await abrir(primera.u);
+    await primera.u.clear(within(hoja).getByLabelText('Cuántas mesas'));
+    await primera.u.type(within(hoja).getByLabelText('Cuántas mesas'), '3');
+    await primera.u.click(crear(hoja));
+    await within(hoja).findByRole('alert');
+    primera.vista.unmount();
+
+    const { u } = await montar(sim); // ya hay 500
+    await u.click(crear(await abrir(u)));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.mesas()).toHaveLength(500);
+    expect(screen.getByRole('status')).toHaveTextContent('Las 3 mesas que pediste antes ya estaban creadas');
+  }, 20_000);
 
   // @ac AC-21.1
   it('cambiar la cantidad en duda: si las de antes quedaron, no se crean más y lo dice', async () => {

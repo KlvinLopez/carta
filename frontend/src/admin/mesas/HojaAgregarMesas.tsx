@@ -50,7 +50,7 @@ export function HojaAgregarMesas({
     const malN =
       n === null || n < 1 || n > TOPES_MESAS.porLlamada
         ? `Escribe un número de 1 a ${TOPES_MESAS.porLlamada}.`
-        : n > caben
+        : n > caben && !duda // en duda, las que faltan pueden ser las que ya están: lo dice el servidor
           ? `Puedes tener hasta ${TOPES_MESAS.activas} mesas activas; te caben ${caben} más.`
           : null;
     const malP = p === null || p < 1 || p > TOPES_MESAS.capacidad ? `Escribe un número de 1 a ${TOPES_MESAS.capacidad}.` : null;

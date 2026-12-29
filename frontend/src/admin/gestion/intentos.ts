@@ -29,12 +29,25 @@ function leer(lugar: string): string | null {
   }
 }
 
+function borrar(lugar: string): void {
+  aqui.delete(lugar);
+  try {
+    window.localStorage.removeItem(PREFIJO + lugar);
+  } catch {
+    // sin almacenamiento sólo estaba en la página
+  }
+}
+
+/** Lo vencido (o con el reloj movido) ya no sirve: se borra aquí. */
 export function leerIntento(lugar: string): Intento | null {
   try {
     const v = JSON.parse(leer(lugar) ?? 'null') as Partial<Intento> | null;
     if (!v || typeof v.clave !== 'string' || !v.clave || typeof v.desde !== 'number') return null;
     const edad = Date.now() - v.desde;
-    if (edad < 0 || edad >= VIGENCIA_INTENTO_MS) return null;
+    if (edad < 0 || edad >= VIGENCIA_INTENTO_MS) {
+      borrar(lugar);
+      return null;
+    }
     return { clave: v.clave, desde: v.desde, datos: v.datos, ...(typeof v.quedo === 'number' && { quedo: v.quedo }) };
   } catch {
     return null;
@@ -53,13 +66,7 @@ export function guardarIntento(lugar: string, intento: Intento): void {
 
 /** Sólo si sigue siendo el de esa clave: otra pestaña pudo empezar otro. */
 export function olvidarIntento(lugar: string, clave: string): void {
-  if (leerIntento(lugar)?.clave !== clave) return;
-  aqui.delete(lugar);
-  try {
-    window.localStorage.removeItem(PREFIJO + lugar);
-  } catch {
-    // sin almacenamiento sólo estaba en la página
-  }
+  if (leerIntento(lugar)?.clave === clave) borrar(lugar);
 }
 
 export function olvidarIntentos(): void {
