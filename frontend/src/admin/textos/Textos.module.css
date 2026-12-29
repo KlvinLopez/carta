@@ -91,6 +91,25 @@
   min-width: 0;
 }
 
+/* En Pedidos: qué hay que leer, y nada más. */
+.renglon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--esp-3);
+  padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+.renglon p {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 /* Fuera del flujo para que no sume un hueco, pero en la página: lo que diga se anuncia. */
 .vacia {
   position: absolute;

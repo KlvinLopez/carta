@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioSimulado, type OpcionesSimulado } from '../../mocks/servicioSimulado';
 import { crearTextosSimulados, SIN_TEXTOS, textosPublicados } from '../../mocks/textosDelPanelSimulados';
+import { leerTerminosVistos } from '../almacen';
 import { ContextoTextos } from '../textos/textosDelPanel';
 import { AsistenteConServicio } from './Asistente';
 
@@ -60,7 +61,7 @@ describe('crear un restaurante con los textos a la mano', () => {
   // @ac AC-49.17
   it('dice junto al botón qué se acepta, con sus dos enlaces en otra pestaña, y manda la versión que se vio', async () => {
     const { u, creados } = await conTextos({}, 3);
-    const frase = screen.getByText(/Frase de prueba 3/);
+    const frase = screen.getByText(/Frase de prueba/);
     const enlaces = [...frase.querySelectorAll('a')];
     expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(['/terminos#restaurantes', '/privacidad']);
     for (const a of enlaces) expect(a).toHaveAttribute('target', '_blank');
@@ -135,10 +136,10 @@ describe('los términos cambiaron mientras los leía', () => {
     await u.type(nombre(), 'La Ceiba');
     await u.type(screen.getByLabelText('Domicilio'), 'Calle de Ejemplo 1');
     sim.fallarUnaVez('crearRestaurante', CAMBIADOS);
-    textos.responderCon(textosPublicados(2));
+    textos.responderCon(textosPublicados(2, 'Frase de ahora'));
     await u.click(boton());
     expect(await screen.findByRole('alert')).toHaveTextContent('Los términos cambiaron. Lee los de ahora y toca otra vez.');
-    expect(await screen.findByText(/Frase de prueba 2/)).toBeInTheDocument();
+    expect(await screen.findByText(/Frase de ahora/)).toBeInTheDocument();
     expect(textos.peticiones.at(-1)).toEqual({ cache: 'reload' });
     expect(nombre()).toHaveValue('La Ceiba');
     expect(screen.getByLabelText('Domicilio')).toHaveValue('Calle de Ejemplo 1');
@@ -149,6 +150,51 @@ describe('los términos cambiaron mientras los leía', () => {
     await u.click(boton());
     await enLaCarta();
     expect(creados().map((l) => l.argumentos[1])).toEqual([1, 2]);
+  });
+
+  // @ac AC-49.20
+  it('si vuelve a cargar la pantalla con los nuevos, que dicen lo mismo, se lo dice hasta que toca', async () => {
+    const dicho = 'Los términos cambiaron. Lee los de ahora y toca otra vez.';
+    const frase = () => screen.getByText(/Frase de prueba/).innerHTML;
+    await conTextos();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const antes = frase();
+    cleanup();
+    await conTextos(); // los mismos
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    const { u, creados } = await conTextos({}, 2);
+    expect(frase()).toBe(antes);
+    expect(screen.getByRole('alert')).toHaveTextContent(dicho);
+    await u.type(nombre(), 'La Ceiba');
+    expect(screen.getByRole('alert')).toHaveTextContent(dicho);
+    await u.click(boton());
+    await enLaCarta();
+    expect(creados().map((l) => l.argumentos[1])).toEqual([2]);
+    expect(leerTerminosVistos()).toBe(2); // y la franja de otro restaurante lo sabe
+  });
+
+  // @ac AC-49.20
+  it('mientras se está creando no cambia lo que se lee; si no se creó, después sí', async () => {
+    const textos = crearTextosSimulados();
+    const { u, sim } = montar(textos);
+    let fallar!: (e: unknown) => void;
+    const crear = vi.spyOn(sim.servicio, 'crearRestaurante').mockImplementationOnce(() => new Promise((_, rechazar) => (fallar = rechazar)));
+    textos.contestar(textosPublicados(1, 'Frase de antes'));
+    await screen.findByText(/Frase de antes/);
+    await avanzar(700);
+    await u.type(nombre(), 'La Ceiba');
+    await u.click(boton());
+    expect(boton()).toBeDisabled();
+    // Los trae otra parte del panel antes de que se cumplan los 3 s en que esta pantalla los oye.
+    textos.responderCon(textosPublicados(2, 'Frase de ahora'));
+    await act(async () => void (await textos.textos.traerLosDeAhora(new AbortController().signal)));
+    expect(boton()).toBeDisabled();
+    expect(screen.getByText(/Frase de antes/)).toBeInTheDocument();
+    expect(screen.queryByText(/Frase de ahora/)).toBeNull();
+    await act(async () => fallar(SIN_RED));
+    expect(await screen.findByText(/Frase de ahora/)).toBeInTheDocument();
+    expect(crear.mock.calls.map((c) => c[2])).toEqual([1]);
   });
 
   // @ac AC-49.18 AC-49.20

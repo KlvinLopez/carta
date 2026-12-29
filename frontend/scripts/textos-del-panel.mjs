@@ -4,7 +4,7 @@
  * - `altaConTextos` (en `verificar-panel.mjs`): crear un restaurante con los textos publicados, apagados y caídos, contra
  *   la base; y la franja, que se va también de la otra pestaña.
  * - `nadaSeMueve` (en `verificar-textos.mjs`, en los dos motores: Safari no ancla el desplazamiento): lo que llega tarde no
- *   mueve lo que la persona iba a tocar, y si lo mueve, ese toque no cuenta.
+ *   mueve lo que la persona iba a tocar, y si lo mueve, ese toque no cuenta; y el renglón de Pedidos.
  * - `dosAvisos` (en `verificar-letra.mjs`): la franja más larga, con dos cosas que decir.
  */
 import { esperar, esperarA, pedir } from './comun.mjs';
@@ -222,20 +222,70 @@ export async function nadaSeMueve({ pagina, panel, textos, avisos, comprobar }) 
   // ── La franja llega a la vista: el toque que ya venía no cuenta ──
   await enAjustes();
   const tocados = () => pagina.evaluate(() => window.__tocados);
-  await pagina.evaluate(() => {
-    window.__tocados = 0;
-    document.querySelector('main').addEventListener('click', () => (window.__tocados += 1));
-  });
+  /** Desde cero. `main` es el mismo en todas las secciones: se escucha una sola vez. */
+  const contarToques = () =>
+    pagina.evaluate(() => {
+      if (window.__tocados === undefined) document.querySelector('main').addEventListener('click', () => (window.__tocados += 1));
+      window.__tocados = 0;
+    });
+  await contarToques();
   const primero = pagina.locator('main input').first();
   const sitio = await primero.boundingBox();
+  // Uno cae donde ahora está la franja y otro, 150 px más abajo, en lo que ella corrió: cada uno tiene su guarda.
+  const x = sitio.x + sitio.width / 2;
+  const enLaFranja = sitio.y + sitio.height / 2;
+  const debajo = enLaFranja + 150;
   soltar();
   await franja.waitFor();
-  await pagina.mouse.click(sitio.x + sitio.width / 2, sitio.y + sitio.height / 2);
+  await pagina.mouse.click(x, debajo);
+  await pagina.mouse.click(x, enLaFranja);
   const enSeguida = await tocados();
+  const dondeCayeron = await pagina.evaluate((puntos) => puntos.map((p) => Boolean(document.elementFromPoint(...p)?.closest('[data-franja-legal]'))).join(), [[x, debajo], [x, enLaFranja]]);
   await esperar(QUIETO_MS);
   await primero.click();
   // @ac AC-49.19
-  comprobar('la franja: llega a la vista, el toque que ya venía no toca otra cosa y el siguiente sí', enSeguida === 0 && (await tocados()) === 1, `${enSeguida} y ${await tocados()}`);
+  comprobar(
+    'la franja: llega a la vista, los toques que ya venían (en ella y debajo) no tocan otra cosa y el siguiente sí',
+    enSeguida === 0 && dondeCayeron === 'false,true' && (await tocados()) === 1,
+    `${enSeguida} y ${await tocados()}; ${dondeCayeron}`,
+  );
+
+  // ── En Pedidos, un renglón ──
+  const aceptadas = [];
+  const alPedir = (r) => r.method() === 'POST' && r.url().endsWith('/aceptacion') && aceptadas.push(r.url());
+  pagina.on('request', alPedir);
+  const irA = (seccion) => pagina.getByRole('navigation', { name: 'Secciones del panel' }).getByRole('link', { name: seccion }).click();
+  const caja = pagina.locator('[data-franja-legal]');
+  const mesa = pagina.getByRole('button', { name: /^Mesa \d+/ }).last();
+  await irA('Pedidos');
+  await mesa.waitFor();
+  const alEntrar = await caja.boundingBox();
+  const dice = await caja.innerText();
+  // @ac AC-49.19
+  comprobar('en Pedidos: la franja es un renglón que dice qué falta, sin nada que aceptar', alEntrar.height <= 60 && /^Términos por aceptar\s+Ver$/.test(dice), `${alEntrar.height} px: ${dice}`);
+  await esperar(QUIETO_MS);
+  await pagina.getByRole('button', { name: 'Ver', exact: true }).dblclick();
+  await esperar(QUIETO_MS);
+  const ocultar = pagina.getByRole('button', { name: 'Ocultar', exact: true });
+  // @ac AC-49.19
+  comprobar('en Pedidos: un doble toque en «Ver» la abre entera, y ni la cierra ni acepta', (await franja.isVisible()) && (await ocultar.getAttribute('aria-expanded')) === 'true' && aceptadas.length === 0, aceptadas.join());
+  await ocultar.click();
+  await contarToques();
+  const yaArriba = await mesa.boundingBox();
+  await pagina.mouse.click(yaArriba.x + yaArriba.width / 2, yaArriba.y + yaArriba.height / 2);
+  const alCerrar = await tocados();
+  await esperar(QUIETO_MS);
+  await mesa.click();
+  // @ac AC-49.19
+  comprobar('en Pedidos: al cerrarla, lo de abajo no atiende el toque que ya venía y sí el siguiente', alCerrar === 0 && (await tocados()) === 1, `${alCerrar} y ${await tocados()}`);
+  // Cambia de tamaño al cambiar de sección: eso no puede costarle un toque a quien va a atender.
+  await irA('Mesas');
+  await pagina.getByRole('button', { name: 'Agregar mesas' }).first().waitFor();
+  await irA('Pedidos');
+  await mesa.click();
+  // @ac AC-49.19
+  comprobar('en Pedidos: al llegar de otra sección, el primer toque abre la mesa', await esperarA(async () => /\/admin\/pedidos\/mesa\//.test(pagina.url()), { plazo: 3_000 }), pagina.url());
+  pagina.off('request', alPedir);
   await pagina.unroute(AVISOS);
   pagina.off('dialog', salir);
 }

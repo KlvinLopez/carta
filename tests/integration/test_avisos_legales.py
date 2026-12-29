@@ -27,6 +27,7 @@ from tests.textos_pruebas import DATOS
 RESTAURANTES = "/api/v1/admin/restaurantes"
 SEGUNDA = date(2027, 3, 22)
 TERCERA = date(2027, 6, 1)
+CUARTA = date(2027, 9, 1)
 UN_DIA = timedelta(days=1)
 PRIVACIDAD, PERSONAL, DUENO = "aviso-de-privacidad", "aviso-del-personal", "aviso-del-dueno"
 
@@ -349,12 +350,17 @@ async def test_se_acepta_la_de_hoy_aunque_la_que_lo_pide_sea_una_anterior(
     await escena.aceptar(escena.lupe)
     textos.cambia("terminos", desde=SEGUNDA, que_cambia="Carta tiene un precio.", pide_aceptar=True)
     textos.cambia("terminos", desde=TERCERA, que_cambia="Aclaramos la sección 9.")
+    textos.cambia("terminos", desde=CUARTA, que_cambia="Carta cambia de nombre.")
     textos.hoy = TERCERA
-    [aviso] = await escena.avisos(escena.lupe)
+    aviso, viene = await escena.avisos(escena.lupe)
     assert (aviso["acepta"], aviso["pagina"]) == (3, "/terminos/restaurantes/3")
-    assert "Carta tiene un precio. Aclaramos la sección 9." in leido(aviso)
+    # El día es el de la que lo pide, y lo que cambia más adelante no es parte de lo que se acepta.
+    assert "cambiaron el 22 de marzo de 2027 y este cambio necesita que lo aceptes" in leido(aviso)
+    assert "Carta tiene un precio. Aclaramos la sección 9. Al tocar" in leido(aviso)
+    assert (viene["tipo"], viene["acepta"]) == ("antes_de_que_cambien", None)
+    assert "Carta cambia de nombre." in leido(viene)
     await escena.aceptar(escena.lupe, aviso["acepta"])  # la que el servidor admite
-    assert await escena.avisos(escena.lupe) == []
+    assert await escena.tipos(escena.lupe) == ["antes_de_que_cambien"]
 
 
 @pytest.mark.ac("AC-49.25")
@@ -397,6 +403,25 @@ async def test_un_proveedor_que_cambia_se_dice_30_dias_antes_y_solo_a_los_duenos
     assert await escena.avisos(escena.gerente) == []
     textos.hoy = SEGUNDA
     assert await escena.avisos(escena.lupe) == []
+
+
+@pytest.mark.ac("AC-49.27")
+async def test_corregir_el_aviso_de_un_proveedor_no_lo_calla(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    """Con las dos salidas que da `congelar_texto.py`: el mismo motivo, o al día siguiente."""
+    await _aceptado(escena, textos)
+    textos.cambia(PERSONAL, desde=SEGUNDA, motivo="proveedor", que_cambia="Otro servidor.")
+    textos.cambia(PERSONAL, desde=SEGUNDA + UN_DIA, que_cambia="Una coma.")
+    textos.cambia(PRIVACIDAD, desde=TERCERA, motivo="proveedor", que_cambia="Otro correo.")
+    textos.cambia(PRIVACIDAD, desde=TERCERA, motivo="proveedor", que_cambia="Otro correo, mejor.")
+    avisos = await escena.avisos(escena.lupe)
+    assert [(a["tipo"], a["pagina"]) for a in avisos] == [
+        ("cambia_un_proveedor", "/privacidad/3"),
+        ("cambia_un_proveedor", "/privacidad/personal/2"),
+    ]
+    assert "Otro correo, mejor." in leido(avisos[0])
+    assert "Otro servidor." in leido(avisos[1])
 
 
 @pytest.mark.ac("AC-49.27")

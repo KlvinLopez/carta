@@ -1,11 +1,12 @@
 import { validador } from '../admin/gestion/utilesContrato';
 import { crearTextosDelPanel, type RespuestaTextos } from '../admin/textos/textosDelPanel';
 import type { Aceptacion, AvisoDeTextos, AvisosDeTextos } from '../admin/textos/servicioAvisos';
+import { TERMINOS_CAMBIARON } from '../admin/textos/useTerminosVistos';
 import type { TrozoTexto } from '../compartido/textos/TextoLegal';
 
 /**
  * Los textos legales del panel (T-4.117). Las frases son inventadas a propósito: las de verdad viven en `docs/legal/`.
- * Sólo para pruebas.
+ * Como ésas, la que pide aceptar **no dice qué versión es**: con otra versión se ve igual. Sólo para pruebas.
  */
 const trozo = (texto: string, resto: Partial<TrozoTexto> = {}): TrozoTexto => ({ texto, negrita: false, enlace: null, ...resto });
 
@@ -15,7 +16,7 @@ function cumple<T>(esquema: string, valor: T): T {
   return valor;
 }
 
-export const textosPublicados = (version = 1): RespuestaTextos =>
+export const textosPublicados = (version = 1, frase = 'Frase de prueba'): RespuestaTextos =>
   cumple('TextosDueno', {
     publicados: true,
     en_revision: false,
@@ -27,7 +28,7 @@ export const textosPublicados = (version = 1): RespuestaTextos =>
         { tipo: 'parrafo', trozos: [trozo('El completo está en '), trozo('el aviso', { enlace: '/privacidad' }), trozo('.')] },
       ],
     },
-    acepto_al_crear: [trozo(`Frase de prueba ${version}: aceptas `), trozo('los términos', { enlace: '/terminos#restaurantes' }), trozo(' y recibiste '), trozo('el aviso', { enlace: '/privacidad' }), trozo('.')],
+    acepto_al_crear: [trozo(`${frase}: aceptas `), trozo('los términos', { enlace: '/terminos#restaurantes' }), trozo(' y recibiste '), trozo('el aviso', { enlace: '/privacidad' }), trozo('.')],
     version_terminos: version,
   });
 
@@ -69,7 +70,7 @@ export function avisoLegal(tipo: AvisoDeTextos['tipo'], resto: Partial<AvisoDeTe
   return cumple('AvisoDeTextos', {
     tipo,
     clave: acepta ? `terminos/${version}` : `clave-de-${tipo}`,
-    bloques: [{ tipo: 'parrafo', trozos: [trozo(`Frase de prueba: ${tipo}${acepta ? ` ${version}` : ''}.`)] }],
+    bloques: [{ tipo: 'parrafo', trozos: [trozo(`Frase de prueba: ${tipo}.`)] }],
     pagina: null,
     pagina_aceptada: null,
     ...resto,
@@ -90,7 +91,7 @@ export function crearServidorDeAvisosSimulado(avisos: Record<string, AvisoDeText
 
   function aceptar(rid: string, acepto: string | null): Response {
     if (acepto !== `terminos/${estado.vigente}`) {
-      return error(409, 'TERMINOS_CAMBIADOS', 'Los términos cambiaron. Lee los de ahora y toca otra vez.', { vigente: estado.vigente });
+      return error(409, 'TERMINOS_CAMBIADOS', TERMINOS_CAMBIARON, { vigente: estado.vigente });
     }
     estado.aceptadas[rid] ??= { version: estado.vigente, aceptada_en: '2026-12-29T18:00:00Z' };
     estado.avisos[rid] = (estado.avisos[rid] ?? []).filter((a) => a.acepta === null);

@@ -11,12 +11,15 @@ import '../ajustes/PantallaAjustes';
 import '../personal/PantallaPersonal';
 import type { AlCambiarSesion, ProveedorAcceso } from '../acceso/proveedor';
 import type { FabricaProveedor } from '../acceso/Sesion';
-import { CLAVE_LEIDOS } from '../almacen';
+import { CLAVE_LEIDOS, leerTerminosVistos, olvidarTerminosVistos } from '../almacen';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { ContextoTextos } from './textosDelPanel';
 
 const ANA = { correo: 'ana@ejemplo.mx', nombre: 'Ana' };
+const LUIS = { correo: 'luis@ejemplo.mx', nombre: 'Luis' };
 const YA_CONSTA = 'Listo: los términos ya constan como aceptados.';
+const CAMBIARON = 'Los términos cambiaron. Lee los de ahora y toca otra vez.';
+let cambiarCuenta: AlCambiarSesion;
 
 const proveedor = (async () =>
   ({
@@ -29,6 +32,7 @@ const proveedor = (async () =>
     renovar: vi.fn(async () => null as string | null),
     salir: vi.fn(async () => {}),
     suscribir: vi.fn((cambio: AlCambiarSesion) => {
+      cambiarCuenta = cambio;
       queueMicrotask(() => cambio(ANA, 'token-ana'));
       return () => {};
     }),
@@ -36,13 +40,13 @@ const proveedor = (async () =>
 
 type Servidor = ReturnType<typeof crearServidorDeAvisosSimulado>;
 
-/** El panel entero en Ajustes, con el cliente HTTP de verdad. `servidor` contesta lo de los textos; lo demás, el de la baja. */
-async function montar(servidor: Servidor | null, { restaurantes = [LA_CEIBA], textos = textosPublicados() as unknown, cerrado = false } = {}) {
+/** El panel entero, en Ajustes si no se dice otra cosa, con el cliente HTTP de verdad. `servidor` contesta lo de los textos; lo demás, el de la baja. */
+async function montar(servidor: Servidor | null, { restaurantes = [LA_CEIBA], textos = textosPublicados() as unknown, cerrado = false, ruta = '/admin/ajustes' } = {}) {
   const resto = crearServidorBajaSimulado(cerrado ? { restaurantes: [], bajas: [bajaDe(LA_CEIBA)] } : { restaurantes });
   vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => (await servidor?.atender(url, init)) ?? resto.fetch(url, init));
   const fuente = crearTextosSimulados(textos).textos;
   const vista = render(
-    <MemoryRouter initialEntries={['/admin/ajustes']}>
+    <MemoryRouter initialEntries={[ruta]}>
       <ContextoTextos.Provider value={fuente}>
         <Routes>
           <Route path="/admin/*" element={<AreaOperador fabrica={proveedor} />} />
@@ -50,7 +54,7 @@ async function montar(servidor: Servidor | null, { restaurantes = [LA_CEIBA], te
       </ContextoTextos.Provider>
     </MemoryRouter>,
   );
-  await screen.findByRole('heading', { level: 1 });
+  if (ruta === '/admin/ajustes') await screen.findByRole('heading', { level: 1 });
   return { ...vista, resto };
 }
 
@@ -61,6 +65,15 @@ const quieta = () => pasar(650);
 const tocar = (e: HTMLElement) => fireEvent.click(e, { detail: 1 });
 const region = (name: string) => screen.findByRole('region', { name });
 const volverALaPestana = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+/** Lo que pasa solo: otra lectura, al volver a la pestaña. */
+const otraLectura = async () => {
+  await pasar(1050); // la guarda del sondeo
+  await volverALaPestana();
+};
+const elegir = async (de: string, a: string) => {
+  fireEvent.click(screen.getByRole('button', { name: de }));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Tus restaurantes' })).getByText(a));
+};
 const acepto = () => screen.getByRole('button', { name: 'Acepto' });
 const conAceptar = (...mas: Parameters<typeof avisoLegal>[0][]) =>
   crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [avisoLegal('falta_aceptar'), ...mas.map((t) => avisoLegal(t))] });
@@ -68,6 +81,7 @@ const conAceptar = (...mas: Parameters<typeof avisoLegal>[0][]) =>
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
+  olvidarTerminosVistos();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -80,7 +94,7 @@ describe('aceptar desde la franja', () => {
     const servidor = conAceptar();
     await montar(servidor);
     const franja = await region('Términos por aceptar');
-    expect(franja).toHaveTextContent('Frase de prueba: falta_aceptar 1.');
+    expect(franja).toHaveTextContent('Frase de prueba: falta_aceptar.');
     expect(within(franja).queryByRole('button', { name: 'Entendido' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     await quieta();
@@ -192,8 +206,8 @@ describe('aceptar desde la franja', () => {
     servidor.estado.vigente = 2;
     servidor.estado.avisos[LA_CEIBA.id] = [avisoLegal('falta_aceptar', { acepta: 2 })];
     tocar(acepto());
-    expect(await screen.findByText('Frase de prueba: falta_aceptar 2.')).toBeInTheDocument();
-    expect(screen.getByText('Los términos cambiaron. Lee los de ahora y toca otra vez.')).toBeInTheDocument();
+    expect(await screen.findByText(CAMBIARON)).toBeInTheDocument();
+    await waitFor(() => expect(servidor.lecturas()).toBe(2));
     tocar(acepto());
     await pasar(50);
     expect(servidor.aceptaciones().map((p) => p.acepto)).toEqual(['terminos/1']);
@@ -218,6 +232,36 @@ describe('aceptar desde la franja', () => {
     soltar();
     expect(await screen.findByText(YA_CONSTA)).toBeInTheDocument();
     expect(servidor.aceptaciones()).toHaveLength(1);
+  });
+
+  // @ac AC-49.19
+  it('que ya no se pida no dice que constan: lo dice el restaurante', async () => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    await quieta();
+    // No llegó, y mientras tanto la franja dejó de pedirlos: aquí nadie aceptó nada.
+    servidor.fallar('aceptar', 'sin-red');
+    servidor.estado.avisos[LA_CEIBA.id] = [];
+    tocar(acepto());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull());
+    await pasar(100);
+    expect(servidor.peticiones.some((p) => p.ruta === `/admin/restaurantes/${LA_CEIBA.id}`)).toBe(true);
+    expect(document.body).not.toHaveTextContent(YA_CONSTA);
+  });
+
+  // @ac AC-49.19
+  it('«ya constan» no se dice junto a unos por aceptar', async () => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    await quieta();
+    tocar(acepto());
+    await screen.findByText(YA_CONSTA);
+    servidor.estado.avisos[LA_CEIBA.id] = [avisoLegal('falta_aceptar')];
+    await otraLectura();
+    await region('Términos por aceptar');
+    expect(document.body).not.toHaveTextContent(YA_CONSTA);
   });
 
   // @ac AC-49.19
@@ -257,6 +301,243 @@ describe('aceptar desde la franja', () => {
       expect(enlace).toHaveAttribute('href', pagina);
       expect(enlace).toHaveAttribute('target', '_blank');
     }
+  });
+});
+
+describe('los términos cambian mientras los lee', () => {
+  const conVersion = (tipo: 'falta_aceptar' | 'nuevos_piden_aceptarse', acepta: number) => avisoLegal(tipo, { acepta });
+  /** La franja ya pedía la 1 y entra en vigor la 2. */
+  function entraLaDos(servidor: Servidor, tipo: 'falta_aceptar' | 'nuevos_piden_aceptarse' = 'falta_aceptar', ...rids: string[]) {
+    servidor.estado.vigente = 2;
+    for (const rid of [LA_CEIBA.id, ...rids]) servidor.estado.avisos[rid] = [conVersion(tipo, 2)];
+  }
+
+  // @ac AC-49.20 AC-49.25
+  it.each([
+    ['falta_aceptar', 'Términos por aceptar'],
+    ['nuevos_piden_aceptarse', 'Términos nuevos por aceptar'],
+  ] as const)('la frase y el botón son los mismos, y aun así dice que cambiaron (%s)', async (tipo, nombre) => {
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [conVersion(tipo, 1)] });
+    await montar(servidor);
+    const antes = (await region(nombre)).innerHTML;
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+    await quieta();
+    entraLaDos(servidor, tipo);
+    await otraLectura();
+    const dicho = await screen.findByText(CAMBIARON);
+    expect(dicho).toHaveAttribute('role', 'status');
+    expect((await region(nombre)).innerHTML).toBe(antes); // por eso hay que decirlo
+    // El toque que ya venía no acepta lo que nadie leyó, y lo dicho se queda.
+    tocar(acepto());
+    await quieta();
+    expect(servidor.aceptaciones()).toHaveLength(0);
+    expect(screen.getByText(CAMBIARON)).toBeInTheDocument();
+    tocar(acepto());
+    await screen.findByText(YA_CONSTA);
+    expect(servidor.aceptaciones().map((p) => p.acepto)).toEqual(['terminos/2']);
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+  });
+
+  // @ac AC-49.20
+  it('también si entre medias recargó, y con ese toque deja de decirse aunque no se haya guardado', async () => {
+    const servidor = conAceptar();
+    const { unmount } = await montar(servidor);
+    await region('Términos por aceptar');
+    unmount();
+    entraLaDos(servidor);
+    await montar(servidor);
+    expect(await screen.findByText(CAMBIARON)).toBeInTheDocument();
+    await quieta();
+    servidor.fallar('aceptar', servidor.error(503, 'SERVICIO_OCUPADO', 'x'));
+    tocar(acepto());
+    expect(await screen.findByText(/todavía no consta/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+  });
+
+  // @ac AC-49.20
+  it.each([true, false])('también en el otro restaurante, haya aceptado o no los de antes en éste (con almacenamiento: %s)', async (guarda) => {
+    if (!guarda) {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Bloqueado', 'SecurityError');
+      });
+    }
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [conVersion('falta_aceptar', 1)], [BAR_NORTE.id]: [conVersion('falta_aceptar', 1)] });
+    await montar(servidor, { restaurantes: [LA_CEIBA, BAR_NORTE] as Restaurante[] });
+    await region('Términos por aceptar');
+    if (guarda) {
+      await quieta();
+      tocar(acepto());
+      await screen.findByText(YA_CONSTA);
+    }
+    entraLaDos(servidor, 'falta_aceptar', BAR_NORTE.id);
+    await elegir('La Ceiba', 'Bar Norte');
+    expect(await screen.findByText(CAMBIARON)).toBeInTheDocument();
+  });
+
+  // @ac AC-49.20
+  it('con la misma versión no lo dice, ni al recargar ni en el otro restaurante', async () => {
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [conVersion('falta_aceptar', 1)], [BAR_NORTE.id]: [conVersion('falta_aceptar', 1)] });
+    const restaurantes = [LA_CEIBA, BAR_NORTE] as Restaurante[];
+    const { unmount } = await montar(servidor, { restaurantes });
+    await region('Términos por aceptar');
+    unmount();
+    await montar(servidor, { restaurantes });
+    await region('Términos por aceptar');
+    await elegir('La Ceiba', 'Bar Norte');
+    await waitFor(() => expect(servidor.peticiones.at(-1)!.ruta).toContain(BAR_NORTE.id));
+    await region('Términos por aceptar');
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+  });
+
+  // @ac AC-49.20
+  it.each([
+    ['entra otra cuenta', () => cambiarCuenta(LUIS, 'token-luis')],
+    [
+      'la sesión se cerró en otra pestaña y entra otra',
+      () => {
+        cambiarCuenta(null, null);
+        cambiarCuenta(LUIS, 'token-luis');
+      },
+    ],
+    ['toca «Salir»', () => fireEvent.click(screen.getByRole('button', { name: 'Salir' }))],
+  ])('es de quien los tuvo delante: se olvida si %s', async (_caso, hacer) => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    expect(leerTerminosVistos()).toBe(1);
+    entraLaDos(servidor);
+    const lecturas = servidor.lecturas();
+    await act(async () => hacer());
+    if (_caso.includes('Salir')) {
+      await waitFor(() => expect(leerTerminosVistos()).toBeNull());
+      return;
+    }
+    await waitFor(() => expect(servidor.lecturas()).toBe(lecturas + 1));
+    await region('Términos por aceptar');
+    await waitFor(() => expect(leerTerminosVistos()).toBe(2)); // la suya, que es la primera que ve
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+  });
+
+  // @ac AC-49.20
+  it('con el teclado: el foco no se queda en un botón que ya acepta otra cosa', async () => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    acepto().focus();
+    entraLaDos(servidor);
+    await otraLectura();
+    expect(await screen.findByText(CAMBIARON)).toHaveFocus();
+  });
+});
+
+describe('en Pedidos', () => {
+  const montarEnPedidos = (servidor: Servidor) => montar(servidor, { ruta: '/admin/pedidos' });
+  const boton = (name: string) => screen.findByRole('button', { name });
+  const irA = (seccion: string) => fireEvent.click(screen.getByRole('link', { name: seccion }));
+  const renglon = () => document.querySelector('[data-franja-legal]')!;
+
+  // @ac AC-49.19
+  it('es un renglón que dice qué falta, sin nada que aceptar, hasta que se abre ahí mismo', async () => {
+    const servidor = conAceptar();
+    await montarEnPedidos(servidor);
+    const ver = await boton('Ver');
+    expect(renglon().textContent).toBe('Términos por aceptarVer');
+    expect(ver).toHaveAttribute('aria-expanded', 'false');
+    expect(ver).toHaveAccessibleDescription('Términos por aceptar');
+    expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull();
+    await quieta();
+    ver.focus();
+    tocar(ver);
+    const ocultar = await boton('Ocultar');
+    expect(ocultar).toBe(ver); // el mismo, así que el foco sigue ahí
+    expect(ocultar).toHaveFocus();
+    expect(ocultar).toHaveAttribute('aria-expanded', 'true');
+    // El segundo toque de un doble toque ni la cierra ni acepta lo que quedó debajo del dedo.
+    tocar(ocultar);
+    tocar(acepto());
+    await quieta();
+    expect(servidor.aceptaciones()).toHaveLength(0);
+    tocar(acepto());
+    expect(await screen.findByText(YA_CONSTA)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /Ver|Ocultar/ })).toBeNull();
+  });
+
+  // @ac AC-49.19 AC-49.24
+  it('con dos o más dice cuántos, y al leer uno dice el que queda', async () => {
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [avisoLegal('antes_de_que_cambien'), avisoLegal('uso_nuevo')] });
+    await montarEnPedidos(servidor);
+    await boton('Ver');
+    expect(renglon().textContent).toBe('2 avisos por leerVer');
+    await quieta();
+    tocar(await boton('Ver'));
+    const primero = await region('Los términos van a cambiar');
+    await quieta();
+    tocar(within(primero).getByRole('button', { name: 'Entendido' }));
+    expect(await region('Un uso nuevo de tus datos')).toHaveFocus();
+    expect(screen.getByText('Un uso nuevo de tus datos')).toBeInTheDocument();
+    await quieta();
+    tocar(await boton('Ocultar'));
+    expect(renglon().textContent).toBe('Un uso nuevo de tus datosVer');
+  });
+
+  // @ac AC-49.19
+  it('al salir de Pedidos va entera, y al volver, cerrada otra vez', async () => {
+    await montarEnPedidos(conAceptar());
+    tocar(await boton('Ver')); // el toque que ya venía cuando llegó no la abre
+    expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull();
+    await quieta();
+    tocar(await boton('Ver'));
+    await region('Términos por aceptar');
+    irA('Menú');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ocultar' })).toBeNull());
+    await region('Términos por aceptar');
+    irA('Pedidos');
+    expect(await boton('Ver')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Acepto' })).toBeNull();
+  });
+
+  // @ac AC-49.19
+  it('algo nuevo que llega cuando ya no quedaba nada llega cerrado', async () => {
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [avisoLegal('uso_nuevo')] });
+    await montarEnPedidos(servidor);
+    await boton('Ver');
+    await quieta();
+    tocar(await boton('Ver'));
+    await quieta();
+    tocar(await boton('Entendido'));
+    servidor.estado.avisos[LA_CEIBA.id] = [avisoLegal('antes_de_que_cambien')];
+    await otraLectura();
+    await boton('Ver');
+    expect(screen.queryByRole('button', { name: 'Entendido' })).toBeNull();
+  });
+
+  // @ac AC-49.19 AC-49.20
+  it('lo que se dice tras tocar se ve también cerrada; que cambiaron, al abrirla', async () => {
+    const servidor = conAceptar();
+    await montarEnPedidos(servidor);
+    await boton('Ver');
+    expect(leerTerminosVistos()).toBeNull(); // cerrada, nadie los ha tenido delante
+    await quieta();
+    tocar(await boton('Ver'));
+    await quieta();
+    servidor.fallar('aceptar', 'sin-red');
+    let soltar!: () => void;
+    servidor.fallar('ver', new Promise<void>((r) => (soltar = r)));
+    tocar(acepto());
+    await screen.findByText(/No sabemos si tu aceptación quedó guardada/);
+    await quieta();
+    tocar(await boton('Ocultar'));
+    expect(screen.queryByRole('button', { name: 'Acepto' })).toBeNull();
+    expect(screen.getByText(/No sabemos si tu aceptación quedó guardada/)).toBeInTheDocument();
+
+    servidor.estado.vigente = 2;
+    servidor.estado.avisos[LA_CEIBA.id] = [avisoLegal('falta_aceptar', { acepta: 2 })];
+    soltar();
+    await screen.findByText(/todavía no consta/);
+    expect(document.body).not.toHaveTextContent(CAMBIARON);
+    await quieta();
+    tocar(await boton('Ver'));
+    expect(await screen.findByText(CAMBIARON)).toBeInTheDocument();
   });
 });
 

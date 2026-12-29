@@ -8,6 +8,7 @@ import { errorDeCampo, largoEnPuntos } from '../gestion/mensajes';
 import { useToquePegado } from '../menu/useToquePegado';
 import { AvisoDelDueno } from '../textos/AvisoDelDueno';
 import estilosTextos from '../textos/Textos.module.css';
+import { TERMINOS_CAMBIARON, useTerminosVistos } from '../textos/useTerminosVistos';
 import { useTextosAlCrear } from '../textos/useTextosAlCrear';
 import c from './Alta.module.css';
 import { Campo } from './Campo';
@@ -54,6 +55,9 @@ export default function PasoRestaurante({
   const [errorLogo, setErrorLogo] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const { textos, traerLosDeAhora } = useTextosAlCrear(enviando);
+  // Leyó los de antes y volvió a cargar la pantalla: la frase es la misma.
+  const { cambiaron, alTocar } = useTerminosVistos(textos?.version ?? null);
+  const aviso = errorEnvio ?? (cambiaron ? TERMINOS_CAMBIARON : null);
   const pegado = useToquePegado(textos ? `terminos/${textos.version}` : 'continuar');
   const enCurso = useRef(false);
 
@@ -197,9 +201,9 @@ export default function PasoRestaurante({
         error={errorLogo}
         ayuda="Si aún no lo tienes a la mano, lo puedes poner después en Ajustes."
       />
-      {errorEnvio && (
+      {aviso && (
         <p className={c.mensajeError} role="alert">
-          {errorEnvio}
+          {aviso}
         </p>
       )}
       <div className={textos ? estilosTextos.alCrear : undefined} onClickCapture={frenarToquePegado}>
@@ -213,7 +217,14 @@ export default function PasoRestaurante({
             type={textos ? 'button' : 'submit'}
             ancho
             cargando={enviando}
-            onClick={textos ? () => void crear(textos.version) : undefined}
+            onClick={
+              textos
+                ? () => {
+                    alTocar(textos.version);
+                    void crear(textos.version);
+                  }
+                : undefined
+            }
           >
             {textos ? 'Acepto y sigo' : 'Continuar'}
           </Boton>

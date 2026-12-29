@@ -53,7 +53,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 845;
+const PASOS = 861;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1006,6 +1006,16 @@ async function main() {
       await pantalla('la franja, con dos cosas que decir', async () => {
         await pagina.route('**/avisos-legales', (r) => r.fulfill({ json: dosAvisos }));
         await ir('/admin/mesas', boton('Acepto'));
+      });
+      await pantalla('la franja en Pedidos, abierta', async () => {
+        await ir('/admin/pedidos', boton('Ver'));
+        await esperar(700); // lo que acaba de llegar no atiende un toque
+        await tocar(boton('Ver'), boton('Acepto'));
+      });
+      // Cerrada, con el nombre más largo que cabe en su renglón.
+      await pantalla('la franja en Pedidos, cerrada', async () => {
+        await pagina.route('**/avisos-legales', (r) => r.fulfill({ json: { ...dosAvisos, avisos: dosAvisos.avisos.slice(0, 1) } }));
+        await ir('/admin/pedidos', boton('Ver'));
       });
       await pagina.unroute('**/avisos-legales');
       const ajustes = () => ir('/admin/ajustes', pagina.getByRole('heading', { name: 'Avisos' }));

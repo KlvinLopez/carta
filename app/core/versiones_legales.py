@@ -44,6 +44,8 @@ CON_PAGINA = (
     "acerca",
 )
 MOTIVOS = ("primera", "cambio", "proveedor", "uso_nuevo")
+# Los que el panel anuncia por su motivo. El de la versión que vale ese día es el que cuenta.
+_SE_ANUNCIAN = ("proveedor", "uso_nuevo")
 # Con cuánta anticipación se avisa un cambio de los términos o de un proveedor (AC-49.24 y .27).
 DIAS_DE_AVISO = 30
 ZONA = ZoneInfo("America/Mexico_City")
@@ -212,6 +214,16 @@ def problemas(versiones: Sequence[Version], carpeta: Path) -> list[str]:
         for antes, despues in zip(suyas, suyas[1:], strict=False):
             if despues.desde < antes.desde:
                 salida.append(f"{texto} {despues.version}: empieza antes que la anterior")
+            if (
+                despues.desde == antes.desde
+                and antes.motivo in _SE_ANUNCIAN
+                and despues.motivo != antes.motivo
+            ):
+                salida.append(
+                    f"{texto} {despues.version}: sustituye a la {antes.version} el mismo día, y el panel dejaría de "
+                    f"decir lo que ésa anuncia. Congélala con su mismo motivo, «{antes.motivo}», y su plazo, o que "
+                    f"empiece al día siguiente: así la {antes.version} se queda como está"
+                )
     for v in versiones:
         quien = f"{v.texto} {v.version}"
         if (v.version == 1) != (v.motivo == "primera"):

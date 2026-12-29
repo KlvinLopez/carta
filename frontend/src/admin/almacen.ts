@@ -128,8 +128,45 @@ export function anotarLeido(clave: string): void {
   }
 }
 
+/**
+ * La versión de los términos que esta pestaña ya le puso delante a quien entró (T-4.117): si se le pide otra, se le dice
+ * que cambiaron (AC-49.20). Sólo el número, y se olvida al salir o al entrar otra cuenta.
+ */
+export const CLAVE_TERMINOS_VISTOS = 'carta.panel.terminos';
+/** La que no se pudo guardar: vale mientras dure la página. */
+let terminosVistosAqui: number | null = null;
+
+export function leerTerminosVistos(): number | null {
+  if (terminosVistosAqui !== null) return terminosVistosAqui;
+  try {
+    const version = Number(window.sessionStorage.getItem(CLAVE_TERMINOS_VISTOS));
+    return Number.isInteger(version) && version >= 1 ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+export function anotarTerminosVistos(version: number): void {
+  try {
+    window.sessionStorage.setItem(CLAVE_TERMINOS_VISTOS, String(version));
+    terminosVistosAqui = null;
+  } catch {
+    terminosVistosAqui = version;
+  }
+}
+
+export function olvidarTerminosVistos(): void {
+  terminosVistosAqui = null;
+  try {
+    window.sessionStorage.removeItem(CLAVE_TERMINOS_VISTOS);
+  } catch {
+    // sin almacenamiento sólo estaba en la página
+  }
+}
+
 /** Cierre de sesión: no sobrevive nada de la cuenta anterior. */
 export function borrarAlmacenDelPanel(): void {
+  olvidarTerminosVistos();
   try {
     window.sessionStorage.removeItem(CLAVE_CORREO);
     window.sessionStorage.removeItem(CLAVE_ALTA);
