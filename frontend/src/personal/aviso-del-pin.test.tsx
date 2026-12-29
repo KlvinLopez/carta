@@ -23,7 +23,7 @@ const conAviso = { ...sinNadie, avisoDelEquipo: true } as const;
 const nombres = () => screen.findByRole('heading', { name: '¿Quién eres?' });
 const enlace = () => screen.queryByRole('button', { name: 'Aviso de privacidad' });
 const hoja = () => screen.queryByRole('dialog', { name: 'Aviso de privacidad' });
-const DEL_CORTO = /La Ceiba, con domicilio en Calle Inventada 1, es responsable de tus datos/;
+const DEL_CORTO = /La Ceiba, en Calle Inventada 1: párrafo corto que inventan las pruebas/;
 const puntos = () => screen.getByRole('img', { name: /dígitos tecleados/ });
 
 describe('con los textos sin publicar', () => {
@@ -76,7 +76,7 @@ describe('con los textos publicados', () => {
 
     await u.click(enlace()!);
     const dialogo = hoja()!;
-    expect(await within(dialogo).findByRole('heading', { name: '1. Quién es responsable' })).toBeInTheDocument();
+    expect(await within(dialogo).findByRole('heading', { name: '1. Primera sección inventada' })).toBeInTheDocument();
     expect(within(dialogo).getByText(/caja@laceiba.example/)).toBeInTheDocument();
     expect(within(dialogo).getByText('Texto en revisión: todavía no vale.')).toBeInTheDocument();
     expect(op.cuantas('avisoPersonal')).toBe(1);
@@ -94,7 +94,7 @@ describe('con los textos publicados', () => {
     await u.click(await screen.findByRole('button', { name: 'Entrar como Luis Ortega' }));
     await u.keyboard('12');
     await u.click(enlace()!);
-    await within(hoja()!).findByRole('heading', { name: '1. Quién es responsable' });
+    await within(hoja()!).findByRole('heading', { name: '1. Primera sección inventada' });
     await u.keyboard('34');
     await u.keyboard('{Backspace}');
     hoja()!.focus();
@@ -111,7 +111,7 @@ describe('con los textos publicados', () => {
     await u.click(enlace()!);
     expect(await within(hoja()!).findByRole('alert')).toHaveTextContent('No pudimos abrir el aviso.');
     await avanzar(8_000);
-    expect(await within(hoja()!).findByRole('heading', { name: '1. Quién es responsable' })).toBeInTheDocument();
+    expect(await within(hoja()!).findByRole('heading', { name: '1. Primera sección inventada' })).toBeInTheDocument();
     expect(within(hoja()!).queryByRole('alert')).not.toBeInTheDocument();
     expect(op.cuantas('avisoPersonal')).toBe(2);
   });
@@ -123,7 +123,7 @@ describe('con los textos publicados', () => {
     op.fallarSiguiente('avisoPersonal', new ErrorApi(500, 'ERROR_INTERNO', 'Algo falló.'));
     await u.click(enlace()!);
     await u.click(await within(hoja()!).findByRole('button', { name: 'Volver a intentar' }));
-    expect(await within(hoja()!).findByRole('heading', { name: '1. Quién es responsable' })).toBeInTheDocument();
+    expect(await within(hoja()!).findByRole('heading', { name: '1. Primera sección inventada' })).toBeInTheDocument();
     await u.click(within(hoja()!).getByRole('button', { name: 'Cerrar' }));
     await avanzar(1_000);
     await u.click(screen.getByRole('button', { name: 'Entrar como Luis Ortega' }));

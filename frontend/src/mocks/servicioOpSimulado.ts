@@ -32,26 +32,29 @@ const titulo = (nivel: number, texto: string): AvisoPersonal['bloques'][number] 
   nivel,
   trozos: [{ texto, negrita: false, enlace: null }],
 });
-/** Un aviso del personal como lo arma el servidor, abreviado y con datos inventados (T-4.115): el texto de verdad vive en `docs/legal/`. */
+/**
+ * La forma de un aviso del personal como lo manda el servidor (T-4.115), con texto y datos inventados: las frases legales
+ * viven sólo en `docs/legal/` y ninguna se copia al código.
+ */
 export const AVISO_SIMULADO: { corto: AvisoPersonal; completo: AvisoPersonal } = {
   corto: {
     version: 1,
     en_revision: true,
     bloques: [
-      { tipo: 'parrafo', trozos: [{ texto: 'Tus datos en este aparato', negrita: true, enlace: null }] },
-      parrafo('La Ceiba, con domicilio en Calle Inventada 1, es responsable de tus datos. Carta los guarda por encargo del restaurante.'),
+      { tipo: 'parrafo', trozos: [{ texto: 'Aviso corto de mentira', negrita: true, enlace: null }] },
+      parrafo('La Ceiba, en Calle Inventada 1: párrafo corto que inventan las pruebas.'),
     ],
   },
   completo: {
     version: 1,
     en_revision: true,
     bloques: [
-      titulo(1, 'Aviso de privacidad para el personal del restaurante'),
-      parrafo('Versión 1. Última actualización: sin fecha.'),
-      titulo(3, '1. Quién es responsable'),
-      parrafo('La Ceiba, con domicilio en Calle Inventada 1, decide a quién da de alta.'),
-      titulo(3, '7. Qué puedes pedir'),
-      parrafo('Pídelo al restaurante, en persona con el dueño o en caja@laceiba.example.'),
+      titulo(1, 'Aviso completo de mentira'),
+      parrafo('Versión 1 de mentira.'),
+      titulo(3, '1. Primera sección inventada'),
+      parrafo('La Ceiba, en Calle Inventada 1: párrafo largo que inventan las pruebas.'),
+      titulo(3, '2. Segunda sección inventada'),
+      parrafo('Correo de ejemplo: caja@laceiba.example.'),
     ],
   },
 };

@@ -45,15 +45,15 @@ describe('Personal: el aviso que leerá tu equipo', () => {
     const agregar = screen.getByRole('button', { name: 'Agregar persona' });
     const leer = screen.getByRole('button', { name: 'Leer el aviso' });
     expect(leer).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/es responsable de tus datos/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/que inventan las pruebas/)).not.toBeInTheDocument();
 
     await u.click(leer);
     const seccion = titulo.closest('section')!;
     expect(within(seccion).getByRole('button', { name: 'Ocultar el aviso' })).toHaveAttribute('aria-expanded', 'true');
     expect(within(seccion).getByRole('heading', { name: 'En la pantalla del PIN' })).toBeInTheDocument();
     expect(within(seccion).getByRole('heading', { name: 'Al tocar «Aviso de privacidad»' })).toBeInTheDocument();
-    expect(within(seccion).getByText(/La Ceiba, con domicilio en Calle Inventada 1, es responsable/)).toBeInTheDocument();
-    expect(within(seccion).getByRole('heading', { name: '1. Quién es responsable' })).toBeInTheDocument();
+    expect(within(seccion).getByText(/párrafo corto que inventan las pruebas/)).toBeInTheDocument();
+    expect(within(seccion).getByRole('heading', { name: '1. Primera sección inventada' })).toBeInTheDocument();
     expect(within(seccion).getByText('Texto en revisión: todavía no vale.')).toBeInTheDocument();
     expect(agregar).toBeInTheDocument();
   });
