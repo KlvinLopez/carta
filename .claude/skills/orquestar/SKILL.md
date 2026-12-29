@@ -51,7 +51,7 @@ cierra como BLOQUEADA. Termina SIEMPRE con /compound y el bloque:
 RESULTADO: TERMINADA | BLOQUEADA | FALLIDA / Qué quedó / Qué lo verifica / Compound / Siguiente.
 ```
 
-La rama base de cada hija es **la rama de la propia maestra** (`source_revision` en `create_session`), no `master`: ahí están ya integradas las tareas de las que depende y que todavía esperan el «abre el PR». Empuja la rama de la maestra antes de crear la hija. Si el encargo le pide unir otra rama, dile que antes corra `git fetch --unshallow origin`: en un clon superficial la base común sale mal y aparecen decenas de choques falsos (T-4.124: 40 en vez de 3). Guarda `session_id` ↔ tarea ↔ rama en una tabla en tu respuesta (es tu estado).
+La rama base de cada hija es **la rama de la propia maestra** (`source_revision` en `create_session`), no `master`: ahí están ya integradas las tareas de las que depende y que todavía esperan el «abre el PR». Empuja la rama de la maestra antes de crear la hija. Si el encargo le pide unir otra rama, dile que antes corra `git fetch --unshallow origin`: en un clon superficial la base común sale mal y aparecen decenas de choques falsos (T-4.124: 43 en vez de 3). Guarda `session_id` ↔ tarea ↔ rama en una tabla en tu respuesta (es tu estado).
 
 ## 2. Vigilar
 
