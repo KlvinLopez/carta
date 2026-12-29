@@ -62,10 +62,12 @@ todas las comprobaciones de la 4.36.2 listadas en `COMPROBACIONES`, menos
 segundos y un código de la base (`SERVICIO_OCUPADO`; en una lectura, también
 `BASE_NO_DISPONIBLE`) **se repite una vez**, tras esperar lo que pide, y las comprobaciones ven la
 segunda respuesta. Todo lo demás es rojo como cualquier 5xx: el segundo 503, uno sin `Retry-After`
-o con otro código, un 500 (aunque el contrato lo declare), un 502 y un 504. La corrida entera
-espera como mucho `ESPERA_TOTAL_S`: agotado, ya no se repite. Al final dice cuántos hubo y en qué
-rutas, y es roja si pasan de `PARTE_MAXIMA` de las peticiones o si una operación sólo contestó 503
-(`revisar_las_esperas`). No cubre las peticiones con las que el guion prepara la corrida.
+o con otro código, un 500 (aunque el contrato lo declare), un 502 y un 504. Cada respuesta se
+espera `PLAZO_DE_PETICION_S`, más que lo que tarda el 503 más lento. La corrida entera espera como
+mucho `ESPERA_TOTAL_S`: agotado, ya no se repite. Al final dice cuántos hubo y en qué rutas, y es
+roja (`revisar_las_esperas`) si pasan de `PARTE_MAXIMA` de las peticiones, si una operación sólo
+contestó 503 o lo contestó de entrada la mayor parte de las veces, o si alguno se quedó sin repetir.
+No cubre las peticiones con las que el guion prepara la corrida.
 
 **Mínimos.** Cada pasada falla si prueba menos operaciones de `MINIMO_*`: un `/openapi.json` que
 pierde rutas no puede pasar en verde.
@@ -102,6 +104,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import settings
 from app.core.seguridad import COOKIE_INVITADO
+from app.db.conexion import PLAZOS
+from app.db.database import POOL_TIMEOUT_SEGUNDOS
 from app.db.models import Mesa, OperadorRestaurante, Platillo, Restaurante
 from app.services import llaves, permisos
 from app.services.entrada import AutorPersonal
@@ -134,6 +138,17 @@ VARIABLE_ESPERAS = "CARTA_ESPERAS_DEL_CONTRATO"
 LECTURAS = ("GET", "HEAD")
 PARTE_MAXIMA = 0.01  # de las peticiones de la corrida [supuesto]
 ESPERA_TOTAL_S = 60  # lo que se espera como mucho en toda la corrida [supuesto]
+# Una operación cuyo primer intento dio 503 tantas veces y en tanta parte de sus peticiones falla,
+# aunque al repetir conteste: en el total de la corrida se diluye [supuestos].
+DE_ENTRADA_MINIMO = 3
+DE_ENTRADA_PARTE = 0.5
+# Lo que `schemathesis` espera cada respuesta (sin decirlo, 10 s: lo mismo que tarda la base en
+# cortar una sentencia, y ese 503 no llegaba). Lo más que tarda una ruta en contestar el suyo:
+# esperar una conexión libre, comprobarla, abrir otra si estaba muerta, empezar, una sentencia que
+# no contesta y deshacer (`app.db`); y 2 s de margen.
+PLAZO_DE_PETICION_S = (
+    POOL_TIMEOUT_SEGUNDOS + PLAZOS.conectar_s + 3 * PLAZOS.instante_s + PLAZOS.sentencia_s + 2
+)
 # Operaciones que quedan fuera de las pasadas, por método y ruta (lista cerrada: un patrón sobre
 # la ruta atrapaba también `POST /p/eventos`, la analítica, y `DELETE …/foto`, que no son lo que
 # se quería sacar). `tests/unit/test_probar_contrato.py` la compara con `app.openapi()`: una ruta
@@ -418,18 +433,21 @@ def repetir_las_esperas(enviar: Callable[..., Any], registro: Path) -> Callable[
         respuesta = enviar(transporte, case, *args, **kwargs)
         metodo = respuesta.request.method
         estados = [respuesta.status_code]
-        espera = segundos_que_pide(
+        pide = segundos_que_pide(
             metodo, respuesta.status_code, respuesta.headers, respuesta.content
         )
-        if espera is not None and gastado + espera <= ESPERA_TOTAL_S:
-            time.sleep(espera)
-            gastado += espera
+        cabe = pide is not None and gastado + pide <= ESPERA_TOTAL_S
+        # Con el método que salió: un sondeo con otro método (405) no es esa operación.
+        anotada: dict[str, Any] = {"op": f"{metodo} {case.operation.path}", "espera": 0}
+        if pide is not None and cabe:
+            time.sleep(pide)
+            gastado += pide
+            anotada["espera"] = pide
             respuesta = enviar(transporte, case, *args, **kwargs)
             estados.append(respuesta.status_code)
-        else:
-            espera = 0
-        # Con el método que salió: un sondeo con otro método (405) no es esa operación.
-        anotada = {"op": f"{metodo} {case.operation.path}", "estados": estados, "espera": espera}
+        elif pide is not None:
+            anotada["sin_repetir"] = True
+        anotada["estados"] = estados
         with registro.open("a", encoding="utf-8") as archivo:
             archivo.write(json.dumps(anotada) + "\n")
         return respuesta
@@ -445,7 +463,9 @@ if os.environ.get(VARIABLE_ESPERAS):  # dentro del proceso de `schemathesis`
 
 def revisar_las_esperas(registro: Path) -> bool:
     """Los 503 de toda la corrida: dice cuántos y en qué rutas. Falla si pasan de `PARTE_MAXIMA`
-    de las peticiones, si una operación sólo contestó 503 o si no se anotó nada."""
+    de las peticiones; si una operación sólo contestó 503, o lo contestó de entrada en
+    `DE_ENTRADA_MINIMO` o más y en `DE_ENTRADA_PARTE` o más de las suyas; si alguno se quedó sin
+    repetir porque se acabó la espera, o si no se anotó nada."""
     anotadas = _anotadas(registro)
     if not anotadas:
         print(
@@ -463,6 +483,26 @@ def revisar_las_esperas(registro: Path) -> bool:
     mudas = sorted(set(por_ruta) - contestaron)
     if mudas:
         print(f"FALLA: sólo contestó 503: {', '.join(mudas)}.", file=sys.stderr)
+    suyas = Counter(a["op"] for a in anotadas)
+    de_entrada = Counter(a["op"] for a in anotadas if a["estados"][0] == 503)
+    siempre = [
+        f"{op} ({n} de {suyas[op]})"
+        for op, n in sorted(de_entrada.items())
+        if n >= DE_ENTRADA_MINIMO and n >= DE_ENTRADA_PARTE * suyas[op]
+    ]
+    if siempre:
+        print(
+            f"FALLA: contestó 503 de entrada la mitad de las veces o más: {', '.join(siempre)}.",
+            file=sys.stderr,
+        )
+    sin_repetir = Counter(a["op"] for a in anotadas if a.get("sin_repetir"))
+    if sin_repetir:
+        cuales = ", ".join(f"{op} ×{n}" for op, n in sorted(sin_repetir.items()))
+        print(
+            f"FALLA: {sum(sin_repetir.values())} se quedaron sin repetir porque se acabaron los "
+            f"{ESPERA_TOTAL_S} s de espera de la corrida: {cuales}.",
+            file=sys.stderr,
+        )
     de_mas = total > PARTE_MAXIMA * peticiones
     if de_mas:
         print(
@@ -470,7 +510,7 @@ def revisar_las_esperas(registro: Path) -> bool:
             f"({total} de {peticiones}).",
             file=sys.stderr,
         )
-    return not mudas and not de_mas
+    return not (mudas or siempre or sin_repetir or de_mas)
 
 
 def faltan_respuestas(informe: Path) -> list[str]:
@@ -551,6 +591,8 @@ def correr(
         str(ejemplos),
         "--seed",
         str(semilla),
+        "--request-timeout",
+        f"{PLAZO_DE_PETICION_S:g}",
         "--workers",
         "1",
         *(arg for nombre in (*EXCLUIDAS, *excluir) for arg in ("--exclude-name", nombre)),

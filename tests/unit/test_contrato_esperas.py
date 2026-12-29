@@ -53,6 +53,19 @@ PROPIOS = {
 }
 
 
+# Las que además pueden contestar `SERVICIO_OCUPADO` sin la cabecera (una cola llena o una carrera,
+# no la base). Se hallan por quién llama a quien lo lanza; ponerles la cabecera es otra tarea.
+SIN_RETRY_AFTER = {
+    f"POST {P}/platillos/{{platillo_id}}/foto": "`assets._procesar_en_cola`",
+    f"GET {P}/restaurantes/{{rid}}/mesas/qr.pdf": "`qr_pdf`, un PDF a la vez",
+    f"POST {P}/restaurantes/{{rid}}/importaciones": "`importaciones._preparar_en_cola`",
+    f"POST {P}/restaurantes/{{rid}}/personal": "`personal.hashear_pin`",
+    f"POST {P}/personal/{{personal_id}}/pin": "`personal.hashear_pin`",
+    "POST /api/v1/op/entrar": "`personal.verificar_pin` y `comanda.hash_de_relleno`",
+    "POST /api/v1/p/sesion/entrar": "`entrada._ocupado`",
+}
+
+
 def _operaciones(documento: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {
         f"{metodo.upper()} {ruta}": operacion
@@ -167,6 +180,20 @@ def test_ninguna_operacion_nombra_un_codigo_de_otra() -> None:
         for codigo in ("ALMACEN_NO_DISPONIBLE", "IMPORTACION_NO_DISPONIBLE"):
             if codigo in dice:
                 assert codigo in PROPIOS.get(nombre, ()), (nombre, codigo)
+
+
+def test_las_que_pueden_contestarlo_sin_la_cabecera_lo_dicen() -> None:
+    """El texto de la base promete `Retry-After`: donde puede faltar, la ruta lo dice delante."""
+    operaciones = _operaciones(app.openapi())
+    lo_dicen = {
+        n
+        for n, o in operaciones.items()
+        if "`SERVICIO_OCUPADO` sin `Retry-After`" in _descripcion(o, "503")
+    }
+    assert lo_dicen == set(SIN_RETRY_AFTER)
+    for nombre in SIN_RETRY_AFTER:
+        dice = _descripcion(operaciones[nombre], "503")
+        assert dice.index("sin `Retry-After`") < dice.index("De la base"), nombre
 
 
 def test_el_503_no_se_escribe_a_mano_con_errores() -> None:

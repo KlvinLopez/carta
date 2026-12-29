@@ -14,10 +14,13 @@ import time
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import pytest
 
+from app.db.conexion import PLAZOS
+from app.db.database import POOL_TIMEOUT_SEGUNDOS
 from scripts import probar_contrato as pc
 
 A = "/api/v1/p/a"
@@ -281,7 +284,9 @@ def test_una_ruta_que_solo_contesta_503_es_rojo(
     assert f"sólo contestó 503: {OPERACION_B}" in capsys.readouterr().err
 
 
-def test_con_la_espera_agotada_ya_no_repite_y_es_rojo(pasar: Callable[..., Pasada]) -> None:
+def test_con_la_espera_agotada_ya_no_repite_y_es_rojo(
+    pasar: Callable[..., Pasada], capsys: pytest.CaptureFixture[str]
+) -> None:
     """Lo que pide pasa del tope: ni espera ni repite."""
     antes = time.monotonic()
     pasada = pasar(la_primera_de_a(ocupado(str(pc.ESPERA_TOTAL_S + 1))))
@@ -289,6 +294,52 @@ def test_con_la_espera_agotada_ya_no_repite_y_es_rojo(pasar: Callable[..., Pasad
     assert not pasada.verde
     assert pasada.con_503() == [[503]]
     assert time.monotonic() - antes < pc.ESPERA_TOTAL_S
+    assert not pc.revisar_las_esperas(pasada.registro)
+    assert "1 se quedaron sin repetir" in capsys.readouterr().err
+
+
+def test_los_que_no_cupieron_en_la_espera_son_rojo_y_se_dicen(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Muy por debajo del 1 % y sin ruta muda: rojo igual, con cuántos y en qué rutas."""
+    registro = _registro(tmp_path, *[(OPERACION_A, [200])] * 500, *[(OPERACION_B, [200])] * 500)
+    with registro.open("a", encoding="utf-8") as archivo:
+        for op in (OPERACION_A, OPERACION_A, OPERACION_B):
+            anotada = {"op": op, "estados": [503], "espera": 0, "sin_repetir": True}
+            archivo.write(json.dumps(anotada) + "\n")
+
+    assert not pc.revisar_las_esperas(registro)
+    dicho = capsys.readouterr().err
+    assert "3 se quedaron sin repetir" in dicho and f"{pc.ESPERA_TOTAL_S} s" in dicho
+    assert f"{OPERACION_A} ×2" in dicho and f"{OPERACION_B} ×1" in dicho
+
+
+def test_varias_esperas_seguidas_del_mismo_proceso_se_suman(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """El tope también cuenta lo que este proceso va esperando, no sólo lo que dejó otra pasada."""
+    esperado: list[float] = []
+    monkeypatch.setattr(pc.time, "sleep", esperado.append)
+    cada_una = pc.ESPERA_TOTAL_S // 2 - 5  # caben dos; la tercera no
+    enviadas = 0
+
+    def enviar(transporte: object, case: object) -> object:
+        nonlocal enviadas
+        enviadas += 1
+        ocupada = enviadas % 2 == 1  # la primera de cada petición
+        return SimpleNamespace(
+            status_code=503 if ocupada else 200,
+            request=SimpleNamespace(method="GET"),
+            headers={"retry-after": [str(cada_una)]},
+            content=b'{"error":{"codigo":"SERVICIO_OCUPADO","mensaje":"m"}}',
+        )
+
+    send = pc.repetir_las_esperas(enviar, tmp_path / pc.ARCHIVO_ESPERAS)
+    caso = SimpleNamespace(operation=SimpleNamespace(path=A))
+    estados = [send(None, caso).status_code for _ in range(3)]
+
+    assert estados == [200, 200, 503]
+    assert esperado == [cada_una, cada_una]
 
 
 def test_el_tope_de_espera_es_de_toda_la_corrida(
@@ -327,6 +378,59 @@ def test_la_ruta_muda_es_rojo_aunque_no_llegue_al_uno_por_ciento(
     bien = [(OPERACION_A, [200])] * 500
     assert not pc.revisar_las_esperas(_registro(tmp_path, *bien, (OPERACION_B, [503])))
     assert f"sólo contestó 503: {OPERACION_B}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("de_entrada", "suyas", "vale"),
+    [
+        (3, 3, False),
+        (3, 6, False),  # la mitad
+        (3, 7, True),  # menos de la mitad
+        (2, 2, True),  # dos no bastan
+        (2, 4, True),
+        (8, 16, False),
+    ],
+)
+def test_la_ruta_que_falla_de_entrada_es_rojo_aunque_al_repetir_conteste(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    de_entrada: int,
+    suyas: int,
+    vale: bool,
+) -> None:
+    """En el total de la corrida se diluye: se mira cada operación."""
+    otras = [(OPERACION_B, [200])] * 5000
+    a = [(OPERACION_A, [503, 200])] * de_entrada + [(OPERACION_A, [200])] * (suyas - de_entrada)
+
+    assert pc.revisar_las_esperas(_registro(tmp_path, *otras, *a)) is vale
+    dicho = capsys.readouterr().err
+    assert (f"{OPERACION_A} ({de_entrada} de {suyas})" in dicho) is not vale
+
+
+def test_el_plazo_de_cada_peticion_alcanza_para_el_503_mas_lento() -> None:
+    """Esperar una conexión libre, comprobarla (muerta), abrir otra, empezar, una sentencia que no
+    contesta y deshacer: antes de eso no se abandona la respuesta."""
+    peor = POOL_TIMEOUT_SEGUNDOS + PLAZOS.conectar_s + 3 * PLAZOS.instante_s + PLAZOS.sentencia_s
+    assert peor > PLAZOS.sentencia_base_s
+    assert pc.PLAZO_DE_PETICION_S > peor
+
+
+def test_un_503_que_tarda_mas_de_diez_segundos_llega_y_se_repite(
+    pasar: Callable[..., Pasada],
+) -> None:
+    """La base corta una sentencia a los 10 s, lo mismo que espera `schemathesis` si no se le dice
+    otra cosa: sin más plazo ese 503 es un «Network Error»."""
+
+    def guion(metodo: str, ruta: str, vez: int) -> Contestacion:
+        if ruta == A and vez == 1:
+            time.sleep(PLAZOS.sentencia_base_s + 1)
+            return ocupado("0")
+        return BIEN
+
+    pasada = pasar(guion)
+
+    assert pasada.verde
+    assert pasada.con_503() == [[503, 200]]
 
 
 def test_sin_nada_anotado_es_rojo(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

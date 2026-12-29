@@ -32,7 +32,7 @@ from app.core.seguridad import (
     poner_cookie_invitado,
 )
 from app.db import get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.linea import MensajeLinea
 from app.schemas.llave import LlaveDada, MesaVista, RestauranteDeLaMesa, VerMesa
 from app.schemas.sesion import (
@@ -103,7 +103,13 @@ ClaveDeUnirse = Annotated[
 @router_entrar.post(
     "/sesion/entrar",
     response_model=EntrarRespuesta,
-    responses=errores(403, 404, 409, 410),
+    responses={
+        **errores(403, 404, 409, 410),
+        **error_503(
+            "`SERVICIO_OCUPADO` sin `Retry-After`: otra petición cambió de mesa a esta persona "
+            "mientras ésta esperaba; no cambió nada."
+        ),
+    },
 )
 async def entrar(
     cuerpo: EntrarCuerpo,

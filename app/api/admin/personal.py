@@ -27,7 +27,7 @@ from app.api.admin.dependencias import (
 )
 from app.api.admin.limites import contar_pin
 from app.db import PersonalRestaurante, Restaurante, Usuario, get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.schemas.personal import (
     CapitanLiberaConCargos,
     CapitanLiberaConCargosCambio,
@@ -62,11 +62,14 @@ async def listar_personal(
     return list(await personal.listar_personal(sesion, restaurante.id, activo))
 
 
+PIN_OCUPADO = error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso.")
+
+
 @router.post(
     "/restaurantes/{rid}/personal",
     response_model=PersonalRespuesta,
     status_code=status.HTTP_201_CREATED,
-    responses=errores(409),  # nombre repetido entre los activos
+    responses={**errores(409), **PIN_OCUPADO},  # 409: nombre repetido entre los activos
 )
 async def crear_personal(
     datos: PersonalCrear,
@@ -103,7 +106,7 @@ async def editar_personal(
 @router.post(
     "/personal/{personal_id}/pin",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=errores(409),  # `DATOS_QUITADOS`
+    responses={**errores(409), **PIN_OCUPADO},  # 409: `DATOS_QUITADOS`
 )
 async def cambiar_pin(
     datos: PinNuevo,

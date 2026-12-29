@@ -20,7 +20,9 @@ SIN_ESPERAS = frozenset(
     {
         ("get", "/api/v1/admin/avisos/llave"),  # no toca la base
         ("post", "/api/v1/p/eventos"),  # `registrar_lote` atrapa todo: 202 (04_API_Spec §2.6)
-        # Las líneas de avisos se quedan como estaban.
+        # Las líneas de avisos se quedan como estaban en el contrato; poder, pueden: las tres
+        # contestan 503 con `Retry-After` con el pool lleno, y `/op/eventos` también si la base
+        # corta una sentencia.
         ("get", "/api/v1/p/sesion/eventos"),
         ("get", "/api/v1/op/eventos"),
         ("get", "/api/v1/admin/eventos/{rid}"),
