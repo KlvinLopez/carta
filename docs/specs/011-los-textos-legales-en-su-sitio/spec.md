@@ -288,4 +288,4 @@ Lo que dependía de una respuesta quedó escrito con la que dio Calvin: los reng
 | T-4.108 (en curso) | `migrations/`, `scripts/derechos.py`, 03 §5.1 | T-4.116 |
 | T-4.107 y T-4.109 | `HojaInferior`, `comensal/analitica/cola.ts` | T-4.114, T-4.119 |
 
-Por eso ninguna empieza sobre el `master` de hoy: parten de la rama donde esas ya estén unidas, después de la v0.3.0.
+Por eso ninguna empieza sobre el `master` de hoy: parten de la rama donde esas ya están unidas (`agente/integracion-tras-v0.3.0`, desde el 29 de diciembre; ahí falta T-4.71) y entran a `master` después de la v0.3.0.
