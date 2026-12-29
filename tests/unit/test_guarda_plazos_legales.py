@@ -375,6 +375,10 @@ def test_el_despliegue_la_corre_en_produccion_despues_de_aprobar_y_antes_de_subi
     trabajos = yaml.safe_load(DEPLOY.read_text(encoding="utf-8"))["jobs"]
     produccion = trabajos["produccion"]
     assert produccion["environment"]["name"] == "produccion"  # espera la aprobación
+    # Lo que la guarda leerá de este despliegue la próxima vez: la misma forma que entiende.
+    url = produccion["environment"]["url"]
+    escrita = url.replace("${{ needs.verificar.outputs.sha }}", NUEVO)
+    assert guarda._CON_COMMIT.fullmatch(escrita)
     assert produccion["permissions"] == {"contents": "read", "deployments": "read"}
     nombres = [p.get("run", "") for p in produccion["steps"]]
     (la_guarda,) = [i for i, run in enumerate(nombres) if "guarda_plazos_legales.py" in run]
