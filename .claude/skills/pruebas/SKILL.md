@@ -232,6 +232,10 @@ uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o 
 
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
+Desde una sesión de agente la suite entera no cabe en los 10 minutos de una llamada en primer plano: córrela en cuatro, `--parte 1/4` a `--parte 4/4` (juntas son todo, con sus grupos; T-4.115).
+
+**Textos legales en las pruebas (T-4.115).** El simulado del frontend lleva texto inventado, nunca una frase de `docs/legal/`: lo vigila `test_motor_textos_lector.py`, así que **un cambio sólo de pantallas puede salir rojo en la suite del servidor**. Lo que sólo se ve con los textos publicados se mira en Chromium con `TEXTOS_ENCENDIDOS` (`comun.mjs`) en el `entorno` del guion.
+
 - **Con un `TEST_DATABASE_URL` de nombre nuevo, esa base se crea antes** (`create database …`): sin ella el guion falla al crear las de los grupos (T-4.118).
 - Pone `ENTORNO=pruebas`, crea **una base nueva por grupo** junto a `carta_test` (no borra ninguna) y deja las salidas en la carpeta temporal que imprime (`--carpeta` la fija). Sale con 0 sólo si todo pasó **y** lo que corrieron los grupos es lo que pytest recogió; el resumen de fallos va al final.
 - **Un archivo nuevo entra solo.** El reparto sale de `scripts/tiempos_de_pruebas.json` (sin dato, el tamaño): sólo afecta al equilibrio; se regenera con `--guardar-tiempos` cuando un grupo tarda mucho más que los otros.
