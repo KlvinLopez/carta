@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from functools import partial
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.aceptaciones import AceptoTerminos
@@ -20,6 +20,7 @@ from app.api.admin.dependencias import (
     operador_actual,
     restaurante_del_operador,
 )
+from app.api.admin.una_vez import ClaveDelIntento, anotar, creado
 from app.core.firebase import IdentidadFirebase
 from app.core.webpush import Mensajero
 from app.db import Restaurante, Usuario, get_db_session
@@ -102,10 +103,12 @@ async def listar_restaurantes(
     "/restaurantes",
     response_model=RestauranteRespuesta,
     status_code=status.HTTP_201_CREATED,
-    responses=errores(409),
+    responses={**creado("El restaurante"), **errores(409)},
 )
 async def crear_restaurante(
     datos: RestauranteCrear,
+    response: Response,
+    clave: ClaveDelIntento = None,
     acepto: AceptoTerminos = None,
     usuario: Usuario = Depends(operador_actual),
     identidad: IdentidadFirebase = Depends(identidad_firebase),
@@ -116,15 +119,21 @@ async def crear_restaurante(
     que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1).
 
     Con `X-Carta-Acepto`, además guarda que aceptó los términos, o no guarda nada (AC-49.17). Sin ella
-    se crea igual y queda pendiente (AC-49.18)."""
-    terminos = aceptaciones.terminos_de_hoy() if acepto is not None else None
-    if terminos is not None:
-        aceptaciones.exigir_la_vigente(acepto, terminos)
-    creado = await operadores.crear_restaurante(
-        sesion, usuario, datos.model_dump(), acepta=terminos
+    se crea igual y queda pendiente (AC-49.18).
+
+    Con la `Idempotency-Key` de un intento que ya lo creó, devuelve ése y no crea ni acepta nada
+    (T-4.134): vale lo que aceptó entonces, aunque hoy los términos sean otros. 409
+    `RESTAURANTE_YA_NO_ESTA` si lo creó y ya no puede verlo."""
+    alta = await operadores.dar_de_alta(
+        sesion,
+        usuario,
+        datos.model_dump(),
+        acepta=partial(aceptaciones.los_que_acepta, acepto),
+        clave=clave,
     )
-    respuesta = await _respuesta(sesion, creado, usuario.id)
-    if datos.email:
+    respuesta = await _respuesta(sesion, alta.restaurante, usuario.id)
+    # También al repetir: el servidor pudo caerse entre crearlo y mandar el correo. Si ya salió, no sale otro.
+    if respuesta.email:
         await correo_comprobado.al_guardar(
             sesion,
             mandador,
@@ -132,6 +141,7 @@ async def crear_restaurante(
             usuario_id=usuario.id,
             de_la_cuenta=identidad.correo,
         )
+    anotar(response, alta.repetida)
     return respuesta
 
 
