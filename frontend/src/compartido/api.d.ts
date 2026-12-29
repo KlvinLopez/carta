@@ -5710,7 +5710,8 @@ export interface components {
         };
         /**
          * PlatilloOp
-         * @description Búsqueda rápida de «Agotado» (US-27).
+         * @description Búsqueda rápida de «Agotado» (US-27), con lo que el personal contesta sobre alérgenos
+         *     (AC-47.19). Lo que el dueño contestó «No lo lleva» no sale aquí.
          */
         PlatilloOp: {
             /**
@@ -5737,6 +5738,21 @@ export interface components {
              * @example Marisol
              */
             no_disponible_por?: string | null;
+            /**
+             * Alergenos
+             * @description Los marcados. Vacía: el restaurante no dijo cuáles lleva. Ausente o `null`: no se sabe (un servidor anterior a T-4.83).
+             * @example [
+             *       "frutos_secos",
+             *       "cacahuate"
+             *     ]
+             */
+            alergenos?: string[] | null;
+            /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
         };
         /**
          * PlatilloPublico
