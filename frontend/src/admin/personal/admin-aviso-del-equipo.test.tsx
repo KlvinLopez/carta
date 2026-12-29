@@ -199,6 +199,19 @@ describe('Ajustes: quién lee el domicilio y el correo', () => {
     expect(sim.cuantas()).toBe(1);
   });
 
+  // @ac AC-49.5
+  it('con un servidor anterior (404) guardar tampoco vuelve a preguntar', async () => {
+    const sim = crearServicioAvisoEquipoSimulado();
+    sim.fallarSiguiente(new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No existe.'));
+    const { u } = ajustes(sim, { direccion: null });
+    await asentar();
+    await u.type(screen.getByLabelText('Domicilio'), 'Calle Nueva 3');
+    await u.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('Cambios guardados.');
+    await asentar();
+    expect(sim.cuantas()).toBe(1);
+  });
+
   // @ac AC-49.14
   it('el 422 del nombre se pinta en su campo', async () => {
     const sim = crearServicioAvisoEquipoSimulado();
