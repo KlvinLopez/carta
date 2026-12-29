@@ -52,7 +52,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 813;
+const PASOS = 821;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
