@@ -230,6 +230,8 @@ uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o 
 
 **En la CI va en dos máquinas** (T-4.74): los trabajos «Pruebas, parte 1 de 2» y «parte 2 de 2» corren `--parte K/2` (cada uno recoge la suite entera y corre la mitad por peso), y «Lint, tipos, pruebas y auditoría», el que exige la regla de `master`, las junta con `--reunir`: corre siempre y es rojo si una parte falló, se canceló o se saltó, o si la unión de lo corrido no es, por id, lo recogido. El porqué de un rojo está en el trabajo de la parte. Lint, tipos y la vigilancia de `app/services/` corren en la parte 1. En local no hacen falta las partes.
 
+**Si una orden tuya no puede pasar de 10 minutos** (T-4.113), córrela por cuartos, uno detrás de otro: `--parte 1/4 --carpeta X/p1` … `4/4`, de 3 a 7 min cada uno en 4 núcleos. Para `--reunir`, copia sólo los cuatro `X/pN/parte.json` a una carpeta limpia: en `X` quedan también los de juguete que dejan las pruebas del propio guion, y sale rojo.
+
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
 - **Con un `TEST_DATABASE_URL` de nombre nuevo, esa base se crea antes** (`create database …`): sin ella el guion falla al crear las de los grupos (T-4.118).
@@ -656,3 +658,5 @@ async with async_session() as s:
 
 - **Un guion de mutaciones restaura también con `SIGTERM` y corre en segundo plano:** cortado por tiempo deja el archivo mutado. Antes de un commit se comprueba que no quedó ninguna. En una copia de trabajo lleva `PYTHONPATH=<copia>`: sin eso, lo que se lanza como proceso aparte importa el código de `/home/user/carta` y la línea base falla.
 - **Un guion que toca un punto medido espera a que la página se quede quieta** y comprueba que debajo está lo que va a tocar; si no, un toque al aire se lee como un botón que no contesta.
+- **httpx esconde el cuerpo de un `HEAD`** (y uvicorn no lo manda): una prueba con `ASGITransport` no puede fallar por eso. Se mira en el cable, con un `socket` contra uvicorn (T-4.113).
+- **`(cd X && VAR=y nohup prog & echo $! > pid)` guarda el PID del intérprete, no el del programa:** al matarlo, la API sigue viva y su trabajo de fondo corre contra tu base de pruebas. El `cd` va antes, en su propia orden, y después de matar se comprueba con `ps`.
