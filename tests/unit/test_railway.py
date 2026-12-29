@@ -689,6 +689,28 @@ def test_estado_avisa_de_un_dato_legal_sin_sellar_y_no_lo_ensena() -> None:
     assert codigo == 0 and "LEGAL_DOMICILIO" in salida and "Ejemplo 404" not in salida
 
 
+@pytest.mark.parametrize(
+    ("valor", "ensena"),
+    [
+        ("si", "si"),
+        (" si ", "si"),
+        ("no", "«otro valor»"),
+        ("Calle de Ejemplo 404", "«otro valor»"),
+    ],
+)
+def test_el_interruptor_de_los_textos_solo_se_ensena_como_si_u_otro_valor(
+    valor: str, ensena: str
+) -> None:
+    """Se escribe junto a los tres datos: en la casilla equivocada no puede salir por aquí."""
+    falso = RailwayFalso()
+    falso.variables[API]["LEGAL_PUBLICAR"] = valor
+    assert railway.presentar_variable("LEGAL_PUBLICAR", valor) == ensena
+    codigo, salida = correr(falso, "variables", "api")
+    assert codigo == 0
+    (linea,) = [r for r in salida.splitlines() if "LEGAL_PUBLICAR" in r]
+    assert linea.endswith(ensena) and "Ejemplo" not in salida
+
+
 def test_la_base_sin_disparador_no_es_un_aviso_pero_un_fallo_si() -> None:
     """`Postgres` sale de una imagen: no sigue ninguna rama y eso no es un aviso."""
     base = railway.Servicio(POSTGRES, "Postgres", (), None, None, "d", "SUCCESS", None)
