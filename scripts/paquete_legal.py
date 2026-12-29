@@ -19,7 +19,7 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -91,6 +91,7 @@ PAQUETE = "carta-paquete-legal"
 VINO = RGBColor(0x4F, 0x17, 0x28)
 FONDO_ENCABEZADO = "F3ECE2"
 ANCHO_UTIL_CM = 21.59 - 2 * 2.3  # hoja carta, menos los márgenes
+
 
 @dataclass(frozen=True)
 class Formato:
