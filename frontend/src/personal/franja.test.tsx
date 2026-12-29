@@ -378,8 +378,9 @@ describe('el pedido sin atender va primero', () => {
 });
 
 /**
- * jsdom no coloca nada: la franja ocupa arriba `altoDeFranja()` px a todo lo ancho, cada bloque mide 100 px y va uno tras
- * otro, y con `empuja()` todos bajan 65 px. El encabezado sólo lo mueve la franja.
+ * jsdom no coloca nada: la franja ocupa arriba `altoDeFranja()` px a todo lo ancho, cada bloque mide `alto` px y va uno tras
+ * otro, y con `empuja()` todos bajan 65 px. El encabezado sólo lo mueve la franja. La página se desplaza como en Safari: corta
+ * la fracción de lo que se le pide.
  */
 function pantallaQueMide({
   desplaza,
@@ -387,16 +388,18 @@ function pantallaQueMide({
   altoDeFranja = () => 65,
   topDeFranja = () => 0,
   desde = 200,
+  alto = 100,
 }: {
-  desplaza: boolean;
+  desplaza: boolean | (() => boolean);
   empuja?: () => boolean;
   altoDeFranja?: () => number;
   topDeFranja?: () => number;
   desde?: number;
+  alto?: number;
 }) {
   let corrido = 0;
   const scrollBy = vi.fn((_x: number, y: number) => {
-    if (desplaza) corrido += y;
+    if (typeof desplaza === 'function' ? desplaza() : desplaza) corrido += Math.trunc(y);
   });
   vi.stubGlobal('scrollBy', scrollBy);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -404,7 +407,7 @@ function pantallaQueMide({
     if (this.matches('[data-franja]')) return caja(topDeFranja(), altoDeFranja());
     if (this.matches('[data-bajo-franja]')) return caja((franja() ? 65 : 0) - corrido, 100);
     const i = [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
-    return i < 0 ? caja(0, 0) : caja(desde + i * 100 + (empuja() ? 65 : 0) - corrido, 100);
+    return i < 0 ? caja(0, 0) : caja(desde + i * alto + (empuja() ? 65 : 0) - corrido, alto);
   });
   return scrollBy;
 }
@@ -932,6 +935,35 @@ describe('a quién apaga el bloqueo (segunda ronda)', () => {
 });
 
 describe('lo que faltaba de probar', () => {
+  // @ac AC-13.7
+  it.each([100.4, 100.5, 100.89])('ocho pedidos seguidos, de %s px cada uno, dejan el botón donde estaba aunque Safari corte la fracción', async (alto) => {
+    pantallaQueMide({ desplaza: true, empuja: () => false, desde: 330, alto });
+    const { op } = await montarMesa(2, gente);
+    const donde = () => screen.getByRole('button', { name: 'Cerrar todas las cuentas' }).closest('[data-ancla]')!.getBoundingClientRect().top;
+    const antes = donde();
+    for (let i = 0; i < 8; i++) {
+      op.crearComanda(2);
+      await avanzar(1000);
+      expect(Math.abs(donde() - antes)).toBeLessThan(0.51);
+    }
+    expect(screen.getAllByRole('button', { name: 'Atender' })).toHaveLength(8);
+  });
+
+  // @ac AC-13.7
+  it('lo que no se pudo desplazar no se repone de golpe cuando la página ya puede', async () => {
+    let puede = false;
+    const scrollBy = pantallaQueMide({ desplaza: () => puede, empuja: () => false, desde: 330 });
+    const { op } = await montarMesa(2, gente);
+    op.crearComanda(2);
+    await avanzar(1000);
+    expect(scrollBy).toHaveBeenCalledWith(0, 100);
+    puede = true;
+    scrollBy.mockClear();
+    op.crearComanda(2);
+    await avanzar(1000);
+    expect(scrollBy.mock.calls).toEqual([[0, 100]]);
+  });
+
   // @ac AC-13.7
   it('lo que se sigue al desplazar son los botones, no el pedido que espera', async () => {
     const scrollBy = pantallaQueMide({ desplaza: false, empuja: () => false, desde: 330 });
