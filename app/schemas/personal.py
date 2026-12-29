@@ -42,6 +42,11 @@ class PersonalRespuesta(Esquema):
     activo: bool
     ultimo_acceso_en: datetime | None = None
     creado_en: datetime
+    datos_quitados: bool = Field(
+        default=False,
+        description="Se quitaron sus datos (T-4.108): sólo firma lo que hizo. Editarla, reactivarla o "
+        "cambiarle el PIN es 409 `DATOS_QUITADOS`.",
+    )
 
 
 class PersonalCrear(Entrada):

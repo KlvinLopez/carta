@@ -6,7 +6,8 @@
 
 - **Qué quería (sus palabras):** Pedir algo, comer, pagar e irme en veinte minutos.
 - **Si lo logró (según él):** Sí. Pedí el guacamole, llegó, cerré la cuenta con 10 % de propina ($159.50) y Chema validó el pago. Me frenó al principio que pidieran un código que no tenía, hasta que oí al mesero decirlo. Después de agregar el platillo no quedaba claro qué había pasado. No entendí «0 de 1 listos» y al cerrar la cuenta no decía cómo pagar.
-- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 1; comandas: servida; llamadas: ninguna; pagos validados, 1; mesa **sin liberar**.
+- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 1; comandas: servida; llamadas: no se leyó; pagos validados, 1; mesa: no se leyó.
+- **Revisado después por quien leyó la corrida:** el 29 de diciembre, en la base de esa corrida: 1 llamada atendida y la mesa liberada.
 - **Acciones:** 24 de 60; dudas que anotó: 3; duró 2 min 58 s.
 - **Consumo del visitante:** 0.10 USD (estimación del CLI, no una factura).
 
@@ -82,6 +83,32 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 <img src="2026-12-29-visitante-comensal-con-prisa/03-duda-01.jpg" alt="Sin las seis cifras no puede llamar a nadie desde el teléfono" width="260">
 
+## Repetido a mano, sin modelo
+
+Lo mide `pruebas/visitantes/repetir-cuatro.mjs` (teléfono de 390 × 844, Chromium, contra una copia local) sobre el código de `cc09354`, el 2026-12-29. Son guiones: repiten lo que se ve, no lo que una persona entiende.
+
+**Lo que enseña «Mi orden» en cada fase:**
+
+| En la mesa | Fase | Contador | ¿Lo que pidió? | ¿El precio? | Ronda |
+|---|---|---|---|---|---|
+| 1 | armando | 0 de 1 listos | sí | sí | — |
+| 1 | ronda enviada | 0 de 1 listos | no | no | Enviada al mesero |
+| 1 | ronda enviada, tocando el círculo propio | 0 de 1 listos | no | no | Enviada al mesero |
+| 1 | en preparación | 0 de 1 listos | no | no | En preparación |
+| 1 | servida | 0 de 1 listos | no | no | Servida |
+| 2 | armando | 0 de 2 listos | sí | sí | — |
+| 2 | confirmó, falta la otra persona | 1 de 2 listos | sí | sí | — |
+| 2 | ronda enviada | 0 de 2 listos | no | no | Enviada al mesero |
+| 2 | ronda enviada, tocando el círculo propio | 0 de 2 listos | no | no | Enviada al mesero |
+| 2 | en preparación | 0 de 2 listos | no | no | En preparación |
+| 2 | servida | 0 de 2 listos | no | no | Servida |
+
+**La cuenta recién cerrada, a la vista:** «Mi cuenta» · «×» · «Cerraste tu cuenta.» · «Consumo» · «$145.00» · «Propina» · «$14.50» · «Total» · «$159.50» · «Llamar al mesero» · «1» · «×» · «Guacamole de la casa» · «$145.00» · «Cambiar mi propina» · «Puedes cambiarla hasta que tu mesero valide el pago.» · «10» · «%» · «15» · «%» · «20» · «%» · «Sin propina» · «Otra» · «Propina:» · «$14.50» · «Ya pagué».
+
+**¿Algún texto dice cómo o con quién se paga?** no (las palabras que se buscan están en el guion).
+
+**El aviso «Agregado a tu orden»:** se ve, y 2,395 ms después del toque ya no está; después sigue ocupando su sitio sin verse (157 px de ancho). A la vista quedan: «5» · «Top 3 del chef» · «$145.00» · «$385.00» · «$145.00» · «1» · «Agregar a mi orden · $145.00» · «Ver mi orden».
+
 ## Otras cosas del registro
 
 - Armó su pedido antes de tener el número y no lo perdió: al entrar a la mesa subió con él.
@@ -104,10 +131,6 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 | Peticiones revisadas / sin revisar / con algo de fuera | 20 / 0 / 0 |
 | Tiempo del visitante / con montar y desmontar | 2 min 58 s / 3 min 8 s |
 | Peso de las capturas guardadas aquí | 92 KB (5) |
-
-## Lo que costarían los otros cuatro (supuesto)
-
-No se han corrido. **Supongo** que cada uno cuesta como éste (0.10 USD) y que, en el peor caso, llega al tope de 60 acciones a 0.0041 USD por acción (0.25 USD). Los cuatro juntos: **unos 0.40 USD, y hasta 0.99 USD si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).
 
 ## Límites de esta corrida
 

@@ -12,7 +12,13 @@
  * antes de contar, y en ella ningún elemento nació del texto. Al final, nada se ejecutó y la política no avisó de nada.
  *
  * Los campos salen de `src/mocks/openapi.json`: uno de texto que nadie clasificó en `CAMPOS`, o que ninguna pantalla
- * enseñó, es rojo. Los que no se guardan se prueban al revés: la API rechaza el texto.
+ * enseñó, es rojo. Los que no se guardan se prueban al revés: la API rechaza el texto. Los que se guardan y ninguna
+ * pantalla enseña (`CALLADO`), también: vuelven tal cual al panel, no están escritos en su página y no salen en la carta.
+ *
+ * También **mide** que lo que hay que preguntar («Dice "sin queso": pregunta», T-4.91) se vea con cinco alérgenos filtrados,
+ * en la tarjeta y al abrir el platillo, en teléfonos altos, bajos y de lado y con la letra al 100 % y al 200 %; que el pie donde
+ * va, también con el aviso de que no se pudo agregar, no saque ningún botón ni tape el platillo; y que se llegue con el teclado.
+ * Y que un menú atrasado no quite de un platillo abierto nada de lo que el servidor ya dijo.
  *
  * Control: con la nota pintada como marcado (`dangerouslySetInnerHTML`), estas mismas comprobaciones la ven.
  */
@@ -28,7 +34,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 57;
+const PASOS = 91;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -52,6 +58,7 @@ const TEXTOS = {
   categoria: `Moles ${imagen('ca')}${GUION}`,
   platillo: `Mole ${imagen('pl')}${GUION}`,
   descripcion: `Con ajonjolí ${imagen('ds')}${GUION}`,
+  queLleva: `Chocolate y chile ${imagen('ql')}${GUION}`,
   alergeno: imagen('ag'),
   etiqueta: imagen('et'),
   alias: imagen('al'), // 24 caracteres, el tope
@@ -66,18 +73,23 @@ const TEXTOS = {
   alergenoDelPdf: imagen('gp'),
   etiquetaDelPdf: imagen('ep'),
   varianteDelPdf: `Grande ${imagen('vp')}${GUION}`,
+  // Una frase que Carta corta de la descripción y enseña aparte (AC-47.3): también se lee tal cual.
+  loQueDice: `Dice "sin ${imagen('ng')} ni pescado": pregunta`,
 };
 
 const R = '/api/v1/admin/restaurantes';
-const DEL_RESTAURANTE = { nombre: 'restaurante', direccion: 'direccion', telefono: 'telefono', email: 'correo' };
+const DEL_RESTAURANTE = { nombre: 'restaurante', direccion: 'direccion', telefono: { no: 'telefono' }, email: 'correo' };
 /** Los que no se guardan ni se pintan: qué son. La API los compara con lo que ya tiene; `rechazos` lo comprueba. */
-const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar', suscripcion: 'la suscripción de un navegador a los avisos', acuse: 'el acuse de un aviso', codigoDeAvisos: 'el código de un iPhone', numero: 'el número que llega a un iPhone' };
+const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar', suscripcion: 'la suscripción de un navegador a los avisos', acuse: 'el acuse de un aviso', codigoDeAvisos: 'el código de un iPhone', numero: 'el número que llega a un iPhone', telefono: 'un teléfono que no se puede marcar' };
 /** Lo que se contesta igual valga o no, a propósito: el acuse de un teléfono, que no tiene cuenta (ADR-025 §5). */
 const CONTESTA_IGUAL = { acuse: 204 };
 const no = (que) => ({ no: que });
 const SUSCRIPCION = { destino: no('suscripcion'), p256dh: no('suscripcion'), auth: no('suscripcion') };
 const PRECIO = no('precio');
-const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO };
+/** Lo que el dueño contestó «No lo lleva» (T-4.84): se guarda para no volver a preguntarle y es sólo del panel (AC-47.7). */
+const CALLADO = imagen('nl');
+const RESPUESTAS = { 'no_lo_lleva[].alergeno': { callado: true }, 'no_lo_lleva[].trozo': { callado: true } };
+const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', que_lleva: 'queLleva', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO, ...RESPUESTAS };
 
 /** Cada campo de texto libre que la API recibe: el texto que lo prueba, o por qué no hay nada que pintar. */
 const CAMPOS = {
@@ -111,6 +123,7 @@ const CAMPOS = {
     'categorias[].platillos[].variantes[].nombre': 'varianteDelPdf',
     'categorias[].platillos[].precio': PRECIO,
     'categorias[].platillos[].variantes[].precio': PRECIO,
+    ...RESPUESTAS,
   },
   [`POST ${R}/{rid}/personal`]: { nombre: 'persona' },
   [`POST ${R}/{rid}/platillos`]: PLATILLO,
@@ -190,6 +203,121 @@ const losQueFaltan = (pagina, textos) =>
       });
     return buscados.filter((texto) => !seLee(texto));
   }, textos);
+
+// ── «Dice "…": pregunta», a la vista (AC-47.3) ───────────────────────────────────────────────────────
+
+/** Un platillo de `textos-de-carta.txt` que habla de cinco alérgenos: los que más nombra uno en esas cartas. */
+const CINCO = { nombre: 'Pad thai vegano', descripcion: 'Fideo de arroz, tofu y cacahuate; sin huevo ni salsa de pescado' };
+const SUS_FILTROS = ['gluten', 'soya', 'cacahuate', 'huevo', 'pescado'];
+
+/** Ancho, alto y letra del navegador (por el DOM: la política veta un `<style>`), y se espera a que nada se mueva. */
+async function acomodar(pagina, ancho, alto, letra) {
+  await pagina.setViewportSize({ width: ancho, height: alto });
+  await pagina.evaluate(async (pct) => {
+    document.documentElement.style.setProperty('font-size', `${pct}%`, 'important');
+    await document.fonts.ready;
+    const cuadro = () => new Promise((listo) => requestAnimationFrame(listo));
+    const enMarcha = () => document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+    for (let i = 0; i < 120; i++) {
+      await cuadro();
+      await cuadro();
+      if (!enMarcha()) break;
+    }
+  }, letra);
+}
+
+/** En la tarjeta: cada frase, entera y dentro de su tarjeta y de la pantalla. */
+const faltasEnLaTarjeta = (pagina, nombre) =>
+  pagina.evaluate((buscado) => {
+    const tarjeta = [...document.querySelectorAll('[data-platillo]')].find((t) => t.querySelector('h3')?.textContent === buscado);
+    const lineas = [...(tarjeta?.querySelectorAll('p') ?? [])].filter((p) => p.textContent.startsWith('Dice "'));
+    const borde = tarjeta?.getBoundingClientRect();
+    return [
+      ...(lineas.length === 5 ? [] : [`${lineas.length} frases`]),
+      ...lineas.flatMap((p) => {
+        const c = p.getBoundingClientRect();
+        const sale = c.left < borde.left || c.right > Math.min(borde.right, innerWidth) || c.top < borde.top || c.bottom > borde.bottom || p.scrollWidth > p.clientWidth;
+        return sale ? [`se sale: ${p.textContent}`] : [];
+      }),
+      ...(document.documentElement.scrollWidth > innerWidth ? ['la página se desborda'] : []),
+    ];
+  }, nombre);
+
+/**
+ * Con el platillo abierto. Sin bajar: «← Menú» se puede tocar, el pie cabe entero en la ventana y cada botón suyo está a la
+ * vista y sin nada encima. Y recorriendo: cada renglón del platillo (nombre, descripción, alérgenos…) se ve entero alguna
+ * vez por encima del pie, y cada frase y el aviso de fallo, dentro de su caja. `todas`: las cinco frases, sin recorrer nada.
+ */
+const faltasEnElPlatillo = (pagina, { todas = false, conFallo = false }) =>
+  pagina.evaluate(
+    (o) => {
+      const faltas = [];
+      const caja = (el) => el.getBoundingClientRect();
+      const subir = (el, cumple) => {
+        let n = el;
+        while (n && !cumple(getComputedStyle(n))) n = n.parentElement;
+        return n;
+      };
+      const queSeRecorre = (el) => subir(el, (c) => /auto|scroll/.test(c.overflowY)) ?? document.scrollingElement;
+      const zona = document.getElementById('por-preguntar');
+      const frases = [...(zona?.children ?? [])];
+      if (frases.length !== 5) return [`${frases.length} frases`];
+      const pie = subir(zona, (c) => c.position === 'sticky');
+      const platillo = document.getElementById('titulo-platillo').closest('article');
+      const pagina = queSeRecorre(platillo);
+      const enSuCentro = (el) => el.contains(document.elementFromPoint(caja(el).left + caja(el).width / 2, caja(el).top + caja(el).height / 2));
+
+      /** Los renglones de `el` que no se ven enteros, recorriendo de 8 en 8 px lo que los contiene. */
+      const noSeLeen = (el, { sinRecorrer = false, piso = () => innerHeight } = {}) => {
+        const mueve = queSeRecorre(el);
+        const textos = [];
+        const letras = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (letras.nextNode()) textos.push(letras.currentNode);
+        const renglones = () =>
+          textos.flatMap((texto) => {
+            const trozo = document.createRange();
+            trozo.selectNodeContents(texto);
+            return [...trozo.getClientRects()].filter((c) => c.width > 1).map((c) => ({ c, texto }));
+          });
+        const vistos = new Set();
+        const mirar = () =>
+          renglones().forEach(({ c, texto }, i) => {
+            const encima = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+            if (c.top >= Math.max(0, caja(mueve).top) - 1 && c.bottom <= Math.min(piso(), caja(mueve).bottom) + 1 && texto.parentElement.contains(encima)) vistos.add(i);
+          });
+        if (sinRecorrer) mirar();
+        else {
+          for (let y = 0; y <= mueve.scrollHeight - mueve.clientHeight + 8; y += 8) {
+            mueve.scrollTop = y;
+            mirar();
+          }
+          mueve.scrollTop = 0;
+        }
+        return renglones().flatMap(({ texto }, i) => (vistos.has(i) ? [] : [`el renglón ${i + 1} («${texto.data.slice(0, 24)}»)`]));
+      };
+
+      if (o.conFallo) {
+        const fallo = pie.querySelector('[role="alert"]');
+        if (!fallo) return ['no salió el aviso de fallo'];
+        const [primero] = noSeLeen(fallo, { sinRecorrer: true });
+        if (primero?.startsWith('el renglón 1 ')) faltas.push('el aviso de fallo no está a la vista al salir');
+        faltas.push(...noSeLeen(fallo).map((r) => `del aviso de fallo no se lee ${r}`));
+      }
+      pagina.scrollTop = 0;
+      const volver = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Volver al menú' && pagina.contains(b));
+      if (!volver || !enSuCentro(volver)) faltas.push('«← Menú» no se puede tocar');
+      if (caja(pie).top < 0 || caja(pie).bottom > innerHeight + 1) faltas.push(`el pie va de ${Math.round(caja(pie).top)} a ${Math.round(caja(pie).bottom)} en ${innerHeight} px`);
+      const botones = [...pie.querySelectorAll('button')];
+      if (!botones.some((b) => b.textContent.startsWith('Agregar a mi orden'))) faltas.push('no está el botón de agregar');
+      for (const b of botones) if (caja(b).top < 0 || caja(b).bottom > innerHeight + 1 || !enSuCentro(b)) faltas.push(`no se alcanza «${b.textContent}»`);
+      if (o.todas) faltas.push(...noSeLeen(zona, { sinRecorrer: true }).map((r) => `sin recorrer no se lee ${r}`));
+      faltas.push(...noSeLeen(zona).map((r) => `de las frases no se lee ${r}`));
+      faltas.push(...noSeLeen(platillo, { piso: () => caja(pie).top }).map((r) => `bajo el pie se queda ${r}`));
+      for (const el of [queSeRecorre(zona), zona, ...frases, pagina, document.documentElement]) if (el.scrollWidth > el.clientWidth) faltas.push(`se sale a lo ancho: ${el.localName}`);
+      return faltas;
+    },
+    { todas, conFallo },
+  );
 
 /** Elementos que nacieron de un texto: nuestras páginas no llevan ningún atributo `on…` ni un script en línea. */
 const nacidosDeUnTexto = (pagina) =>
@@ -278,12 +406,16 @@ async function main() {
     }
 
     // ── Lo que cada quien escribe ──
-    await admin('PATCH', `/restaurantes/${rid}`, { nombre: TEXTOS.restaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono, email: TEXTOS.correo, logo_url: TEXTOS.logo });
+    await admin('PATCH', `/restaurantes/${rid}`, { nombre: TEXTOS.restaurante, direccion: TEXTOS.direccion, email: TEXTOS.correo, logo_url: TEXTOS.logo });
+    // Un teléfono guardado antes de que se exigiera que se pueda marcar (T-4.110): hoy la API no lo deja escribir.
+    sql(`update restaurante set telefono = $t$${TEXTOS.telefono}$t$ where id = '${rid}'`);
     const personaId = sql(`select id from personal_restaurante where nombre = 'Marisol' and restaurante_id = '${rid}'`);
     await admin('PATCH', `/personal/${personaId}`, { nombre: TEXTOS.persona });
     const categoria = await admin('POST', `/restaurantes/${rid}/categorias`, { nombre: TEXTOS.categoria });
-    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta] });
-    const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono });
+    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, que_lleva: TEXTOS.queLleva, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
+    const conCinco = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, ...CINCO, precio: 145 });
+    const conMarcado = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: 'Tostada', descripcion: `Frijol, sin ${imagen('ng')} ni pescado`, precio: 90 });
+    const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion });
     // El PDF: lo que el modelo devolvería, ya guardado como borrador en la importación de la semilla.
     const importacion = sql(`select id from importacion_menu where restaurante_id = '${rid}' order by creado_en desc limit 1`);
     const borrador = {
@@ -310,7 +442,7 @@ async function main() {
     sql(`update importacion_menu set resultado = $txt$${JSON.stringify(borrador)}$txt$::jsonb where id = '${importacion}'`);
     // Se confirma antes de que nadie lea la carta (cada worker guarda el menú hasta 30 s) y vuelve a quedar por revisar,
     // para mirar también esa pantalla.
-    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, borrador);
+    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, { ...borrador, no_lo_lleva: [{ categoria: 0, platillo: 0, alergeno: CALLADO, trozo: CALLADO }] });
     sql(`update importacion_menu set estado = 'listo', confirmado_en = null where id = '${importacion}'`);
 
     const sala = await PersonalDeGuion.entrar(servidor, { persona: TEXTOS.persona, aparato: TEXTOS.aparato });
@@ -338,15 +470,17 @@ async function main() {
       comprobar(`${donde}: el navegador rechaza el marcado y lo avisa`, lanzo === 'TypeError' && aviso, `${lanzo} ${JSON.stringify(apuntes.avisos)}`);
       await pagina.context().close();
     }
-    await mirar('la carta, al escanear', comensal, ['restaurante', 'categoria', 'platillo', 'descripcion', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
+    await mirar('la carta, al escanear', comensal, ['restaurante', 'direccion', 'telefono', 'categoria', 'platillo', 'descripcion', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
+    // @ac AC-48.10
+    comprobar('un teléfono que no se puede marcar se lee al pie, sin enlace', (await comensal.locator('[data-quien-vende] a').count()) === 0);
     await comensal.getByRole('button', { name: /^Filtros/ }).click();
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
-    await mirar('el platillo', comensal, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+    await mirar('el platillo', comensal, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
 
-    /** Desde la página del comensal, con sus cookies: lo mismo que mandan sus botones. */
-    const enSuTelefono = async (metodo, ruta, cuerpo) => {
-      const r = await comensal.evaluate(
+    /** Desde la página de un comensal, con sus cookies: lo mismo que mandan sus botones. */
+    const enElTelefonoDe = (pagina) => async (metodo, ruta, cuerpo) => {
+      const r = await pagina.evaluate(
         async (p) => {
           const respuesta = await fetch(`/api/v1/p${p.ruta}`, { method: p.metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p.cuerpo) });
           return { estado: respuesta.status, datos: await respuesta.json().catch(() => null) };
@@ -356,6 +490,133 @@ async function main() {
       if (r.estado !== 200 && r.estado !== 201) throw new Error(`${metodo} ${ruta}: HTTP ${r.estado} ${r.datos?.error?.codigo ?? ''}`);
       return r.datos;
     };
+
+    // Con sus filtros puestos, lo que hay que preguntar (T-4.91). Son de otro teléfono: a éste no se le queda ninguno.
+    // Sin worker: se le corta la red y se le atrasa el menú con `route`, que no ve lo que pide un worker.
+    const conFiltros = await contexto({ serviceWorkers: 'block' });
+    await conFiltros.addInitScript((alergenos) => localStorage.setItem('carta:filtros:v1', JSON.stringify({ alergenos, etiquetas: [] })), SUS_FILTROS);
+    const alergico = await conFiltros.newPage();
+    await alergico.goto(`${origen}/m/${mesa.codigo}`);
+    await mirar('la carta con filtros', alergico, ['loQueDice']);
+    for (const [ancho, letra] of [[320, 100], [320, 200], [390, 100], [390, 200]]) {
+      await acomodar(alergico, ancho, 844, letra);
+      const faltas = await faltasEnLaTarjeta(alergico, CINCO.nombre);
+      // @ac AC-47.3
+      comprobar(`la tarjeta a ${ancho} px y al ${letra} %: cada frase, entera y dentro de su tarjeta`, faltas.length === 0, faltas.join('; '));
+    }
+    await alergico.goto(`${origen}/m/${mesa.codigo}/platillo/${conMarcado.id}`);
+    await mirar('el platillo con filtros', alergico, ['loQueDice']);
+    // Sentado en otra mesa, para que «Agregar» pueda fallar: sin red, que es el aviso más largo de los que da.
+    const otraMesa = servidor.mesas()[1];
+    await enElTelefonoDe(alergico)('POST', '/sesion/entrar', { codigo_mesa: otraMesa.codigo, cifras: (await sala.darEntrada(otraMesa.numero)).cifras });
+    await alergico.route('**/api/v1/p/orden/items', (ruta) => ruta.abort());
+    await alergico.goto(`${origen}/m/${otraMesa.codigo}/platillo/${conCinco.id}`);
+    await alergico.locator('#por-preguntar p').nth(4).waitFor();
+    const VENTANAS = [[320, 844], [390, 844], [320, 568], [375, 667], [844, 390]].flatMap(([ancho, alto]) => [[ancho, alto, 100], [ancho, alto, 200]]);
+    for (const [ancho, alto, letra] of VENTANAS) {
+      await acomodar(alergico, ancho, alto, letra);
+      const faltas = await faltasEnElPlatillo(alergico, { todas: alto === 844 });
+      // @ac AC-47.3
+      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %: se lee entero sobre el pie, y ${alto === 844 ? 'las cinco frases, a la vez' : 'se llega a las cinco frases'}`, faltas.length === 0, faltas.join('; '));
+    }
+    for (const [ancho, alto, letra] of VENTANAS) {
+      await acomodar(alergico, ancho, alto, letra);
+      // Con la caja recorrida hasta el final: el aviso que sale tiene que verse.
+      await alergico.evaluate(() => {
+        for (let n = document.getElementById('por-preguntar'); n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = n.scrollHeight;
+        [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Agregar a mi orden')).click();
+      });
+      await alergico.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor({ state: 'attached' });
+      const faltas = await faltasEnElPlatillo(alergico, { conFallo: true });
+      // @ac AC-47.3
+      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %, si no se pudo agregar: el aviso se lee y no tapa nada`, faltas.length === 0, faltas.join('; '));
+    }
+    // Con teclado: del título, con el tabulador, a la caja; y con las flechas se recorre.
+    await acomodar(alergico, 320, 568, 200);
+    const cajaDelPie = alergico.getByRole('group', { name: 'Avisos de este platillo' });
+    const enfocada = () => cajaDelPie.evaluate((el) => el === document.activeElement, null, { timeout: 2000 }).catch(() => false);
+    await alergico.locator('#titulo-platillo').focus();
+    for (let i = 0; i < 8 && !(await enfocada()); i += 1) await alergico.keyboard.press('Tab');
+    const alcanzada = await enfocada();
+    for (let i = 0; alcanzada && i < 4; i += 1) await alergico.keyboard.press('ArrowDown');
+    // @ac AC-47.3
+    comprobar('con el teclado se llega a los avisos del pie y se recorren', alcanzada && (await esperarA(() => cajaDelPie.evaluate((el) => el.scrollTop > 0), { plazo: 3000 })), alcanzada ? 'las flechas no la mueven' : 'el tabulador no llega');
+    // Enlace directo con el menú caído: contesta el detalle. Al volver la red llega un menú atrasado, sin lo que el detalle ya
+    // dijo y con un «Sin gluten» que el detalle ya no traía, y el servidor tarda en contestar otra vez (T-4.91).
+    let caido = true;
+    let contesta;
+    const enCamino = new Promise((listo) => (contesta = listo));
+    await alergico.route('**/api/v1/p/menu/*', async (ruta) => {
+      if (caido) return ruta.abort();
+      const response = await ruta.fetch();
+      const json = await response.json();
+      json.categorias.flatMap((c) => c.platillos).find((p) => p.id === conCinco.id).etiquetas = ['sin_gluten'];
+      return ruta.fulfill({ response, json });
+    });
+    await alergico.route(`**/api/v1/p/platillos/${conCinco.id}`, async (ruta) => {
+      if (!caido) return enCamino.then(() => ruta.continue());
+      const response = await ruta.fetch();
+      return ruta.fulfill({ response, json: { ...(await response.json()), descripcion: 'Con pan', alergenos: ['huevo'] } });
+    });
+    await acomodar(alergico, 390, 844, 100);
+    await alergico.goto(`${origen}/m/${otraMesa.codigo}/platillo/${conCinco.id}`);
+    await alergico.getByText(/^Contiene: Huevo/).waitFor();
+    const mas = alergico.getByRole('button', { name: 'Agregar uno' });
+    await mas.click();
+    await mas.focus();
+    await alergico.evaluate(() => {
+      const capa = document.getElementById('titulo-platillo').closest('main').parentElement;
+      window.calladas = [];
+      const mirar = () => {
+        const texto = capa.textContent;
+        for (const dicho of ['Contiene: Huevo', 'Dice "pan": pregunta']) if (!texto.includes(dicho)) window.calladas.push(`se quitó «${dicho}»`);
+        if (/no declaró/.test(texto)) window.calladas.push('se leyó «no declaró»');
+        if (texto.includes('Sin gluten')) window.calladas.push('volvió «Sin gluten»');
+      };
+      new MutationObserver(mirar).observe(capa, { subtree: true, childList: true, characterData: true });
+      window.elMismoTitulo = document.getElementById('titulo-platillo');
+    });
+    caido = false;
+    await alergico.evaluate(() => window.dispatchEvent(new Event('online')));
+    await alergico.locator('article').filter({ has: alergico.locator('#titulo-platillo') }).getByText(CINCO.descripcion).waitFor(); // ya llegó
+    const calladas = [...new Set(await alergico.evaluate(() => window.calladas))];
+    // @ac AC-47.3
+    comprobar('con el platillo abierto llega un menú atrasado: nada de lo que ya se dijo se quita ni vuelve «Sin gluten» mientras el servidor no contesta', calladas.length === 0, calladas.join('; '));
+    const laMisma = await alergico.evaluate(() =>
+      [
+        window.elMismoTitulo !== document.getElementById('titulo-platillo') && 'se volvió a montar',
+        document.activeElement?.getAttribute('aria-label') !== 'Agregar uno' && 'perdió el foco',
+        document.querySelector('[role="group"][aria-label="Cantidad"]')?.textContent.replace(/\D/g, '') !== '2' && 'perdió la cantidad',
+      ].filter(Boolean),
+    );
+    // @ac AC-47.3
+    comprobar('y sigue siendo la misma pantalla, con su foco y su cantidad', laMisma.length === 0, laMisma.join('; '));
+    contesta();
+    // @ac AC-47.3
+    comprobar('cuando el servidor contesta, lo que ya no lleva se quita', await esperarA(() => alergico.evaluate(() => /no declaró/.test(document.getElementById('titulo-platillo').closest('article').textContent)), { plazo: 10_000 }));
+    await conFiltros.close();
+    await sala.liberar(otraMesa.numero);
+
+    // Agotado y sin nada que preguntar: el pie sigue ahí para el lector de pantalla, y no deja una franja vacía.
+    await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: false });
+    await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${conCinco.id}`);
+    await comensal.getByText('Hoy no se puede pedir este platillo.').waitFor({ timeout: 60_000 }); // el menú guardado dura 30 s
+    const medirElPie = () => comensal.evaluate(() => {
+      const zona = document.getElementById('por-preguntar');
+      const pie = zona.closest('[data-vacio="si"]');
+      if (!pie) return 'el pie no está vacío';
+      const { width, height } = pie.getBoundingClientRect();
+      const seOye = zona.getAttribute('aria-live') === 'polite' && zona.checkVisibility({ visibilityProperty: true }) && !zona.closest('[aria-hidden="true"]');
+      return [width * height > 0 && `mide ${width} × ${height}`, getComputedStyle(pie).boxShadow !== 'none' && 'deja una sombra', !seOye && 'la zona no se oye'].filter(Boolean).join('; ');
+    });
+    // Con movimiento reducido el relleno y la sombra se van 1 ms después de que el pie se vacía: se mide hasta que asienta.
+    let vacio = '';
+    await esperarA(async () => (vacio = await medirElPie()) === '', { plazo: 2000, paso: 50 });
+    // @ac AC-47.3
+    comprobar('un agotado sin nada que preguntar no deja un pie vacío a la vista, y la zona que lo anunciaría está', vacio === '', vacio);
+    await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: true });
+
+    const enSuTelefono = enElTelefonoDe(comensal);
     const { cifras } = await sala.darEntrada(mesa.numero);
     await enSuTelefono('POST', '/sesion/entrar', { codigo_mesa: mesa.codigo, cifras, orden: [{ platillo_id: platillo.id, cantidad: 1, notas: TEXTOS.notaArmada }] });
     await enSuTelefono('PATCH', '/miembro', { alias: TEXTOS.alias });
@@ -445,6 +706,7 @@ async function main() {
 
     await mesero.getByRole('button', { name: 'Atender', exact: true }).click();
     await mirar('la comanda atendida', mesero, ['persona', ...loDeLaMesa]);
+    await esperar(700); // al atender, la comanda baja y lo que sube ignora los toques 600 ms (T-4.128)
     await mesero.getByRole('button', { name: /^Correcciones de / }).first().click();
     await mirar('las correcciones', mesero, ['alias']);
     await mesero.keyboard.press('Escape');
@@ -482,7 +744,18 @@ async function main() {
     await duena.getByRole('dialog').getByRole('button', { name: /^Casa / }).click();
     await mirar('el menú', duena, ['restaurante', 'categoria', 'platillo', 'categoriaDelPdf', 'platilloDelPdf']);
     await duena.getByRole('button', { name: /^Editar Mole </ }).click();
-    await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+    await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
+    {
+      const contestados = (await admin('GET', `/restaurantes/${rid}/platillos?limit=100`)).filter((p) => p.no_lo_lleva.some((x) => x.alergeno === CALLADO && x.trozo === CALLADO)).map((p) => p.nombre);
+      const escrito = await duena.evaluate((texto) => document.documentElement.innerHTML.includes(texto) || document.body.textContent.includes(texto), CALLADO);
+      const deLaCarta = await comensal.evaluate(async (rutas) => (await Promise.all(rutas.map(async (ruta) => (await fetch(`/api/v1/p${ruta}`)).text()))).join(' '), [`/menu/${SLUG}`, `/platillos/${platillo.id}`]);
+      // @ac AC-47.7
+      comprobar(
+        'lo que el dueño contestó «No lo lleva» vuelve tal cual al panel, no se pinta y no sale en la carta',
+        contestados.length === 2 && !escrito && deLaCarta.includes('Mole <img') && !/no_lo_lleva|src=nl/.test(deLaCarta),
+        `${contestados.length} platillos${escrito ? '; está escrito en la página del panel' : ''}`,
+      );
+    }
     await duena.keyboard.press('Escape');
 
     await duena.goto(`${origenPanel}/admin/personal`);
@@ -567,6 +840,7 @@ async function main() {
       acuse: () => conElToken('/avisos/acuse', { acuse: codigoMalo }),
       codigoDeAvisos: () => conElToken(`/avisos/${rid}/telefonos/codigo`, { codigo: codigoMalo }),
       numero: () => conElToken(`/avisos/${rid}/telefonos/${rid}/numero`, { numero: codigoMalo }),
+      telefono: () => servidor.admin('PATCH', `/restaurantes/${rid}`, { telefono: TEXTOS.telefono }),
     };
     for (const [clave, que] of Object.entries(NO_SE_GUARDA)) {
       const { estado } = await rechazos[clave]();

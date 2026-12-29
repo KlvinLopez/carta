@@ -30,7 +30,7 @@
         "fuente": "app/core/seguridad.py; app/core/firebase.py; docs/mvp/adr/ADR-021-la-llave-de-la-mesa.md"
       },
       {
-        "t": "Lo que hay de fondo corre dentro de cada worker y lo arranca el *lifespan*: el procesador de importaciones, el trabajo periódico (limpiezas y, en un solo worker, el aviso de comandas sin atender) y la escucha de avisos, todos seguros con N workers. La purga de idempotencia la corre quien escribe.",
+        "t": "Lo que hay de fondo corre dentro de cada worker y lo arranca el *lifespan*: el procesador de importaciones, el trabajo periódico (limpiezas y, en un solo worker, el aviso de comandas sin atender) y la escucha de avisos, todos seguros con N workers. La purga de idempotencia la corren quien escribe y el trabajo periódico.",
         "fuente": "app/main.py (lifespan); app/services/sesion.py (`TrabajoPeriodico`); app/services/alertas.py (docstring)"
       },
       {
@@ -68,7 +68,7 @@
         },
         {
           "t": "Si la mesa no contesta (sin red, 429, 5xx o una respuesta ilegible), quien ya escaneó esa mesa ve la copia con un aviso y sin poder agregar; el teléfono vuelve a preguntar solo, de 8 a 60 s (supuestos). Sólo una respuesta definitiva del servidor la quita. Para reconocer la mesa guarda su huella, nunca su código.",
-          "fuente": "frontend/src/comensal/SesionMesa.tsx (`CONSERVAN_LA_COPIA`, `REINTENTO_COPIA_MS`, `REINTENTO_COPIA_MAX_MS`); docs/mvp/adr/ADR-016-service-worker-red-primero.md"
+          "fuente": "frontend/src/comensal/SesionMesa.tsx (`CONSERVAN_LA_COPIA`); frontend/src/comensal/menu/useReintentoSolo.ts (`REINTENTO_SOLO_MS`, `REINTENTO_SOLO_MAX_MS`); docs/mvp/adr/ADR-016-service-worker-red-primero.md"
         },
         {
           "t": "Lo que la persona arma mirando el menú vive sólo en su teléfono, sin el código de la mesa, caduca a las 12 h sin tocarlo y sube a la mesa cuando se une.",
@@ -997,6 +997,10 @@
           "d": "Motor asyncpg con `pool_pre_ping`, plazos cortos de conexión y de pool, y errores sin parámetros fuera de desarrollo."
         },
         {
+          "ruta": "app/db/conexion.py",
+          "d": "Una conexión que no espera para siempre: si la base no contesta en su plazo, se suelta y no vuelve al pool; con la base parada, cada worker prueba de una en una."
+        },
+        {
           "ruta": "app/db/models.py",
           "d": "Modelos con `Mapped[]`, en español (ADR-008); UUID generado en la base con `gen_random_uuid()`."
         },
@@ -1078,7 +1082,11 @@
         },
         {
           "t": "Una petición espera una conexión libre como mucho 5 s y la conexión tarda como mucho 5 s en abrirse.",
-          "fuente": "app/db/database.py"
+          "fuente": "app/db/database.py; app/db/conexion.py (`Plazos`)"
+        },
+        {
+          "t": "Una sentencia dura como mucho 10 s: la corta la base. Si no contesta en 12 s, la conexión se da por muerta. Una transacción que 10 s no le pide nada a la base también se corta (supuestos). La lista de quién usa la base y con qué plazo está en 02 §10.4.",
+          "fuente": "app/db/conexion.py (`Plazos`); docs/plan/02_Arquitectura_v1.md §10.4"
         },
         {
           "t": "Las consultas del camino caliente tardan 0.01–0.08 ms en la base: no es el cuello de botella; el costo está en Python.",
@@ -1107,6 +1115,11 @@
           "tipo": "error",
           "t": "503 `SERVICIO_OCUPADO` en ráfaga: el pool se agotó (esperó 5 s) o una escritura no consiguió el candado de su mesa a tiempo.",
           "fuente": "app/core/errores.py (`manejar_pool_lleno`, `manejar_base`)"
+        },
+        {
+          "tipo": "error",
+          "t": "`BASE_NO_DISPONIBLE` en una ruta que no es `/ready`: se perdió la conexión con la base a la mitad. Es 503 si leía y 500 si escribía, porque entonces no se sabe si quedó hecho. Llega a Sentry con su traza.",
+          "fuente": "app/core/errores.py (`se_perdio_la_base`, `manejar_base`)"
         },
         {
           "tipo": "log",
@@ -1756,7 +1769,7 @@
       "como": [
         {
           "ruta": "app/core/idempotencia.py",
-          "d": "Tabla `clave_idempotencia` en lugar de Redis: guarda el SHA-256 de la llave por ámbito (`orden_confirmar:<miembro>`), busca antes y después del candado y purga una vez por hora y worker. También anota a qué comensal pasó quien se cambió de mesa, por si la respuesta se perdió; se vacía en cuanto usa su pase nuevo."
+          "d": "Tabla `clave_idempotencia` en lugar de Redis: guarda el SHA-256 de la llave por ámbito (`orden_confirmar:<miembro>`), busca antes y después del candado y borra lo vencido. También anota a qué comensal pasó quien se cambió de mesa, por si la respuesta se perdió; se vacía en cuanto usa su pase nuevo."
         },
         {
           "ruta": "app/services/orden.py",
@@ -1785,7 +1798,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Respuestas guardadas 24 h, las 3 más recientes por ámbito; la purga corre después del `commit()` de quien escribe, una vez por hora y worker, con un plazo de 2 s en lotes de 1000.",
+            "t": "Respuestas guardadas 24 h, las 3 más recientes por ámbito; la purga corre después del `commit()` de quien escribe, una vez por hora y worker, y en cada vuelta del trabajo periódico, para que también se vaya con el restaurante cerrado (T-4.108); con un plazo de 2 s en lotes de 1000.",
             "fuente": "app/core/idempotencia.py"
           },
           {
@@ -1810,14 +1823,14 @@
           "fuente": "app/core/idempotencia.py (docstring)"
         },
         {
-          "t": "La purga se corta si su lote pasa de lo que queda de 2 s (`statement_timeout`); el resto, a la hora siguiente.",
+          "t": "La purga se corta si su lote pasa de lo que queda de 2 s (`statement_timeout`); el resto, en la siguiente.",
           "fuente": "app/core/idempotencia.py (`PLAZO_PURGA_SEGUNDOS`)"
         }
       ],
       "senales": [
         {
           "tipo": "log",
-          "t": "`idempotencia: la purga agotó su plazo; el resto, en la siguiente hora` o `idempotencia: la purga falló…`.",
+          "t": "`idempotencia: la purga agotó su plazo; el resto, en la siguiente` o `idempotencia: la purga falló…`.",
           "fuente": "app/core/idempotencia.py"
         },
         {
@@ -1827,7 +1840,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "La tabla `clave_idempotencia` creciendo sin parar: la purga no corre (no hay escrituras que la disparen o falla)."
+          "t": "La tabla `clave_idempotencia` creciendo sin parar: la purga falla o el trabajo periódico no corre."
         }
       ],
       "falla": [
@@ -2531,7 +2544,7 @@
       "como": [
         {
           "ruta": "app/services/sesion.py",
-          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre diez limpiezas, cada una con su guarda, después la revisión de G1 y la de los respaldos, y al final las dos limpiezas que esperan a R2: las fotos sin uso y las importaciones vencidas; si la tarea muere, se relanza a los 5 s."
+          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre trece limpiezas, cada una con su guarda, después la revisión de G1 y la de los respaldos, y al final las dos limpiezas que esperan a R2: las fotos sin uso y las importaciones vencidas; si la tarea muere, se relanza a los 5 s."
         },
         {
           "ruta": "app/services/aparatos.py",
@@ -2543,7 +2556,11 @@
         },
         {
           "ruta": "app/core/idempotencia.py",
-          "d": "La purga de idempotencia no es un trabajo de fondo: la corre quien escribe, una vez por hora y worker."
+          "d": "`purgar_vencidas`: las respuestas guardadas de más de 24 h, en cada vuelta; también la corre quien escribe, una vez por hora y worker."
+        },
+        {
+          "ruta": "app/services/derechos.py",
+          "d": "`vaciar_notas_viejas`: deja vacías las notas para la cocina a los 30 días de confirmar el pedido (T-4.108)."
         },
         {
           "ruta": "app/services/fotos_sin_uso.py",
@@ -2575,8 +2592,8 @@
       "estado": {
         "hay": [
           {
-            "t": "Trece limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones, a los 90 de confirmarlas o a los 30 de subirlas si nadie las confirmó. Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`, `PLAZO_SIN_CONFIRMAR_DIAS`)"
+            "t": "Quince limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h), las respuestas guardadas para repetir a las 24 h, las notas para la cocina a los 30 días y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones, a los 90 de confirmarlas o a los 30 de subirlas si nadie las confirmó. Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/derechos.py (`DIAS_DE_NOTAS`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`, `PLAZO_SIN_CONFIRMAR_DIAS`)"
           },
           {
             "t": "G1 (T-4.2 y T-4.29): sólo revisa el worker que gana un candado de la base; avisa de la comanda que lleva más de 10 min sin atender. Sólo le escribe a un correo comprobado (T-4.58). Sin las variables de Resend, o sin comprobar, sólo lo escribe en el log.",
@@ -2586,7 +2603,7 @@
         "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
         "doc": [
           {
-            "t": "La purga del historial de 03 §7 no existe; las de la analítica (T-4.28), las fotos (T-4.44) y las importaciones (T-4.72 y T-4.80) sí.",
+            "t": "La purga del historial de 03 §7 no existe; las de la analítica (T-4.28), las fotos (T-4.44), las importaciones (T-4.72 y T-4.80) y las notas para la cocina (T-4.108) sí.",
             "fuente": "docs/plan/03_Datos_v1.md §7",
             "estado": "doc"
           }
@@ -3877,7 +3894,7 @@
       "archivo": "docs/plan/06_Hosting.md",
       "seccion": "§1, fila «Un proceso que vive todo el tiempo»",
       "dice": "La limpieza de idempotencia y el cierre de sesiones por inactividad corren dentro de la API.",
-      "encontre": "El cierre por inactividad lo retiró T-3.18 (ningún reloj cierra una mesa); la purga de idempotencia no es una tarea de fondo: la corre quien escribe, una vez por hora y worker (`app/core/idempotencia.py`)."
+      "encontre": "El cierre por inactividad lo retiró T-3.18 (ningún reloj cierra una mesa); la purga de idempotencia la corren el trabajo periódico y quien escribe, una vez por hora y worker (`app/core/idempotencia.py`)."
     },
     {
       "id": "DF-22",
@@ -4227,7 +4244,11 @@
       "contiene": "export const REPETIR_LECTURA_MS = 300;"
     },
     {"ref": "avisos", "archivo": "app/services/sesion.py", "contiene": "PUERTA_VERSION_S = 0.25"},
-    {"ref": "avisos", "archivo": "frontend/src/compartido/eventos/canal.ts", "contiene": "REPETIR_LECTURA_AZAR_MS = 150"},
+    {
+      "ref": "avisos",
+      "archivo": "frontend/src/compartido/eventos/canal.ts",
+      "contiene": "REPETIR_LECTURA_AZAR_MS = 150"
+    },
     {
       "ref": "borde",
       "archivo": "deploy/railway/README.md",
@@ -4365,7 +4386,10 @@
     },
     {"ref": "postgres", "archivo": "app/core/config.py", "contiene": "DB_POOL_SIZE: int = 10"},
     {"ref": "postgres", "archivo": "app/core/config.py", "contiene": "DB_MAX_OVERFLOW: int = 10"},
-    {"ref": "postgres", "archivo": "app/db/database.py", "contiene": "CONEXION_TIMEOUT_SEGUNDOS = 5"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "conectar_s: float = 5.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "sentencia_base_s: float = 10.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "sentencia_s: float = 12.0"},
+    {"ref": "postgres", "archivo": "app/db/conexion.py", "contiene": "transaccion_quieta_s: float = 10.0"},
     {"ref": "postgres", "archivo": "app/db/database.py", "contiene": "pool_pre_ping=True"},
     {
       "ref": "postgres",
@@ -4532,7 +4556,7 @@
     {
       "ref": "idempotencia",
       "archivo": "app/core/idempotencia.py",
-      "contiene": "\"idempotencia: la purga agotó su plazo; el resto, en la siguiente hora\""
+      "contiene": "\"idempotencia: la purga agotó su plazo; el resto, en la siguiente\""
     },
     {"ref": "autenticacion", "archivo": "app/core/seguridad.py", "contiene": "COOKIE_INVITADO = \"carta_invitado\""},
     {"ref": "autenticacion", "archivo": "app/core/seguridad.py", "contiene": "RENOVAR_PASE_TRAS = timedelta(minutes=5)"},
@@ -4722,7 +4746,8 @@
       "contiene": "\"trabajo periódico: falló el cierre de huérfanas\""
     },
     {"ref": "trabajos", "archivo": "app/services/aparatos.py", "contiene": ".with_for_update(skip_locked=True)"},
-    {"ref": "trabajos", "archivo": "app/core/idempotencia.py", "contiene": "No hay una tarea de fondo propia"},
+    {"ref": "trabajos", "archivo": "app/core/idempotencia.py", "contiene": "async def purgar_vencidas("},
+    {"ref": "trabajos", "archivo": "app/services/derechos.py", "contiene": "DIAS_DE_NOTAS = 30"},
     {
       "ref": "analitica",
       "archivo": "app/services/analitica.py",
@@ -5016,10 +5041,14 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los once pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
+      "contiene": "Corre los trece pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_DIAS = 90"},
-    {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"},
+    {
+      "ref": "importacion",
+      "archivo": "app/services/purga_importaciones.py",
+      "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"
+    },
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "MAX_POR_VUELTA = 20"},
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_VUELTA_S = 30.0"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
@@ -5053,8 +5082,12 @@
       "archivo": "frontend/src/comensal/SesionMesa.tsx",
       "contiene": "CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico']"
     },
-    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MS = 8_000"},
-    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MAX_MS = 60_000"},
+    {"ref": "pwa", "archivo": "frontend/src/comensal/menu/useReintentoSolo.ts", "contiene": "REINTENTO_SOLO_MS = 8_000"},
+    {
+      "ref": "pwa",
+      "archivo": "frontend/src/comensal/menu/useReintentoSolo.ts",
+      "contiene": "REINTENTO_SOLO_MAX_MS = 60_000"
+    },
     {
       "ref": "configuracion",
       "archivo": "scripts/escanear_secretos.py",

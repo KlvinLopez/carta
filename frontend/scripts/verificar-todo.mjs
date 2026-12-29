@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Los nueve `verificar-*`, cinco a la vez (tres en WebKit): los trabajos «Guiones de Chromium» y «Guiones de WebKit» de
- * la CI, y vale igual en local.
+ * Los once `verificar-*`, cinco a la vez (tres en WebKit) y la letra sola al final: los trabajos «Guiones de Chromium» y
+ * «Guiones de WebKit» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *   MOTOR=webkit node frontend/scripts/verificar-todo.mjs  # los que WebKit puede correr; los demás salen como saltados
@@ -29,16 +29,21 @@ const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 /** En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. */
 const TODOS = [
   'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
-  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-letra',
+  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-alergenos',
+  'verificar-letra',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
 const PLAZO_MS = 10 * 60_000;
-// Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y los nueve a la vez casi las
+// El que corre solo tiene lo que deja el trabajo de WebKit (25 min, con unos 9 de preparación y de los demás guiones).
+const PLAZO_SOLO_MS = 13 * 60_000;
+// Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y todos a la vez casi las
 // gastan. Así la corrida dura lo mismo: lo que el más lento. Cuántas usa: `select count(*) from pg_stat_activity`.
 // En WebKit, tres: con cinco, en las máquinas lentas de la CI salían en rojo pasos que esperan a que la página pinte (un
 // botón «quieto», un texto que enseña el CSS). Lectura, no probada: le faltaba máquina. No tarda más: manda `verificar-eventos`.
 const A_LA_VEZ = WEBKIT ? 3 : 5;
+/** Corren solos, cuando ya terminaron los demás: miden cientos de pantallas seguidas y dejaban sin máquina a los otros. */
+const SOLOS = ['verificar-letra'];
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
@@ -87,7 +92,7 @@ function correr(nombre, registro) {
     const plazo = setTimeout(() => {
       process.kill(-hijo.pid, 'SIGTERM');
       setTimeout(() => vivos.has(hijo) && process.kill(-hijo.pid, 'SIGKILL'), 20_000).unref();
-    }, PLAZO_MS);
+    }, SOLOS.includes(nombre) ? PLAZO_SOLO_MS : PLAZO_MS);
     hijo.on('close', (codigo, senal) => {
       clearTimeout(plazo);
       vivos.delete(hijo);
@@ -110,13 +115,15 @@ async function main() {
   }
   const resultados = [];
   let siguiente = 0;
+  const acompanados = GUIONES.filter((nombre) => !SOLOS.includes(nombre));
+  const correrEl = async (nombre) => {
+    resultados[GUIONES.indexOf(nombre)] = await correr(nombre, join(carpeta, `${nombre}.log`));
+  };
   const turno = async () => {
-    while (siguiente < GUIONES.length) {
-      const i = siguiente++;
-      resultados[i] = await correr(GUIONES[i], join(carpeta, `${GUIONES[i]}.log`));
-    }
+    while (siguiente < acompanados.length) await correrEl(acompanados[siguiente++]);
   };
   await Promise.all(Array.from({ length: A_LA_VEZ }, turno));
+  for (const nombre of GUIONES.filter((n) => SOLOS.includes(n))) await correrEl(nombre);
   for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
 
   let codigos;
@@ -173,6 +180,8 @@ function informarDePasos(resultados) {
     if (!resumen) continue;
     console.log(`${r.nombre}: ${resumen.corridos} pasos, ${resumen.saltados} saltados en ${MOTOR}.`);
     for (const linea of resumen.saltos) console.log(linea);
+    // En qué se le fue el tiempo, si lo dice: el que corre solo es el que llega al plazo.
+    for (const [linea] of readFileSync(r.registro, 'utf8').matchAll(/^Tiempos sumados: .*$/gm)) console.log(`${r.nombre}: ${linea}`);
     corridos += resumen.corridos;
     saltados += resumen.saltados;
   }

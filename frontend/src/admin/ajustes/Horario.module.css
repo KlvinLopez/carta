@@ -84,6 +84,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  min-inline-size: 0; /* un `fieldset` no encoge por sí solo */
 }
 
 .opcion {
@@ -112,6 +113,7 @@
 }
 
 .tituloOpcion {
+  font-size: min(1rem, 7.5vw); /* con la letra grande, «(recomendada)» cabe a 320 px (T-4.130) */
   font-weight: 600;
   color: var(--carbon);
 }

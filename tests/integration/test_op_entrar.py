@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operacion import limites as limites_op
 from app.core.config import settings
+from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     COOKIE_PERSONAL,
     CredencialPersonal,
@@ -513,3 +514,68 @@ async def test_el_hash_de_relleno_tiene_los_parametros_del_servicio() -> None:
         f"$argon2id$v=19$m={personal.MEMORIA_ARGON2},t={personal.TIEMPO_ARGON2},"
         f"p={personal.PARALELISMO_ARGON2}$"
     )
+
+
+class _TopesQueAnotan:
+    """Los topes de una petición: sólo dicen si el intento contó como fallo."""
+
+    def __init__(self) -> None:
+        self.fallos: list[bool] = []
+
+    def reservar(self, restaurante_id: UUID) -> None: ...
+
+    def soltar(self, restaurante_id: UUID, *, fallo: bool) -> None:
+        self.fallos.append(fallo)
+
+
+@pytest.mark.ac("AC-26.2")
+async def test_ningun_hash_se_espera_con_la_transaccion_abierta(
+    sesion: AsyncSession, restaurante: Restaurante, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La primera vez que alguien inventa una persona en un worker se calcula además el de relleno. La
+    base corta a quien calla con la transacción abierta (02 §10.4)."""
+    hechos: list[tuple[str, bool]] = []
+
+    def anotar(nombre: str) -> None:
+        original = getattr(personal, nombre)
+
+        async def espia(*args: str) -> Any:
+            hechos.append((nombre, sesion.in_transaction()))
+            return await original(*args)
+
+        monkeypatch.setattr(personal, nombre, espia)
+
+    anotar("hashear_pin")
+    anotar("verificar_pin")
+    monkeypatch.setattr(comanda, "_hash_de_relleno", None)
+    with pytest.raises(ErrorCarta) as error:
+        await comanda.entrar_con_pin(
+            sesion, restaurante.slug, uuid4(), "1234", _TopesQueAnotan(), uuid4()
+        )
+    assert error.value.codigo == "CREDENCIALES_INVALIDAS"
+    assert hechos == [("hashear_pin", False), ("verificar_pin", False)]
+
+
+@pytest.mark.ac("AC-26.2")
+@pytest.mark.parametrize("existe", [True, False])
+async def test_sin_turno_para_el_hash_el_intento_no_cuenta_exista_o_no_la_persona(
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+    existe: bool,
+) -> None:
+    """Nadie comprobó el PIN: cuesta lo mismo en los dos casos."""
+
+    async def lleno(*_: str) -> Any:
+        raise ErrorCarta("SERVICIO_OCUPADO", "Ocupado.", 503)
+
+    persona = (await fabrica_personal(restaurante)).id if existe else uuid4()
+    monkeypatch.setattr(comanda, "_hash_de_relleno", None)
+    monkeypatch.setattr(personal, "hashear_pin", lleno)
+    monkeypatch.setattr(personal, "verificar_pin", lleno)
+    topes = _TopesQueAnotan()
+    with pytest.raises(ErrorCarta) as error:
+        await comanda.entrar_con_pin(sesion, restaurante.slug, persona, "1234", topes, uuid4())
+    assert error.value.codigo == "SERVICIO_OCUPADO"
+    assert topes.fallos == [False]

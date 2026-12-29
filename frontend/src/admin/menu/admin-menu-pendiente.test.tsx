@@ -136,7 +136,7 @@ describe('T-4.76 · guardar', () => {
     expect(campo('Alérgenos')).toHaveValue('cacahuate');
     await m.u.clear(campo('Alérgenos'));
     await m.u.type(campo('Alérgenos'), 'Láct');
-    await m.u.click(within(hoja()).getByRole('button', { name: '+ Lacteos' }));
+    await m.u.click(within(hoja()).getByRole('button', { name: '+ Lácteos' }));
     expect(campo('Alérgenos')).toHaveValue('');
   });
 
@@ -243,13 +243,13 @@ describe('T-4.76 · con Enter, coma o «Agregar» lo que no cabe se queda escrit
 
 describe('T-4.76 · una sugerencia quita sólo el comienzo de lo que sugiere', () => {
   const casos: [string, 'Alérgenos' | 'Etiquetas', string, string][] = [
-    ['nue', 'Alérgenos', '+ Frutos secos', ''],
-    ['nuez', 'Alérgenos', '+ Frutos secos', ''],
-    ['sec', 'Alérgenos', '+ Frutos secos', ''],
+    ['nue', 'Alérgenos', '+ Nueces y frutos secos', ''],
+    ['nuez', 'Alérgenos', '+ Nueces y frutos secos', ''],
+    ['sec', 'Alérgenos', '+ Nueces y frutos secos', ''],
     ['huevo, caca', 'Alérgenos', '+ Cacahuate', 'huevo'],
     ['glu', 'Etiquetas', '+ Sin gluten', ''],
-    ['huevo', 'Alérgenos', '+ Frutos secos', 'huevo'],
-    ['nue, mango', 'Alérgenos', '+ Frutos secos', 'nue, mango'],
+    ['huevo', 'Alérgenos', '+ Nueces y frutos secos', 'huevo'],
+    ['nue, mango', 'Alérgenos', '+ Nueces y frutos secos', 'nue, mango'],
   ];
 
   // @ac AC-16.1
@@ -265,7 +265,7 @@ describe('T-4.76 · una sugerencia quita sólo el comienzo de lo que sugiere', (
   it('no queda basura que se publique', async () => {
     const m = await abrir();
     await m.u.type(campo('Alérgenos'), 'nue');
-    await m.u.click(within(hoja()).getByRole('button', { name: '+ Frutos secos' }));
+    await m.u.click(within(hoja()).getByRole('button', { name: '+ Nueces y frutos secos' }));
     await guardar(m);
     await cerrada();
     expect(cambios(m)).toEqual([{ alergenos: ['frutos_secos'] }]);

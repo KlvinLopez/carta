@@ -11,7 +11,7 @@ import { crearServicioPlatilloSimulado, type OpcionesPlatilloSimulado } from '..
 import { PlatilloVista } from '../platillo/Platillo';
 import type { PlatilloDetalle } from '../platillo/servicioPlatillo';
 import { idDe, vistas } from '../platillo/utilesPrueba';
-import { AZAR_DEL_REINTENTO, REINTENTO_COPIA_MAX_MS, REINTENTO_COPIA_MS, SesionMesa } from '../SesionMesa';
+import { SesionMesa } from '../SesionMesa';
 import { Menu } from './Menu';
 import { useControladorMenu } from './useControladorMenu';
 import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS } from './useReintentoSolo';
@@ -267,15 +267,17 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
 
   // @ac AC-04.4
   it.each([
-    ['`online`', vuelveLaRed],
+    // Tras `online`, además, las esperas cortas de T-4.123: en esos 30 s salen a 1 s, 2 s más, 8 s más y 16 s más.
+    ['`online`', vuelveLaRed, 8],
     [
       'volver la pestaña',
       async () => {
         await pestana(true);
         await pestana(false);
       },
+      5,
     ],
-  ])('tras varios fallos, con %s no se espera el retroceso', async (_nombre, volver) => {
+  ])('tras varios fallos, con %s no se espera el retroceso', async (_nombre, volver, alCabo) => {
     const { sim } = await montarMenu({ error: sinRed() });
     await avanzar(8_000 + 16_000 + 2_000); // lo siguiente sería 30 s después
     expect(sim.llamadas).toHaveLength(3);
@@ -283,7 +285,7 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
     expect(sim.llamadas).toHaveLength(4);
     // Y la espera vuelve a empezar, sin dos relojes.
     await avanzar(30_000);
-    expect(sim.llamadas).toHaveLength(5);
+    expect(sim.llamadas).toHaveLength(alCabo);
   });
 
   // @ac AC-04.4
@@ -606,10 +608,9 @@ describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
 });
 
 describe('las esperas del reintento', () => {
-  // T-4.36 y T-4.105 usan las mismas: están repetidas porque moverlas pedía editar `SesionMesa.tsx`.
+  // Son también las de la entrada y, con ella, las de la copia del menú (T-4.106).
   // @ac AC-01.1
-  it('son las de la copia del menú: 8 s, hasta 60 s, ±20 %', () => {
+  it('8 s, hasta 60 s, ±20 %', () => {
     expect([REINTENTO_SOLO_MS, REINTENTO_SOLO_MAX_MS, AZAR_DEL_REINTENTO_SOLO]).toEqual([8_000, 60_000, 0.2]);
-    expect([REINTENTO_COPIA_MS, REINTENTO_COPIA_MAX_MS, AZAR_DEL_REINTENTO]).toEqual([REINTENTO_SOLO_MS, REINTENTO_SOLO_MAX_MS, AZAR_DEL_REINTENTO_SOLO]);
   });
 });

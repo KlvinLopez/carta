@@ -460,7 +460,7 @@ describe('B5 · chips', () => {
     await u.paste('Lácteos, huevo');
     await u.keyboard('{Enter}');
     const lista = within(within(pastor).getByRole('list', { name: 'Alérgenos' }));
-    expect(lista.getByText('Lacteos')).toBeInTheDocument();
+    expect(lista.getByText('Lácteos')).toBeInTheDocument();
     expect(lista.getByText('Huevo')).toBeInTheDocument();
     await u.type(campo, '麩質{Enter}');
     expect(within(pastor).getByRole('status')).toHaveTextContent('No pudimos usar «麩質»');
@@ -495,7 +495,7 @@ describe('A2 · rendimiento de la tabla de revisión', () => {
     for (let i = 0; i < n; i += 1) {
       categorias[i % 2]!.platillos.push({ ...platilloVacio(), nombre: `Plato ${i}`, precio: String(10 + i) });
     }
-    return { moneda: 'MXN', avisos: [], notas: [], categorias };
+    return { moneda: 'MXN', avisos: [], notas: [], marcados: 0, categorias };
   }
   function Tabla({ inicial }: { inicial: Borrador }) {
     const [b, setB] = useState(inicial);

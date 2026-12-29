@@ -603,10 +603,10 @@ describe('las otras secciones de Ajustes, cuando llega lo que guardó otra perso
   // @ac AC-30.15 AC-42.14
   it('lo que el dueño estaba cambiando en ellas se queda, y se guarda sólo eso', async () => {
     const { sim, u } = montar({ restaurante: comoda });
-    await u.type(screen.getByLabelText('Dirección'), ' Norte');
+    await u.type(screen.getByLabelText('Domicilio'), ' Norte');
     await u.click(screen.getByRole('switch', { name: /: Horario de atención$/ }));
     act(() => poner({ ...comoda, ...DE_OTRA_PERSONA, variante_entrada: 'comoda', horario: restauranteSemilla.horario }));
-    expect(screen.getByLabelText('Dirección')).toHaveValue('Av. Juárez 120, Centro Norte');
+    expect(screen.getByLabelText('Domicilio')).toHaveValue('Av. Juárez 120, Centro Norte');
     expect(screen.getByRole('switch', { name: /: Horario de atención$/ })).toBeChecked();
     await u.click(screen.getByRole('radio', { name: /^Segura/ }));
     await u.click(boton('Guardar forma de entrar'));

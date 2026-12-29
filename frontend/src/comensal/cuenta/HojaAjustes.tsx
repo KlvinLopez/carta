@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
 import { eleccionInicial, type AlmacenPropina, type EleccionPropina } from './propina';
 import { SelectorPropina } from './SelectorPropina';
+import type { Analitica } from '../analitica/cola';
 import type { ResultadoSalir } from '../entrada/useEntrada';
 
 export interface PropsHojaAjustes {
   abierta: boolean;
   onCerrar: () => void;
   almacenPropina: AlmacenPropina;
+  /** La cola, que es quien guarda y decide «Contar cómo uso el menú». */
+  analitica: Analitica;
   /** `null` si todavía no hay mesa donde salir. */
   onSalir: (() => Promise<ResultadoSalir>) | null;
 }
@@ -21,19 +24,25 @@ const MENSAJES_SALIR: Record<string, string> = {
   generico: 'No pudimos sacarte de la mesa. Inténtalo de nuevo.',
 };
 
-/** Los ajustes del comensal: la propina por defecto (sólo en este teléfono) y «Salir de la mesa» (AC-37.1, AC-34.4). */
-export function HojaAjustes({ abierta, onCerrar, almacenPropina, onSalir }: PropsHojaAjustes) {
+/**
+ * Los ajustes del comensal: la propina por defecto y si se cuenta cómo usa el menú (las dos sólo en este teléfono), y
+ * «Salir de la mesa» (AC-37.1, AC-48.8, AC-34.4).
+ */
+export function HojaAjustes({ abierta, onCerrar, almacenPropina, analitica, onSalir }: PropsHojaAjustes) {
+  const idConteo = useId();
   const [porcentaje, setPorcentaje] = useState<number | null>(() => almacenPropina.leer());
+  const [contar, setContar] = useState(() => analitica.seCuenta());
   const [confirmando, setConfirmando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [problema, setProblema] = useState<string | null>(null);
   useEffect(() => {
     if (abierta) {
       setPorcentaje(almacenPropina.leer());
+      setContar(analitica.seCuenta());
       setConfirmando(false);
       setProblema(null);
     }
-  }, [abierta, almacenPropina]);
+  }, [abierta, almacenPropina, analitica]);
 
   function elegir(e: EleccionPropina) {
     const p = e.tipo === 'ninguna' ? 0 : e.tipo === 'porcentaje' ? e.porcentaje : null;
@@ -79,6 +88,29 @@ export function HojaAjustes({ abierta, onCerrar, almacenPropina, onSalir }: Prop
               Quitar mi propina por defecto
             </Boton>
           )}
+        </section>
+        <section aria-label="Cómo uso el menú" className={estilos.seccion}>
+          <h3 className={estilos.subtitulo}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={contar}
+              aria-describedby={idConteo}
+              className={estilos.interruptor}
+              onClick={() => {
+                analitica.contar(!contar);
+                setContar(analitica.seCuenta());
+              }}
+            >
+              <span>Contar cómo uso el menú</span>
+              <span className={estilos.riel} aria-hidden="true">
+                <span className={estilos.perilla} />
+              </span>
+            </button>
+          </h3>
+          <p id={idConteo} className={estilos.nota}>
+            Para mejorar el menú: qué abres y cuántas veces, si buscas o filtras y cuánto lo miras antes de unirte. Nunca qué buscaste ni tus alérgenos.
+          </p>
         </section>
         {onSalir && (
           <section aria-label="Salir de la mesa" className={estilos.seccion}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Alerta } from './alerta';
 import { minutosDesde } from './estado';
@@ -45,12 +45,21 @@ export const alguienConsumio = (d: MesaDetalleOp) => d.miembros.some((m) => m.cu
 export const porCobrarCentavos = (d: MesaDetalleOp) =>
   d.miembros.reduce((suma, m) => (m.cuenta.estado === 'pagada' ? suma : suma + m.cuenta.total_a_cobrar_centavos), 0);
 
+/** Una zona que sonó: la franja dice de qué mesa fue (AC-14.3) mientras siga la misma sesión y no haya otra acción. */
+export interface ZonaSonada {
+  mesaId: string;
+  sesionId: string | null;
+  /** Desde cuándo corría la cuenta al sonar (`desdeUltimaAccion`). */
+  desde: string;
+  zona: (typeof ZONAS)[number];
+}
+
 /**
  * Las zonas con sonido que las mesas con gente alcanzaron en `(desde, hasta]`, cada una con su llave: mesa, sesión,
  * última acción y zona. Otra acción en la mesa es otra llave, así que la cuenta vuelve a empezar (AC-30.13).
  */
-function zonasAlcanzadas(mesas: readonly MesaOp[], ajustes: AjustesDelPiso, desde: number, hasta: number): string[] {
-  const llaves: string[] = [];
+function zonasAlcanzadas(mesas: readonly MesaOp[], ajustes: AjustesDelPiso, desde: number, hasta: number): (ZonaSonada & { llave: string })[] {
+  const alcanzadas: (ZonaSonada & { llave: string })[] = [];
   for (const mesa of mesas) {
     const base = desdeUltimaAccion(mesa);
     const t = base ? Date.parse(base) : NaN;
@@ -59,10 +68,10 @@ function zonasAlcanzadas(mesas: readonly MesaOp[], ajustes: AjustesDelPiso, desd
       const minutos = ajustes[`${zona}_min`];
       if (!ajustes.sonidos?.[zona] || minutos == null) continue;
       const cruce = t + minutos * 60_000;
-      if (cruce > desde && cruce <= hasta) llaves.push(`${mesa.id}|${mesa.sesion_id}|${base}|${zona}`);
+      if (cruce > desde && cruce <= hasta) alcanzadas.push({ llave: `${mesa.id}|${mesa.sesion_id}|${base}|${zona}`, mesaId: mesa.id, sesionId: mesa.sesion_id ?? null, desde: base!, zona });
     }
   }
-  return llaves;
+  return alcanzadas;
 }
 
 /** Más que esto entre dos latidos seguidos del reloj de la pantalla (corre cada 30 s) es que el aparato estuvo suspendido. */
@@ -79,7 +88,9 @@ const MISMO_TOQUE_MS = 1000;
  * bloquea entre el cruce y el latido siguiente (hasta 30 s), esa zona no suena. Con la app abierta en dos pestañas del
  * teléfono sólo suena la que se ve. `activo` en `false` (el dueño perdió el acceso) deja de mirar.
  */
-export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number, activo = true): void {
+export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number, activo = true): ReadonlyMap<string, ZonaSonada> {
+  /** La última zona que sonó de cada mesa, con la app abierta: lo que la franja puede nombrar. */
+  const [sonaron, setSonaron] = useState<ReadonlyMap<string, ZonaSonada>>(new Map());
   const { mesas, aviso, desfaseMs, ultimoSonido } = piso;
   /** Hasta cuándo se miró; `null` mientras no se está mirando. */
   const mirado = useRef<number | null>(null);
@@ -109,9 +120,12 @@ export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number
     }
     if (ahora <= antes) return;
     mirado.current = ahora;
-    const nuevas = zonasAlcanzadas(mesas.mesas, mesas.ajustes, antes, ahora).filter((k) => !sonadas.current.has(k));
+    const nuevas = zonasAlcanzadas(mesas.mesas, mesas.ajustes, antes, ahora).filter((z) => !sonadas.current.has(z.llave));
     if (nuevas.length === 0) return;
-    for (const k of nuevas) sonadas.current.add(k);
+    for (const z of nuevas) sonadas.current.add(z.llave);
+    setSonaron((previas) => new Map([...previas, ...nuevas.map((z) => [z.mesaId, z] as const)]));
     if (Date.now() - ultimoSonido() >= MISMO_TOQUE_MS) alerta.sonar();
   }, [mesas, aviso, ahora, desfaseMs, activo, alerta, ultimoSonido]);
+
+  return sonaron;
 }

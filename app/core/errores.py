@@ -290,33 +290,61 @@ async def manejar_integridad(request: Request, exc: Exception) -> JSONResponse:
     return _respuesta(request, http, codigo, mensaje, detalles)
 
 
-# El plazo de un candado venció (`lock_timeout`, T-4.4): la base cortó la espera.
-PLAZO_DE_CANDADO = "55P03"
+# Los dos plazos que pone la base. Ella cortó y deshizo: no se hizo nada.
+PLAZO_DE_CANDADO = "55P03"  # `lock_timeout` (T-4.4)
+PLAZO_DE_SENTENCIA = "57014"  # `statement_timeout` (T-4.94)
 RETRY_AFTER_OCUPADO_S = 2
 MENSAJE_OCUPADO = "Hay otro cambio en curso en tu mesa; inténtalo en un momento."
+MENSAJE_MUCHA_GENTE = "Estamos atendiendo a muchas personas; inténtalo en un momento."
+# Sirve para una lectura y para una escritura: nunca dice que no se hizo, porque no se sabe.
+MENSAJE_SIN_BASE = "Carta tardó demasiado en contestar. Revisa cómo quedó y vuelve a intentarlo."
+
+
+def se_perdio_la_base(error: DBAPIError) -> bool:
+    """La conexión murió a la mitad, o no hubo cómo abrir otra. **No dice si lo que se pidió se hizo:**
+    pudo morir entre que la base confirmó y que contestó."""
+    sqlstate = sqlstate_de(error) or ""
+    return error.connection_invalidated or (
+        # 08: conexión; 57P: la base se apaga o arranca; 25P03: cortó una transacción quieta;
+        # 53300: no caben más conexiones.
+        sqlstate.startswith(("08", "57P")) or sqlstate in ("25P03", "53300")
+    )
 
 
 async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
-    """`DBAPIError` que llegó hasta aquí (no `IntegrityError`, que tiene el suyo). El plazo de un
-    candado (55P03: una escritura del comensal esperó más de `orden.PLAZO_CANDADO_COMENSAL_MS`
-    la mesa, T-4.4) es 503 `SERVICIO_OCUPADO` con `Retry-After`; el teléfono reintenta. Lo demás
-    es un 500, como cualquier excepción no controlada."""
+    """`DBAPIError` que llegó hasta aquí (no `IntegrityError`, que tiene el suyo). Dos tienen su código, y
+    no dicen lo mismo:
+
+    - `SERVICIO_OCUPADO`, 503: la base cortó la espera de un candado o una sentencia, y deshizo la
+      transacción. La baja de un restaurante lo lee como «no se hizo» (`frontend/src/admin/armazon/bajas.ts`):
+      una ruta que use la base **después** de confirmar no puede leerse así.
+    - `BASE_NO_DISPONIBLE` (T-4.94): se perdió la conexión. Una lectura es un 503 y se puede repetir. **De una
+      escritura no se sabe si se hizo:** es un 500, porque el panel lee todo 503 como «no se aplicó nada»
+      (`noSeAplico`, `PantallaCorreo`), y va sin `Retry-After`, que invita a repetirla sola.
+
+    La conexión perdida y la sentencia cortada llevan la traza al log, como un 500: es lo que ve Sentry.
+    Lo demás es un 500, como cualquier excepción no controlada."""
     assert isinstance(exc, DBAPIError)
-    if sqlstate_de(exc) != PLAZO_DE_CANDADO:
+    donde = (request.method, ruta_para_log(request.url.path))
+    http, codigo, mensaje = 503, "SERVICIO_OCUPADO", MENSAJE_MUCHA_GENTE
+    extra = {"request_id": request_id_de(request), "http": http}
+    if se_perdio_la_base(exc):
+        http = 503 if request.method in ("GET", "HEAD") else 500
+        codigo, mensaje = "BASE_NO_DISPONIBLE", MENSAJE_SIN_BASE
+        extra |= {"codigo": codigo, "http": http}
+        log.error("sin conexión con la base en %s %s", *donde, exc_info=exc, extra=extra)
+    elif sqlstate_de(exc) == PLAZO_DE_CANDADO:
+        mensaje = MENSAJE_OCUPADO
+        extra["codigo"] = codigo
+        log.warning("plazo de candado vencido en %s %s", *donde, extra=extra)
+    elif sqlstate_de(exc) == PLAZO_DE_SENTENCIA:
+        extra["codigo"] = codigo
+        # Una sentencia que la base cortó a los 10 s está mal escrita, no ocupada: que se vea en Sentry.
+        log.error("plazo de sentencia vencido en %s %s", *donde, exc_info=exc, extra=extra)
+    else:
         return await manejar_no_controlada(request, exc)
-    log.warning(
-        "plazo de candado vencido en %s %s",
-        request.method,
-        ruta_para_log(request.url.path),
-        extra={"request_id": request_id_de(request), "codigo": "SERVICIO_OCUPADO", "http": 503},
-    )
-    return _respuesta(
-        request,
-        503,
-        "SERVICIO_OCUPADO",
-        MENSAJE_OCUPADO,
-        headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)},
-    )
+    repetir = {"Retry-After": str(RETRY_AFTER_OCUPADO_S)} if http == 503 else None
+    return _respuesta(request, http, codigo, mensaje, headers=repetir)
 
 
 async def manejar_pool_lleno(request: Request, exc: Exception) -> JSONResponse:
@@ -334,7 +362,7 @@ async def manejar_pool_lleno(request: Request, exc: Exception) -> JSONResponse:
         request,
         503,
         "SERVICIO_OCUPADO",
-        "Estamos atendiendo a muchas personas; inténtalo en un momento.",
+        MENSAJE_MUCHA_GENTE,
         headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)},
     )
 

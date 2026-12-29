@@ -45,6 +45,9 @@ from app.core.registro import configurar_registro  # noqa: E402
 registro = logging.getLogger("carta.predespliegue")
 
 CONEXION_TIMEOUT_SEGUNDOS = 10
+# [supuesto] Mirar en qué revisión está la base, entero (T-4.94): son dos lecturas de una fila. Una base que
+# acepta la conexión y no contesta dejaba el despliegue esperando hasta que alguien lo parara.
+PLAZO_DE_LA_MIRADA_SEGUNDOS = 30
 
 
 def configuracion_alembic() -> Config:
@@ -59,7 +62,7 @@ async def revisiones_en_la_base(url: str) -> set[str]:
         url, poolclass=NullPool, connect_args={"timeout": CONEXION_TIMEOUT_SEGUNDOS}
     )
     try:
-        async with motor.connect() as conexion:
+        async with asyncio.timeout(PLAZO_DE_LA_MIRADA_SEGUNDOS), motor.connect() as conexion:
             existe = await conexion.scalar(text("SELECT to_regclass('alembic_version')"))
             if existe is None:
                 return set()
@@ -100,7 +103,11 @@ def main() -> int:
     conocidas = {
         revision.revision for revision in ScriptDirectory.from_config(config).walk_revisions()
     }
-    actuales = asyncio.run(revisiones_en_la_base(settings.DATABASE_URL))
+    try:
+        actuales = asyncio.run(revisiones_en_la_base(settings.DATABASE_URL))
+    except TimeoutError:
+        registro.error("la base no contesta; no se migra ni se despliega")
+        return 1
     desconocidas = sorted(actuales - conocidas)
     if desconocidas:
         registro.warning(

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   Avatar,
@@ -11,6 +11,7 @@ import {
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import { fraseDeSobran } from "../../compartido/letras";
+import type { Partida } from "../cuenta/servicioCuenta";
 import type { SesionEstado } from "../entrada/servicio";
 import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
@@ -22,11 +23,19 @@ import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada, textoDeN
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada", "flotante"];
 
+/**
+ * Cuánto se ignora un toque después de que la hoja creció sola (T-4.131): los renglones llegan con su lectura y empujan los
+ * botones, y quien apuntaba a uno tocaba otro. Es la regla del repo para filas que se mueven solas.
+ */
+const ESPERA_TRAS_CRECER_MS = 600;
+
 export interface PropsHojaOrden {
   abierta: boolean;
   onCerrar: () => void;
   controlador: ControladorOrden;
   estado: SesionEstado | null;
+  /** Las partidas de mi cuenta, para decir debajo de cada ronda qué pedí en ella (AC-12.7); sin leer aún, no hay renglones. */
+  partidas?: Partida[];
   /** Lleva al menú para pedir otra ronda. */
   onPedir: () => void;
   /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
@@ -57,6 +66,7 @@ export function HojaOrden({
   onCerrar,
   controlador,
   estado,
+  partidas,
   onPedir,
   onAbrirPlatillo,
   onCerrarCuenta,
@@ -71,6 +81,15 @@ export function HojaOrden({
   const confirmada = orden?.estado === "confirmada";
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
+  const mias = partidas?.filter((p) => p.pidio === estado?.yo) ?? [];
+  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones y el contador. `undefined` es
+  // «cerrada» o «la mesa aún sin leer»: ni lo que ya traiga al abrirse ni lo primero que llega de la mesa cuenta.
+  const alto =
+    abierta && estado
+      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado])])
+      : undefined;
+  // Sin clave la espera es de 0: cerrar la hoja la quita, y al reabrirla no queda ninguna.
+  const recienCrecida = useEnfriamientoTrasCambio(alto, alto === undefined ? 0 : ESPERA_TRAS_CRECER_MS);
   // AC-11.5: «No voy a pedir» sólo en la ronda 1 (la mesa aún no mandó ninguna comanda) y con la orden vacía.
   const ordenVacia = !orden || (armando && orden.items.length === 0);
   // Con el estado de la mesa aún sin llegar no se sabe si ya hay comanda: no se ofrece (una recarga en la ronda 2).
@@ -96,6 +115,36 @@ export function HojaOrden({
   useEffect(() => {
     if (abierta) refAviso.current?.scrollIntoView?.({ block: "nearest" });
   }, [aviso?.tipo, controlador.enCierre, abierta]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Al salir la ronda desaparecen la lista y la nota, pero la hoja seguía desplazada: quien bajó hasta «Confirmar», que
+  // queda bajo el teclado, se quedaba con «Pedir otra vez» arriba, fuera de la vista (T-4.124). Vuelve arriba una sola vez,
+  // antes de pintar: lo que la persona deslice después ya no se toca. Con el dedo apretado no se mueve.
+  const conDedo = useRef(false);
+  useEffect(() => {
+    if (!abierta) return;
+    const anotar = (e: TouchEvent) => {
+      conDedo.current = e.touches.length > 0;
+    };
+    const tipos = ["touchstart", "touchend", "touchcancel"] as const;
+    const como = { capture: true, passive: true };
+    for (const tipo of tipos) document.addEventListener(tipo, anotar, como);
+    return () => {
+      for (const tipo of tipos) document.removeEventListener(tipo, anotar, como);
+      conDedo.current = false;
+    };
+  }, [abierta]);
+  const armandose = armando || confirmada;
+  const conPlatillos = armandose && Boolean(orden?.items.length);
+  const tenia = useRef(false);
+  useLayoutEffect(() => {
+    const salio = tenia.current && !armandose;
+    tenia.current = conPlatillos;
+    if (!salio || conDedo.current) return;
+    // Lo que se desliza es el contenido de la hoja o, con muy poco a la vista, la hoja entera (`teclado.ts`).
+    for (let caja = refOrden.current?.parentElement; caja; caja = caja.parentElement) {
+      caja.scrollTop = 0;
+      if (caja.getAttribute("role") === "dialog") break;
+    }
+  }, [armandose, conPlatillos]);
   const enfocar = (itemId: string) => {
     const campo = refOrden.current?.querySelector<HTMLInputElement>(`input[data-nota="${itemId}"]`);
     campo?.focus();
@@ -112,7 +161,15 @@ export function HojaOrden({
       titulo="Mi orden"
       etiquetaCerrar="Cerrar mi orden"
     >
-      <div className={estilos.hoja}>
+      <div
+        className={estilos.hoja}
+        onClickCapture={(e) => {
+          // Con el teclado `detail` es 0: quien navega así no apunta a un sitio de la pantalla.
+          if (e.detail === 0 || !recienCrecida()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         {aviso && (
           <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>
             {textoDeAviso(aviso)}
@@ -220,7 +277,7 @@ export function HojaOrden({
           </section>
         )}
 
-        {ultima && <EstadoRonda comandas={comandas} />}
+        {ultima && <EstadoRonda comandas={comandas} mias={mias} />}
 
         {!previa && !enLaMesa?.conMesero && <LlamarMesero controlador={controlador} />}
 
@@ -359,6 +416,10 @@ function FilaItem({
   );
 }
 
+/** AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0. */
+const hayQueContar = (estado: SesionEstado): boolean =>
+  (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
+
 /** Avatares apilados, «3 de 4 listos» y, al tocar uno, su orden platillo por platillo sin controles de edición (AC-09.1, F3-1). */
 export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado; onAbrirPlatillo?: (platilloId: string) => void }) {
   const [elegido, setElegido] = useState<string | null>(null);
@@ -368,9 +429,11 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>
-      <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
-        {estado.listos} de {estado.total_miembros} listos
-      </Rebota>
+      {hayQueContar(estado) && (
+        <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
+          {estado.listos} de {estado.total_miembros} listos
+        </Rebota>
+      )}
       <div className={estilos.avatares} role="group" aria-label="Comensales en la mesa">
         {visibles.map((m) => (
           <button
@@ -434,11 +497,15 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
 
 function EstadoRonda({
   comandas,
+  mias,
 }: {
   comandas: NonNullable<SesionEstado["comandas"]>;
+  /** Las partidas que pidió esta persona, de todas las rondas. */
+  mias: Partida[];
 }) {
   return (
-    <section aria-label="Las rondas de la mesa" className={estilos.seccion} role="status">
+    // `aria-atomic` sólo en el renglón de cada ronda: al cambiar se lee «Ronda 1: Servida», no todo lo pedido.
+    <section aria-label="Las rondas de la mesa" className={estilos.seccion} role="status" aria-atomic="false">
       <ul className={estilos.rondas}>
         {comandas.map((c) => (
           <li key={c.id} className={estilos.ronda} data-estado={c.estado}>
@@ -453,7 +520,7 @@ function EstadoRonda({
                 }
               />
             </span>
-            <span>
+            <span aria-atomic="true">
               Ronda {c.secuencia}:{" "}
               <Rebota como="strong" valor={c.estado}>
                 {etiquetaDeComanda(c.estado)}
@@ -461,10 +528,46 @@ function EstadoRonda({
             </span>
             {/* «En preparación»: brillo indeterminado. Sin porcentaje: no hay dato de avance real. */}
             {c.estado === "atendida" && <span className={estilos.preparando} aria-hidden="true" />}
+            <LoPedido ronda={c.secuencia} partidas={mias.filter((p) => p.ronda === c.secuencia)} />
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Lo que pedí en una ronda (AC-12.7): cantidad, nombre, precio y lo que suma. Lo cancelado se dice y no suma; sin partidas
+ * (no pedí, o aún no se leen) no se pinta nada, tampoco un $0. Los importes son los del servidor, en centavos.
+ */
+function LoPedido({ ronda, partidas }: { ronda: number; partidas: Partida[] }) {
+  if (partidas.length === 0) return null;
+  const vigentes = partidas.filter((p) => p.estado === "vigente");
+  const suma = vigentes.reduce((t, p) => t + p.subtotal_centavos, 0);
+  return (
+    <ul className={estilos.pedido} aria-label={`Lo que pediste en la ronda ${ronda}`}>
+      {partidas.map((p) => (
+        // Lo cancelado, tachado y en gris como en «Mi cuenta».
+        <li key={p.item_id} className={p.estado === "vigente" ? estilos.itemFila : `${estilos.itemFila} ${estilos.cancelada}`}>
+          <span className={estilos.pedidoNombre}>
+            {p.cantidad} × {p.nombre}
+            {p.estado !== "vigente" && (
+              <>
+                {" "}
+                <span className={estilos.nota}>(cancelado por el personal)</span>
+              </>
+            )}
+          </span>
+          <span className={estilos.pedidoImporte}>{p.estado === "vigente" ? pesos(p.subtotal_centavos / 100) : "no se cobra"}</span>
+        </li>
+      ))}
+      {vigentes.length > 0 && (
+        <li className={estilos.itemFila}>
+          <span className={estilos.pedidoNombre}>Lo tuyo</span>
+          <strong className={estilos.pedidoImporte}>{pesos(suma / 100)}</strong>
+        </li>
+      )}
+    </ul>
   );
 }
 

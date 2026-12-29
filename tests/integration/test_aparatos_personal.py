@@ -438,6 +438,30 @@ async def test_el_aparato_pide_un_codigo_y_pasa_solo_a_la_lista_de_nombres(
     _ = marisol
 
 
+@pytest.mark.ac("AC-41.2")
+async def test_si_no_se_puede_armar_la_respuesta_el_codigo_queda_sin_aprobar(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si no, el dueño lee un error con el aparato ya autorizado, y al repetir, que el código no sirve."""
+
+    async def no_se_puede(*_: Any) -> Any:
+        raise ErrorCarta("SERVICIO_OCUPADO", "Ocupado.", 503)
+
+    dueno = await _dueno(sesion, restaurante)
+    pedido, espera = await _pedir_codigo(cliente, restaurante.slug)
+    codigo = pedido.json()["codigo"]
+    with monkeypatch.context() as roto:
+        roto.setattr(aparatos, "_vistas", no_se_puede)
+        fallida = await _aprobar(cliente, restaurante, dueno, codigo, "Barra")
+    assert fallida.status_code == 503, fallida.text
+    assert (await _consultar(cliente, espera)).json()["estado"] == "pendiente"
+    otra_vez = await _aprobar(cliente, restaurante, dueno, codigo, "Barra")
+    assert otra_vez.status_code == 201, otra_vez.text
+
+
 @pytest.mark.ac("AC-41.7")
 async def test_un_codigo_vencido_usado_o_ajeno_da_el_mismo_rechazo(
     cliente: AsyncClient,

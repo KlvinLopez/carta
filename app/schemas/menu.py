@@ -20,7 +20,14 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated, Any, ClassVar
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from app.db.models import TipoImagen
 from app.schemas.comun import (
@@ -32,6 +39,8 @@ from app.schemas.comun import (
     Nombre100,
     Nombre200,
     Precio,
+    limpiar_texto,
+    tope_crudo,
 )
 
 # ---------------------------------------------------------------------------
@@ -46,6 +55,14 @@ class CategoriaRespuesta(Esquema):
     activa: bool
 
 
+class NoLoLlevaRespuesta(Esquema):
+    """Lo que el dueño contestó «No lo lleva» (Spec 009, regla 8). Sin cotas: la lectura no rechaza lo que
+    ya se guardó."""
+
+    alergeno: str = Field(examples=["huevo"])
+    trozo: str = Field(examples=["mayonesa de chile pasilla"])
+
+
 class PlatilloRespuesta(Esquema):
     """Platillo con su imagen resuelta (foto → ilustración por categoría, 02 §8)."""
 
@@ -53,6 +70,7 @@ class PlatilloRespuesta(Esquema):
     categoria_id: UUID | None = None
     nombre: str
     descripcion: str | None = None
+    que_lleva: str | None = None
     precio: Precio
     imagen_tipo: TipoImagen
     foto_thumb_url: str | None = None
@@ -60,6 +78,8 @@ class PlatilloRespuesta(Esquema):
     ilustracion_clave: str | None = None
     alergenos: list[str]
     etiquetas: list[str]
+    # Opcional en el contrato: tras una marcha atrás el servidor no la manda y el panel sigue abierto.
+    no_lo_lleva: list[NoLoLlevaRespuesta] = Field(default_factory=list)
     calorias: int | None = None
     nivel_picante: int = Field(ge=0, le=5)
     destacado: bool
@@ -134,6 +154,14 @@ PrecioEntrada = Annotated[
 Descripcion = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=1000), SIN_CONTROL_SALVO_SALTOS
 ]
+# «¿Qué lleva?» (Spec 009): vacío es nulo, que es «no lo dijo» (`ck_platillo_que_lleva`).
+QueLleva = Annotated[
+    Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=300), SIN_CONTROL_SALVO_SALTOS
+    ]
+    | None,
+    AfterValidator(lambda texto: texto or None),
+]
 # Clave de alérgeno o etiqueta (`"lacteos"`, `"vegetariano"`), como en la importación.
 ClaveMenu = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), SIN_CONTROL
@@ -149,6 +177,37 @@ def _sin_claves_repetidas(claves: list[str]) -> list[str]:
 
 # Las repetidas se quitan en el modelo, después de recortar cada clave.
 Claves = Annotated[list[ClaveMenu], Field(max_length=MAX_CLAVES)]
+
+# Un pedazo del nombre o de la descripción. Se limpia en vez de rechazarse: si el texto del que salió se
+# acepta, su trozo también. Lo que cambie la limpieza no vuelve a preguntar: el panel compara palabras
+# (`frontend/src/admin/menu/loEscrito.ts`).
+Trozo = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
+    # Al final: envuelven las restricciones y corren antes que ellas, de abajo arriba.
+    BeforeValidator(limpiar_texto),
+    tope_crudo(1000),
+]
+# De sobra: la misma palabra en el mismo trozo cuenta una vez, y entre el nombre, la descripción y «¿Qué
+# lleva?» caben 1500 letras. Harían falta trescientos trozos distintos de menos de cinco. Lo que no quepa, el
+# panel lo vuelve a preguntar.
+MAX_NO_LO_LLEVA = 300
+
+
+class NoLoLleva(Entrada):
+    """El dueño dijo que ese platillo no lleva `alergeno` aunque lo nombre `trozo` (Spec 009, regla 8)."""
+
+    alergeno: ClaveMenu
+    trozo: Trozo
+
+
+def _sin_respuestas_repetidas(respuestas: list[NoLoLleva]) -> list[NoLoLleva]:
+    return list({(r.alergeno, r.trozo): r for r in respuestas}.values())
+
+
+Respuestas = Annotated[
+    list[NoLoLleva], Field(max_length=MAX_NO_LO_LLEVA), AfterValidator(_sin_respuestas_repetidas)
+]
 # `ck_platillo_nivel_picante`; estricto: `"3"` o `true` son 422, no 3 o 1 (B6).
 NivelPicante = Annotated[int, Field(ge=0, le=5, strict=True)]
 Calorias = Annotated[int, Field(ge=0, le=100_000)]  # cabe en `INTEGER`
@@ -200,9 +259,11 @@ class PlatilloCrear(Entrada):
     categoria_id: UUID | None = None
     nombre: Nombre200
     descripcion: Descripcion | None = None
+    que_lleva: QueLleva = None
     precio: PrecioEntrada
     alergenos: Claves = Field(default_factory=list)
     etiquetas: Claves = Field(default_factory=list)
+    no_lo_lleva: Respuestas = Field(default_factory=list)
     calorias: Calorias | None = None
     nivel_picante: NivelPicante = 0
     destacado: StrictBool = False
@@ -226,6 +287,7 @@ class PlatilloCambios(SinNulosEnCambios):
             "precio",
             "alergenos",
             "etiquetas",
+            "no_lo_lleva",
             "nivel_picante",
             "destacado",
             "disponible",
@@ -236,9 +298,13 @@ class PlatilloCambios(SinNulosEnCambios):
     categoria_id: UUID | None = None
     nombre: Nombre200 | None = None
     descripcion: Descripcion | None = None
+    # Presente, se guarda; `null` o vacío lo borra. Un panel de antes no lo manda, y entonces no se toca.
+    que_lleva: QueLleva = None
     precio: PrecioEntrada | None = None
     alergenos: Claves | None = None
     etiquetas: Claves | None = None
+    # Sin el campo no se tocan: un panel de antes, abierto todo el día, no lo manda (ADR-016).
+    no_lo_lleva: Respuestas | None = None
     calorias: Calorias | None = None
     nivel_picante: NivelPicante | None = None
     destacado: StrictBool | None = None

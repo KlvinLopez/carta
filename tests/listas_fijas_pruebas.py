@@ -329,6 +329,10 @@ FUERA_DE_LA_MESA: dict[tuple[str, str, str, str], tuple[int, str]] = {
     ("correo_comprobado", "_es_dueno", "OperadorRestaurante.rol", "IN"): (1, _CORREO),
     ("correo_comprobado", "_por_atender", "OperadorRestaurante.rol", "IN"): (1, _CORREO),
     ("correo_comprobado", "_apartar_otro_telefono", "OperadorRestaurante.rol", "IN"): (1, _CORREO),
+    ("derechos", "_sus_restaurantes", "otro.c.rol", "IN"): (
+        1,
+        "el comando que quita los datos de una persona (T-4.108): lo corre alguien a mano",
+    ),
     ("importaciones", "contar_en_curso", "ImportacionMenu.estado", "IN"): (1, _IMPORTACION),
     ("importaciones", "_en_la_ventana", "ImportacionMenu.estado", "IN"): (1, _IMPORTACION),
     ("importaciones", "exigir_cuota_del_dia", "ImportacionMenu.estado", "IN"): (1, _IMPORTACION),

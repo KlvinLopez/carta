@@ -1,7 +1,7 @@
 import { memo, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { Chip } from '../../compartido/componentes';
-import { etiquetaLegible } from '../alta/borrador';
+import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Interruptor } from './Interruptor';
 import c from './Menu.module.css';
 import { Miniatura } from './Miniatura';
@@ -19,17 +19,23 @@ const MAX_ALERGENOS = 3;
 
 /**
  * Una fila del menú. Está memoizada: con 400 platillos, tocar un interruptor sólo repinta su fila
- * (las acciones llegan estables y `ocupado`/`arrastrando` son booleanos, no objetos nuevos).
+ * (las acciones llegan estables y `ocupado`/`abriendo`/`noAbrio`/`arrastrando` son booleanos, no objetos nuevos).
  */
 export const FilaPlatillo = memo(function FilaPlatillo({
   platillo,
   ocupado,
+  abriendo,
+  noAbrio,
   reordenable,
   arrastrando,
   acciones,
 }: {
   platillo: Platillo;
   ocupado: boolean;
+  /** Se tocó «Editar» y antes hay que ver cómo quedó: lo último que se mandó no contestó. */
+  abriendo: boolean;
+  /** Y no se pudo ver: la hoja no se abrió. */
+  noAbrio: boolean;
   reordenable: boolean;
   arrastrando: boolean;
   acciones: AccionesFila;
@@ -74,16 +80,26 @@ export const FilaPlatillo = memo(function FilaPlatillo({
             data-cubre=""
             aria-label={`Editar ${nombre}`}
             aria-describedby={`precio-${id} etiquetas-${id}`}
+            aria-busy={abriendo || undefined}
             title={nombre}
-            onClick={() => acciones.alEditar(id)}
+            onClick={(ev) => {
+              // En un iPhone tocar un botón no le da el foco: sin esto se quedaría en el buscador, y la hoja que espera no se abriría.
+              ev.currentTarget.focus({ preventScroll: true });
+              acciones.alEditar(id);
+            }}
           />
           <span className={c.nombre}>{nombre}</span>
           <span id={`precio-${id}`} className={c.precio}>{formatearPrecio(platillo.precio)}</span>
+          {(abriendo || noAbrio) && (
+            <span className={c.abriendo} role="status">
+              {abriendo ? 'Abriendo…' : 'No pudimos abrirlo. Revisa tu conexión y toca otra vez.'}
+            </span>
+          )}
           {(alergenos.length > 0 || !platillo.disponible) && (
             <span id={`etiquetas-${id}`} className={c.etiquetas}>
               {!platillo.disponible && <Chip tono="error">Agotado</Chip>}
               {alergenos.map((a) => (
-                <Chip key={a}>{etiquetaLegible(a)}</Chip>
+                <Chip key={a}>{nombreDeClave(a)}</Chip>
               ))}
               {restantes > 0 && <Chip>+{restantes}</Chip>}
             </span>

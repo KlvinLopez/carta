@@ -397,6 +397,12 @@ class CategoriaMenu(Base):
     )
 
 
+# Lo que queda en `pin_hash` al quitar los datos de alguien (T-4.108): pasa el CHECK de INV-7 y no es un
+# hash de nada. Ningún PIN lo produce, así que además dice, sin que nadie lo pueda escribir desde el
+# panel, que esa fila ya no es de nadie.
+SIN_PIN = "$argon2id$sin-pin"
+
+
 class PersonalRestaurante(Base):
     """Mesero o capitán; entra con PIN. El PIN nunca se guarda en claro (regla dura 11)."""
 
@@ -428,6 +434,11 @@ class PersonalRestaurante(Base):
 
     restaurante: Mapped[Restaurante] = relationship(back_populates="personal")
 
+    @property
+    def datos_quitados(self) -> bool:
+        """La fila firma lo que hizo alguien que pidió que se quitara su nombre: no la usa nadie más."""
+        return self.pin_hash == SIN_PIN
+
     __table_args__ = (
         _unico_con(),
         CheckConstraint("length(btrim(nombre)) > 0", name="ck_personal_nombre"),
@@ -454,6 +465,8 @@ class Platillo(Base):
     categoria_id: Mapped[uuid.UUID | None] = _uuid_nulo()
     nombre: Mapped[str] = mapped_column(String(200), nullable=False)
     descripcion: Mapped[str | None] = mapped_column(Text)
+    # «¿Qué lleva?», con las palabras del dueño (`0025`, Spec 009). Nulo es «no lo dijo»: nunca vacío.
+    que_lleva: Mapped[str | None] = mapped_column(Text)
     precio: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Imagen: foto (recomendada) → ilustración por categoría → generada (v1.1). ADR-011.
     foto_url: Mapped[str | None] = mapped_column(String(500))
@@ -471,6 +484,11 @@ class Platillo(Base):
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     etiquetas: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    # Lo que el dueño contestó «No lo lleva», con el trozo de texto por el que se le preguntó (`0024`,
+    # Spec 009): `[{"alergeno": "huevo", "trozo": "mayonesa"}]`. Sólo del panel: nunca sale en `/p`.
+    no_lo_lleva: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     calorias: Mapped[int | None] = mapped_column(Integer)
@@ -507,6 +525,12 @@ class Platillo(Base):
         CheckConstraint("nivel_picante BETWEEN 0 AND 5", name="ck_platillo_nivel_picante"),
         CheckConstraint("jsonb_typeof(alergenos) = 'array'", name="ck_platillo_alergenos_lista"),
         CheckConstraint("jsonb_typeof(etiquetas) = 'array'", name="ck_platillo_etiquetas_lista"),
+        CheckConstraint(
+            "jsonb_typeof(no_lo_lleva) = 'array'", name="ck_platillo_no_lo_lleva_lista"
+        ),
+        CheckConstraint(
+            r"char_length(que_lleva) <= 300 AND que_lleva ~ '\S'", name="ck_platillo_que_lleva"
+        ),
         Index("idx_platillo_restaurante", "restaurante_id"),
         Index("idx_platillo_no_disponible_por", "no_disponible_por"),
         Index("idx_platillo_categoria_orden", "categoria_id", "orden"),
@@ -1017,7 +1041,7 @@ class ItemOrden(Base):
     precio_unitario: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Costuras de la Spec 001 §7 (0004): quién lo pidió, de dónde vino y «cancelado por el
-    # personal» (INV-3 ajustada: es el único cambio que admite un ítem confirmado).
+    # personal». INV-3 admite dos cambios en un ítem confirmado: ése y vaciar `notas` (ADR-026).
     pedido_por_miembro_id: Mapped[uuid.UUID | None] = _fk_uuid(
         "miembro_sesion.id", ondelete="SET NULL", nullable=True
     )
@@ -1058,6 +1082,8 @@ class ItemOrden(Base):
         Index("idx_item_pedido_por", "pedido_por_miembro_id"),
         Index("idx_item_cancelado_por_personal", "cancelado_por_personal_id"),
         Index("idx_item_cancelado_por_usuario", "cancelado_por_usuario_id"),
+        # Sólo los que tienen nota: los recorre el paso que las vacía a los 30 días (T-4.108, `0027`).
+        Index("idx_item_con_nota", "orden_id", postgresql_where=text("notas IS NOT NULL")),
     )
 
 

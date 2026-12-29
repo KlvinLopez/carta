@@ -37,11 +37,20 @@
  *   j. (T-4.36) quien sólo escaneó, sin unirse, corta la red y recarga: ve el menú de la copia en /m/<código>, /menu y
  *      /platillo/<id>, y sólo por esa mesa; nada de lo que guarda el teléfono lleva el código. El primer menú va demorado
  *      2.5 s, para que el worker tome la página antes de que llegue: así la copia no puede depender del turno de 25 s.
+ *   l. (T-4.82) el mole de la semilla dice «Algo de lo que lleva: … No es todo.» encima de «Contiene», igual con red que
+ *      sin ella con la copia guardada, y un platillo sin el dato no lo menciona.
  *   t. (T-4.104, AC-42.6) con el teclado del teléfono abierto, en «Unirme» se ven enteras las seis casillas y «Entrar a
  *      la mesa», con la frase de error y sin ella, y el botón entra al primer toque aunque el teclado baje antes del
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   l. (T-4.106) un teléfono sin copia del menú abre su mesa con la API cortada y ve «Sin conexión»; la red vuelve sin que
+ *      el navegador mande `online` y, sin tocar nada, aparece la mesa: en el primer escaneo, con «Unirme» y sin sentar a
+ *      nadie; a quien ya estaba, la suya (reanuda, no se une de nuevo).
+ *   n. (T-4.123, AC-42.1) con mala red, el menú se vuelve a pedir a tiempo: con la petición del menú colgada y el worker al
+ *      mando, sale la copia a los ~4 s, el worker cancela la suya a los ~12 s y la siguiente llega al servidor sin quedar
+ *      detrás de ella; un menú que llega a medias no pisa la copia ni deja un rechazo sin atender en el worker; el que
+ *      llega a los 6 s sigue actualizando la copia; y un `online` con la petición en camino, que luego falla, la repite ya.
  *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
  *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
@@ -50,6 +59,9 @@
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
  *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
  *      Y si la ventana se mueve con un campo de la hoja enfocado (iOS lo hace solo), al cerrar vuelve a donde estaba.
+ *   o. (T-4.109, AC-48.8 y AC-48.9) «Contar cómo uso el menú»: apagado antes de unirse desde el pie del menú, no sale
+ *      ninguna petición a /p/eventos, ni al unirse, ni al ocultarse la página, ni en la visita siguiente; encendido, sí
+ *      sale (el control).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -69,7 +81,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 120;
+const PASOS = 146;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -104,10 +116,11 @@ const contestar503 = (res) => {
 
 /** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
 function proxyEnElFrente() {
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     if (!esElMenu(req.url)) return false;
-    if (estado.menu503) contestar503(res);
+    if (estado.delMenu) estado.delMenu(res, seguir);
+    else if (estado.menu503) contestar503(res);
     else if (estado.demoraMenuMs) setTimeout(seguir, estado.demoraMenuMs);
     else return false;
     return true;
@@ -119,7 +132,7 @@ function proxyEnElFrente() {
 function levantarProxy() {
   if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   const frente = createServer((req, res) => {
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
@@ -136,7 +149,8 @@ function levantarProxy() {
       });
       req.pipe(saliente);
     };
-    if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
+    else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
     else reenviar();
   });
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
@@ -291,7 +305,10 @@ async function deslizarSobreElEsqueleto(contexto, { ruta, barra, dedo }) {
   };
 }
 
-/** m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba. */
+/**
+ * m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba.
+ * El alto de la página se cuenta y no se exige: al desplazarse, WebKit mide otra categoría de abajo y puede encoger.
+ */
 const crecerArriba = (pagina) =>
   pagina.evaluate(async () => {
     const cuadros = () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
@@ -311,6 +328,238 @@ const crecerArriba = (pagina) =>
     return { antes, despues, enVista: antes.top < window.innerHeight };
   });
 
+/** En WebKit de Playwright el corte del worker no siempre cierra la conexión (en la CI, unas veces a los 12 s y otras no). */
+const SIN_CIERRE_EN_WEBKIT = 'en WebKit el corte del worker no siempre cierra la conexión (causa sin saber); que la siguiente no quede detrás y que la copia siga entera sí se comprueba';
+
+/**
+ * Se antepone al `sw.js` de la copia para la medida del punto 5: avisa si al worker le llega que la página soltó la suya.
+ * Va delante porque el `respondWith` de Workbox corta a los oyentes que le siguen.
+ */
+const OYENTE_DE_LA_SENAL = `
+self.addEventListener('fetch', (e) => {
+  if (new URL(e.request.url).pathname !== '/api/v1/p/menu/${SLUG}') return;
+  fetch('/api/v1/p/menu/guion-senal-oida');
+  e.request.signal.addEventListener('abort', () => fetch('/api/v1/p/menu/guion-senal-soltada'));
+});
+`;
+
+/**
+ * ¿Le llega a `event.request.signal`, en este motor, que la página soltó su petición (T-4.123, punto 5)? Con el menú sin
+ * contestar, la página lo pide y lo cancela a los 2 s. Se mide y se dice; no se exige.
+ */
+async function medirLaSenal(navegador, proxy) {
+  const sw = join(servidor.dist, 'sw.js');
+  const original = readFileSync(sw, 'utf8');
+  writeFileSync(sw, OYENTE_DE_LA_SENAL + original);
+  const contexto = await contextoNuevo(navegador);
+  const retenidas = [];
+  try {
+    const p = await contexto.newPage();
+    // Una página de la carta que no pide el menú: la única petición es la de la medida.
+    await p.goto(`${ORIGEN}/staff/${SLUG}`, { waitUntil: 'load' });
+    await esperarA(() => p.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+    const avisos = {};
+    let pedida = 0;
+    proxy.estado.delMenu = (res) => {
+      const [, aviso] = /guion-senal-(\w+)$/.exec(res.req.url) ?? [];
+      if (aviso) {
+        avisos[aviso] ??= Date.now();
+        res.writeHead(204).end();
+      } else {
+        pedida ||= Date.now();
+        retenidas.push(res);
+      }
+    };
+    await p.evaluate((url) => {
+      const control = new AbortController();
+      setTimeout(() => control.abort(), 2000);
+      fetch(url, { signal: control.signal }).catch(() => undefined);
+    }, `/api/v1/p/menu/${SLUG}`);
+    await espera(6000);
+    const resultado = !avisos.oida || !pedida ? 'medida sin valor: el oyente no llegó a correr' : avisos.soltada ? `sí avisó, ${((avisos.soltada - pedida) / 1000).toFixed(1)} s después de salir` : 'no avisó';
+    decir(`  · la página soltó su petición a los 2 s; a \`event.request.signal\` del worker: ${resultado}`);
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+    writeFileSync(sw, original);
+  }
+}
+
+/** Añade cabeceras a lo que la API conteste por `res`. */
+function conCabeceras(res, extra) {
+  const escribir = res.writeHead.bind(res);
+  res.writeHead = (estado, cabeceras) => escribir(estado, { ...cabeceras, ...extra });
+}
+
+/** Paso n (T-4.123): la petición del menú que no contesta, la que llega tarde y el `online` que llega antes que el fallo. */
+async function menuConMalaRed(navegador, proxy, codigo) {
+  decir('n. con mala red, el menú se vuelve a pedir a tiempo');
+  const contexto = await contextoNuevo(navegador);
+  const p = await contexto.newPage();
+  const retenidas = [];
+  try {
+    // Sin `max-age=30`: si no, la caché HTTP del navegador contesta las siguientes y no llegan al servidor.
+    const sinCacheHttp = (res, seguir) => {
+      conCabeceras(res, { 'cache-control': 'no-cache' });
+      seguir();
+    };
+    proxy.estado.delMenu = sinCacheHttp;
+    await p.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+    const hayCopia = await esperarA(async () => (await p.evaluate(() => Boolean(navigator.serviceWorker.controller))) && (await copiaDelMenu(p)), { plazo: 40_000 });
+    comprobar('el service worker está al mando y hay copia del menú', hayCopia);
+    const sueltos = [];
+    if (!WEBKIT) {
+      const [trabajador] = contexto.serviceWorkers();
+      await trabajador.evaluate(() => {
+        self.__sueltos = [];
+        self.addEventListener('unhandledrejection', (e) => self.__sueltos.push(String(e.reason)));
+      });
+      sueltos.push(async () => trabajador.evaluate(() => self.__sueltos));
+    }
+    const aviso = p.getByText(/última copia guardada del menú/);
+    const enLaCopia = () =>
+      p.evaluate(async (url) => {
+        const r = await caches.match(url);
+        return r ? { guion: r.headers.get('x-guion'), categorias: (await r.json()).categorias.length } : null;
+      }, `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+
+    /** La primera petición del menú se queda como diga `colgar`; las demás pasan. Devuelve las horas de llegada y de cierre. */
+    const colgarLaPrimera = (colgar) => {
+      const visto = { llegadas: [], cerradaEn: null };
+      proxy.estado.delMenu = (res, seguir) => {
+        visto.llegadas.push(Date.now());
+        if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
+        retenidas.push(res);
+        res.on('close', () => (visto.cerradaEn = Date.now()));
+        colgar(res);
+      };
+      return visto;
+    };
+    const segundos = (visto, hora) => (hora === null || hora === undefined ? null : Math.round((hora - visto.llegadas[0]) / 100) / 10);
+
+    /**
+     * Contesta con un 404 lo que siga retenido. Cortar la conexión no vale: WebKit repite la petición sin respuesta cuya
+     * conexión se cae, y la repetición se confunde con la del caso siguiente.
+     */
+    const soltar = () =>
+      retenidas.splice(0).forEach((res) => {
+        if (res.headersSent || res.destroyed) res.destroy();
+        else res.writeHead(404, { 'cache-control': 'no-store' }).end();
+      });
+
+    // Sin contestar nunca.
+    let visto = colgarLaPrimera(() => undefined);
+    await p.reload({ waitUntil: 'load' });
+    const conCopia = await aviso.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const copiaEn = visto.llegadas.length ? segundos(visto, Date.now()) : null;
+    // @ac AC-42.1
+    comprobar('con la petición del menú colgada, la copia sale a los ~4 s', conCopia && copiaEn >= 3 && copiaEn <= 7, `${copiaEn} s`);
+    await esperarA(() => visto.llegadas.length > 1 && visto.cerradaEn !== null, { plazo: 45_000 });
+    const cierre = visto.cerradaEn === null ? 'seguía abierta a los 45 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
+    decir(`  · la siguiente llegó a los ${segundos(visto, visto.llegadas[1])} s; la colgada ${cierre}`);
+    if (WEBKIT) saltar('n. el worker cancela la suya (entre 10 y 14 s)', SIN_CIERRE_EN_WEBKIT);
+    // @ac AC-42.1
+    else comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    // @ac AC-42.1
+    comprobar('la siguiente llega al servidor sin quedar detrás de la colgada (antes de 17 s)', segundos(visto, visto.llegadas[1]) !== null && segundos(visto, visto.llegadas[1]) <= 17, `llegó a los ${segundos(visto, visto.llegadas[1])} s`);
+    // @ac AC-42.1
+    comprobar('y el menú vuelve a ser el del servidor', await aviso.waitFor({ state: 'detached', timeout: 20_000 }).then(() => true, () => false));
+
+    // A medias: cabeceras y medio cuerpo, y nada más.
+    visto = colgarLaPrimera((res) => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': 'a-medias' });
+      res.write('{"restaurante":');
+    });
+    await p.reload({ waitUntil: 'load' });
+    await esperarA(() => visto.cerradaEn !== null, { plazo: 25_000 });
+    await espera(1000);
+    const trasMedias = await enLaCopia();
+    // @ac AC-42.1
+    comprobar('un menú a medias no pisa la copia', trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0, JSON.stringify(trasMedias));
+    if (WEBKIT) saltar('n. y el worker lo cancela al plazo de la página (entre 13 y 17 s)', SIN_CIERRE_EN_WEBKIT);
+    // @ac AC-42.1
+    else comprobar('y el worker lo cancela al plazo de la página (entre 13 y 17 s)', segundos(visto, visto.cerradaEn) >= 13 && segundos(visto, visto.cerradaEn) <= 17, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    if (WEBKIT) saltar('n. sin rechazos sin atender en el worker', 'Playwright sólo deja mirar dentro de un service worker en Chromium');
+    else {
+      const sinAtender = await sueltos[0]();
+      comprobar('sin rechazos sin atender en el worker', sinAtender.length === 0, limpio(sinAtender.join(' | ')));
+    }
+
+    // Tarde, pero antes del corte: la copia sale a los 4 s y la respuesta la actualiza. Se suelta antes lo retenido, para
+    // que este caso no dependa de los anteriores: también debe valer con el worker de antes. Se demoran todas.
+    soltar();
+    proxy.estado.delMenu = (res, seguir) => {
+      conCabeceras(res, { 'cache-control': 'no-cache', 'x-guion': 'tarde' });
+      setTimeout(seguir, 6000);
+    };
+    await p.reload({ waitUntil: 'load' });
+    const copiaAntes = await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false);
+    const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
+    // @ac AC-42.1
+    comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
+
+    // Con las cabeceras ya en camino, el cuerpo que tarda no se parte (ronda de T-4.123): el menú de verdad, en dos mitades.
+    const menuDeVerdad = await p.evaluate(async (url) => (await caches.match(url)).text(), `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+    const enDosMitades = (cabecerasEn, finEn, guion) => (res) => {
+      const mitad = Math.floor(menuDeVerdad.length / 2);
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': guion });
+        res.write(menuDeVerdad.slice(0, mitad));
+      }, cabecerasEn);
+      setTimeout(() => res.destroyed || res.end(menuDeVerdad.slice(mitad)), finEn);
+    };
+
+    visto = colgarLaPrimera(enDosMitades(11_000, 13_000, 'lenta'));
+    await p.reload({ waitUntil: 'load' });
+    const lenta = await esperarA(async () => (await enLaCopia())?.guion === 'lenta', { plazo: 20_000 });
+    // @ac AC-42.1
+    comprobar('con copia, una respuesta que empieza a los 11 s y acaba a los 13 la actualiza', lenta, `copia ${JSON.stringify(await enLaCopia())}`);
+
+    await p.evaluate(() => caches.delete('carta-menu-v1'));
+    visto = colgarLaPrimera(enDosMitades(1_000, 13_000, 'sin-copia'));
+    await p.reload({ waitUntil: 'load' });
+    const seVe = await menuDeLaCeiba(p).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    const vistoEn = segundos(visto, Date.now());
+    // @ac AC-42.1
+    comprobar('sin copia, un menú con cabeceras a 1 s que acaba a los 13 se ve, con esa sola petición', seVe && vistoEn <= 16 && visto.llegadas.length === 1, `visto ${seVe} a los ${vistoEn} s con ${visto.llegadas.length} petición(es)`);
+
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+  }
+
+  await medirLaSenal(navegador, proxy);
+
+  // El aviso antes que el fallo, con la red de verdad del navegador y sin worker de por medio.
+  const sinWorker = await contextoNuevo(navegador, 'block');
+  try {
+    const q = await sinWorker.newPage();
+    const llegadas = [];
+    let retenida = null;
+    await q.route('**/api/v1/p/menu/**', (ruta) => {
+      llegadas.push(Date.now());
+      if (llegadas.length === 1) retenida = ruta;
+      else void ruta.continue();
+    });
+    await q.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await esperarA(() => retenida !== null);
+    await q.evaluate(() => void window.dispatchEvent(new Event('online')));
+    await espera(100);
+    const fallo = Date.now();
+    await retenida.abort('failed');
+    await esperarA(() => llegadas.length > 1, { plazo: 12_000 });
+    const tardo = llegadas.length > 1 ? llegadas[1] - fallo : null;
+    // @ac AC-42.1
+    comprobar('con `online` antes del fallo, el menú se vuelve a pedir ya (antes de 2 s)', tardo !== null && tardo <= 2000, `${tardo} ms`);
+    comprobar('y aparece', await menuDeLaCeiba(q).waitFor({ timeout: 10_000 }).then(() => true, () => false));
+  } finally {
+    await sinWorker.close();
+  }
+}
+
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
 async function instalabilidad() {
   const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
@@ -328,6 +577,25 @@ async function instalabilidad() {
     await persistente.close();
     rmSync(perfil, { recursive: true, force: true });
   }
+}
+
+/**
+ * El pie de la carta, al final y quieto. Las categorías de arriba no se pintan hasta que se acercan (`content-visibility`):
+ * unos cuadros después de bajar crecen y empujan el pie (medido en Chromium: 122 px al tercer cuadro). Un toque medido
+ * antes del salto cae en «Unirme a la mesa», que queda donde estaba el botón (T-4.109, rojo en WebKit).
+ */
+async function pieQuieto(pagina) {
+  await pagina.getByRole('button', { name: 'Mis ajustes' }).waitFor({ timeout: 10000 });
+  await pagina.evaluate(async () => {
+    let alto = 0;
+    for (let cuadro = 0, quietos = 0; cuadro < 600 && quietos < 10; cuadro += 1) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((ok) => requestAnimationFrame(ok));
+      quietos = document.documentElement.scrollHeight === alto ? quietos + 1 : 0;
+      alto = document.documentElement.scrollHeight;
+    }
+  });
+  return pagina.getByRole('button', { name: 'Mis ajustes' });
 }
 
 async function main() {
@@ -801,7 +1069,26 @@ async function main() {
     const platillo = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1`).split('|');
     const almacenado = await pm.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
     comprobar('nada de lo que guarda el teléfono lleva el código de la mesa', almacenado.includes('carta:armado:v1') && !almacenado.includes(codigo));
+    // ── l. lo que lleva el mole, con red y sin ella (T-4.82) ──
+    const idDe = (nombre) => servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.nombre = '${nombre}'`);
+    const DEL_MOLE = 'Algo de lo que lleva: almendra, cacahuate, ajonjolí, chocolate. No es todo.';
+    /** Lo que dice el detalle, en orden: el renglón (si hay) y lo que declaró el restaurante. */
+    const loQueDice = async (nombre) => {
+      await pm.goto(`${ORIGEN}/m/${codigo}/platillo/${idDe(nombre)}`, { waitUntil: 'load' }).catch(() => {});
+      await pm.getByRole('heading', { name: nombre, level: 1 }).waitFor({ timeout: 15000 });
+      return pm.locator('article p').evaluateAll((ps) => ps.map((el) => el.textContent.trim()).filter((texto) => /^Algo de lo que|^Contiene|no declaró|No es todo/.test(texto)));
+    };
+    const comoDebe = ([renglon, contiene, ...mas]) => renglon === DEL_MOLE && /^Contiene: .*Cacahuate/.test(contiene ?? '') && mas.length === 0;
+    const moleConRed = await loQueDice('Mole negro de Oaxaca');
+    // @ac AC-47.12 AC-47.13
+    comprobar('l. el mole dice algo de lo que lleva y que no es todo, encima de «Contiene»', comoDebe(moleConRed), JSON.stringify(moleConRed));
+    const sinDato = await loQueDice('Costilla braseada');
+    // @ac AC-47.14
+    comprobar('l. un platillo sin el dato no lo menciona', sinDato.length === 1 && !/lleva|No es todo/.test(sinDato[0]), JSON.stringify(sinDato));
     await cortarRed(soloMira, true);
+    const moleSinRed = await loQueDice('Mole negro de Oaxaca');
+    // @ac AC-47.17
+    comprobar('l. sin red, con la copia guardada, dice lo mismo', comoDebe(moleSinRed), JSON.stringify(moleSinRed));
     const recargar = async (ruta) => {
       await pm.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' }).catch(() => {});
     };
@@ -820,6 +1107,61 @@ async function main() {
     comprobar('otra mesa, sin red, sigue en «Sin conexión»', await aparece(pm.getByRole('heading', { name: 'Sin conexión' })));
     await soloMira.close();
     if (WEBKIT) servidor.frente.estado.cortado = false;
+
+    // ── l. la entrada que no llegó se pide sola (T-4.106, AC-01.1) ───────────
+    decir('l. la entrada no llega y la red vuelve sin avisar: la mesa aparece sola (teléfonos sin copia del menú)');
+    {
+      const mesa = servidor.mesas()[3];
+      // Sin *service worker*: así `page.route` corta lo de la API en los dos motores y `navigator.onLine` sigue en `true`.
+      const contexto = await contextoNuevo(navegador, 'block');
+      await contexto.addInitScript(() => {
+        window.__avisosDeRed = 0;
+        window.addEventListener('online', () => (window.__avisosDeRed += 1));
+      });
+      // Lo que se manda a `entrar` (nunca se imprime): reanudar lleva sólo el código; unirse, además, con qué.
+      const entradas = [];
+      contexto.on('request', (x) => {
+        if (x.url().endsWith('/api/v1/p/sesion/entrar')) entradas.push(Object.keys(JSON.parse(x.postData() ?? '{}')).join());
+      });
+      let cortadas = 0;
+      const cortar = () =>
+        contexto.route('**/api/v1/p/**', (ruta) => {
+          cortadas += 1;
+          return ruta.abort();
+        });
+      const sinConexion = () => p.getByRole('heading', { name: 'Sin conexión' }).waitFor({ timeout: 15000 }).then(() => cortadas > 0, () => false);
+      // El primer reintento es a los 8 s ±20 %: sin tocar la pantalla ni mandar `online`.
+      const sola = async (que) => (await que.waitFor({ timeout: 15000 }).then(() => true, () => false)) && (await p.evaluate(() => window.__avisosDeRed)) === 0;
+      const p = await contexto.newPage();
+
+      await cortar();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+      comprobar('primer escaneo con la API cortada: sale «Sin conexión»', await sinConexion(), `${cortadas} peticiones cortadas`);
+      await contexto.unroute('**/api/v1/p/**');
+      const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+      comprobar('sin tocar nada y sin `online`, aparece la mesa con «Unirme»', await sola(unirme));
+      comprobar('y lo que salió solo no sentó a nadie', entradas.length === 0 && comensalesDe(mesa) === 0, `${entradas.length} entradas, ${comensalesDe(mesa)} comensales`);
+
+      // Ya en la mesa, y sin recuerdo del menú (con él se vería la copia, que es el paso j).
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      // «Mi mesa» sólo existe ya sentado.
+      const miMesa = p.getByRole('button', { name: 'Mi mesa', exact: true });
+      await miMesa.waitFor({ timeout: 20000 });
+      await p.evaluate(() => localStorage.clear());
+      entradas.length = 0;
+      cortadas = 0;
+      await cortar();
+      await p.reload({ waitUntil: 'load' });
+      comprobar('ya en la mesa, recarga con la API cortada: sale «Sin conexión»', await sinConexion(), `${cortadas} peticiones cortadas`);
+      await contexto.unroute('**/api/v1/p/**');
+      comprobar('sin tocar nada y sin `online`, vuelve a su mesa', await sola(miMesa));
+      comprobar(
+        'reanuda: a `entrar` sólo va el código y no se sienta un comensal más',
+        entradas.length > 0 && entradas.every((campos) => campos === 'codigo_mesa') && comensalesDe(mesa) === 1,
+        `${entradas.join(' | ')}; ${comensalesDe(mesa)} comensales`,
+      );
+      await contexto.close();
+    }
 
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');
@@ -955,7 +1297,7 @@ async function main() {
                 // @ac AC-04.3
                 comprobar(
                   anclado,
-                  c.enVista && c.despues.alto - c.antes.alto >= 200 && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
+                  c.enVista && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
                   JSON.stringify(c),
                 );
               }
@@ -980,6 +1322,61 @@ async function main() {
         await contexto.close();
       }
     }
+
+    // ── o. «Contar cómo uso el menú» apagado no manda nada (T-4.109) ───────────
+    decir('o. el conteo de uso: encendido sale al unirse; apagado, nada');
+    for (const encendido of [true, false]) {
+      const contexto = await contextoNuevo(navegador);
+      const conteos = [];
+      contexto.on('request', (r) => {
+        if (new URL(r.url()).pathname === '/api/v1/p/eventos') conteos.push(r.method());
+      });
+      const abrirUnPlatilloYOcultar = async (p) => {
+        await p.locator('#app:not([inert])').waitFor({ timeout: 10000 });
+        await p.locator('[data-platillo]').first().click();
+        await p.waitForURL(/\/platillo\//, { timeout: 10000 });
+        await espera(6000); // pasa el turno de 5 s de la cola
+        await p.evaluate(() => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('pagehide'));
+        });
+        await espera(500);
+      };
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${mesaDos.codigo}`, { waitUntil: 'load' });
+        await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+        if (!encendido) {
+          await (await pieQuieto(p)).click();
+          const hoja = p.getByRole('dialog', { name: 'Mis ajustes' });
+          const interruptor = hoja.getByRole('switch', { name: 'Contar cómo uso el menú' });
+          await interruptor.click();
+          // @ac AC-48.9
+          comprobar('antes de unirse se apaga desde el pie del menú, sin «Salir de la mesa»', (await interruptor.getAttribute('aria-checked')) === 'false' && (await hoja.getByRole('button', { name: 'Salir de la mesa' }).count()) === 0);
+          await hoja.getByRole('button', { name: 'Cerrar mis ajustes' }).click();
+          await hoja.waitFor({ state: 'hidden', timeout: 10000 });
+        }
+        await unirseEnPantalla(p, (await personal.darEntrada(mesaDos.numero)).cifras);
+        await abrirUnPlatilloYOcultar(p);
+        if (encendido) {
+          comprobar('control: encendido, el conteo sí sale a /p/eventos', conteos.length > 0, `${conteos.length} peticiones`);
+        } else {
+          // @ac AC-48.8
+          comprobar('apagado, ninguna petición a /p/eventos: ni lo de antes de unirse, ni lo de después, ni al ocultarse', conteos.length === 0, `${conteos.length} peticiones`);
+          // La visita siguiente (una carga nueva): sigue apagado.
+          await p.goto(`${ORIGEN}/m/${mesaDos.codigo}/menu`, { waitUntil: 'load' });
+          await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+          await abrirUnPlatilloYOcultar(p);
+          // @ac AC-48.8
+          comprobar('en la visita siguiente sigue apagado y tampoco sale nada', conteos.length === 0, `${conteos.length} peticiones`);
+        }
+      } finally {
+        await contexto.close();
+      }
+    }
+
+    await menuConMalaRed(navegador, proxy, codigo);
 
     await pasoF();
   } finally {

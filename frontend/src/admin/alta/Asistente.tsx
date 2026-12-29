@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Boton } from '../../compartido/componentes';
@@ -124,8 +124,9 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
     if (restaurante) guardarRestauranteElegido(restaurante.id);
   }, [restaurante]);
 
-  // Guarda el avance en cada cambio relevante (nunca el PIN: `equipo` sólo lleva id, nombre y rol).
-  useEffect(() => {
+  // Guarda el avance en cada cambio relevante (nunca el PIN: `equipo` sólo lleva id, nombre y rol). Al pintar, no
+  // después (T-4.127): un efecto pendiente volvería a guardar lo que otro acaba de borrar al entrar otra cuenta.
+  useLayoutEffect(() => {
     if (!restaurante || paso === 'restaurante' || hidratacion !== 'lista') return;
     guardarProgreso({ paso, restaurante, importacionId, menuCreado, mesas, equipo });
   }, [paso, restaurante, importacionId, menuCreado, mesas, equipo, hidratacion]);

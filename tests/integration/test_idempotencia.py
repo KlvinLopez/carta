@@ -17,12 +17,13 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core import idempotencia
 from app.db.models import ClaveIdempotencia, Mesa, Platillo
 from app.services import orden
+from app.services.sesion import TrabajoPeriodico
 from tests.comanda_pruebas import (
     MesaReal,
     agregar,
@@ -360,3 +361,33 @@ async def test_con_el_reloj_atras_la_clave_recien_guardada_no_se_recorta(
     assert repetida.headers.get("idempotent-replay") == "true"
     assert repetida.json() == primera.json()
     assert len(await _claves(sesion)) <= idempotencia.MAX_CLAVES_POR_AMBITO + 1
+
+
+@pytest.mark.ac("AC-48.2")
+async def test_lo_vencido_se_va_aunque_nadie_vuelva_a_escribir(
+    motor_pruebas: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo guardado repite las notas para la cocina. Con el restaurante cerrado una semana nadie escribe, y
+    la purga que corre quien escribe no llegaba nunca: la borra el trabajo de fondo."""
+    fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
+    ahora = datetime.now(UTC)
+    de_prueba = ClaveIdempotencia.ambito.like("prueba_de_fondo:%")
+    try:
+        async with fabrica() as s:
+            for n, horas in enumerate((25, 30, 40, 23)):
+                await idempotencia.guardar(
+                    s, f"prueba_de_fondo:{n}", "k", 200, {}, ahora=ahora - timedelta(hours=horas)
+                )
+            await s.commit()
+        # Aunque a este worker todavía no le toque la purga de quien escribe.
+        turno = idempotencia.TurnoDePurga()
+        assert turno.toca() and not turno.toca()
+        monkeypatch.setattr(idempotencia, "purga", turno)
+        await TrabajoPeriodico(fabrica, lote=2).ciclo()
+        async with fabrica() as s:
+            quedan = (await s.scalars(select(ClaveIdempotencia.ambito).where(de_prueba))).all()
+        assert quedan == ["prueba_de_fondo:3"]
+    finally:
+        async with fabrica() as s:
+            await s.execute(delete(ClaveIdempotencia).where(de_prueba))
+            await s.commit()

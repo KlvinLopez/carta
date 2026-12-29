@@ -46,6 +46,10 @@
  * nota-en-la-mesa-varios, nota-antes-de-unirse-uno y nota-antes-de-unirse-varios; falla además si un campo no se describe
  * con la frase, si dos la comparten, o si la frase se corta, se parte o queda encima del campo.
  *
+ * T-4.91 («Dice "sin queso": pregunta»), a 320 y 390 px y con la letra al 100 % y al 200 %: pregunta-menu, pregunta-filtros
+ * (la hoja, con «Alérgenos que evitas»), pregunta-platillo-una, pregunta-platillo-cinco y pregunta-platillo-agotado; más
+ * pregunta-platillo-cinco-bajo (320×568 al 200 %, donde no caben y se recorren). Que quepan lo mide `verificar-textos.mjs`.
+ *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
  * se desborda a lo ancho (también apaisado y al 200 %).
@@ -97,6 +101,7 @@ try {
   import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA } from './mocks/servicioEntradaSimulado';
   import { crearMenuSemilla, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
   import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
+  import { analiticaSimulada } from './mocks/analiticaSimulada';
   import { MemoryRouter, Route, Routes } from 'react-router-dom';
   import { SesionMesa } from './comensal/SesionMesa';
   import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
@@ -111,7 +116,7 @@ try {
   if (p && (p.startsWith('t315-') || p.startsWith('t453-'))) {
     // T-3.15: cuenta, propina, rechazos al entrar y «ya no estás en la mesa».
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
     const rechazo = {
       // T-4.16 (AC-34.1): con y sin puede_cambiarse; el código de la mesa 7 sólo es para «Seguir en la mesa 7».
@@ -145,7 +150,7 @@ try {
   } else if (p && p.startsWith('t424-')) {
     // T-4.24: la llave de la mesa. El servidor simulado va en modo llave: escanear sólo ve la mesa y a la mesa se une con la llave.
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, abierto: modo !== 'viendo-cerrado' });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 12 });
     window.__sim = entrada;
@@ -180,7 +185,7 @@ try {
   } else if (p && p.startsWith('t445-')) {
     // T-4.45: el pase del teléfono es de la mesa 7 y escanea la 8 (o abre el QR de su llave).
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ocupados: modo === 'llena' ? 12 : 2, linea: { modo: 'normal' } });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 4 });
     window.__sim = entrada;
@@ -205,6 +210,28 @@ try {
         </Routes>
       </MemoryRouter>,
     );
+  } else if (p && p.startsWith('t491-')) {
+    // T-4.91: con filtros puestos, lo que hay que preguntar en la tarjeta y al abrir el platillo.
+    const modo = p.slice(5);
+    const menu = crearMenuSemilla();
+    const [primero, segundo, tercero] = menu.categorias.flatMap((c) => c.platillos);
+    const cinco = { nombre: 'Pad thai vegano', descripcion: 'Fideo de arroz, tofu y cacahuate; sin huevo ni salsa de pescado', alergenos: [] };
+    Object.assign(primero, cinco, { disponible: modo !== 'agotado' });
+    Object.assign(segundo, { nombre: 'Pastel de la casa', descripcion: 'Pastel sin huevo ni queso', alergenos: [] });
+    Object.assign(tercero, { nombre: 'Latte', descripcion: 'Leche de almendra +$10', alergenos: [], disponible: true });
+    const alergenos = modo === 'una' ? ['lacteos'] : ['gluten', 'lacteos', 'huevo', 'cacahuate', 'pescado', 'soya'];
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    if (modo === 'fallo') orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED'));
+    const ruta = '/m/' + CODIGO_SEMILLA + (modo === 'menu' ? '/menu' : '/platillo/' + (modo === 'una' ? segundo : primero).id);
+    createRoot(document.getElementById('app')!).render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado({ menu }).servicio} servicioPlatillo={crearServicioPlatilloSimulado({ menu }).servicio} servicioOrden={orden.servicio} almacenFiltros={{ leer: () => ({ alergenos, etiquetas: [] }), guardar: () => undefined }} analitica={analitica} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
   } else if (p && p.startsWith('orden-')) {
     // Mi orden (T-3.5): la mesa completa con el servicio de orden simulado. \`orden-detalle\` = detalle del platillo con el pie fijo;
     // \`orden-hoja\` = la hoja con mi orden y las rondas; \`orden-hoja-12\` = la mesa llena (12 avatares).
@@ -215,7 +242,7 @@ try {
       entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'atendida', creada_en: '2026-11-30T20:15:00Z' }]);
     }
     const ruta = p === 'orden-detalle' ? '/m/' + CODIGO_SEMILLA + '/platillo/' + PLATILLO_A : '/m/' + CODIGO_SEMILLA + '/menu';
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     createRoot(document.getElementById('app')!).render(
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
@@ -229,7 +256,7 @@ try {
     const nombre = { 'platillo-foto': 'Chiles rellenos de queso', 'platillo-ilustracion': 'Churros con chocolate', 'platillo-agotado': 'Pescado a la veracruzana', 'platillo-no-encontrado': 'Mole poblano', 'platillo-cargando': 'Mole poblano' }[p];
     const sim = crearServicioPlatilloSimulado({ ajustes: { [chiles]: { calorias: 420 } }, noExisten: p === 'platillo-no-encontrado' ? [idDe('Mole poblano')] : [] });
     if (p === 'platillo-cargando') sim.retener();
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     createRoot(document.getElementById('app')!).render(
       <PlatilloVista id={idDe(nombre)} servicio={sim.servicio} analitica={analitica} onVolver={() => undefined} />,
     );
@@ -240,7 +267,7 @@ try {
     if (p === 'menu-cargando') menuSim.retener();
     let filtros = { alergenos: [], etiquetas: [] };
     const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     createRoot(document.getElementById('app')!).render(
       <Menu slug="la-ceiba" mesa={p === 'menu-copia' ? null : 7} aviso={{ 'menu-copia': 'copia', 'menu-sin-red': 'sin_conexion' }[p] ?? null} servicio={menuSim.servicio} analitica={analitica} almacen={almacen} onVolver={() => undefined} onAbrir={() => undefined} />,
     );
@@ -456,7 +483,8 @@ try {
     await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
     await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
     await pagina.getByRole('dialog').waitFor();
-    await pagina.getByText(/de 12 listos/).waitFor();
+    // Con una ronda enviada y nada sin enviar ya no sale «N de M listos» (AC-11.6): la mesa se ve por sus avatares.
+    await pagina.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(11).waitFor();
     await pagina.waitForTimeout(500);
     await guardar(`orden-hoja-${ancho}x${alto}`);
     await medir(`orden-hoja ${etiqueta}`);
@@ -497,7 +525,7 @@ try {
     },
     ajustes: async () => {
       await abrirHojaOrden();
-      await pagina.getByRole('button', { name: 'Mis ajustes' }).click();
+      await pagina.getByRole('dialog').getByRole('button', { name: 'Mis ajustes' }).click(); // el menú de debajo tiene el suyo al pie
       await pagina.getByRole('dialog', { name: 'Mis ajustes' }).waitFor();
       await pagina.waitForTimeout(500);
     },
@@ -838,6 +866,41 @@ try {
       if (!modo.endsWith('-menu')) await sinDesbordeEnLaHoja(etiqueta); // en ésas el aviso está sobre el menú
     }
   }
+  await pagina.setViewportSize({ width: 390, height: 844 });
+
+  // ── T-4.91: lo que hay que preguntar, con filtros puestos (AC-47.3 y AC-47.27) ──
+  const ponerLetra = (letra) => pagina.evaluate((pct) => document.documentElement.style.setProperty('font-size', pct + '%', 'important'), letra);
+  const pregunta = async (modo, que, ancho, alto, letra, antes = async () => {}) => {
+    const etiqueta = `pregunta-${que}-${ancho}-${letra}`;
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    await pagina.goto(`${origen}/captura-comensal.html?p=t491-${modo}`);
+    await pagina.getByText(/^Dice "/).first().waitFor();
+    await ponerLetra(letra);
+    await antes();
+    await pagina.waitForTimeout(400);
+    await pagina.screenshot({ path: join(salida, `${etiqueta}.png`) });
+    await medir(etiqueta);
+    await sinDesbordeAncho(etiqueta);
+  };
+  for (const ancho of [320, 390]) {
+    for (const letra of [100, 200]) {
+      await pregunta('menu', 'menu', ancho, 844, letra, () => pagina.getByText(/^Dice "/).first().evaluate((el) => el.closest('[data-platillo]').scrollIntoView({ block: 'start' })));
+      await pregunta('menu', 'filtros', ancho, 844, letra, async () => {
+        await pagina.getByRole('button', { name: /^Filtros/ }).click();
+        await pagina.getByRole('heading', { name: 'Alérgenos que evitas' }).waitFor();
+      });
+      for (const modo of ['una', 'cinco', 'agotado']) await pregunta(modo, `platillo-${modo}`, ancho, 844, letra);
+    }
+  }
+  // Con el teléfono bajo o de lado, y con el aviso de que no se pudo agregar, que va en la misma caja.
+  for (const [ancho, alto, letra] of [[320, 568, 200], [375, 667, 200], [844, 390, 100], [844, 390, 200]]) {
+    await pregunta('cinco', `platillo-cinco-x${alto}`, ancho, alto, letra);
+    await pregunta('fallo', `platillo-fallo-x${alto}`, ancho, alto, letra, async () => {
+      await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+      await pagina.getByRole('alert').waitFor();
+    });
+  }
+  await pregunta('fallo', 'platillo-fallo-x844', 390, 844, 100, () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click());
   await pagina.setViewportSize({ width: 390, height: 844 });
 
   // ── T-4.65: quién lee la nota (AC-10.5), en la mesa y antes de unirse, con uno y con varios platillos ──

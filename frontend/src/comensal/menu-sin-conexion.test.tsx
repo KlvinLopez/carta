@@ -317,12 +317,13 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
   });
 
   /** El primer `ver` se retiene para que el menú pueda fallar `veces` antes (se pide en cuanto la entrada falla). */
-  async function conMenuQueFalla(veces: number, errorDeVer: ReturnType<typeof errorSimulado> | null) {
+  async function conMenuQueFalla(veces: number, errorDeVer: ReturnType<typeof errorSimulado> | null, ruta?: string) {
     const { almacen } = almacenArmadoDePrueba();
     await escanear(almacen);
     let soltar = () => {};
     const m = await visitar({
       almacen,
+      ruta,
       preparar: ({ entrada }) => {
         soltar = entrada.retener('ver');
         if (errorDeVer) entrada.fallarUnaVez('ver', errorDeVer);
@@ -346,6 +347,22 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
     // Y de ahí, a los 16 y a los 32 s.
     await avanzar(25_000);
     expect(m.menu.llamadas).toHaveLength(5);
+  });
+
+  // @ac AC-47.3
+  it('con un platillo ya a la vista, pedir otra vez el menú al recuperarse la mesa no lo desmonta: olvidaría los alérgenos que ya dijo (T-4.91)', async () => {
+    const { m, soltar, fallarMenu } = await conMenuQueFalla(1, errorSimulado(0, 'SIN_RED'), RUTAS[2][1]);
+    fallarMenu();
+    await soltar();
+    const platillo = await seVe(RUTAS[2][1]);
+    const soltarMenu = m.menu.retener();
+    await avanzar(15_000);
+    expect(lecturas(m)).toBe(2); // la mesa ya contestó
+    expect(m.menu.llamadas.length).toBeGreaterThan(1); // y el menú viene en camino
+    expect(platillo).toBeInTheDocument();
+    await act(async () => soltarMenu());
+    await avanzar(0);
+    expect(platillo).toBeInTheDocument();
   });
 
   it('con red y sin haber pasado por la copia, el menú que falló por el servidor se vuelve a pedir solo (T-4.105)', async () => {

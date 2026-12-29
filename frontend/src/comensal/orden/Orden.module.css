@@ -28,7 +28,10 @@
   font: 600 1rem var(--fuente-cuerpo);
   box-shadow: var(--sombra-flotante);
 }
+/* `body` mide 16px fijos: sin un tamaño en `rem`, lo que hereda no crecía con la letra grande (T-4.92). Igual en las demás
+   hojas del comensal. */
 .hoja {
+  font-size: 1rem;
   display: flex;
   flex-direction: column;
   gap: var(--esp-5);
@@ -62,6 +65,9 @@
   gap: var(--esp-2);
 }
 .avatarBoton {
+  display: inline-flex; /* sin esto el renglón empuja al avatar y el anillo sale ovalado con la letra grande */
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0;
@@ -108,6 +114,15 @@
   justify-content: space-between;
   gap: var(--esp-3);
 }
+/* Con la letra grande, el nombre con su precio y la cantidad con «Quitar» no caben en un renglón (T-4.92). */
+@container (max-width: 15rem) {
+  .itemFila {
+    flex-wrap: wrap;
+  }
+  .itemFila > :last-child {
+    margin-left: auto;
+  }
+}
 .itemNombre {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -133,6 +148,7 @@
   background: var(--vino-tenue);
   color: var(--vino);
   font: 600 1.25rem var(--fuente-cuerpo);
+  line-height: 1; /* con la letra grande el renglón era más alto que el botón y «+» caía abajo */
 }
 .pasoBoton:disabled {
   opacity: 0.4;
@@ -162,6 +178,10 @@
   background: var(--superficie);
   font: 400 1rem var(--fuente-cuerpo);
 }
+/* La pista se lee entera también con la letra grande; lo que se escribe sí crece (`cqi` de la hoja, T-4.92). */
+.campo::placeholder {
+  font-size: min(1rem, 5.6cqi);
+}
 .quienLee {
   margin: 0;
   font-size: 0.875rem;
@@ -172,6 +192,14 @@
   justify-content: space-between;
   margin: 0;
   font-size: 1.125rem;
+}
+@container (max-width: 15rem) {
+  .subtotal {
+    flex-wrap: wrap;
+  }
+  .subtotal > :last-child {
+    margin-left: auto;
+  }
 }
 .vacio,
 .estado {
@@ -184,7 +212,8 @@
 .rondas {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-2);
+  /* Más aire entre una ronda y la siguiente que entre su título y lo que se pidió en ella. */
+  gap: var(--esp-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -193,7 +222,45 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-3);
+  gap: var(--esp-1) var(--esp-3);
+}
+/* Lo que pedí en esa ronda (AC-12.7): todo el ancho, debajo de cómo va. */
+.pedido {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  min-width: 0;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* El precio baja de renglón antes que partir una palabra que sí cabe entera; la que no cabe ni sola, se parte. */
+.pedido > li {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.pedidoNombre {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Sólo con la hoja ancha para la letra: con la letra grande el nombre va entero y el precio debajo, como las demás filas. */
+@container (min-width: 15.01rem) {
+  .pedidoNombre {
+    flex: 1 1 min-content;
+  }
+}
+.pedidoImporte {
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* Como en «Mi cuenta». */
+.cancelada {
+  color: var(--carbon-suave);
+  text-decoration: line-through;
+}
+.nota {
+  font-size: 0.875rem;
 }
 /* Brillo indeterminado de «En preparación»: una barra fina cuyo destello cruza de lado a lado con `transform`
    (regla 19). Es una espera, no un control: el bucle está permitido (regla 22). */
@@ -255,6 +322,16 @@
 .llamada.llamada {
   white-space: normal;
   text-align: center;
+}
+/* Con la letra grande: menos relleno en el botón de llamar, y la viñeta junto al primer renglón del platillo de otro. */
+@container (max-width: 15rem) {
+  .llamada.llamada {
+    padding-inline: var(--esp-4);
+    text-wrap: balance;
+  }
+  .consultaPlatillo {
+    vertical-align: top;
+  }
 }
 .soloLectores {
   position: absolute;
@@ -331,11 +408,3 @@
   text-underline-offset: 3px;
 }
 
-.avisoPie {
-  flex-basis: 100%;
-  margin: 0;
-  padding: var(--esp-2) var(--esp-4);
-  border-radius: var(--radio);
-  background: var(--aviso-tenue);
-  color: var(--aviso);
-}

@@ -1,0 +1,121 @@
+/**
+ * Al salir la ronda la hoja «Mi orden» vuelve arriba (T-4.124). Con el teclado abierto, «Confirmar mi orden» queda debajo:
+ * la persona desliza hasta él, y al desaparecer la lista la hoja se quedaba abajo, con «Pedir otra vez» fuera de la vista.
+ * jsdom no mide ni desliza: la prueba pone el desplazamiento a mano, que es lo que hace el dedo.
+ */
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
+import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => vi.useRealTimers());
+
+const comanda = (estado: 'abierta' | 'atendida', n = 1) => ({ id: `00000000-0000-4000-8000-0000000c000${n}`, secuencia: n, estado, creada_en: '2026-11-30T20:15:00Z' });
+
+/** La hoja abierta con un platillo por confirmar. */
+async function conUnPlatillo() {
+  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
+  await mesa.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await screen.findByText('Agregado a tu orden');
+  await mesa.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+  const hoja = await screen.findByRole('dialog');
+  await within(hoja).findByRole('button', { name: 'Confirmar mi orden' });
+  /** Lo que se desliza: el contenido, o la hoja entera cuando queda muy poco a la vista (`data-teclado="bajo"`). */
+  const contenido = hoja.lastElementChild as HTMLElement;
+  return { ...mesa, hoja, contenido };
+}
+
+type Mesa = Awaited<ReturnType<typeof conUnPlatillo>>;
+
+/** La ronda salió: ya no hay orden viva y la mesa trae la comanda. */
+async function saleLaRonda({ orden, entrada, hoja }: Mesa) {
+  orden.cerrarRonda();
+  entrada.fijarComandas([comanda('abierta')]);
+  await within(hoja).findByRole('button', { name: 'Pedir otra vez' });
+}
+
+async function confirmar({ u, hoja }: Mesa) {
+  await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+  await within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+}
+
+describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
+  // @ac AC-29.2
+  it('aunque se hubiera bajado hasta «Confirmar»: «Pedir otra vez» queda a la vista', async () => {
+    const mesa = await conUnPlatillo();
+    mesa.contenido.scrollTop = 357;
+    document.documentElement.scrollTop = 80; // el menú de atrás, donde se dejó
+    await confirmar(mesa);
+    expect(mesa.contenido.scrollTop).toBe(357); // confirmada y esperando a los demás, no se mueve
+    await saleLaRonda(mesa);
+    expect(mesa.contenido.scrollTop).toBe(0);
+    expect(document.documentElement.scrollTop).toBe(80); // detrás de la hoja nada se mueve
+    document.documentElement.scrollTop = 0;
+  });
+
+  // @ac AC-29.2
+  it('también cuando lo deslizado es la hoja entera (muy poco a la vista)', async () => {
+    const mesa = await conUnPlatillo();
+    mesa.hoja.scrollTop = 200;
+    await confirmar(mesa);
+    await saleLaRonda(mesa);
+    expect(mesa.hoja.scrollTop).toBe(0);
+  });
+
+  // @ac AC-29.2
+  it('con el dedo apretado no se mueve nada', async () => {
+    const mesa = await conUnPlatillo();
+    mesa.contenido.scrollTop = 357;
+    await confirmar(mesa);
+    fireEvent.touchStart(mesa.contenido, { touches: [{ identifier: 1 }] });
+    await saleLaRonda(mesa);
+    expect(mesa.contenido.scrollTop).toBe(357);
+    fireEvent.touchEnd(mesa.contenido, { touches: [] });
+    await avanzar(1000);
+    expect(mesa.contenido.scrollTop).toBe(357); // al soltar tampoco: ya está mirando ahí
+  });
+
+  // @ac AC-29.2
+  it('con el dedo ya levantado sí vuelve arriba', async () => {
+    const mesa = await conUnPlatillo();
+    mesa.contenido.scrollTop = 357;
+    await confirmar(mesa);
+    fireEvent.touchStart(mesa.contenido, { touches: [{ identifier: 1 }] });
+    fireEvent.touchCancel(mesa.contenido, { touches: [] });
+    await saleLaRonda(mesa);
+    expect(mesa.contenido.scrollTop).toBe(0);
+  });
+
+  // @ac AC-29.2
+  it('quien desliza después de que salió la ronda se queda donde está', async () => {
+    const mesa = await conUnPlatillo();
+    await confirmar(mesa);
+    await saleLaRonda(mesa);
+    mesa.contenido.scrollTop = 100;
+    mesa.entrada.fijarComandas([comanda('atendida')]);
+    await within(mesa.hoja).findByText('En preparación');
+    expect(mesa.contenido.scrollTop).toBe(100);
+  });
+
+  // @ac AC-29.2
+  it('con «No voy a pedir» no se mueve', async () => {
+    const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(mesa.u);
+    const hoja = await screen.findByRole('dialog');
+    const contenido = hoja.lastElementChild as HTMLElement;
+    await mesa.u.click(await within(hoja).findByRole('button', { name: 'No voy a pedir' }));
+    await within(hoja).findByRole('button', { name: 'Deshacer' });
+    contenido.scrollTop = 50;
+    mesa.orden.cerrarRonda();
+    mesa.entrada.fijarComandas([comanda('abierta')]);
+    await within(hoja).findByRole('button', { name: 'Pedir otra vez' });
+    expect(contenido.scrollTop).toBe(50);
+  });
+});

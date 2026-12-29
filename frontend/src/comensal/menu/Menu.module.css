@@ -10,6 +10,7 @@
 
 .cabecera {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--esp-3);
@@ -30,12 +31,14 @@
 /* ── Búsqueda y filtros ───────────────────────────────────────────────────────────────── */
 .herramientas {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-3);
 }
+/* Con la letra grande no cabe la pista junto a «Filtros»: el botón baja (10rem crece con la letra, T-4.92). */
 .buscador {
   position: relative;
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .campo {
@@ -46,10 +49,14 @@
   border-radius: var(--radio-pildora);
   background: var(--superficie);
   box-shadow: var(--sombra-suave);
-  font-size: 1rem; /* ≥ 16 px: iOS no hace zoom al enfocar */
+  font-size: min(1rem, 7.5vw); /* ≥ 16 px (iOS no hace zoom al enfocar); con la letra grande la pista cabe a 320 px */
   color: var(--carbon);
   -webkit-appearance: none;
   appearance: none;
+}
+/* El hueco de la «×» sólo hace falta cuando hay algo escrito: sin él, la pista cabe a 320 px. */
+.campo:placeholder-shown {
+  padding-right: var(--esp-4);
 }
 .campo::-webkit-search-cancel-button {
   display: none;
@@ -81,6 +88,9 @@
   font-size: 0.9375rem;
   font-weight: 600;
   color: var(--carbon-suave);
+}
+.conteoFrase {
+  font-weight: 400;
 }
 
 /* ── Top 3 y categorías ───────────────────────────────────────────────────────────────── */
@@ -167,14 +177,16 @@
 /* ── Tarjeta del platillo ────────────────────────────────────────────────────────────── */
 .tarjetaPlatillo {
   height: 100%;
+  container-type: inline-size;
 }
 .platillo {
   display: flex;
-  gap: var(--esp-4);
+  flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
   padding: var(--esp-4);
 }
 .platilloDestacado {
-  flex-direction: column;
+  flex-flow: column nowrap;
   gap: var(--esp-3);
   padding: var(--esp-3) var(--esp-3) var(--esp-4);
 }
@@ -184,6 +196,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-1);
+}
+/* Con la letra grande, junto a la foto sólo quedan unos 4rem y los nombres se partían: el texto va debajo, a lo ancho
+   (T-4.92). Con la letra normal la tarjeta mide más de 15rem y no cambia. */
+@container (max-width: 15rem) {
+  .platilloTexto {
+    flex-basis: 100%;
+  }
 }
 .platilloNombre {
   overflow-wrap: anywhere;
@@ -215,8 +234,40 @@
   color: var(--vino);
 }
 .alergenosDelPlatillo {
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
   color: var(--carbon-suave);
+}
+/* «Dice "queso": pregunta»: una por alérgeno filtrado. No es un control: no lleva sombra ni forma de botón. Va bajo la
+   foto, a lo ancho de la tarjeta: junto a ella, a 320 px y con el texto al 200 %, la palabra se partía. */
+.porPreguntar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-2);
+}
+.porPreguntar p {
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Las mismas, en el pie del platillo abierto (T-4.91): su caja es `.avisos` de Platillo.module.css. */
+.enElPie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.enElPie p {
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 /* Agotado: se ve y se lee, pero la foto se apaga y no hay nada que tocar. El texto conserva su contraste. */
@@ -263,6 +314,7 @@
   gap: var(--esp-4);
   padding: var(--esp-8) var(--esp-4);
   text-align: center;
+  container-type: inline-size; /* con la letra grande, el botón parte su rótulo */
 }
 .vacioIlustracion {
   width: 96px;
@@ -303,6 +355,12 @@
 .hojaFiltros .chipFiltro {
   min-height: var(--tactil);
 }
+@container (max-width: 15rem) {
+  .hojaFiltros .chipFiltro {
+    white-space: normal;
+    text-align: center;
+  }
+}
 /* El contenido de la hoja se desplaza y las acciones se quedan al pie: «Ver N platillos» siempre a la vista. */
 .hojaAcciones {
   position: sticky;
@@ -316,6 +374,17 @@
 /* La sombra flotante de un botón dentro de una hoja se recorta contra su borde y dibuja una banda. */
 .hojaAcciones button {
   box-shadow: none;
+}
+/* Lo pegado se queda sobre el relleno de abajo de la hoja: por ahí no asoma lo que pasa por debajo. */
+.hojaAcciones::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: calc(var(--esp-8) + env(safe-area-inset-bottom, 0px));
+  background: var(--crema);
 }
 
 /* ── Esqueleto ────────────────────────────────────────────────────────────────────────── */
@@ -363,4 +432,12 @@
   background: var(--crema-baja);
   color: var(--carbon-suave);
   font-size: 0.9375rem;
+}
+
+.pieDelMenu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-3);
+  padding-top: var(--esp-5);
 }

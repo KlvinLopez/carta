@@ -88,6 +88,28 @@ def test_los_textos_de_la_aplicacion_son_los_de_hoy(seccion: str) -> None:
     assert {c for c in citados if c not in fuentes} == set()
 
 
+def test_con_la_base_en_verde_se_reinicia_la_api_antes_de_restaurar() -> None:
+    """Restaurar cuesta horas y los pedidos de ese rato; un worker que perdió el camino a la base se arregla
+    con un reinicio (T-4.94)."""
+    [renglon] = [
+        r
+        for r in SECCIONES["8.1"].splitlines()
+        if r.startswith("| `/ready` dice `BASE_NO_DISPONIBLE` |")
+    ]
+    pasos = [
+        "**En rojo, detenida o sin disco: 8.2.**",
+        "En verde (**Active**): no restaures",
+        "en **api** → **Deployments**",
+        "**Restart**",
+        "recarga `/ready`",
+        '`"db":"ok"`',
+        "¿Sigue igual? **8.2**",
+    ]
+    donde = [renglon.find(p) for p in pasos]
+    assert -1 not in donde and donde == sorted(donde)
+    assert '"BASE_NO_DISPONIBLE"' in _leer("app/api/salud.py")
+
+
 def test_los_mensajes_de_restaurar_son_los_de_hoy() -> None:
     dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
     filas = re.findall(r"^\s+\| («.+?») \|", SECCIONES["8.6"], flags=re.MULTILINE)
@@ -212,6 +234,69 @@ def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
     ]
     for carpeta, guion in ordenes:
         assert (RAIZ / carpeta / guion).is_file(), guion
+
+
+@pytest.mark.ac("AC-47.15")
+def test_la_carta_de_antes_sale_un_platillo_por_bloque() -> None:
+    """En una tabla, 300 letras de «¿Qué lleva?» la hacen de más de 400 columnas: en la ventana los alérgenos salen
+    cortados a la mitad, y de ahí se vuelven a capturar (T-4.82)."""
+    (orden,) = re.findall(r"psql .*-f carta_de_antes\.sql", SECCIONES["8.6"])
+    assert {"-x", "-A"} <= set(orden.split())
+    assert "pager=off" in orden
+
+
+@pytest.mark.ac("AC-47.15")
+def test_lo_que_hay_que_revisar_de_una_carta_nombra_los_alergenos() -> None:
+    """A quien es alérgico, un platillo que perdió su alérgeno no le avisa de nada, y un «Sin gluten» que se
+    había quitado vuelve con la copia (T-4.82)."""
+    vuelve = ("alérgenos", "etiquetas", "«¿Qué lleva?»")
+    for seccion, renglon, dice in [
+        # La carta impresa puede no traerlos: se miran en la copia.
+        ("8.4", r"^\| Precios, .*$", ("alérgenos y lo demás, en una copia al lado",)),
+        ("8.6", r"^ +Sale su carta.*$", ("alérgenos",)),
+        ("8.8", r"^\| Cambió un precio.*$", vuelve),
+        ("8.8", r"^> 4\. .*$", ("revisen", *vuelve)),
+    ]:
+        (hallado,) = re.findall(renglon, SECCIONES[seccion], re.M)
+        for frase in dice:
+            assert frase in hallado, (seccion, frase)
+
+
+def test_a_quien_interrumpieron_por_un_solo_restaurante_no_se_le_manda_a_cambiar_la_base() -> None:
+    """8.5 y 8.6 siguen en 8.7, que cambia la base de todos: quien iba por uno solo vuelve a 8.4 (T-4.82)."""
+    aviso = GUIA[GUIA.index("**¿Te interrumpieron") : GUIA.index("\n### 8.1 ")]
+    (fila,) = re.findall(
+        r"^> \| \*\*Active\*\* \| La de antes, en los dos \| (.*) \|$", aviso, re.M
+    )
+    uno, todos = fila.split("¿La base no servía")
+    assert "**8.4**" in uno and "**no hagas 8.7**" in uno and "8.5" not in uno and "8.6" not in uno
+    # Los mismos casos que 8.3 manda a 8.4: con la carta mal en casi todos tampoco se cambia la base.
+    assert "**un solo restaurante**, por unos pocos, o sólo estaba mal la carta?" in uno
+    assert "**Sólo está mal la carta, o son pocos restaurantes" in SECCIONES["8.3"]
+    assert "8.5 (desde «Comprueba») u 8.6" in todos
+
+
+def test_una_carta_de_antes_vacia_y_un_error_mandan_a_sitios_distintos() -> None:
+    """Qué contesta la consulta en cada caso lo mide `tests/integration/test_carta_de_antes.py` (T-4.82)."""
+    (renglon,) = re.findall(r"^- \*\*Con una copia de Railway\*\*.*$", SECCIONES["8.4"], re.M)
+    antes, vacia = renglon.split("¿Vacía?")
+    assert antes.rstrip().endswith("¿`does not exist`? 8.12.")
+    assert "levanta otra, más cercana al cambio" in vacia and "8.12" not in vacia
+    # Por R2 es igual: el paso 6 dice cuántos platillos trae cada restaurante.
+    paso = _paso("8.6", 7)
+    assert "si ahí no sale o no tiene platillos, repite 5 a 7 con un archivo más cercano" in paso
+    assert "(¿no hay? Haz el 8 y díselo a la maestra)" in paso  # la puerta no se queda abierta
+    assert "%s platillos" in _leer("scripts/restaurar.sh")
+    (lista,) = re.findall(r"^En GitHub abre ese archivo.*$", SECCIONES["8.8"], re.M)
+    assert "¿`does not exist`? 8.12." in lista
+
+
+@pytest.mark.ac("AC-47.15")
+def test_donde_empieza_cada_platillo_es_la_primera_columna_del_guion() -> None:
+    """Un salto de línea en blanco dentro de «¿Qué lleva?» parece el fin del platillo (T-4.82)."""
+    guion = _leer("deploy/recuperacion/carta_de_antes.sql")
+    (primera,) = re.findall(r'^SELECT .* AS "([^"]+)",$', guion, re.M)
+    assert f"cada platillo empieza en `{primera}|`" in SECCIONES["8.6"]
 
 
 def test_el_ensayo_no_manda_a_tocar_produccion_al_regresar_staging() -> None:

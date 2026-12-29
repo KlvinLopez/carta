@@ -1,5 +1,6 @@
 /* Asistente de alta · teléfono primero (390 px); en escritorio los pasos se centran en una columna ancha. */
 .asistente {
+  container-type: inline-size;
   gap: var(--esp-5);
 }
 
@@ -62,6 +63,17 @@
   margin: 0 auto;
 }
 
+/* La revisión compensa sola lo que entra encima de «Continuar» (`useBotonesFijos`). */
+.revision {
+  overflow-anchor: none;
+}
+
+/* «Ocultar los platillos de Para empezar» no cabe en una línea a 320 px, ni a 390 con el texto grande. */
+.revision button {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .encabezadoPaso {
   display: flex;
   flex-direction: column;
@@ -69,7 +81,7 @@
 }
 
 .tituloPaso {
-  font-size: 1.875rem;
+  font-size: min(1.875rem, 15vw);
   line-height: 1.15;
   color: var(--carbon);
 }
@@ -322,6 +334,7 @@ div.mensajeError {
 }
 
 .chipsBloque {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-2);
@@ -378,6 +391,25 @@ div.mensajeError {
 .agregarChip {
   display: flex;
   gap: var(--esp-2);
+}
+
+.agregarChip .entrada::placeholder {
+  font-size: min(1rem, 9cqi);
+}
+
+/* Campo y «Agregar» no caben lado a lado: con la letra grande, y con la normal en la revisión a 375 px o menos. */
+@container (max-width: 16.5rem) {
+  .agregarChip {
+    flex-direction: column;
+  }
+}
+
+/* En un teléfono de 320 (las consultas de medios miden la letra del navegador, no la de la raíz). */
+@media (max-width: 22rem) {
+  .categoria,
+  .platillo {
+    padding: var(--esp-3);
+  }
 }
 
 .sugerencias {
@@ -657,4 +689,31 @@ div.mensajeError {
 .problemasCategoria {
   font-size: 0.8125rem;
   color: var(--error);
+}
+
+/* ── Lo que falta ver o escoger, encima de «Continuar» (Spec 009) ─────────────────────── */
+.antesDeSeguir,
+.antesDeSeguirPlatillo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+}
+
+.antesDeSeguir:focus {
+  outline: none;
+}
+
+.antesDeSeguirNombre {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+/* Letra grande en un teléfono: nombre y precio, y las dos cuentas del resumen, uno debajo del otro (T-4.90). */
+@container (max-width: 15rem) {
+  .platilloCabecera,
+  .varianteFila,
+  .resumen {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

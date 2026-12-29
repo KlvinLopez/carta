@@ -6,7 +6,8 @@
 
 - **Qué quería (sus palabras):** Ver la carta, pedir una comida que no picara, comer y pagar mi cuenta.
 - **Si lo logró (según él):** Sí. Pedí la costilla braseada con la nota «Sin picante», me la sirvieron, cerré la cuenta con 10 % de propina ($462) y me validaron el pago. Me costó saber qué pica, porque no lo dice. Para pedir tuve que meter el número que me dio el mesero. No entendí «0 de 1 listos» ni «C1», y al cerrar la cuenta no decía cómo pagar.
-- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 1; comandas: servida; llamadas: ninguna; pagos validados, 1; mesa **sin liberar**.
+- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 1; comandas: servida; llamadas: no se leyó; pagos validados, 1; mesa: no se leyó.
+- **Revisado después por quien leyó la corrida:** el 29 de diciembre, en la base de esa corrida: 1 llamada atendida y la mesa liberada.
 - **Acciones:** 32 de 60; dudas que anotó: 4; duró 3 min 15 s.
 - **Consumo del visitante:** 0.13 USD (estimación del CLI, no una factura).
 
@@ -96,6 +97,39 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 <img src="2026-12-29-visitante-comensal-74-anos/08-duda-01.jpg" alt="La carta no dice qué pica" width="260">
 
+## Repetido a mano, sin modelo
+
+Lo mide `pruebas/visitantes/repetir-cuatro.mjs` (teléfono de 390 × 844, Chromium, contra una copia local) sobre el código de `cc09354`, el 2026-12-29. Son guiones: repiten lo que se ve, no lo que una persona entiende.
+
+**Lo que enseña «Mi orden» en cada fase:**
+
+| En la mesa | Fase | Contador | ¿Lo que pidió? | ¿El precio? | Ronda |
+|---|---|---|---|---|---|
+| 1 | armando | 0 de 1 listos | sí | sí | — |
+| 1 | ronda enviada | 0 de 1 listos | no | no | Enviada al mesero |
+| 1 | ronda enviada, tocando el círculo propio | 0 de 1 listos | no | no | Enviada al mesero |
+| 1 | en preparación | 0 de 1 listos | no | no | En preparación |
+| 1 | servida | 0 de 1 listos | no | no | Servida |
+| 2 | armando | 0 de 2 listos | sí | sí | — |
+| 2 | confirmó, falta la otra persona | 1 de 2 listos | sí | sí | — |
+| 2 | ronda enviada | 0 de 2 listos | no | no | Enviada al mesero |
+| 2 | ronda enviada, tocando el círculo propio | 0 de 2 listos | no | no | Enviada al mesero |
+| 2 | en preparación | 0 de 2 listos | no | no | En preparación |
+| 2 | servida | 0 de 2 listos | no | no | Servida |
+
+**La cuenta recién cerrada, a la vista:** «Mi cuenta» · «×» · «Cerraste tu cuenta.» · «Consumo» · «$145.00» · «Propina» · «$14.50» · «Total» · «$159.50» · «Llamar al mesero» · «1» · «×» · «Guacamole de la casa» · «$145.00» · «Cambiar mi propina» · «Puedes cambiarla hasta que tu mesero valide el pago.» · «10» · «%» · «15» · «%» · «20» · «%» · «Sin propina» · «Otra» · «Propina:» · «$14.50» · «Ya pagué».
+
+**¿Algún texto dice cómo o con quién se paga?** no (las palabras que se buscan están en el guion).
+
+**Con la letra del teléfono al 150 %, lo que no crece:**
+
+| Hoja | Textos comparados | No crecen | Cuáles |
+|---|---|---|---|
+| Cerrar mi cuenta | 19 | 7 | «×» · «1» · «Guacamole de la casa» · «Propina:» · «sin elegir» · «Consumo» · «Propina» |
+| Mi cuenta, cerrada | 21 | 8 | «×» · «Consumo» · «$145.00» · «Propina» · «$14.50» · «1» · «Guacamole de la casa» · «Propina:» |
+
+**Picante en la carta de prueba:** de 22 platillos, 0 con nivel y 0 con la etiqueta.
+
 ## Otras cosas del registro
 
 - Entrar a la mesa le tomó cuatro acciones, y la nota para la cocina la encontró sin ayuda.
@@ -119,10 +153,6 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 | Peticiones revisadas / sin revisar / con algo de fuera | 25 / 0 / 0 |
 | Tiempo del visitante / con montar y desmontar | 3 min 15 s / 3 min 25 s |
 | Peso de las capturas guardadas aquí | 141 KB (6) |
-
-## Lo que costarían los otros cuatro (supuesto)
-
-No se han corrido. **Supongo** que cada uno cuesta como éste (0.13 USD) y que, en el peor caso, llega al tope de 60 acciones a 0.0042 USD por acción (0.25 USD). Los cuatro juntos: **unos 0.54 USD, y hasta 1.00 USD si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).
 
 ## Límites de esta corrida
 

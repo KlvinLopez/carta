@@ -147,6 +147,11 @@ log = logging.getLogger("carta.alertas")
 # `pg_try_advisory_lock(bigint)`: una sola clave de este servicio. Las demás (`aparatos`,
 # `importaciones`, la migración) usan `pg_advisory_xact_lock` con otras claves.
 CANDADO_G1 = 4_207_190_001
+# Lo que esa conexión puede callar antes de que la base la corte y suelte el candado (T-4.94). Sin esto, el
+# de un worker que desaparece sin avisar dura ≈ 2 h, y nadie más revisa. Entre dos usos pasa lo que dura una
+# vuelta entera de `TrabajoPeriodico`: con menos, un líder sano lo perdería y la misma comanda sonaría dos
+# veces. La cuenta la hace `test_el_plazo_del_candado_cabe_en_la_vuelta_mas_larga`.
+CANDADO_QUIETO_S = 900.0
 # [supuesto] Una comanda abierta de hace más de esto ya no es una alerta, es un residuo: la sesión se
 # quedó sin cerrar o la comanda sin atender mientras la mesa se cerró, y reenviarla en cada despliegue
 # sería ruido. Es también el movimiento que hace falta para contar una mesa abierta en el resumen (una
@@ -727,7 +732,11 @@ class Vigilante:
                 log.warning("G1: el líder perdió su conexión; se vuelve a elegir")
                 self._cerrar_conexion()
         try:
-            conexion = await self._conectar(self.dsn, timeout=PLAZO_CONEXION_S)
+            conexion = await self._conectar(
+                self.dsn,
+                timeout=PLAZO_CONEXION_S,
+                server_settings={"idle_session_timeout": str(int(CANDADO_QUIETO_S * 1000))},
+            )
         except Exception as error:
             log.warning("G1: no conecta a la base (%s)", type(error).__name__)
             return False

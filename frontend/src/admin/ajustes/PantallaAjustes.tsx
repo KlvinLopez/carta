@@ -26,6 +26,8 @@ import {
   esUrlHttps,
   PARA_QUE_EL_CORREO,
   problemaDelCorreo,
+  problemaDelTelefono,
+  QUIEN_LOS_VE,
   TOPES_AJUSTES,
   type CambiosRestaurante,
   type Correo,
@@ -46,6 +48,23 @@ const avisoDelCorreoGuardado = (original: Restaurante, v: Valores) =>
   sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
     ? 'Por este correo no llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
     : null;
+
+/** Lo mismo con un teléfono guardado antes de T-4.110 que no se puede marcar: se avisa y no bloquea. */
+const sinCambiarElTelefono = (original: Restaurante, v: Valores) => v.telefono.trim() === (original.telefono ?? '').trim();
+const avisoDelTelefonoGuardado = (original: Restaurante, v: Valores) =>
+  sinCambiarElTelefono(original, v) && problemaDelTelefono(v.telefono)
+    ? 'Tus comensales lo leen, pero no pueden tocarlo para llamar. Escribe sólo el número, como 55 1234 5678.'
+    : null;
+
+/** Sin domicilio o sin teléfono el pie del menú queda a medias: se dice cuál falta y por qué (AC-48.12). */
+function loQueFalta(guardado: Restaurante): string | null {
+  const domicilio = !guardado.direccion?.trim();
+  const telefono = !guardado.telefono?.trim();
+  if (domicilio && telefono) return 'Faltan tu domicilio y tu teléfono: sin ellos, tus comensales no ven al pie del menú dónde estás ni cómo llamarte.';
+  if (domicilio) return 'Falta tu domicilio: sin él, tus comensales no ven al pie del menú dónde estás.';
+  if (telefono) return 'Falta tu teléfono: sin él, tus comensales no ven al pie del menú cómo llamarte.';
+  return null;
+}
 
 /** Qué es el correo debajo de su campo: con el correo apagado no se promete respaldo (B31). */
 const ayudaDelCorreo = (puedeMandar: boolean | undefined) =>
@@ -69,6 +88,8 @@ function validar(original: Restaurante, v: Valores): Errores {
   }
   const malCorreo = sinCambiarElCorreo(original, v) ? null : problemaDelCorreo(v.email);
   if (malCorreo) errores.email = malCorreo;
+  const malTelefono = sinCambiarElTelefono(original, v) ? null : problemaDelTelefono(v.telefono);
+  if (malTelefono && !errores.telefono) errores.telefono = malTelefono;
   if (!errores.logo_url && v.logo_url.trim() && !esUrlHttps(v.logo_url.trim())) {
     errores.logo_url = 'El enlace del logo debe empezar con https:// y no llevar usuario ni contraseña.';
   }
@@ -197,9 +218,20 @@ export function PantallaAjustesConServicio({
         <h2 id="titulo-datos" className={c.subtitulo}>
           Tu restaurante
         </h2>
+        {loQueFalta(restaurante) && <p className={c.ayuda}>{loQueFalta(restaurante)}</p>}
         <Campo etiqueta="Nombre" value={v.nombre} readOnly={g.ocupado} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
-        <Campo etiqueta="Dirección" value={v.direccion} readOnly={g.ocupado} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" />
-        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" value={v.telefono} readOnly={g.ocupado} onChange={poner('telefono')} error={errores.telefono} autoComplete="tel" />
+        <Campo etiqueta="Domicilio" value={v.direccion} readOnly={g.ocupado} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" ayuda={QUIEN_LOS_VE} />
+        <Campo
+          etiqueta="Teléfono"
+          type="tel"
+          inputMode="tel"
+          value={v.telefono}
+          readOnly={g.ocupado}
+          onChange={poner('telefono')}
+          error={errores.telefono ?? avisoDelTelefonoGuardado(restaurante, v)}
+          autoComplete="tel"
+          ayuda={QUIEN_LOS_VE}
+        />
         <Campo
           etiqueta="Correo"
           type="email"

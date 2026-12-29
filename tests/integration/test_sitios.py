@@ -29,7 +29,7 @@ from app.core.config import settings
 from app.db.models import Mesa, Platillo, Restaurante
 from app.main import app, create_app
 from tests.cabeceras_pruebas import comprobar_carta, comprobar_panel, poner_firebase
-from tests.dist_pruebas import MARCA_PANEL, PANEL_JS, SW, construir_dist
+from tests.dist_pruebas import INDEX_HTML, MARCA_PANEL, PANEL_JS, PNG, SW, construir_dist
 from tests.llave_pruebas import llave_del_personal
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -124,6 +124,31 @@ async def test_el_panel_sirve_su_pagina_y_su_api(
     assert [r["id"] for r in lista.json()] == [str(restaurante.id)]
     # El filtro no autentica a nadie: sin credencial, el 401 de siempre.
     assert (await directo(PANEL, "GET", f"{A}/restaurantes")).status_code == 401
+
+
+@pytest.mark.ac("AC-49.30")
+async def test_un_chat_baja_la_imagen_de_la_vista_previa_de_la_carta(directo: Pedir) -> None:
+    """Sin cookie ni nada: así la pide el programa que arma la vista previa (T-4.118)."""
+    for metodo, cuerpo in (("GET", PNG), ("HEAD", b"")):
+        respuesta = await directo(CARTA, metodo, "/compartir.png")
+        assert (respuesta.status_code, respuesta.content) == (200, cuerpo)
+        assert respuesta.headers["content-type"] == "image/png"
+        # Con esta cabecera un chat en el navegador no podría enseñarla desde otro origen.
+        assert "cross-origin-resource-policy" not in respuesta.headers
+    assert (await directo(PANEL, "GET", "/compartir.png")).status_code == 404
+
+
+@pytest.mark.ac("AC-49.30")
+async def test_el_enlace_de_una_mesa_entrega_el_mismo_documento_que_la_portada(
+    directo: Pedir, restaurante: Restaurante, mesa: Mesa
+) -> None:
+    """Un chat no corre JavaScript: lo que enseña sale del documento, y el de la mesa no dice
+    de qué restaurante ni de qué mesa es porque es el de siempre."""
+    portada = await directo(CARTA, "GET", "/")
+    de_la_mesa = await directo(CARTA, "GET", f"/m/{mesa.codigo_publico}")
+    assert portada.status_code == de_la_mesa.status_code == 200
+    assert de_la_mesa.content == portada.content == INDEX_HTML.encode()
+    assert restaurante.nombre not in de_la_mesa.text
 
 
 @pytest.mark.ac("AC-43.1")

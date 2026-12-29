@@ -41,6 +41,10 @@
 }
 
 @media (min-width: 1024px) {
+  .soloAngosto {
+    display: none;
+  }
+
   .columnas {
     display: grid;
     grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { Celebracion } from '../compartido/componentes';
-import { iniciarSondeo } from '../compartido/eventos/sondeo';
 import { analiticaDelComensal, type Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
@@ -49,11 +48,6 @@ import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicio
  * un 429 y lo genérico (5xx, un 200 ilegible del portal del wifi) se vuelven a preguntar.
  */
 const CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico'];
-/** El reintento mientras se mira la copia: primero a los 8 s, doblando hasta 60 s, ±20 % (supuestos: que un local no pregunte a la vez). */
-export const REINTENTO_COPIA_MS = 8_000;
-export const REINTENTO_COPIA_MAX_MS = 60_000;
-export const AZAR_DEL_REINTENTO = 0.2;
-
 /** Sin mesa no hay orden donde guardar: se dice por qué en vez de perder el platillo diciendo «Agregado». */
 function porQueNoSeAgrega(clase: ClaseError): string {
   if (clase === 'llena') return 'Esta mesa ya está completa. Pide al mesero que te ayude a sumarte.';
@@ -160,6 +154,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     estado: vista.fase === 'lista' ? vista.estado : null,
     servicio: servicioCuenta,
     activa: cuentaAbierta,
+    ordenALaVista: ordenAbierta,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
@@ -190,38 +185,27 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   }, [sinRespuesta, espejo, almacenArmado, codigo]);
   // Al reintentar `entrar` la vista pasa un instante por «cargando»: la copia sigue a la vista, con su último fallo, hasta
   // que haya respuesta (sin esqueleto ni parpadeo). Una ref basta: sólo se lee al pintar.
-  const copiaActiva = useRef<{ slug: string; clase: ClaseError; reintentarEn: number | null } | null>(null);
-  if (vista.fase === 'error') copiaActiva.current = slugGuardado === null ? null : { slug: slugGuardado, clase: vista.clase, reintentarEn: vista.reintentarEn };
+  const copiaActiva = useRef<{ slug: string; clase: ClaseError } | null>(null);
+  if (vista.fase === 'error') copiaActiva.current = slugGuardado === null ? null : { slug: slugGuardado, clase: vista.clase };
   else if (vista.fase !== 'cargando') copiaActiva.current = null;
   const copia = copiaActiva.current;
   const slugCopia = copia?.slug ?? null;
   // Con la copia a la vista el navegador puede decir que hay red (un fallo suelto, el servidor con problemas) y no llegará
-  // ningún `online`: se vuelve a preguntar solo, porque con red manda el servidor. Con la red caída u oculta, nada. Se
-  // apaga con una respuesta definitiva (la copia deja de estar) o al salir.
+  // ningún `online`: la entrada se sigue pidiendo sola (`useEntrada`, T-4.106), y con la copia también lo genérico.
   const hayCopia = slugCopia !== null;
-  const { reintentar } = entrada;
+  const { ponerCopiaALaVista } = entrada;
   useEffect(() => {
-    if (!hayCopia) return;
-    const sondeo = iniciarSondeo({
-      cada: REINTENTO_COPIA_MS,
-      retrocesoMax: REINTENTO_COPIA_MAX_MS,
-      azar: AZAR_DEL_REINTENTO,
-      primeraLecturaTrasCada: true,
-      // `Retry-After` se respeta, también el del fallo que abrió la copia, sin dejar de espaciar (el 503 pide 2 s).
-      retryAfterComoMinimo: true,
-      pedidoAlEmpezarS: copiaActiva.current?.reintentarEn,
-      leer: async () => {
-        const fallo = navigator.onLine ? await reintentar() : null;
-        return fallo ? { tipo: 'fallo', reintentarEnS: fallo.reintentarEn } : { tipo: 'ok', etag: null };
-      },
-    });
-    return () => sondeo.detener();
-  }, [hayCopia, reintentar]);
+    ponerCopiaALaVista(hayCopia);
+  }, [hayCopia, ponerCopiaALaVista]);
   // Sin mesa pero con menú a la vista: la mesa que se escaneó (AC-42.1) o un rechazo que deja verlo (cerrando su cuenta, llena).
   const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
   const slugDelMenu = vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa;
   // Sólo quien ya es comensal manda su analítica; lo de quien mira espera a que se una (T-4.69).
   const enLaMesa = vista.fase === 'lista';
+  // «Mis ajustes» se abre en la mesa o desde el pie del menú (AC-48.9). Si las dos cosas dejan de estar (salió, la mesa
+  // se cerró), la hoja no vuelve sola después.
+  const hayAjustes = enLaMesa || slugSinMesa !== null;
+  if (ajustesAbiertos && !hayAjustes) setAjustesAbiertos(false);
   useEffect(() => {
     (analitica ?? analiticaDelComensal()).situar(slugDelMenu, enLaMesa);
   }, [analitica, slugDelMenu, enLaMesa]);
@@ -499,6 +483,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
               mesa={vista.fase === 'lista' ? vista.sesion.mesa.numero : vista.fase === 'viendo' ? vista.mesa.mesa_numero : null}
               aviso={avisoMenu}
               onAbrir={abrirPlatillo}
+              onAjustes={() => setAjustesAbiertos(true)}
               onVolver={vista.fase === 'lista' ? () => navigate(base) : undefined}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
@@ -566,6 +551,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         onCerrar={cerrarHojaOrden}
         controlador={orden}
         estado={vista.estado}
+        partidas={cuenta.partidasAlDia}
         enfocarNota={enfocarNota}
         enLaMesa={enLaMesaDeLaOrden}
         onAbrirPlatillo={(id) => {
@@ -609,9 +595,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
             setAjustesAbiertos(true);
           }}
         />
-        <HojaAjustes abierta={ajustesAbiertos} onCerrar={() => setAjustesAbiertos(false)} almacenPropina={almacenPropina} onSalir={entrada.salir} />
       </>
     )}
+    <HojaAjustes
+      abierta={ajustesAbiertos && hayAjustes}
+      onCerrar={() => setAjustesAbiertos(false)}
+      almacenPropina={almacenPropina}
+      analitica={analitica ?? analiticaDelComensal()}
+      onSalir={enLaMesa ? entrada.salir : null}
+    />
     </>
   );
 }
@@ -652,6 +644,7 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * comparten estado. «Volver» regresa en el historial si se llegó desde el menú; con un enlace directo
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
+ * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta: olvidaría los alérgenos que ya dijo.
  */
 function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
@@ -669,7 +662,10 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
     }
     return null;
   }, [estadoMenu, id]);
-  if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
+  // De esta apertura, no de la ruta: el siguiente platillo sí espera al menú.
+  const [pintada, setPintada] = useState<string | null>(null);
+  const alPintar = useCallback(() => setPintada(ubicacion.key), [ubicacion.key]);
+  if (estadoMenu.fase === 'cargando' && pintada !== ubicacion.key) return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
 }

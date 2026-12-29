@@ -10,7 +10,8 @@
 //    (`/m/<código>` es una credencial: ninguna clave de Cache Storage la contiene).
 //  - `/assets/` y `/fonts/` con hash: caché primero, al usarse (así los trozos de /admin no se bajan solos).
 //  - `GET /api/v1/p/menu/{slug}`: red primero con plazo corto y, si falla, la última copia (con la
-//    cabecera `X-Carta-Copia` para que la pantalla lo diga). Es lo ÚNICO de la API que se guarda.
+//    cabecera `X-Carta-Copia` para que la pantalla lo diga). Es lo ÚNICO de la API que se guarda. Su petición se cancela
+//    a los `MENU_CORTE_RED_MS` si no llegaron cabeceras, y con ellas al plazo de la página.
 //  - Todo lo demás (`/api` restante, otros orígenes, POST…) pasa a la red sin tocar.
 //
 // Actualización: sin `skipWaiting`. Una versión nueva se instala y espera a que ninguna pestaña dependa de la
@@ -30,10 +31,12 @@ import {
   CACHE_ESTATICOS,
   CACHE_MENU,
   ESTATICOS_MAX_ENTRADAS,
+  MENU_CORTE_RED_MS,
   MENU_MAX_EDAD_S,
   MENU_MAX_ENTRADAS,
   MENU_PLAZO_RED_S,
   NAVEGACION_PLAZO_MS,
+  PLAZO_PAGINA_MS,
   RUTAS_SPA,
   esFalloDeServidor,
   esGuardable,
@@ -86,9 +89,46 @@ registerRoute(
   }),
 );
 
+/**
+ * La petición del menú lleva su propio plazo (T-4.123): la página suelta la suya a los 15 s, pero Chromium no se lo
+ * avisa al worker, y mientras aquí siga viva retiene la siguiente a la misma dirección. Va en dos tramos: sin cabeceras
+ * se cancela a los `MENU_CORTE_RED_MS`; con ellas el cuerpo ya viene en camino y no se parte: se deja hasta el plazo de
+ * la página, contado desde que salió, para que uno colgado tampoco quede abierto sin fin. Con un reloj y no con `AbortSignal.timeout`, que no tienen los Safari de iOS 15; vencer sobre
+ * una respuesta ya leída no hace nada. `state` es el que Workbox guarda por petición.
+ */
+const corteDeRed: WorkboxPlugin = {
+  requestWillFetch: async ({ request, state }) => {
+    const corte = new AbortController();
+    const cortar = () => corte.abort();
+    Object.assign(state!, { cortar, salida: performance.now(), reloj: setTimeout(cortar, MENU_CORTE_RED_MS), conCabeceras: false });
+    request.signal.addEventListener('abort', cortar);
+    if (request.signal.aborted) cortar();
+    return new Request(request, { signal: corte.signal });
+  },
+  fetchDidSucceed: async ({ response, state }) => {
+    clearTimeout(state!.reloj);
+    state!.reloj = setTimeout(state!.cortar, PLAZO_PAGINA_MS - (performance.now() - state!.salida));
+    state!.conCabeceras = true;
+    return response;
+  },
+  // Workbox llama aquí también cuando otro gancho rechaza una respuesta que llegó (un 5xx): su cuerpo conserva el plazo.
+  fetchDidFail: async ({ state }) => {
+    if (!state!.conCabeceras) clearTimeout(state!.reloj);
+  },
+};
+
 /** Guarda sólo lo que `esGuardable` admite, con una clave sin query (el slug basta). */
 const soloMenuGuardable: WorkboxPlugin = {
-  cacheWillUpdate: async ({ response }) => (esGuardable(response) ? response : null),
+  cacheWillUpdate: async ({ response }) => {
+    if (!esGuardable(response)) return null;
+    // Sólo un cuerpo entero: si el corte (o la red) lo partió, `cache.put` rechaza y Workbox deja ese rechazo sin atender.
+    try {
+      await response.clone().arrayBuffer();
+    } catch {
+      return null;
+    }
+    return response;
+  },
   cacheKeyWillBeUsed: async ({ request }) => {
     const url = new URL(request.url);
     return new Request(url.origin + url.pathname);
@@ -133,6 +173,7 @@ registerRoute(
     cacheName: CACHE_MENU,
     networkTimeoutSeconds: MENU_PLAZO_RED_S,
     plugins: [
+      corteDeRed,
       soloMenuGuardable,
       fallosDelServidor,
       new ExpirationPlugin({ maxEntries: MENU_MAX_ENTRADAS, maxAgeSeconds: MENU_MAX_EDAD_S, purgeOnQuotaError: true }),

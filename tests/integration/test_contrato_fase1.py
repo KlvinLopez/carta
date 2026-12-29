@@ -543,6 +543,7 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "imagen_tipo",
             "foto_thumb_url",
@@ -550,6 +551,7 @@ CAMPOS = {
             "ilustracion_clave",
             "alergenos",
             "etiquetas",
+            "no_lo_lleva",
             "calorias",
             "nivel_picante",
             "destacado",
@@ -581,7 +583,7 @@ CAMPOS = {
         {"id", "numero", "codigo_publico", "url_publica", "capacidad", "activa"},
     ),
     "PersonalRespuesta": (
-        {"id", "nombre", "rol", "activo", "ultimo_acceso_en", "creado_en"},
+        {"id", "nombre", "rol", "activo", "ultimo_acceso_en", "creado_en", "datos_quitados"},
         {"id", "nombre", "rol", "activo", "creado_en"},
     ),
     "CategoriaRespuesta": (
@@ -646,9 +648,11 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "alergenos",
             "etiquetas",
+            "no_lo_lleva",
             "calorias",
             "nivel_picante",
             "destacado",
@@ -661,9 +665,11 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "alergenos",
             "etiquetas",
+            "no_lo_lleva",
             "calorias",
             "nivel_picante",
             "destacado",

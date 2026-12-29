@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -132,6 +133,32 @@ def _no_reservado(slug: str) -> str:
     return slug
 
 
+# Qué teléfono se puede marcar (T-4.110, AC-48.11): cifras, con un «+» al principio y los
+# separadores de siempre. Sin letras ni extensión, que `tel:` no sabe marcar. La misma regla vive
+# en `frontend/src/compartido/telefono.ts`; las atan los casos de `tests/fixtures/telefonos.json`.
+_COMO_SE_ESCRIBE_UN_TELEFONO = re.compile(r"\(?\+?[0-9 \u00a0\u2009\u202f().\-\u2010\u2011\u2013]+")
+CIFRAS_MINIMAS_DE_UN_TELEFONO = 7  # [supuesto] menos no es un número al que se llame
+CIFRAS_MAXIMAS_DE_UN_TELEFONO = 15  # UIT-T E.164
+
+
+def numero_para_marcar(texto: str) -> str | None:
+    """Lo que va en `tel:`: las cifras y, si el dueño lo escribió, el «+». `None` si ese texto no
+    se puede marcar."""
+    if not _COMO_SE_ESCRIBE_UN_TELEFONO.fullmatch(texto):
+        return None
+    cifras = "".join(c for c in texto if "0" <= c <= "9")
+    if not CIFRAS_MINIMAS_DE_UN_TELEFONO <= len(cifras) <= CIFRAS_MAXIMAS_DE_UN_TELEFONO:
+        return None
+    return ("+" if texto.lstrip("(").startswith("+") else "") + cifras
+
+
+def _marcable(telefono: str) -> str:
+    """Sólo en la entrada: lo guardado antes de la regla se sigue leyendo. Vacío = sin teléfono."""
+    if telefono and numero_para_marcar(telefono) is None:
+        raise ValueError("escribe un teléfono que se pueda marcar: sólo el número, sin extensión")
+    return telefono
+
+
 def _url_https(url: str) -> str:
     """Sólo `https://host/...`: nada de `javascript:`, `data:`, `http:` ni credenciales
     (revisión de T-1.2, B1). T-1.4 la restringe al origen de R2 al subir el logo."""
@@ -148,7 +175,12 @@ Slug = Annotated[
     ),
     AfterValidator(_no_reservado),
 ]
-Telefono = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20), SIN_CONTROL]
+Telefono = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=20),
+    SIN_CONTROL,
+    AfterValidator(_marcable),
+]
 Correo = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200), SIN_CONTROL]
 UrlLogo = Annotated[
     str,

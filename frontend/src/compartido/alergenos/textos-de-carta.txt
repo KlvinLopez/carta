@@ -1,5 +1,5 @@
-# 403 textos de platillo para probar quién nombra un alérgeno (T-4.81, Spec 009, reglas 1 a 5).
-# Los escribió una revisión el 25 de diciembre de 2026, con la forma en que escriben los restaurantes mexicanos: son
+# 406 textos de platillo para probar quién nombra un alérgeno (T-4.81, Spec 009, reglas 1 a 5).
+# Los escribió una revisión el 25 de diciembre de 2026 (los tres últimos, la de T-4.82), con la forma en que escriben los restaurantes mexicanos: son
 # inventados, no salen de cartas reales. Un renglón por texto: nombre|descripción|lo que se espera que se avise.
 # L lácteos · H huevo · G gluten · C cacahuate · N nueces y frutos secos · S soya · A ajonjolí · P pescado · M mariscos ·
 # T mostaza · K coco · I apio · X sulfitos. Vacío: no se avisa nada.
@@ -92,7 +92,7 @@ Camarones a la diabla|Muy picantes. Con arroz y pan|MG
 Camarones al coco|Empanizados con coco rallado, salsa de mango|MGK
 Camarones momia|Envueltos en tocino, rellenos de queso|ML
 Pulpo a las brasas|Papas, alioli, paprika|MH
-Pulpo encebollado|Sin gluten. Sin lactosa.|M
+Pulpo encebollado|Sin gluten. Sin lactosa.|ML
 Arroz a la tumbada|Camarón, jaiba, pescado, almeja|MP
 Sopa de mariscos|Camarón, pulpo, jaiba, almeja (picosa)|M
 Chilpachole|De jaiba o camarón|M
@@ -307,7 +307,7 @@ Orejas|Hojaldre y azúcar|G
 Empanada de atún|Hojaldre, atún, jitomate|GP
 Rosca de reyes|Pan, huevo, mantequilla, ate|GHL
 Bisquet|Mantequilla y mermelada|L
-Croissant de almendra|Crema de almendra, almendra fileteada|N
+Croissant de almendra|Crema de almendra, almendra fileteada|NL
 Croissant de jamón y queso|Recién horneado|L
 Churros|6 pzas con cajeta o lechera|L
 Churros|Sin azúcar. Relleno: cajeta, chocolate|L
@@ -397,12 +397,15 @@ Trucha almendrada|Mantequilla, almendra|PNL
 Costillas BBQ|Mostaza y miel, 1/2 rack|T
 Carne tártara|Cruda, con mostaza y sin huevo|T
 Bebida de avena|Sin leche|G
-Smoothie verde|Espinaca, plátano, leche de almendra (sin lactosa)|N
+Smoothie verde|Espinaca, plátano, leche de almendra (sin lactosa)|NL
 Smoothie de cacahuate|Crema de cacahuate, plátano, leche|CL
 Proteína|Suero de leche, plátano, crema de almendra|LN
 Panqué de limón|Sin gluten. Lleva almendra|N
 Panqué de naranja|Harina, yogurt griego|GL
 Muffin de arándano|Avena, huevo, sin azúcar|GH
 Bolitas de energía|Avena, crema de cacahuate, coco|GCK
-Barra de cereal|Avena, nuez, miel. Sin lactosa|GN
+Barra de cereal|Avena, nuez, miel. Sin lactosa|GNL
 Tostadas de harina horneada|Sin queso|G
+Panqué|Sin azúcar añadida ni harina|
+Brownie sin azúcar añadida ni trigo, nuez||N
+Cazuela sin chile picante ni pan||

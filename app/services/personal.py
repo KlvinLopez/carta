@@ -18,6 +18,9 @@
 - **Baja lógica (regla dura 9).** Desactivar es `activo = false`; reactivar (`activo = true`)
   está permitido y comprueba el nombre y el tope de nuevo. El nombre es único entre los
   activos (`uq_personal_activo_por_nombre`, sin mayúsculas ni espacios): 409 `CONFLICTO`.
+- **Quien pidió que se quitaran sus datos (T-4.108).** Su fila se queda sólo para firmar lo que hizo: no
+  se edita, no se reactiva y no recibe PIN (409 `DATOS_QUITADOS`). Si otra persona la usara, eso saldría
+  a su nombre. Se comprueba con la fila tomada.
 - **Tope.** `MAX_PERSONAL_ACTIVO` activos por restaurante; alta y edición toman el restaurante
   `FOR NO KEY UPDATE` para que dos a la vez no se pasen (422, como el tope de mesas). Nunca `FOR
   UPDATE` a secas: choca con el `FOR KEY SHARE` de toda llave foránea hacia `restaurante`, y
@@ -75,6 +78,14 @@ MENSAJE_NOMBRE_REPETIDO = "Ya hay una persona activa con ese nombre."
 
 def _no_encontrado() -> ErrorCarta:
     return ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
+
+
+def _datos_quitados() -> ErrorCarta:
+    return ErrorCarta(
+        "DATOS_QUITADOS",
+        "Quitamos los datos de esta persona. Da de alta a una persona nueva.",
+        409,
+    )
 
 
 def _tope() -> ErrorCarta:
@@ -256,6 +267,8 @@ async def _persona_bloqueada(
     )
     if persona is None:
         raise _no_encontrado()
+    if persona.datos_quitados:
+        raise _datos_quitados()
     return persona
 
 

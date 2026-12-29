@@ -20,6 +20,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CategoriaMenu, Platillo, Restaurante
+from app.main import app as aplicacion
 from app.schemas.menu_publico import MenuPublico
 from app.services import menu_publico as servicio
 from app.services.cache_menu import cache_menu
@@ -37,6 +38,7 @@ CAMPOS_PLATILLO = {
     "categoria_id",
     "nombre",
     "descripcion",
+    "que_lleva",
     "precio",
     "disponible",
     "imagen_tipo",
@@ -106,6 +108,8 @@ async def test_el_menu_es_publico_y_sale_con_el_contrato(
         "slug": restaurante.slug,
         "logo_url": None,
         "tema": "vino",
+        "direccion": None,
+        "telefono": None,
     }
     [grupo] = cuerpo["categorias"]
     assert set(grupo) == {"id", "nombre", "orden", "platillos"}
@@ -154,8 +158,6 @@ async def test_ningun_campo_interno_sale_en_el_menu(
         "creado_en",
         str(restaurante.id),
         "original.jpg",
-        "direccion",
-        "telefono",
         "email",
     ):
         assert prohibido not in texto, prohibido
@@ -713,3 +715,46 @@ async def test_head_no_publica_una_segunda_operacion_en_el_contrato() -> None:
 
     operaciones = app.openapi()["paths"][f"{P}/menu/{{slug}}"]
     assert set(operaciones) == {"get"}
+
+
+# ---------------------------------------------------------------------------
+# T-4.82 · «¿Qué lleva?» (Spec 009, parte 2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-47.12", "AC-47.14", "AC-47.17")
+async def test_lo_que_lleva_viaja_en_el_menu_y_en_el_detalle_como_se_escribio(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    fabrica_platillo: Fabrica,
+) -> None:
+    """En el menú, y no aparte: así el teléfono lo tiene sin red. Sin el dato va nulo, nunca vacío. Un
+    agotado, y uno sin ningún alérgeno marcado, también lo traen: quien es alérgico los lee igual."""
+    escrito = "almendra, cacahuate, ajonjolí, chocolate"
+    await fabrica_platillo(restaurante, categoria, nombre="Mole", orden=1, que_lleva=escrito)
+    await fabrica_platillo(restaurante, categoria, nombre="Limonada", orden=2)
+    await fabrica_platillo(
+        restaurante, categoria, nombre="Pipián", orden=3, que_lleva="ajonjolí", disponible=False
+    )
+    [seccion] = (await _menu(cliente, restaurante)).json()["categorias"]
+    assert [(p["nombre"], p["disponible"], p["que_lleva"]) for p in seccion["platillos"]] == [
+        ("Mole", True, escrito),
+        ("Limonada", True, None),
+        ("Pipián", False, "ajonjolí"),
+    ]
+    assert [p["alergenos"] for p in seccion["platillos"]] == [[], [], []]
+    for platillo in seccion["platillos"]:
+        detalle = (await cliente.get(f"{P}/platillos/{platillo['id']}")).json()
+        # Lo mismo en los dos, campo por campo: con el platillo abierto, el teléfono vuelve a preguntar
+        # mientras no coincidan (`usePlatillo.ts`), y una diferencia de forma lo haría preguntar siempre.
+        assert detalle == {**platillo, "categoria_nombre": seccion["nombre"]}
+
+
+@pytest.mark.ac("AC-47.12")
+def test_un_menu_sin_que_lleva_sigue_valiendo() -> None:
+    """Opcional en el contrato: el teléfono con el menú de la versión anterior no lo trae."""
+    for esquema in ("PlatilloPublico", "PlatilloDetalle"):
+        definicion = aplicacion.openapi()["components"]["schemas"][esquema]
+        assert "que_lleva" in definicion["properties"]
+        assert "que_lleva" not in definicion["required"]

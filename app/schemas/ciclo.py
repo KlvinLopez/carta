@@ -135,6 +135,12 @@ class Partida(Esquema):
     precio_unitario: Precio
     subtotal_centavos: CentavosCargo
     pidio: UUID | None = Field(description="Miembro que lo pidió.")
+    ronda: int | None = Field(
+        default=None,
+        ge=1,
+        description="Ronda de la mesa en que salió (la `secuencia` de su comanda, AC-12.7). "
+        "`null` mientras la orden esté confirmada y sin enviar.",
+    )
     origen: OrigenPartida = "comensal"
     estado: EstadoPartida = "vigente"
     cancelada: AccionRegistrada | None = Field(

@@ -31,7 +31,7 @@ describe('agregar desde el detalle', () => {
     const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
     // Fijo: es el pie de la capa, no parte del texto del platillo.
     expect(boton.closest('article')).toBeNull();
-    expect(boton.parentElement?.className).toMatch(/pie/);
+    expect(boton.closest('.pie')).not.toBeNull();
     await u.click(screen.getByRole('button', { name: 'Agregar uno' }));
     expect(screen.getByRole('button', { name: /Agregar a mi orden · \$290\.00/ })).toBeInTheDocument();
     await u.click(boton);
@@ -250,6 +250,8 @@ describe('rondas y estado de la mesa', () => {
     expect(await within(hoja).findByText('En preparación')).toBeInTheDocument();
     entrada.fijarComandas([fila('servida')]);
     expect(await within(hoja).findByText('Servida')).toBeInTheDocument();
+    // T-4.131: la ronda acaba de cambiar con la hoja abierta (se quita la barra de «en preparación»), y la hoja ignora los toques ese rato.
+    await avanzar(600);
     await u.click(within(hoja).getByRole('button', { name: 'Pedir otra vez' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

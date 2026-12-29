@@ -74,6 +74,7 @@ from app.core.seguridad import Invitado
 from app.db.models import (
     PASOS_CICLO,
     Comanda,
+    ComandaOrden,
     ItemOrden,
     MarcaCiclo,
     Mesa,
@@ -1303,9 +1304,13 @@ async def _cuentas(
     filas = (
         (
             await sesion.execute(
-                select(ItemOrden, Platillo.nombre)
+                select(ItemOrden, Platillo.nombre, Comanda.secuencia)
                 .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
                 .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+                # La ronda (AC-12.7): una orden va como mucho en una comanda, y en ninguna
+                # mientras siga sin enviar.
+                .outerjoin(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
+                .outerjoin(Comanda, Comanda.id == ComandaOrden.comanda_id)
                 .where(
                     OrdenPersonal.sesion_id == sesion_id,
                     OrdenPersonal.estado.in_(ESTADOS_ORDEN_CON_CARGOS),
@@ -1324,14 +1329,14 @@ async def _cuentas(
         for fila in (
             await sesion.scalars(
                 select(RepartoCargo)
-                .where(RepartoCargo.item_id.in_([i.id for i, _ in filas]))
+                .where(RepartoCargo.item_id.in_([i.id for i, _, _ in filas]))
                 .order_by(RepartoCargo.item_id, RepartoCargo.posicion, RepartoCargo.id)
             )
         ).all():
             repartos[fila.item_id].append(fila)
     marcas = await _marcas(sesion, sesion_id)
     nombres = await _nombres(
-        sesion, marcas, [i for i, _ in filas], para_el_comensal=para_el_comensal
+        sesion, marcas, [i for i, _, _ in filas], para_el_comensal=para_el_comensal
     )
 
     ultima: dict[tuple[str, UUID], MarcaCiclo] = {}
@@ -1347,7 +1352,7 @@ async def _cuentas(
         return {"en": en, "por": por}
 
     partidas: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
-    for item, nombre in filas:
+    for item, nombre, ronda in filas:
         # «Soy alérgica al limón» es de quien lo escribió: para pagar su platillo no hace falta.
         con_nota = not para_el_comensal or item.pedido_por_miembro_id == solo
         filas_cargo = repartos.get(item.id, [])
@@ -1367,6 +1372,7 @@ async def _cuentas(
             "precio_unitario": item.precio_unitario,
             "subtotal_centavos": subtotal,
             "pidio": item.pedido_por_miembro_id,
+            "ronda": ronda,
             "origen": item.origen,
             "estado": item.estado,
             "cancelada": cancelada,

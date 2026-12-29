@@ -1801,7 +1801,7 @@ export interface paths {
         /**
          * Editar Personal
          * @description Nombre, rol y alta/baja. Dar de baja, reactivar o cambiar el rol revoca de inmediato
-         *     la sesión vigente de la persona (AC-26.3).
+         *     la sesión vigente de la persona (AC-26.3). 409 `DATOS_QUITADOS` si se quitaron sus datos (T-4.108).
          */
         patch: operations["editar_personal_api_v1_admin_personal__personal_id__patch"];
         trace?: never;
@@ -1817,7 +1817,8 @@ export interface paths {
         put?: never;
         /**
          * Cambiar Pin
-         * @description Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta.
+         * @description Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta. 409 `DATOS_QUITADOS` si se
+         *     quitaron los datos de esa persona (T-4.108).
          */
         post: operations["cambiar_pin_api_v1_admin_personal__personal_id__pin_post"];
         delete?: never;
@@ -3488,6 +3489,27 @@ export interface components {
             items: components["schemas"]["ItemComandaOp"][];
         };
         /**
+         * ConfirmarImportacion
+         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+         *
+         *     **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
+         *     los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
+         *     daría 500 al abrirlo tras una marcha atrás.
+         */
+        ConfirmarImportacion: {
+            /**
+             * Moneda
+             * @default MXN
+             */
+            moneda: string;
+            /** Categorias */
+            categorias: components["schemas"]["CategoriaImportada-Input"][];
+            /** Avisos */
+            avisos?: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLlevaImportado"][];
+        };
+        /**
          * CorreoRespuesta
          * @description `GET /admin/restaurantes/{rid}/correo`: si al correo de Ajustes le llegan avisos.
          */
@@ -4048,7 +4070,7 @@ export interface components {
             intentos: number;
             /** Error Mensaje */
             error_mensaje?: string | null;
-            resultado?: components["schemas"]["ResultadoImportacion-Output"] | null;
+            resultado?: components["schemas"]["ResultadoImportacion"] | null;
             /**
              * Creado En
              * Format: date-time
@@ -4961,7 +4983,8 @@ export interface components {
         };
         /**
          * MiembroRespuesta
-         * @description Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa.
+         * @description Un comensal de la sesión: alias, color de avatar estable y si abrió la mesa. Quien pidió que se
+         *     quitaran sus datos ya no tiene alias y se lee «Comensal» (T-4.108).
          */
         MiembroRespuesta: {
             /**
@@ -5001,6 +5024,48 @@ export interface components {
              * @enum {string}
              */
             resultado: "avisado" | "ya_avisado" | "retirado" | "con_el_personal";
+        };
+        /**
+         * NoLoLleva
+         * @description El dueño dijo que ese platillo no lleva `alergeno` aunque lo nombre `trozo` (Spec 009, regla 8).
+         */
+        NoLoLleva: {
+            /** Alergeno */
+            alergeno: string;
+            /** Trozo */
+            trozo: string;
+        };
+        /**
+         * NoLoLlevaImportado
+         * @description Un «No lo lleva» dado en la revisión. Su platillo todavía no tiene id: se dice por el lugar que
+         *     ocupa en este mismo cuerpo, contando desde 0.
+         */
+        NoLoLlevaImportado: {
+            /** Alergeno */
+            alergeno: string;
+            /** Trozo */
+            trozo: string;
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+        };
+        /**
+         * NoLoLlevaRespuesta
+         * @description Lo que el dueño contestó «No lo lleva» (Spec 009, regla 8). Sin cotas: la lectura no rechaza lo que
+         *     ya se guardó.
+         */
+        NoLoLlevaRespuesta: {
+            /**
+             * Alergeno
+             * @example huevo
+             */
+            alergeno: string;
+            /**
+             * Trozo
+             * @example mayonesa de chile pasilla
+             */
+            trozo: string;
         };
         /** NumeroEscrito */
         NumeroEscrito: {
@@ -5055,6 +5120,11 @@ export interface components {
              * @description Miembro que lo pidió.
              */
             pidio: string | null;
+            /**
+             * Ronda
+             * @description Ronda de la mesa en que salió (la `secuencia` de su comanda, AC-12.7). `null` mientras la orden esté confirmada y sin enviar.
+             */
+            ronda?: number | null;
             /**
              * Origen
              * @default comensal
@@ -5252,6 +5322,12 @@ export interface components {
              * Format: date-time
              */
             creado_en: string;
+            /**
+             * Datos Quitados
+             * @description Se quitaron sus datos (T-4.108): sólo firma lo que hizo. Editarla, reactivarla o cambiarle el PIN es 409 `DATOS_QUITADOS`.
+             * @default false
+             */
+            datos_quitados: boolean;
         };
         /**
          * PinNuevo
@@ -5277,12 +5353,16 @@ export interface components {
             nombre?: string | null;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /** Precio */
             precio?: (number | string) | null;
             /** Alergenos */
             alergenos?: string[] | null;
             /** Etiquetas */
             etiquetas?: string[] | null;
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLleva"][] | null;
             /** Calorias */
             calorias?: number | null;
             /** Nivel Picante */
@@ -5306,6 +5386,8 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145.5
@@ -5315,6 +5397,8 @@ export interface components {
             alergenos?: string[];
             /** Etiquetas */
             etiquetas?: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLleva"][];
             /** Calorias */
             calorias?: number | null;
             /**
@@ -5352,6 +5436,12 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo lo que lleva.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145
@@ -5519,6 +5609,12 @@ export interface components {
             /** Descripcion */
             descripcion?: string | null;
             /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo lo que lleva.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
+            /**
              * Precio
              * @example 145
              */
@@ -5577,6 +5673,8 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145
@@ -5593,6 +5691,8 @@ export interface components {
             alergenos: string[];
             /** Etiquetas */
             etiquetas: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLlevaRespuesta"][];
             /** Calorias */
             calorias?: number | null;
             /** Nivel Picante */
@@ -5849,6 +5949,16 @@ export interface components {
              * @example vino
              */
             tema: string;
+            /**
+             * Direccion
+             * @description El domicilio, como lo escribió el dueño; puede traer saltos de línea (AC-48.10).
+             */
+            direccion?: string | null;
+            /**
+             * Telefono
+             * @description El teléfono, como lo escribió el dueño. Uno guardado antes de T-4.110 puede no poder marcarse: quien lo pinte decide si es enlace.
+             */
+            telefono?: string | null;
         };
         /**
          * RestauranteRespuesta
@@ -5902,19 +6012,7 @@ export interface components {
             readonly enlace_personal: string;
         };
         /** ResultadoImportacion */
-        "ResultadoImportacion-Input": {
-            /**
-             * Moneda
-             * @default MXN
-             */
-            moneda: string;
-            /** Categorias */
-            categorias: components["schemas"]["CategoriaImportada-Input"][];
-            /** Avisos */
-            avisos?: string[];
-        };
-        /** ResultadoImportacion */
-        "ResultadoImportacion-Output": {
+        ResultadoImportacion: {
             /**
              * Moneda
              * @default MXN
@@ -14174,7 +14272,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResultadoImportacion-Input"];
+                "application/json": components["schemas"]["ConfirmarImportacion"];
             };
         };
         responses: {
@@ -14595,6 +14693,15 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

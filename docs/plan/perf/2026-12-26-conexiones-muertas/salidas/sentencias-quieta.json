@@ -1,0 +1,191 @@
+{
+ "como": "quieta",
+ "nucleos": 4,
+ "procesos_de_carga": 0,
+ "plazo_de_sentencia_ms": 10000,
+ "plazo_callada_ms": 10000,
+ "base": {
+  "comensales": 30000,
+  "platillos_pedidos": 90000,
+  "sesiones": 11000,
+  "mb": 158
+ },
+ "pasos": {
+  "cerrar mesas huérfanas": {
+   "sentencias": 9,
+   "la_mas_larga_ms": 24.0,
+   "cual": "WITH candidatas AS MATERIALIZED (SELECT sesion_grupal.id AS id FROM sesion_grupal WHERE sesion_grupal.estado I",
+   "la_mas_callada_ms": 3.4,
+   "tras": "WITH candidatas AS MATERIALIZED (SELECT sesion_grupal.id AS id FROM sesion_grupal WHERE sesion_grupal.estado I",
+   "entero_s": 0.09
+  },
+  "purga de solicitudes": {
+   "sentencias": 42,
+   "la_mas_larga_ms": 9.1,
+   "cual": "WITH por_borrar AS MATERIALIZED (SELECT solicitud_entrada.id AS id FROM solicitud_entrada WHERE solicitud_entr",
+   "la_mas_callada_ms": 2.0,
+   "tras": "WITH por_vencer AS MATERIALIZED (SELECT solicitud_entrada.id AS id FROM solicitud_entrada WHERE solicitud_entr",
+   "entero_s": 0.24
+  },
+  "aparatos sin recoger": {
+   "sentencias": 1,
+   "la_mas_larga_ms": 1.4,
+   "cual": "WITH tomados AS MATERIALIZED (SELECT codigo_aparato.aparato_id AS aparato_id FROM codigo_aparato WHERE codigo_",
+   "la_mas_callada_ms": 0.1,
+   "tras": "WITH tomados AS MATERIALIZED (SELECT codigo_aparato.aparato_id AS aparato_id FROM codigo_aparato WHERE codigo_",
+   "entero_s": 0.01
+  },
+  "purga de códigos de aparato": {
+   "sentencias": 13,
+   "la_mas_larga_ms": 2.6,
+   "cual": "DELETE FROM codigo_aparato WHERE codigo_aparato.id IN (SELECT codigo_aparato.id FROM codigo_aparato WHERE codi",
+   "la_mas_callada_ms": 1.1,
+   "tras": "DELETE FROM codigo_aparato WHERE codigo_aparato.id IN (SELECT codigo_aparato.id FROM codigo_aparato WHERE codi",
+   "entero_s": 0.06
+  },
+  "purga de pases de aparato": {
+   "sentencias": 13,
+   "la_mas_larga_ms": 3.4,
+   "cual": "DELETE FROM pase_aparato WHERE pase_aparato.id IN (SELECT pase_aparato.id FROM pase_aparato WHERE pase_aparato",
+   "la_mas_callada_ms": 0.9,
+   "tras": "DELETE FROM pase_aparato WHERE pase_aparato.id IN (SELECT pase_aparato.id FROM pase_aparato WHERE pase_aparato",
+   "entero_s": 0.06
+  },
+  "purga de comprobaciones de correo": {
+   "sentencias": 13,
+   "la_mas_larga_ms": 3.0,
+   "cual": "DELETE FROM comprobacion_correo WHERE comprobacion_correo.id IN (SELECT comprobacion_correo.id FROM comprobaci",
+   "la_mas_callada_ms": 0.9,
+   "tras": "DELETE FROM comprobacion_correo WHERE comprobacion_correo.id IN (SELECT comprobacion_correo.id FROM comprobaci",
+   "entero_s": 0.07
+  },
+  "purga de teléfonos del dueño": {
+   "sentencias": 4,
+   "la_mas_larga_ms": 0.9,
+   "cual": "SELECT suscripcion_aviso.id FROM suscripcion_aviso WHERE suscripcion_aviso.vence_en <= clock_timestamp() LIMIT",
+   "la_mas_callada_ms": 0.7,
+   "tras": "SELECT suscripcion_aviso.id FROM suscripcion_aviso WHERE suscripcion_aviso.vence_en <= clock_timestamp() LIMIT",
+   "entero_s": 0.01
+  },
+  "purga de avisos del personal": {
+   "sentencias": 1,
+   "la_mas_larga_ms": 0.8,
+   "cual": "SELECT suscripcion_personal.id FROM suscripcion_personal WHERE NOT (EXISTS (SELECT aparato_personal.id FROM ap",
+   "la_mas_callada_ms": 0.2,
+   "tras": "SELECT suscripcion_personal.id FROM suscripcion_personal WHERE NOT (EXISTS (SELECT aparato_personal.id FROM ap",
+   "entero_s": 0.01
+  },
+  "purga de visitas de la analítica": {
+   "sentencias": 122,
+   "la_mas_larga_ms": 28.3,
+   "cual": "WITH viejas AS MATERIALIZED ( SELECT v.miembro_id, v.dia FROM visita_analitica v JOIN miembro_sesion m ON m.id",
+   "la_mas_callada_ms": 0.5,
+   "tras": "SELECT DISTINCT restaurante.zona_horaria FROM restaurante",
+   "entero_s": 1.08
+  },
+  "purga de conteos de la analítica": {
+   "sentencias": 380,
+   "la_mas_larga_ms": 6.7,
+   "cual": "WITH viejos AS MATERIALIZED ( SELECT c.platillo_id, c.dia FROM conteo_platillo_dia c JOIN restaurante r ON r.i",
+   "la_mas_callada_ms": 0.5,
+   "tras": "SELECT DISTINCT restaurante.zona_horaria FROM restaurante",
+   "entero_s": 1.03
+  },
+  "purga de lotes de la analítica": {
+   "sentencias": 121,
+   "la_mas_larga_ms": 10.8,
+   "cual": "WITH viejos AS MATERIALIZED ( SELECT miembro_id, lote_id FROM lote_analitica WHERE recibido_en < now() - make_",
+   "la_mas_callada_ms": 0.2,
+   "tras": "WITH viejos AS MATERIALIZED ( SELECT miembro_id, lote_id FROM lote_analitica WHERE recibido_en < now() - make_",
+   "entero_s": 0.96
+  },
+  "borrado de fotos sin uso": {
+   "sentencias": 150,
+   "la_mas_larga_ms": 8.1,
+   "cual": "SELECT foto_por_borrar.bucket, foto_por_borrar.clave, foto_por_borrar.restaurante_id FROM foto_por_borrar WHER",
+   "la_mas_callada_ms": 1.3,
+   "tras": "SELECT platillo.restaurante_id, concat_ws($1::VARCHAR, platillo.foto_url, platillo.foto_thumb_url, platillo.fo",
+   "entero_s": 0.28
+  },
+  "purga de importaciones": {
+   "sentencias": 24,
+   "la_mas_larga_ms": 2.2,
+   "cual": "SELECT importacion_menu.id, importacion_menu.restaurante_id, importacion_menu.archivo_url, importacion_menu.ar",
+   "la_mas_callada_ms": 0.3,
+   "tras": "SELECT importacion_menu.estado, count(*) AS count_1, min(importacion_menu.creado_en) AS min_1 FROM importacion",
+   "entero_s": 0.06
+  },
+  "revisión de G1": {
+   "sentencias": 1,
+   "la_mas_larga_ms": 5.0,
+   "cual": "SELECT anon_1.id, anon_1.restaurante_id, anon_1.restaurante, anon_1.mesa, anon_1.ronda, anon_1.creada_en, anon",
+   "la_mas_callada_ms": 0.3,
+   "tras": "SELECT anon_1.id, anon_1.restaurante_id, anon_1.restaurante, anon_1.mesa, anon_1.ronda, anon_1.creada_en, anon",
+   "entero_s": 0.02
+  },
+  "purga de idempotencia": {
+   "sentencias": 31,
+   "la_mas_larga_ms": 8.2,
+   "cual": "WITH vencidas AS MATERIALIZED (SELECT clave_idempotencia.ambito AS ambito, clave_idempotencia.clave AS clave F",
+   "la_mas_callada_ms": 0.3,
+   "tras": "WITH vencidas AS MATERIALIZED (SELECT clave_idempotencia.ambito AS ambito, clave_idempotencia.clave AS clave F",
+   "entero_s": 0.21
+  },
+  "confirmar 1,000 platillos": {
+   "sentencias": 1029,
+   "la_mas_larga_ms": 5.5,
+   "cual": "INSERT INTO platillo (id, restaurante_id, categoria_id, nombre, descripcion, precio, foto_url, foto_thumb_url,",
+   "la_mas_callada_ms": 31.2,
+   "tras": "SELECT max(categoria_menu.orden) AS max_1 FROM categoria_menu WHERE categoria_menu.restaurante_id = $1::UUID A",
+   "entero_s": 0.3
+  },
+  "resumen del panel, 92 días": {
+   "sentencias": 4,
+   "la_mas_larga_ms": 83.7,
+   "cual": "WITH m AS MATERIALIZED (SELECT sesion_grupal.inicio AS inicio, (SELECT sum(visita_analitica.veces_platillo) AS",
+   "la_mas_callada_ms": 3.9,
+   "tras": "SELECT m.mesas, m.mesas_corte, e.comensales, e.comensales_corte, c.comandas, c.comandas_corte FROM (SELECT cou",
+   "entero_s": 0.11
+  },
+  "mesas liberadas sin cobrar": {
+   "sentencias": 2,
+   "la_mas_larga_ms": 2.5,
+   "cual": "SELECT sesion_grupal.id, sesion_grupal.fin, mesa.numero, marca_ciclo.id AS id_1, marca_ciclo.restaurante_id, m",
+   "la_mas_callada_ms": 2.3,
+   "tras": "SELECT clock_timestamp() FROM (SELECT set_config('transaction_read_only', 'on', true), set_config('statement_t",
+   "entero_s": 0.01
+  },
+  "reporte semanal, 92 días": {
+   "sentencias": 6,
+   "la_mas_larga_ms": 65.1,
+   "cual": "WITH m AS MATERIALIZED (SELECT sesion_grupal.inicio AS inicio, (SELECT sum(visita_analitica.veces_platillo) AS",
+   "la_mas_callada_ms": 180.0,
+   "tras": "SELECT date_bin($1::INTERVAL, miembro_sesion.unido_en, $2::TIMESTAMP WITH TIME ZONE) AS cuarto, count(*) AS en",
+   "entero_s": 0.32
+  },
+  "CSV de la carta": {
+   "sentencias": 1,
+   "la_mas_larga_ms": 9.0,
+   "cual": "SELECT categoria_menu.nombre AS categoria, platillo.nombre AS platillo, platillo.descripcion, platillo.precio,",
+   "la_mas_callada_ms": 16.7,
+   "tras": "SELECT categoria_menu.nombre AS categoria, platillo.nombre AS platillo, platillo.descripcion, platillo.precio,",
+   "entero_s": 0.03
+  },
+  "baja del restaurante": {
+   "sentencias": 12,
+   "la_mas_larga_ms": 5.3,
+   "cual": "SELECT restaurante.nombre, restaurante.slug, restaurante.activo, restaurante.email AS correo, restaurante.corr",
+   "la_mas_callada_ms": 1.4,
+   "tras": "SELECT restaurante.nombre, restaurante.slug, restaurante.activo, restaurante.email AS correo, restaurante.corr",
+   "entero_s": 0.03
+  },
+  "volver a abrir": {
+   "sentencias": 8,
+   "la_mas_larga_ms": 2.2,
+   "cual": "SELECT baja_restaurante.id, baja_restaurante.restaurante_id, baja_restaurante.pedida_en, baja_restaurante.desh",
+   "la_mas_callada_ms": 0.8,
+   "tras": "UPDATE restaurante SET activo=$1::BOOLEAN, actualizado_en=now() WHERE restaurante.id = $2::UUID",
+   "entero_s": 0.01
+  }
+ }
+}

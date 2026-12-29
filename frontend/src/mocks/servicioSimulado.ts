@@ -55,8 +55,8 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   }
 
   const servicio: ServicioAlta = {
-    async crearRestaurante({ nombre, email, logo_url }) {
-      registrar('crearRestaurante', { nombre, email, logo_url });
+    async crearRestaurante({ nombre, direccion, telefono, email, logo_url }) {
+      registrar('crearRestaurante', { nombre, direccion, telefono, email, logo_url });
       const slug = nombre
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
@@ -68,6 +68,8 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         nombre,
         slug,
         enlace_personal: `https://carta.cooking/staff/${slug}`,
+        direccion: direccion ?? null,
+        telefono: telefono ?? null,
         email: email ?? null,
         logo_url: logo_url ?? null,
         tema: 'vino',
@@ -143,6 +145,13 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
       if (confirmaciones > 0) {
         throw new ErrorApi(409, 'CONFLICTO', 'Esta carta ya se confirmó.');
       }
+      // Como `importaciones.casar_respuestas`: un «No lo lleva» que no dice su platillo no confirma nada.
+      const sinPlatillo = (cuerpo.no_lo_lleva ?? []).findIndex((r) => !cuerpo.categorias[r.categoria]?.platillos[r.platillo]);
+      if (sinPlatillo >= 0) {
+        const mensaje = 'Una respuesta no corresponde a ningún platillo.';
+        const errores = [{ campo: `body.no_lo_lleva.${sinPlatillo}`, mensaje, tipo: 'respuesta_sin_platillo' }];
+        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores });
+      }
       confirmaciones += 1;
       importacion = { ...(importacion as Importacion), estado: 'confirmado', confirmado_en: AHORA };
       return importacion;
@@ -172,6 +181,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         rol: datos.rol,
         activo: true,
         creado_en: AHORA,
+        datos_quitados: false,
       };
       personal.push(creado);
       return creado;

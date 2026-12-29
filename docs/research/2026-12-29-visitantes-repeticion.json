@@ -1,0 +1,217 @@
+{
+  "commit": "cc09354",
+  "fecha": "2026-12-29",
+  "ancho": 390,
+  "alto": 844,
+  "letraPct": 150,
+  "agregado": {
+    "salio": true,
+    "seVioMs": 61,
+    "seFueMs": 2395,
+    "huecoPx": 157,
+    "verMiOrdenX": 205,
+    "despues": [
+      "5",
+      "Top 3 del chef",
+      "$145.00",
+      "$385.00",
+      "$145.00",
+      "1",
+      "Agregar a mi orden · $145.00",
+      "Ver mi orden"
+    ]
+  },
+  "fases": [
+    {
+      "comensales": 1,
+      "fase": "armando",
+      "listos": "0 de 1 listos",
+      "veLoQuePidio": true,
+      "vePrecio": true,
+      "ronda": ""
+    },
+    {
+      "comensales": 1,
+      "fase": "ronda enviada",
+      "listos": "0 de 1 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Enviada al mesero"
+    },
+    {
+      "comensales": 1,
+      "fase": "ronda enviada, tocando el círculo propio",
+      "listos": "0 de 1 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Enviada al mesero"
+    },
+    {
+      "comensales": 1,
+      "fase": "en preparación",
+      "listos": "0 de 1 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "En preparación"
+    },
+    {
+      "comensales": 1,
+      "fase": "servida",
+      "listos": "0 de 1 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Servida"
+    },
+    {
+      "comensales": 2,
+      "fase": "armando",
+      "listos": "0 de 2 listos",
+      "veLoQuePidio": true,
+      "vePrecio": true,
+      "ronda": ""
+    },
+    {
+      "comensales": 2,
+      "fase": "confirmó, falta la otra persona",
+      "listos": "1 de 2 listos",
+      "veLoQuePidio": true,
+      "vePrecio": true,
+      "ronda": ""
+    },
+    {
+      "comensales": 2,
+      "fase": "ronda enviada",
+      "listos": "0 de 2 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Enviada al mesero"
+    },
+    {
+      "comensales": 2,
+      "fase": "ronda enviada, tocando el círculo propio",
+      "listos": "0 de 2 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Enviada al mesero"
+    },
+    {
+      "comensales": 2,
+      "fase": "en preparación",
+      "listos": "0 de 2 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "En preparación"
+    },
+    {
+      "comensales": 2,
+      "fase": "servida",
+      "listos": "0 de 2 listos",
+      "veLoQuePidio": false,
+      "vePrecio": false,
+      "ronda": "Servida"
+    }
+  ],
+  "cuentaCerrada": {
+    "aLaVista": [
+      "Mi cuenta",
+      "×",
+      "Cerraste tu cuenta.",
+      "Consumo",
+      "$145.00",
+      "Propina",
+      "$14.50",
+      "Total",
+      "$159.50",
+      "Llamar al mesero",
+      "1",
+      "×",
+      "Guacamole de la casa",
+      "$145.00",
+      "Cambiar mi propina",
+      "Puedes cambiarla hasta que tu mesero valide el pago.",
+      "10",
+      "%",
+      "15",
+      "%",
+      "20",
+      "%",
+      "Sin propina",
+      "Otra",
+      "Propina:",
+      "$14.50",
+      "Ya pagué"
+    ],
+    "diceComoSePaga": false
+  },
+  "letra": [
+    {
+      "pantalla": "Cerrar mi cuenta",
+      "comparados": 19,
+      "noCrecen": [
+        "×",
+        "1",
+        "Guacamole de la casa",
+        "Propina:",
+        "sin elegir",
+        "Consumo",
+        "Propina"
+      ]
+    },
+    {
+      "pantalla": "Mi cuenta, cerrada",
+      "comparados": 21,
+      "noCrecen": [
+        "×",
+        "Consumo",
+        "$145.00",
+        "Propina",
+        "$14.50",
+        "1",
+        "Guacamole de la casa",
+        "Propina:"
+      ]
+    }
+  ],
+  "entradas": [
+    {
+      "que": "dos personas con la misma llave",
+      "tarjeta": "Mesa · 1 · Comanda lista · 0 min · 2 comensales · Entraron 2 de 4 · 0 min sin acciones"
+    },
+    {
+      "que": "dos personas, una llave para cada una",
+      "tarjeta": "Mesa · 3 · Comanda lista · 0 min · 2 comensales · Entraron 1 de 4 · 0 min sin acciones"
+    }
+  ],
+  "pestana": [
+    {
+      "que": "control: «Turno» desde la lista",
+      "pestanaMarcada": "Turno",
+      "pantalla": "Turno de hoy"
+    },
+    {
+      "que": "control: «Mesas» desde el turno",
+      "pestanaMarcada": "Mesas",
+      "pantalla": "la lista de mesas"
+    },
+    {
+      "que": "con una mesa abierta, «Mesas»",
+      "pestanaMarcada": "Mesas",
+      "pantalla": "el detalle de la mesa"
+    },
+    {
+      "que": "con una mesa abierta, «Turno»",
+      "pestanaMarcada": "Turno",
+      "pantalla": "el detalle de la mesa"
+    },
+    {
+      "que": "y después «← Mesas»",
+      "pestanaMarcada": "Turno",
+      "pantalla": "Turno de hoy"
+    }
+  ],
+  "picante": {
+    "platillos": 22,
+    "conNivel": 0,
+    "conEtiqueta": 0
+  }
+}

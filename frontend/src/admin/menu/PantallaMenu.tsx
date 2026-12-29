@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Boton, Chip } from '../../compartido/componentes';
@@ -12,7 +12,9 @@ import { crearServicioResumen } from '../resumen/servicio';
 import { CLAVE_SIN_CATEGORIA, GrupoCategoria } from './GrupoCategoria';
 import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
+import { PorRevisar } from './PorRevisar';
 import { EditorPlatillo } from './EditorPlatillo';
+import { SinComprobar } from './SinComprobar';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
 import { claveBusqueda, TOPES_MENU, type Categoria, type Platillo } from './tipos';
@@ -44,6 +46,13 @@ function agrupar(categorias: Categoria[], platillos: Platillo[]): Grupo[] {
   return grupos.filter((g) => g.filas.length > 0);
 }
 
+/** Nada se abrió encima y el foco sigue en la fila de ese platillo, o en ningún sitio: la persona sigue esperando su hoja. */
+function sigueEsperando(id: string): boolean {
+  const foco = document.activeElement;
+  const enOtraParte = foco && foco !== document.body && foco.closest<HTMLElement>('[data-fila]')?.dataset.id !== id;
+  return !enOtraParte && !document.querySelector('[role="dialog"]');
+}
+
 interface PropsPantallaMenu {
   servicio: ServicioMenu;
   restaurante: Restaurante;
@@ -62,6 +71,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   const { platillos, categorias } = menu;
   const activos = useMemo(() => platillos.filter((p) => p.activo), [platillos]);
   const bajas = useMemo(() => platillos.filter((p) => !p.activo), [platillos]);
+  const enOrden = useMemo(() => agrupar(categorias, activos).flatMap((g) => g.filas), [activos, categorias]);
   const q = claveBusqueda(busqueda);
 
   const grupos = useMemo(() => {
@@ -91,15 +101,43 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     });
   }, []);
 
-  const { poner, reordenar } = menu;
+  const { poner, reordenar, comprobar, hayQueComprobar } = menu;
+  /** El platillo cuya hoja espera a saber cómo quedó. La referencia, porque quien terminó de leer pregunta si todavía es ése. */
+  const [abriendo, setAbriendo] = useState<string | null>(null);
+  const porAbrir = useRef<string | null>(null);
+  /** El que se tocó y no se abrió, porque no se pudo ver cómo quedó. */
+  const [noAbrio, setNoAbrio] = useState<string | null>(null);
+  const editar = useCallback(
+    async (id: string) => {
+      setNoAbrio(null);
+      const espera = hayQueComprobar(id);
+      porAbrir.current = espera ? id : null;
+      setAbriendo(porAbrir.current);
+      if (espera) {
+        const alDia = await comprobar(id);
+        if (porAbrir.current !== id) return; // entretanto se abrió otra
+        porAbrir.current = null;
+        setAbriendo(null);
+        if (!alDia) return setNoAbrio(id);
+        if (!sigueEsperando(id)) return;
+      }
+      setEditando({ id, categoria: null });
+    },
+    [comprobar, hayQueComprobar],
+  );
+  const agregar = () => {
+    porAbrir.current = null;
+    setAbriendo(null);
+    setEditando({ id: null, categoria: null });
+  };
   const acciones = useMemo(
     () => ({
-      alEditar: (id: string) => setEditando({ id, categoria: null }),
+      alEditar: (id: string) => void editar(id),
       alDisponible: (id: string, valor: boolean) => void poner(id, 'disponible', valor),
       // Dar de baja pide confirmación; reactivar no (no destruye nada).
       alActivo: (id: string, valor: boolean) => (valor ? void poner(id, 'activo', true) : setABaja(id)),
     }),
-    [poner],
+    [editar, poner],
   );
   const reordenarGrupo = useMemo(() => {
     const porCategoria = new Map<string, (ids: string[], agrupar: boolean) => void>();
@@ -156,9 +194,27 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   const sinNada = platillos.length === 0;
   const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
 
+  // También con la carta vacía: el primer platillo es el que más se agrega con mala señal.
+  const avisos = (
+    <>
+      {[...menu.sinComprobar].map(([id, texto]) => (
+        <SinComprobar key={id} texto={texto} alReintentar={() => menu.comprobar(id)} />
+      ))}
+      {menu.aviso && (
+        <div className={c.aviso} role="alert">
+          <span>{menu.aviso}</span>
+          <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <>
       {encabezado}
+      {sinNada && avisos}
       {sinNada ? (
         <EstadoVacio
           glifo="M"
@@ -168,7 +224,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
               <Link to="/admin/alta" className={clasesBoton({ ancho: true })}>
                 Importar mi carta en PDF
               </Link>
-              <Boton variante="secundario" ancho onClick={() => setEditando({ id: null, categoria: null })}>
+              <Boton variante="secundario" ancho onClick={agregar}>
                 Agregar un platillo
               </Boton>
             </div>
@@ -193,7 +249,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                 autoComplete="off"
               />
             </div>
-            <Boton compacto onClick={() => setEditando({ id: null, categoria: null })}>
+            <Boton compacto onClick={agregar}>
               Agregar platillo
             </Boton>
           </div>
@@ -213,14 +269,9 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </p>
           )}
 
-          {menu.aviso && (
-            <div className={c.aviso} role="alert">
-              <span>{menu.aviso}</span>
-              <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-          )}
+          {avisos}
+
+          <PorRevisar platillos={enOrden} oculta={q !== '' || vista !== 'activos'} alContestar={menu.contestarAlergeno} />
 
           <p id="ayuda-reordenar" className={mostrarAyuda ? c.ayudaLista : c.srSolo}>
             Arrastra el asa de un platillo para cambiar su orden dentro de la categoría, o enfócala y usa las flechas ↑ ↓.
@@ -245,6 +296,9 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   filas={g.filas}
                   abierto={!!q || !(cerradas?.has(clave) ?? false)}
                   pendientes={menu.pendientes}
+                  abriendo={abriendo}
+                  // Con «Reintentar» ya se sabe cómo quedó: nada que decir en la fila.
+                  noAbrio={menu.sinComprobar.has(noAbrio) ? noAbrio : null}
                   reordenable={vista === 'activos' && !q}
                   alAlternar={alternar}
                   alReordenar={reordenarGrupo(clave, g.categoriaId)}
@@ -262,17 +316,18 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           platillo={enEdicion}
           categorias={categorias}
           categoriaInicial={editando.categoria}
-          alGuardar={async (datos) => {
-            await menu.guardar(editando.id, datos);
-          }}
+          alGuardar={(completo, abierto, puesto) => menu.guardar(editando.id, completo, abierto, puesto)}
           alSubirFoto={async (archivo, nombre) => {
             if (editando.id) await menu.subirFoto(editando.id, archivo, nombre);
           }}
           alQuitarFoto={async () => {
             if (editando.id) await menu.quitarFoto(editando.id);
           }}
-          alCerrar={() => setEditando(null)}
-          alReleer={menu.reintentar}
+          alCerrar={() => {
+            // Un guardado que contesta tarde no cierra la hoja que se abrió después.
+            setEditando((abierta) => (abierta === editando ? null : abierta));
+            void menu.comprobar(editando.id);
+          }}
         />
       )}
       {platilloABaja && (

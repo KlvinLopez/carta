@@ -70,6 +70,20 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 <img src="2026-12-29-visitante-capitana-primer-dia/42-duda-03.jpg" alt="El turno no dice cuánto se cobró" width="260">
 
+## Repetido a mano, sin modelo
+
+Lo mide `pruebas/visitantes/repetir-cuatro.mjs` (teléfono de 390 × 844, Chromium, contra una copia local) sobre el código de `cc09354`, el 2026-12-29. Son guiones: repiten lo que se ve, no lo que una persona entiende.
+
+**Las pestañas de la capitana:**
+
+| Qué se tocó | Pestaña marcada | Se ve |
+|---|---|---|
+| control: «Turno» desde la lista | Turno | Turno de hoy |
+| control: «Mesas» desde el turno | Mesas | la lista de mesas |
+| con una mesa abierta, «Mesas» | Mesas | el detalle de la mesa |
+| con una mesa abierta, «Turno» | Turno | el detalle de la mesa |
+| y después «← Mesas» | Turno | Turno de hoy |
+
 ## Otras cosas del registro
 
 - Hizo sola el ciclo entero, de dar la entrada a dejar la mesa limpia, en 36 acciones.
@@ -93,10 +107,6 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 | Peticiones revisadas / sin revisar / con algo de fuera | 30 / 0 / 0 |
 | Tiempo del visitante / con montar y desmontar | 2 min 35 s / 2 min 50 s |
 | Peso de las capturas guardadas aquí | 65 KB (4) |
-
-## Lo que costarían los otros cuatro (supuesto)
-
-No se han corrido. **Supongo** que cada uno cuesta como éste (0.17 USD) y que, en el peor caso, llega al tope de 60 acciones a 0.0044 USD por acción (0.27 USD). Los cuatro juntos: **unos 0.69 USD, y hasta 1.06 USD si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).
 
 ## Límites de esta corrida
 

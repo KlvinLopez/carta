@@ -75,8 +75,8 @@ export function HojaAlta({
   const [errorPin, setErrorPin] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  // Un intento anterior cayó por la red: quizá el alta sí se guardó y el 409 de ahora es de ella misma.
-  const [huboRed, setHuboRed] = useState(false);
+  // De un intento anterior no se supo si quedó (sin red, o un 5xx que no dice que no): el 409 de ahora puede ser de ella misma.
+  const [quizaQuedo, setQuizaQuedo] = useState(false);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -101,10 +101,10 @@ export function HojaAlta({
     } catch (e) {
       const conservar = noSeAplico(e);
       if (conservar) setPin(enviado);
-      if (e instanceof ErrorApi && e.estado === 0) setHuboRed(true);
+      if (e instanceof ErrorApi && (e.estado === 0 || (e.estado >= 500 && !conservar))) setQuizaQuedo(true);
       let deshecho = conservar ? null : 'Vuelve a escribir el PIN.';
       if (e instanceof ErrorApi && e.estado === 409) {
-        setErrorNombre(`${e.message}${huboRed ? ' Puede que el alta ya se haya guardado: revisa la lista.' : ''}`);
+        setErrorNombre(`${e.message}${quizaQuedo ? ' Puede que el alta ya se haya guardado: revisa la lista.' : ''}`);
       } else if (errorDeCampo(e, 'nombre')) {
         setErrorNombre(errorDeCampo(e, 'nombre'));
       } else if (errorDeCampo(e, 'pin')) {
@@ -189,7 +189,8 @@ export function HojaEditar({
       await alGuardar(cambios);
       alCerrar();
     } catch (e) {
-      if (e instanceof ErrorApi && e.estado === 409) setErrorNombre(e.message);
+      // El otro 409 (`DATOS_QUITADOS`) no es del nombre: a esa persona ya no se le cambia nada.
+      if (e instanceof ErrorApi && e.codigo === 'CONFLICTO') setErrorNombre(e.message);
       else setErrorEnvio(mensajeDe(e, 'No pudimos guardar los cambios. Inténtalo de nuevo.'));
     } finally {
       setEnviando(false);
@@ -267,6 +268,8 @@ export function HojaPin({
         setPin(enviado);
         setRepetido(enviado);
         setErrorEnvio(mensaje);
+      } else if (e instanceof ErrorApi && e.codigo === 'DATOS_QUITADOS') {
+        setErrorEnvio(mensaje); // con otro PIN tampoco
       } else {
         setErrorEnvio(`${mensaje} Vuelve a escribir el PIN.`);
       }

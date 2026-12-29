@@ -1196,9 +1196,11 @@ async def test_la_carta_de_la_ceiba_con_sus_22_platillos_antes_y_durante_la_baja
     )
     encabezado, *platillos = _filas(antes)
     assert tuple(encabezado) == ENCABEZADO
-    assert len(platillos) == 22 and all(len(f) == 6 and all(f[:2]) for f in platillos)
+    assert len(platillos) == 22 and all(
+        len(f) == len(ENCABEZADO) == 7 and all(f[:2]) for f in platillos
+    )
     mole = next(f for f in platillos if "Mole" in f[1])
-    assert re.fullmatch(r"\d+\.\d\d", mole[3])
+    assert re.fullmatch(r"\d+\.\d\d", mole[4])
     assert any("á" in "".join(f) or "ó" in "".join(f) for f in platillos)
     assert antes.headers["content-disposition"] == 'attachment; filename="carta-la-ceiba.csv"'
 
@@ -1254,9 +1256,17 @@ async def test_que_trae_y_que_no_la_carta(escena: Escena) -> None:
     respuesta = await e.cliente.get(f"{ADMIN}/restaurantes/{e.rid}/carta.csv", headers=e.cabecera())
     filas = [f for f in _filas(respuesta)[1:] if f[0] in ("Tacos", vacia.nombre, "Fuera") or f[1]]
     assert filas == [
-        ["Postres", "", "", "", "", ""],
-        ["Tacos", "Suadero", "", "18.50", "", ""],
-        ["Tacos", "Pastor, con piña", 'Con "todo"\ny salsa', "20.00", "lacteos, frutos secos", ""],
+        ["Postres", "", "", "", "", "", ""],
+        ["Tacos", "Suadero", "", "", "18.50", "", ""],
+        [
+            "Tacos",
+            "Pastor, con piña",
+            'Con "todo"\ny salsa',
+            "",
+            "20.00",
+            "lacteos, frutos secos",
+            "",
+        ],
     ]
 
 
@@ -1339,11 +1349,37 @@ async def test_una_carta_hostil_sale_con_todas_sus_celdas_a_salvo(escena: Escena
     restaurante = await e.s.get_one(Restaurante, e.rid)
     mala = await fabricas.crear_categoria(e.s, restaurante, nombre="=1+1")
     await fabricas.crear_platillo(
-        e.s, restaurante, mala, nombre="@SUM(1)", descripcion="+x", etiquetas=["-1"]
+        e.s,
+        restaurante,
+        mala,
+        nombre="@SUM(1)",
+        descripcion="+x",
+        que_lleva="=2+2",
+        etiquetas=["-1"],
     )
     respuesta = await e.cliente.get(f"{ADMIN}/restaurantes/{e.rid}/carta.csv", headers=e.cabecera())
     fila = next(f for f in _filas(respuesta) if "SUM" in f[1])
-    assert fila[:3] == ["'=1+1", "'@SUM(1)", "'+x"] and fila[5] == "'-1"
+    assert fila[:4] == ["'=1+1", "'@SUM(1)", "'+x", "'=2+2"] and fila[6] == "'-1"
+
+
+@pytest.mark.ac("AC-47.18")
+async def test_la_carta_descargada_trae_que_lleva_en_su_columna(escena: Escena) -> None:
+    e = escena
+    restaurante = await e.s.get_one(Restaurante, e.rid)
+    categoria = await fabricas.crear_categoria(e.s, restaurante, nombre="Moles")
+    escrito = "almendra, cacahuate, ajonjolí, chocolate"
+    for nombre, que_lleva in (("Mole negro", escrito), ("Arroz", None)):
+        await fabricas.crear_platillo(
+            e.s, restaurante, categoria, nombre=nombre, descripcion="Con pato", que_lleva=que_lleva
+        )
+    respuesta = await e.cliente.get(f"{ADMIN}/restaurantes/{e.rid}/carta.csv", headers=e.cabecera())
+    encabezado, *filas = _filas(respuesta)
+    columna = encabezado.index("¿Qué lleva?")
+    assert encabezado[columna - 1 : columna + 2] == ["Descripción", "¿Qué lleva?", "Precio"]
+    assert {f[1]: f[columna] for f in filas if f[0] == "Moles"} == {
+        "Mole negro": escrito,
+        "Arroz": "",
+    }
 
 
 @pytest.mark.ac("AC-44.23")

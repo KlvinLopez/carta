@@ -7,12 +7,13 @@ import { consultaEfectiva } from './busqueda';
 import { almacenFiltrosLocal, FILTROS_VACIOS, hayFiltros, mismosFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { tarjetaAbierta } from './posicion';
 import type { MenuLeido, ServicioMenu } from './servicioMenu';
-import { esPasajero, useReintentoSolo } from './useReintentoSolo';
+import { usePorPreguntar } from './usePorPreguntar';
+import { esPasajero, regresosDeLaRed, useReintentoSolo } from './useReintentoSolo';
 
 export type EstadoMenu =
   | { fase: 'cargando' }
   | { fase: 'listo'; menu: MenuLeido }
-  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean };
+  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida: number | undefined };
 
 /**
  * Mientras el menú está a la vista se vuelve a pedir cada 25 s (AC-04.4: un platillo agotado se ve en ≤ 60 s). La
@@ -32,8 +33,9 @@ function mismoMenu(a: MenuLeido, b: MenuLeido): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function deFallo(error: unknown): EstadoMenu {
-  return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
+/** `salida`: `regresosDeLaRed()` antes de pedir lo que falló (`useReintentoSolo`). */
+function deFallo(error: unknown, salida?: number): EstadoMenu {
+  return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error), salida };
 }
 
 /** Lo pedido sin un worker que controle la página no pasó por él: no quedó copia para cuando falte la red (ADR-016). */
@@ -77,6 +79,13 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   const faltaCopia = useRef(false);
   // Una carga lograda deja una vista pendiente; se cuenta en cuanto el menú está a la vista (ver `aLaVista`).
   const [vistaPendiente, setVistaPendiente] = useState(false);
+  // Quien espera la siguiente lectura aunque venga igual (el platillo abierto): una que no cambia nada no repinta el menú.
+  const oyentes = useRef(new Set<() => void>());
+  const avisarQueSeLeyo = () => oyentes.current.forEach((avisar) => avisar());
+  const alLeer = useCallback((oyente: () => void) => {
+    oyentes.current.add(oyente);
+    return () => void oyentes.current.delete(oyente);
+  }, []);
 
   const recibir = useCallback((menu: MenuLeido, sinCopia: boolean) => {
     ultimaLectura.current = Date.now();
@@ -85,6 +94,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     // Una carga lograda, un `menu_view` (cuando el menú esté a la vista): la carga abortada del doble efecto de
     // StrictMode no cuenta.
     setVistaPendiente(true);
+    avisarQueSeLeyo();
   }, []);
 
   useEffect(() => {
@@ -92,12 +102,13 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     const control = new AbortController();
     setEstado({ fase: 'cargando' });
     const sinCopia = sinWorker();
+    const salida = regresosDeLaRed();
     servicio.menu(slug, control.signal).then(
       (menu) => {
         if (!control.signal.aborted) recibir(menu, sinCopia);
       },
       (error: unknown) => {
-        if (!control.signal.aborted) setEstado(deFallo(error));
+        if (!control.signal.aborted) setEstado(deFallo(error, salida));
       },
     );
     return () => control.abort();
@@ -143,6 +154,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
           if (menu.deCopia && !previo.menu.deCopia) return previo;
           return mismoMenu(previo.menu, menu) ? previo : { fase: 'listo', menu };
         });
+        avisarQueSeLeyo();
       } catch {
         // Se conserva el menú que ya se ve; el siguiente turno lo intenta de nuevo.
       }
@@ -164,18 +176,20 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     };
     // `online` puede parpadear (una red que cae y vuelve): no más de una lectura cada `ESPERA_MINIMA_MENU_MS`. Si hubo una
     // hace poco se programa una para cuando acabe la espera (no se pierde), y los eventos que llegan mientras tanto
-    // se juntan en ella.
+    // se juntan en ella. Con la página oculta no se lee, que volver a la pestaña ya lee. La espera sí se
+    // programa: quien vuelve antes de que acabe no llega a los 5 s y, sin ella, se quedaría sin esa lectura.
     const alVolverLaRed = () => {
       const falta = ESPERA_MINIMA_MENU_MS - (Date.now() - ultimaLectura.current);
       if (falta <= 0) {
         clearTimeout(espera);
         espera = undefined;
+        if (document.hidden) return;
         void refrescar();
         programar();
       } else if (espera === undefined) {
         espera = setTimeout(() => {
           espera = undefined;
-          if (parar) return;
+          if (parar || document.hidden) return;
           void refrescar();
           programar();
         }, falta);
@@ -244,6 +258,9 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     }
   }, [filtros, almacen]);
 
+  // Aquí y no en la lista: el platillo abierto dice lo mismo que su tarjeta.
+  const { alergenosOpciones, descartados, porPreguntar } = usePorPreguntar(estado.fase === 'listo' ? estado.menu : null, filtros);
+
   const recordarTarjeta = useCallback((id: string) => {
     abierta.current = tarjetaAbierta(id);
   }, []);
@@ -263,7 +280,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     setCierres((n) => n + 1);
   }, []);
 
-  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres, quitarLoDeEncima };
+  return { estado, reintentar, alLeer, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar, cierres, quitarLoDeEncima };
 }
 
 export type ControladorMenu = ReturnType<typeof useControladorMenu>;

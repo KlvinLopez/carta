@@ -12,6 +12,9 @@
  * antes de ese arreglo (`00a0ea83`), que en el iPhone mandó la orden sin nota 5 de 5 veces. Para repetirlo: LEEME, «el código de otra rama».
  *
  * `ROTO=1` es el control: Carta da por vacía toda nota al mandarla, así que ninguna llega. Sale con 1 si alguna nota no llegó.
+ *
+ * Y al salir cada ronda, «Pedir otra vez» tiene que quedar a la vista sin deslizar (T-4.124): en la corrida larga
+ * (`PASOS=notas,largo`) las rondas se juntan debajo y la hoja, que se había deslizado hasta «Confirmar», se quedaba abajo.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,7 +48,10 @@ const dondeQuedoLaHoja = () => {
   const hoja = document.querySelector('[role="dialog"]');
   const boton = [...hoja.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
   const r = boton?.getBoundingClientRect();
+  const caja = hoja.lastElementChild;
   return {
+    desplazada: Math.round(caja.scrollTop),
+    cabe: caja.scrollHeight - caja.clientHeight,
     teclado: hoja.parentElement.dataset.teclado ?? null,
     abajo: Math.round(hoja.getBoundingClientRect().bottom),
     pagina: innerHeight,
@@ -128,6 +134,7 @@ try {
     await esperar(1500);
     const hoja = await telefono.mirar(dondeQuedoLaHoja);
     decir(`    la hoja, ya enviada: ${JSON.stringify(hoja)}`);
+    decir(`  ${hoja.pedirOtraVezALaVista ? '✓' : '✗'} «Pedir otra vez» ${hoja.pedirOtraVezALaVista ? 'queda' : 'NO queda'} a la vista al salir la ronda`);
     await foto(`ronda${ronda}-confirmada`);
     const sucesos = await telefono.mirar(anotarSucesos);
     const mandado = frente.peticiones
@@ -270,4 +277,6 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(!(toques?.length > 1) && !sinEfecto.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+const fuera = resultados.filter((r) => !r.hoja.pedirOtraVezALaVista).map((r) => r.ronda);
+if (vueltas) decir(`Al salir la ronda, «Pedir otra vez» fuera de la vista: ${fuera.length} de ${resultados.length}${fuera.length ? ` (rondas ${fuera.join(', ')})` : ''}.`);
+process.exit(!(toques?.length > 1) && !sinEfecto.length && !fuera.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

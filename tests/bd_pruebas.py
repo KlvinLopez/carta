@@ -103,8 +103,10 @@ def alembic(*argumentos: str, url: str, fatal: bool = False) -> subprocess.Compl
 
 
 @asynccontextmanager
-async def base_desechable(url_servidor: str, sufijo: str) -> AsyncIterator[str]:
-    """Base vacía y propia del proceso (`carta_test_<sufijo>_<pid>`) en el servidor de pruebas.
+async def base_desechable(
+    url_servidor: str, sufijo: str, *, plantilla: str | None = None
+) -> AsyncIterator[str]:
+    """Base vacía (o copia de `plantilla`, sin nadie conectado a ella) y propia del proceso (`carta_test_<sufijo>_<pid>`) en el servidor de pruebas.
 
     Para pruebas que destruyen el esquema (`downgrade base`): así nunca tocan la base
     compartida y varias corridas de pytest a la vez no se tumban entre sí. Se crea desde una
@@ -116,7 +118,9 @@ async def base_desechable(url_servidor: str, sufijo: str) -> AsyncIterator[str]:
     motor = create_async_engine(servidor, poolclass=NullPool, isolation_level="AUTOCOMMIT")
     try:
         async with motor.connect() as conexion:
-            await conexion.execute(text(f'CREATE DATABASE "{nombre}" TEMPLATE template0'))
+            await conexion.execute(
+                text(f'CREATE DATABASE "{nombre}" TEMPLATE "{plantilla or "template0"}"')
+            )
         try:
             yield servidor.set(database=nombre).render_as_string(hide_password=False)
         finally:

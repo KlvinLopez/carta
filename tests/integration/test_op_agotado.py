@@ -160,3 +160,31 @@ async def test_un_platillo_de_baja_es_404_y_el_cuerpo_es_estricto(
             f"{OP}/platillos/{platillo.id}/disponible", json=cuerpo, headers=cabecera
         )
         assert respuesta.status_code == 422, cuerpo
+
+
+@pytest.mark.ac("AC-47.21")
+async def test_un_platillo_con_preguntas_o_que_se_contradice_se_agota_igual(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_personal: Fabrica,
+) -> None:
+    """Esquites «Vegano» con mayonesa y Huevo marcado, un sábado a las 21:00: Marisol los agota."""
+    platillo.nombre, platillo.descripcion = "Esquites", "Con mayonesa y queso"
+    platillo.alergenos, platillo.etiquetas = ["huevo"], ["vegano"]
+    platillo.no_lo_lleva = [{"alergeno": "lacteos", "trozo": "Con mayonesa y queso"}]
+    await sesion.commit()
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante, nombre="Marisol"))
+    for disponible in (False, True):
+        respuesta = await cliente.post(
+            f"{OP}/platillos/{platillo.id}/disponible",
+            json={"disponible": disponible},
+            headers=cabecera,
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.json()["disponible"] is disponible
+        assert "no_lo_lleva" not in respuesta.text
+    await sesion.refresh(platillo)
+    assert (platillo.alergenos, platillo.etiquetas) == (["huevo"], ["vegano"])
+    assert platillo.no_lo_lleva == [{"alergeno": "lacteos", "trozo": "Con mayonesa y queso"}]

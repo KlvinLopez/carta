@@ -21,6 +21,10 @@ export interface PropsGrupo {
   filas: Platillo[];
   abierto: boolean;
   pendientes: ReadonlySet<string>;
+  /** El platillo cuya hoja espera a saber cómo quedó. */
+  abriendo: string | null;
+  /** El que se tocó y no se abrió. */
+  noAbrio: string | null;
   /** Con búsqueda o en «Dados de baja» no se reordena: el orden se envía completo o no se envía. */
   reordenable: boolean;
   alAlternar: (clave: string) => void;
@@ -53,6 +57,8 @@ export const GrupoCategoria = memo(function GrupoCategoria({
   filas,
   abierto,
   pendientes,
+  abriendo,
+  noAbrio,
   reordenable,
   alAlternar,
   alReordenar,
@@ -188,6 +194,8 @@ export const GrupoCategoria = memo(function GrupoCategoria({
               key={p.id}
               platillo={p}
               ocupado={pendientes.has(p.id)}
+              abriendo={abriendo === p.id}
+              noAbrio={noAbrio === p.id}
               reordenable={reordenable && filas.length > 1}
               arrastrando={arrastre?.id === p.id}
               acciones={accionesFila}

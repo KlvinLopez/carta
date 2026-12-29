@@ -74,12 +74,13 @@ import { anotarEntrada } from './personal/entradaEnEsteTelefono';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
 import { crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
+import { analiticaSimulada } from './mocks/analiticaSimulada';
 import { crearServicioOrdenSimulado } from './mocks/servicioOrdenSimulado';
 import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
 import { crearServicioOpSimulado } from './mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p');
-const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+const analitica = analiticaSimulada();
 const sinSonido = { sonar: () => undefined, soltar: () => undefined };
 
 // Tareas largas (> 50 ms) con su instante: el guion las compara con las animaciones que corren.

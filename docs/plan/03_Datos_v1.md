@@ -15,7 +15,7 @@
 | | `sesion_grupal` | Fase 1 | estados `activa` · `lista_para_enviar` · `cerrada` · `cancelada`; + `ultima_actividad_en`; + `cerrada_por_personal_id UUID NULL`. **Fase 3 (T-3.0):** + estados **vivos** «cuenta cerrada» y «pagada» (INV-1 y `uq_sesion_viva_por_mesa` los cubren); + entrada cerrada; + marca «liberada sin pago verificado»; sin cierre automático desde T-3.18 (§2.4). **T-3.12 (`0006`):** + `ultima_accion_en` (la última acción de comensales o personal, para el estatus: la copia de `ultima_actividad_en` la hace un trigger salvo al reanudar `entrar`, y avisa) |
 | | `miembro_sesion` | Fase 1 | + `alias VARCHAR(24)`, + `color_avatar VARCHAR(7)`; `usuario_id` siempre nulo en v1. **Fase 3 (T-3.0):** estado del miembro y de su cuenta (`activo` · `cuenta_cerrada` · `pagada` · `flotante` · `retirado`), propina declarada, quién validó el pago y cuándo (§2.4) |
 | Orden | `orden_personal` | Fase 1 | + `bloqueada BOOLEAN NOT NULL DEFAULT false`, + `confirmada_en` |
-| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5) |
+| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5). **Fase 4 (T-4.108, `0027`):** la nota se puede vaciar, nunca escribir (§5.2), y un índice de los que tienen nota (§7) |
 | | `comanda` | Agosto | estados `abierta` · `atendida` · `servida` · `cancelada`; + `servida_en`; `atendida_por` pasa a `atendida_por_personal_id UUID NULL REFERENCES personal_restaurante` |
 | | `comanda_orden` | Agosto | sin cambios |
 | | `llamada_mesero` | Agosto | + `atendida_por_personal_id UUID NULL` |
@@ -188,7 +188,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 
 | Tabla | Canal | Por qué |
 |---|---|---|
-| `sesion_grupal`, `miembro_sesion`, `orden_personal`, `item_orden`, `comanda`, `comanda_orden`, `llamada_mesero`, reparto del cargo y su registro, solicitud de entrada, marcas de tiempo | mesa (la sesión de la fila) y restaurante | Lo que ven la mesa y el personal. `sesion_grupal` avisa por toda columna salvo `ultima_actividad_en` (`UPDATE OF`, la prueba lo ata al catálogo): un `NOTIFY` toma un candado global al confirmar aunque nadie escuche (medido en la revisión de T-3.0, fila del 24 de noviembre en 04 §11) y esa columna no cambia lo que se ve. `ultima_accion_en` (T-3.12) sí avisa, con un trigger propio `WHEN` cambia (lo escribe otro trigger `BEFORE`, que `UPDATE OF` no ve) |
+| `sesion_grupal`, `miembro_sesion`, `orden_personal`, `item_orden`, `comanda`, `comanda_orden`, `llamada_mesero`, reparto del cargo y su registro, solicitud de entrada, marcas de tiempo | mesa (la sesión de la fila) y restaurante | Lo que ven la mesa y el personal. `sesion_grupal` avisa por toda columna salvo `ultima_actividad_en` (`UPDATE OF`, la prueba lo ata al catálogo): un `NOTIFY` toma un candado global al confirmar aunque nadie escuche (medido en la revisión de T-3.0, fila del 24 de noviembre en 04 §11) y esa columna no cambia lo que se ve. `ultima_accion_en` (T-3.12) sí avisa, con un trigger propio `WHEN` cambia (lo escribe otro trigger `BEFORE`, que `UPDATE OF` no ve). Desde la `0027` (T-4.108) un ítem de una sesión `cerrada` no avisa: ninguna pantalla lo enseña, y vaciar las notas de hace 30 días no debe despertar a nadie. La regla nombra ese estado, no los que avisan |
 | `mesa` (`activa`, `numero`, capacidad, código) | restaurante; y mesa de la sesión viva de esa mesa | `leer_estado` lee la mesa; dar de baja una mesa cierra la mesa para el comensal (410) |
 | `restaurante` (`activo`, horarios, zona, ajuste fuera de horario) y ajustes por restaurante | restaurante; y mesa de cada sesión viva del restaurante | `leer_estado` lee `Restaurante.activo`; los ajustes cambian el estatus |
 | `personal_restaurante` (`activo`, rol, `sesiones_desde`, nombre: el disparador es `UPDATE OF` esas columnas, no avisa por cada intento de PIN ni por `ultimo_acceso_en`) | restaurante | La línea del personal revalida la identidad (AC-40.11) |
@@ -567,6 +567,15 @@ CREATE INDEX idx_platillo_categoria_orden ON platillo (categoria_id, orden);
 CREATE INDEX idx_platillo_no_disponible_por ON platillo (no_disponible_por);
 ALTER TABLE platillo ADD CONSTRAINT ck_platillo_alergenos_lista CHECK (jsonb_typeof(alergenos) = 'array');
 ALTER TABLE platillo ADD CONSTRAINT ck_platillo_etiquetas_lista CHECK (jsonb_typeof(etiquetas) = 'array');
+-- 0024 (T-4.84, Spec 009, regla 8): lo que el dueño contestó «No lo lleva», con el trozo de texto por el que se le
+-- preguntó: [{"alergeno": "huevo", "trozo": "mayonesa"}]. Sin índice. Sólo del panel: nunca sale en /p (AC-47.7), no va
+-- en importacion_menu.resultado y el servidor no decide con ella; las reglas las aplica el panel.
+ALTER TABLE platillo ADD COLUMN no_lo_lleva JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE platillo ADD CONSTRAINT ck_platillo_no_lo_lleva_lista CHECK (jsonb_typeof(no_lo_lleva) = 'array');
+-- 0025 (T-4.82, Spec 009): «¿Qué lleva?», con las palabras del dueño y nunca obligatorio. Nulo es «no lo dijo»; vacío no
+-- existe. Sale en el menú público, en el detalle (que termina en «No es todo.») y en la carta descargada. Sin índice.
+ALTER TABLE platillo ADD COLUMN que_lleva TEXT;
+ALTER TABLE platillo ADD CONSTRAINT ck_platillo_que_lleva CHECK (char_length(que_lleva) <= 300 AND que_lleva ~ '\S');
 -- CATEGORIA_MENU: unicidad sólo entre las activas (regla dura 9)
 ALTER TABLE categoria_menu DROP CONSTRAINT categoria_menu_restaurante_id_nombre_key;
 CREATE UNIQUE INDEX uq_categoria_activa_por_nombre
@@ -679,7 +688,7 @@ erDiagram
 |---|---|
 | INV-1 · una sesión viva por mesa | `uq_sesion_viva_por_mesa` |
 | INV-2 · una orden viva por miembro | `uq_orden_viva_por_miembro` |
-| INV-3 · ítems inmutables tras confirmar (**ajustada una vez en T-3.0, ADR-017:** se admite pasar un ítem a «cancelado por el personal» con autor y hora mientras su comanda no la empezó la cocina; ninguna otra columna cambia; una corrección es cancelar y agregar; el reparto del cargo cambia sin tocar lo que ve la cocina) | `ck_orden_bloqueada_coherente` (`bloqueada = (estado <> 'armando')`); trigger `tr_item_orden_inmutable` (INSERT, UPDATE y DELETE; mira la orden de NEW **y** la de OLD, y toma `FOR SHARE` sobre la orden para que una confirmación concurrente lo haga esperar; **0004:** su única salida es `vigente → cancelado_personal` **con autor** (persona u operador) sin cambiar otra columna, comparando las filas como JSON sin las de la cancelación (y el `SET NULL` de un autor sólo en cascada, `pg_trigger_depth() > 1`), y lee las comandas de la orden con `FOR SHARE`: con una `atendida` o `servida` falla, y un `atender` simultáneo hace esperar a la cancelación); `ck_item_orden_cancelado`; trigger `tr_orden_bloqueada_no_se_borra` (BEFORE DELETE en `orden_personal`). **0015 (T-4.38):** tampoco se borra un ítem que ya fue en una comanda, esté como esté su orden; y con la puerta de §5.1 abierta los dos triggers dejan pasar sus `DELETE`, nunca un INSERT ni un UPDATE |
+| INV-3 · ítems inmutables tras confirmar (**ajustada una vez en T-3.0, ADR-017:** se admite pasar un ítem a «cancelado por el personal» con autor y hora mientras su comanda no la empezó la cocina; ninguna otra columna cambia; una corrección es cancelar y agregar; el reparto del cargo cambia sin tocar lo que ve la cocina) | `ck_orden_bloqueada_coherente` (`bloqueada = (estado <> 'armando')`); trigger `tr_item_orden_inmutable` (INSERT, UPDATE y DELETE; mira la orden de NEW **y** la de OLD, y toma `FOR SHARE` sobre la orden para que una confirmación concurrente lo haga esperar; **0004:** su única salida es `vigente → cancelado_personal` **con autor** (persona u operador) sin cambiar otra columna, comparando las filas como JSON sin las de la cancelación (y el `SET NULL` de un autor sólo en cascada, `pg_trigger_depth() > 1`), y lee las comandas de la orden con `FOR SHARE`: con una `atendida` o `servida` falla, y un `atender` simultáneo hace esperar a la cancelación); `ck_item_orden_cancelado`; trigger `tr_orden_bloqueada_no_se_borra` (BEFORE DELETE en `orden_personal`). **0015 (T-4.38):** tampoco se borra un ítem que ya fue en una comanda, esté como esté su orden; y con la puerta de §5.1 abierta los dos triggers dejan pasar sus `DELETE`, nunca un INSERT ni un UPDATE. **0027 (T-4.108, [ADR-026](../mvp/adr/ADR-026-una-nota-se-vacia-nunca-se-escribe.md)), segundo ajuste:** con la puerta de las notas (§5.2) admite además `notas` de algo a `NULL`, sin otra columna cambiada |
 | INV-4 · sin borrado físico con historial | Baja lógica (`activo` o `activa` en falso) en lo que se da de baja. **0015 (T-4.38):** la base rechaza `DELETE` y `TRUNCATE` en las 18 tablas con candado de §5.1 (la última, `baja_restaurante`, en la 0018), también si llegan por una cascada, y sólo `TRUNCATE` en otras dos (`tr_borrado_<tabla>` y `tr_vaciado_<tabla>` sobre `fn_sin_borrado_fisico`; error `R9001` con el nombre de la tabla). Sólo pasa la transacción que abre la puerta |
 | INV-6 · comanda con estado terminal | `ck_comanda_terminal` ampliado con `servida` |
 | INV-7 · el PIN nunca se guarda en claro | columna `pin_hash` única; prueba que inspecciona la fila tras crear |
@@ -776,6 +785,51 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 - **Quién la abre y qué borra `app/` lo vigilan dos pruebas que leen el texto del código** (`tests/integration/test_borrado_fisico.py`): el nombre de la puerta fuera de su lista de archivos, y todo borrado de una tabla con candado o cuya tabla no sepan leer. Ven un descuido, no a quien arme el nombre a trozos; a ése lo detiene la base, salvo que abra la puerta.
 - **Es contra los descuidos, no contra quien tiene la contraseña de la base**, que puede abrirla, apagar un disparador o quitar la tabla entera. Para eso están los respaldos (05 §4).
 
+### 5.2 Dónde vive un dato de una persona (T-4.108)
+
+Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-datos-de-quien-come/spec.md)), `app/services/derechos.py` quita lo que dice quién es y conserva lo que pasó: qué se pidió, cuánto se cobró, quién lo hizo y a qué hora. La lista sale del esquema, no de memoria. **Una tabla o una columna nueva hace fallar una prueba** hasta que alguien decide en cuál de las dos partes entra, o por qué se queda: `tests/datos_personales_pruebas.py`, que también lleva el motivo de todo lo que se queda. La prueba mira **toda tabla**, y de cada una toda columna que no sea un número, un sí o no, un id, una hora o un valor de una lista cerrada; de `miembro_sesion`, `personal_restaurante` y `usuario`, todas. **Lo que no ve:** un número o una hora de otra tabla que sí diga algo de alguien. Ésa la tiene que notar quien la añade. Otra prueba compara la lista con lo que el servicio quita de verdad.
+
+**Se quita**
+
+| Columna | Qué queda |
+|---|---|
+| `miembro_sesion.alias` | Nada: las pantallas dicen «Comensal» |
+| `miembro_sesion.minutos_menu` | Nada |
+| `item_orden.notas` | Nada; las de todos se vacían solas a los 30 días |
+| `personal_restaurante.nombre` | «Alguien que ya no trabaja aquí» |
+| `personal_restaurante.pin_hash` | El hash de algo que nadie conoce |
+| `personal_restaurante.ultimo_acceso_en` | Nada |
+| `aparato_personal.nombre` | «Aparato», si llevaba su nombre o se incluyó a mano |
+| `usuario.nombre_display` | Nada |
+| `usuario.firebase_uid` | «retirado:» y su id |
+| `usuario.ultimo_login` | La fecha de alta |
+| `restaurante.email` | Nada, si ya cerró y no tiene otro dueño |
+| `restaurante.telefono` | Nada, si ya cerró y no tiene otro dueño |
+| `restaurante.direccion` | Nada, si ya cerró y no tiene otro dueño |
+| `restaurante.correo_comprobado_huella` | Nada, si era suyo o ya cerró sin otro dueño |
+| `restaurante.correo_comprobado_usuario_id` | Nada, si era suyo o ya cerró sin otro dueño |
+
+**La fila se borra**
+
+| Tabla | Qué era |
+|---|---|
+| `visita_analitica` | Su conteo de uso |
+| `lote_analitica` | Los lotes de su conteo, que duran 24 h |
+| `evento_analitica` | Sus eventos de antes de T-4.28 |
+| `solicitud_entrada` | El apodo con que pidió entrar, antes de la Spec 004 |
+| `clave_idempotencia` | La copia de su orden, con las notas, que dura 24 h |
+| `suscripcion_aviso` | Los teléfonos donde un dueño recibe sus avisos |
+| `comprobacion_correo` | Los correos que se le mandaron, menos un «No es para mí» (90 días) |
+
+- **Si pide sólo que no contemos el uso** (AC-48.13), se borran `visita_analitica`, `lote_analitica`, `evento_analitica` y `minutos_menu`, y lo demás se queda.
+- **De quien comió, nada se quita con su mesa abierta** (AC-48.3; decisión de Calvin, registro B55), tampoco sólo el conteo y tampoco si ya se fue: se espera a que `sesion_grupal` salga de sus cuatro estados vivos (`sesion.ESTADOS_VIVOS`). Con la mesa liberada se quita, aunque la cuenta quedara sin cobrar. Volver a quitar con la constancia no espera.
+- **De quién es un aparato lo decide quien lee.** La ficha enseña todos los del restaurante, con un código cada uno (las ocho primeras cifras de su id); sólo calla los que ya no valen y se llaman «Aparato». Se renombra solo el que lleva una palabra de su nombre que no es de un lugar ni de nadie que siga ahí. Uno que se le parece va en «Quizá suyos» y no se toca, salvo que el dueño ya no lo vea en «Personal» (de baja, vencido o con el restaurante cerrado). El que lleva también el nombre de alguien que sigue no se renombra solo nunca. Cualquiera se incluye a mano (`--aparato`), y su código se guarda junto a la constancia.
+- **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
+- **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.
+- **Lo que no alcanza:** lo que otra persona haya escrito de ella en su propia nota (se vacía sola a los 30 días) y los respaldos, donde sigue hasta 30 días. Por eso se vuelve a quitar después de restaurar uno (`deploy/README.md`, «Después de restaurar una copia»).
+
+**La puerta de las notas** ([ADR-026](../mvp/adr/ADR-026-una-nota-se-vacia-nunca-se-escribe.md), migración `0027`). `SET LOCAL carta.vaciar_notas = 'si'` deja pasar, hasta el final de esa transacción, un solo cambio de un ítem confirmado: `notas` de algo a `NULL`, con las demás columnas iguales. Otra nota, el precio, la cantidad, el estado, un ítem nuevo o un borrado se rechazan igual con ella abierta. Es otra puerta que la de §5.1: con ésta no se borra nada, y con aquélla no se vacía una nota. La abre sólo `app/services/derechos.py`, y lo vigila `tests/unit/test_derechos_vigilancia.py`, también si otro módulo llama a lo que la abre. Tiene los mismos límites: con `SET` a secas se cierra al usarla, y es contra los descuidos, no contra quien tiene la contraseña de la base.
+
 ---
 
 ## 6. Usuarios de base de datos
@@ -799,7 +853,8 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `evento_analitica` | desde T-4.28 no se escribe; la retira una migración de contracción una versión después (ADR-016) | — |
 | sesiones, órdenes, comandas | 24 meses, contados desde el `fin` de la sesión o, si no lo tiene, desde su última acción (`sesion.ultimas_acciones`): desde T-3.18 una mesa que nadie limpia no tiene `fin` (decisión de Calvin del 16 de diciembre de 2026). El plan gratuito, cuando exista, guardará 30 días ([ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)) | purga (todavía sin código); cuando se escriba, abre la puerta de §5.1 en cada lote y borra la sesión: lo demás cae con ella, también lo confirmado |
 | `importacion_menu` y el PDF original (T-4.72 y T-4.80) | **Confirmada:** 90 días desde `confirmado_en`. **La que nadie confirmó** (B32): 30 días desde `creado_en`, en el estado que esté; volver a leerla no alarga el plazo, y una que el procesador está leyendo se borra al terminar. El log de **api** dice una vez al día, por worker, cuántas quedan sin confirmar en cada estado y de cuándo es la más vieja, también si la purga falló: si pasa de 30 días, la purga está parada | `purga_importaciones.purgar`, el último paso de `TrabajoPeriodico`: primero el archivo del bucket privado y después la fila, de a una; cada una de las dos purgas con su lista y, como mucho, 20 y 30 s por vuelta [supuestos], para que una no deje sin turno a la otra. Una sin confirmar se aparta antes en su propia transacción (`fallido`, sin corridas): desde ahí nadie la confirma ni la relee, y quien la tenía abierta lee que la suba otra vez. Si el archivo no se pudo borrar, la fila se queda y otra vuelta lo repite; uno que ya no está cuenta como borrado, y el log lo dice aparte. **Antes de cambiar `R2_BUCKET_PRIVADO` o `R2_ENDPOINT` se mueve `importaciones/` al sitio nuevo:** si no, las filas se borran y las cartas se quedan en el viejo. Sin índice propio: con 20,000 filas la lista de las confirmadas tarda 9 ms y la de las que nadie confirmó, 16 (medido en local el 25 de diciembre de 2026). **No alcanza a un archivo sin fila, que se queda sin plazo.** La subida borra el suyo si no llega a escribir la fila; quedan los que no pudo borrar: R2 no contestó, el proceso murió a la mitad o no se supo si la base confirmó. Nadie los cuenta todavía |
-| `clave_idempotencia` | 24 h | purga horaria |
+| las notas para la cocina, `item_orden.notas` (T-4.108, AC-48.6) | 30 días desde que se confirmó el pedido [supuesto], aunque nadie haya liberado la mesa. La de uno que nadie confirmó, 30 días desde que la persona se fue, dejó su cuenta en la mesa (`flotante`) o la mesa terminó; lo que arma quien sigue en una mesa abierta no se toca | `derechos.vaciar_notas_viejas`, un paso de `TrabajoPeriodico`: tandas de 500 con `FOR UPDATE SKIP LOCKED`, 5 s por tanda y ninguna nueva pasados 10 s, así que **suma como mucho 15 s a la vuelta**; lo que falte, en la siguiente. No despierta pantallas: `fn_avisar_cambio` calla lo de una sesión `cerrada`. Lee por `idx_item_con_nota` (`item_orden (orden_id) WHERE notas IS NOT NULL`), que con 168,000 ítems y 2,300 notas pesa 88 kB: una vuelta sin nada que hacer tarda 6 ms y una tanda llena, 48 (medido en local el 26 de diciembre de 2026) |
+| `clave_idempotencia` | 24 h. Lo guardado repite la respuesta, y con ella las notas para la cocina | `idempotencia.purgar_vencidas`: quien escribe, una vez por hora y por worker, y un paso de `TrabajoPeriodico` en cada vuelta (T-4.108), porque con el restaurante cerrado nadie escribe. Lotes hasta terminar o 2 s |
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10. Desde T-4.22 nadie crea solicitudes y desde T-4.26 nadie las resuelve: la purga sigue sólo para las filas que quedaron. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
 | `codigo_aparato` (T-3.27) | 1 día después de vencer su plazo de 10 min [supuesto: es una espera, no historial; un día deja ver en la base un abuso reciente] | purga en lotes de `TrabajoPeriodico` (`aparatos.purgar_codigos`) sobre `idx_codigo_aparato_purga` |
 | `pase_aparato` (T-4.64) | 1 día después de vencer sus 2 min, usado o no [supuesto: como `codigo_aparato`]; el aparato que nació de él se queda | purga en lotes de `TrabajoPeriodico` (`aparatos.purgar_pases`) sobre `idx_pase_aparato_purga` |

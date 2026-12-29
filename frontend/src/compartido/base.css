@@ -70,7 +70,7 @@ body {
   background: var(--crema);
   color: var(--carbon);
   font-family: var(--fuente-cuerpo);
-  font-size: 16px;
+  font-size: 1rem; /* en rem: la letra que la persona pone en su navegador llega a todo lo que hereda (T-4.130) */
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip; /* sin desplazamiento horizontal de página */

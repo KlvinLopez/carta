@@ -6,7 +6,9 @@
 
 - **Qué quería (sus palabras):** Subirle diez pesos a un platillo, marcar otro como agotado y ver qué está pidiendo la gente que está cenando.
 - **Si lo logró (según él):** Sí. Subí el Guacamole de la casa de $145 a $155, puse las Tostadas de atún como agotadas y vi la mesa 3: un Agua del día y unos Churros, en cocina. Me salió fácil. Sólo me confundió lo de «2 comensales» junto a «Entraron 1 de 4» y «0 min sin acciones».
-- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 2; comandas: atendida; llamadas: ninguna; pagos validados, 0; mesa **sin liberar**.
+- **Lo que quedó en la base (no es su palabra):** comensales que entraron, 2; comandas: atendida; llamadas: no se leyó; pagos validados, 0; mesa: no se leyó.
+- **Lo que cambió en el menú:** no se leyó.
+- **Revisado después por quien leyó la corrida:** el 29 de diciembre, en la base de esa corrida: el guacamole de la casa quedó en $155.00 (estaba en $145.00) y las tostadas de atún, agotadas; en la mesa 3 no hubo llamadas y seguía abierta.
 - **Acciones:** 13 de 60; dudas que anotó: 1; duró 0 min 21 s.
 - **Consumo del visitante:** 0.06 USD (estimación del CLI, no una factura).
 
@@ -42,6 +44,17 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 <img src="2026-12-29-visitante-duena-sin-tecnologia/12-duda-01.jpg" alt="La mesa dice «2 comensales» y también «Entraron 1 de 4»" width="260">
 
+## Repetido a mano, sin modelo
+
+Lo mide `pruebas/visitantes/repetir-cuatro.mjs` (teléfono de 390 × 844, Chromium, contra una copia local) sobre el código de `cc09354`, el 2026-12-29. Son guiones: repiten lo que se ve, no lo que una persona entiende.
+
+**Lo que dice la tarjeta de la mesa:**
+
+| Qué se hizo | La tarjeta |
+|---|---|
+| dos personas con la misma llave | Mesa · 1 · Comanda lista · 0 min · 2 comensales · Entraron 2 de 4 · 0 min sin acciones |
+| dos personas, una llave para cada una | Mesa · 3 · Comanda lista · 0 min · 2 comensales · Entraron 1 de 4 · 0 min sin acciones |
+
 ## Otras cosas del registro
 
 - La primera corrida se cortó sola: el programa `claude` le metió al visitante un recordatorio suyo («el usuario no sabe de ti hace rato») después de cinco pasos callados. Se apagó y se repitió; ésta es la repetición. En las dos hizo el mismo recorrido y tuvo la misma duda.
@@ -66,10 +79,6 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 | Peticiones revisadas / sin revisar / con algo de fuera | 12 / 0 / 0 |
 | Tiempo del visitante / con montar y desmontar | 0 min 21 s / 0 min 34 s |
 | Peso de las capturas guardadas aquí | 44 KB (2) |
-
-## Lo que costarían los otros cuatro (supuesto)
-
-No se han corrido. **Supongo** que cada uno cuesta como éste (0.06 USD) y que, en el peor caso, llega al tope de 60 acciones a 0.0046 USD por acción (0.28 USD). Los cuatro juntos: **unos 0.24 USD, y hasta 1.10 USD si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).
 
 ## Límites de esta corrida
 

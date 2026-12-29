@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { crearServicioOpSimulado, idMesa, idPlatillo, SLUG_SIMULADO, type MetodoOp, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { crearFetchPedidos } from '../../mocks/servicioPedidosSimulado';
+import { ESPERA_TRAS_MOVERSE_MS } from '../../personal/Mesas';
 import type { ResumenTurno } from '../../personal/servicio';
 import { alertaFalsa, avanzar, montar as montarApp, ocultar as ocultarPagina } from '../../personal/utilesPrueba';
 import { VistaPedidos } from './PantallaPedidos';
@@ -265,6 +266,7 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
     caido(op, 'mesa', 2); // la del aviso y la que sigue a lo que la acción cambia en el piso
     await cambiaLaMesa(op);
     const soltar = op.retener('atenderLlamada');
+    await avanzar(ESPERA_TRAS_MOVERSE_MS); // lo recién llegado no atiende el toque (T-4.128)
     await u.click(screen.getByRole('button', { name: 'Atender' }));
     const antes = lecturas(op);
     await pasan(op, 120_000);
@@ -382,6 +384,7 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
     await avanzar(1000);
     op.fallarSiguiente('atenderLlamada', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
     op.fallarSiguiente('mesa', ocupado()); // la relectura que sigue a la acción fallida
+    await avanzar(ESPERA_TRAS_MOVERSE_MS); // lo recién llegado no atiende el toque (T-4.128)
     await u.click(screen.getByRole('button', { name: 'Atender' }));
     await avanzar(100);
     const fallo = 'No sabemos si se aplicó. Revisa la mesa antes de repetirlo.';
@@ -489,6 +492,7 @@ describe('el detalle de la mesa en el panel, al pasar de una mesa a otra', () =>
     op.crearLlamada(2);
     await avanzar(1000);
     op.fallarSiguiente('atenderLlamada', error);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS); // lo recién llegado no atiende el toque (T-4.128)
     await u.click(screen.getByRole('button', { name: 'Atender' }));
     await avanzar(100);
     expect(seVe(dicho)).toBe(true);

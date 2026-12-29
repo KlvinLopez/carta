@@ -149,7 +149,7 @@ export function HojaInferior({
   if (!abierta) return null;
 
   return createPortal(
-    <div ref={refCapa} className={estilos.capa}>
+    <div ref={refCapa} className={estilos.capa} data-hoja="">
       <div className={estilos.fondo} onClick={() => refOnCerrar.current()} data-testid="fondo-hoja" />
       <div
         ref={refHoja}

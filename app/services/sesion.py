@@ -66,6 +66,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app.core import idempotencia
 from app.core.errores import ErrorCarta, restriccion_de
 from app.core.seguridad import Invitado
 from app.db.models import (
@@ -1264,10 +1265,11 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los once pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
-        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen y las tres purgas de
-        la analítica), G1, la revisión de los respaldos, el borrado de las fotos sin uso y la purga de las
-        importaciones; el fallo de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
+        """Corre los trece pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
+        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen, las tres purgas de
+        la analítica, las respuestas guardadas para repetir y las notas de hace más de 30 días), G1, la revisión de los respaldos, el borrado de las
+        fotos sin uso y la purga de las importaciones; el fallo de uno se registra y no detiene a los demás.
+        Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1287,6 +1289,8 @@ class TrabajoPeriodico:
             (self._purgar_visitas, "la purga de visitas de la analítica"),
             (self._purgar_conteos, "la purga de conteos de la analítica"),
             (self._purgar_lotes, "la purga de lotes de la analítica"),
+            (self._purgar_claves, "la purga de respuestas guardadas para repetir"),
+            (self._vaciar_notas_viejas, "el vaciado de las notas a los 30 días"),
         )
         for paso, que in pasos:
             try:
@@ -1464,6 +1468,17 @@ class TrabajoPeriodico:
                 borrados = await analitica.purgar_lotes(sesion, lote=self.lote)
             if borrados < self.lote:
                 return
+
+    async def _purgar_claves(self) -> None:
+        # Pueden repetir una nota para la cocina y duran 24 h, también sin tráfico (T-4.108, 03 §7).
+        async with self.fabrica() as sesion:
+            await idempotencia.purgar_vencidas(sesion, ahora=self.reloj(), lote=self.lote)
+
+    async def _vaciar_notas_viejas(self) -> None:
+        # Las notas para la cocina, 30 días después de confirmar el pedido (T-4.108, 03 §7).
+        from app.services import derechos
+
+        await derechos.vaciar_notas_viejas(self.fabrica, lote=self.lote, ahora=self.reloj())
 
     async def correr(self) -> None:
         log.info("trabajo periódico de sesiones en marcha")
