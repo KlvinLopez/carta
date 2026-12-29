@@ -55,9 +55,9 @@ PROPIOS = {
 }
 
 
-# Las que además pueden contestar `SERVICIO_OCUPADO` sin la cabecera (una cola llena o una carrera,
-# no la base). Se hallan por quién llama a quien lo lanza; ponerles la cabecera es otra tarea.
-SIN_RETRY_AFTER = {
+# Las que además se ocupan solas (una cola llena o una carrera, no la base) y dicen su motivo delante
+# del texto de la base. Se hallan por quién llama a quien lo lanza.
+SE_OCUPAN_SOLAS = {
     f"POST {P}/platillos/{{platillo_id}}/foto": "`assets._procesar_en_cola`",
     f"GET {P}/restaurantes/{{rid}}/mesas/qr.pdf": "`qr_pdf`, un PDF a la vez",
     f"POST {P}/restaurantes/{{rid}}/importaciones": "`importaciones._preparar_en_cola`",
@@ -189,18 +189,25 @@ def test_ninguna_operacion_nombra_un_codigo_de_otra() -> None:
                 assert codigo in PROPIOS.get(nombre, ()), (nombre, codigo)
 
 
-def test_las_que_pueden_contestarlo_sin_la_cabecera_lo_dicen() -> None:
-    """El texto de la base promete `Retry-After`: donde puede faltar, la ruta lo dice delante."""
+def test_las_que_se_ocupan_solas_dicen_su_motivo_delante() -> None:
+    """El de la base ya promete la cabecera; éstas añaden por qué se ocupan sin ella."""
     operaciones = _operaciones(app.openapi())
-    lo_dicen = {
+    propios = {n: _descripcion(o, "503").split("De la base")[0] for n, o in operaciones.items()}
+    assert {n for n, dice in propios.items() if "`SERVICIO_OCUPADO`" in dice} == set(
+        SE_OCUPAN_SOLAS
+    )
+    for nombre in SE_OCUPAN_SOLAS:
+        assert "`SERVICIO_OCUPADO`, con `Retry-After`: " in propios[nombre], nombre
+
+
+def test_ningun_503_dice_que_va_sin_la_cabecera() -> None:
+    """T-4.133: todo «inténtalo en un momento» dice cuánto esperar."""
+    faltan = [
         n
-        for n, o in operaciones.items()
-        if "`SERVICIO_OCUPADO` sin `Retry-After`" in _descripcion(o, "503")
-    }
-    assert lo_dicen == set(SIN_RETRY_AFTER)
-    for nombre in SIN_RETRY_AFTER:
-        dice = _descripcion(operaciones[nombre], "503")
-        assert dice.index("sin `Retry-After`") < dice.index("De la base"), nombre
+        for n, o in _operaciones(app.openapi()).items()
+        if "sin `Retry-After`" in _descripcion(o, "503")
+    ]
+    assert faltan == []
 
 
 def test_el_503_no_se_escribe_a_mano_con_errores() -> None:

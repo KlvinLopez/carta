@@ -72,7 +72,7 @@ CUERPO_MULTIPART = subidas.cuerpo_multipart(
     responses={
         **errores(400, 408, 413, 415),
         **error_503(
-            "`ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO` sin "
+            "`ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO`, con "
             "`Retry-After`: hay demasiadas fotos procesándose."
         ),
     },

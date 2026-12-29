@@ -1,0 +1,9 @@
+{
+  "estado": 503,
+  "cabeceras": { "Retry-After": "5" },
+  "error": {
+    "codigo": "SERVICIO_OCUPADO",
+    "mensaje": "Se está generando otro PDF; inténtalo en un momento.",
+    "detalles": {}
+  }
+}

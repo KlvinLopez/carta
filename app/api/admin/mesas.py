@@ -78,7 +78,7 @@ async def regenerar_codigo(
         200: {"content": {"application/pdf": {}}, "description": "Tarjetas con QR"},
         # 409: sin mesas activas, o se regeneró un código mientras se preparaba (CODIGOS_CAMBIADOS).
         **errores(409),
-        **error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay otro PDF preparándose."),
+        **error_503("`SERVICIO_OCUPADO`, con `Retry-After`: hay otro PDF preparándose."),
     },
 )
 async def descargar_qr(

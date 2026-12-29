@@ -891,3 +891,23 @@ async def test_solo_el_dueno_elige_la_variante_de_entrada(
     elegido = await cliente.patch(url, json={"variante_entrada": "comoda"}, headers=del_dueno)
     assert elegido.status_code == 200, elegido.text
     assert elegido.json()["variante_entrada"] == "comoda"
+
+
+@pytest.mark.ac("AC-42.4")
+async def test_sin_seis_cifras_libres_el_503_dice_cuanto_esperar(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    ceiba: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T-4.133. Con 13 llaves vigentes como mucho por mesa, agotar las vueltas no pasa con datos:
+    se deja al sorteo sin ninguna."""
+    monkeypatch.setattr(llaves, "_VUELTAS_CIFRAS", 0)
+    respuesta = await cliente.post(
+        f"/api/v1/op/mesas/{ceiba['siete'].id}/dar-entrada",
+        headers=await cabecera_de(sesion, ceiba["marisol"]),
+        json={"sesion_id": None},
+    )
+    assert respuesta.status_code == 503, respuesta.text
+    assert _codigo(respuesta) == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "2"

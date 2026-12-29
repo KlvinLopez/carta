@@ -754,6 +754,30 @@ async def test_el_mismo_cambio_repetido_cuando_ya_leyo_su_mesa_no_la_sienta_dos_
     assert await salon.gastados(dada) == 1
 
 
+@pytest.mark.ac("AC-34.1", "AC-34.6")
+async def test_el_503_de_quien_ya_se_cambio_dice_cuanto_esperar(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El mismo cruce, visto por quien llama: el 503 de `entrada` trae su `Retry-After`."""
+    tres, ocho = await salon.dos_mesas(anterior_primero=True)
+    (ana,) = await salon.sentar(tres)
+    dada = await salon.llave(ocho, cupo=3)
+
+    async def se_cambia() -> None:
+        await _se_cambia_y_lee(salon, ana, dada)
+
+    _en_medio(monkeypatch, entrada, "_bloquear_al_que_se_cambia", se_cambia)
+    async with await cliente_confirmado() as cliente:
+        respuesta = await cliente.post(
+            f"{P}/sesion/entrar",
+            json={"llave": dada.token, "cambiarme": True},
+            headers={**con_token(emitir_token_invitado(ana)), SIN_LLAVE: "1"},
+        )
+    assert respuesta.status_code == 503, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "2"
+
+
 @pytest.mark.ac("AC-34.1", "AC-34.6", "AC-01.4")
 async def test_volver_a_la_mesa_que_dejo_cuando_ya_leyo_la_nueva_no_la_sienta_dos_veces(
     salon: Salon, monkeypatch: pytest.MonkeyPatch

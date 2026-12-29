@@ -1240,6 +1240,7 @@ async def test_con_la_cola_llena_es_503_servicio_ocupado(
     assert respuesta.status_code == 503
     assert _error(respuesta)["codigo"] == "SERVICIO_OCUPADO"
     assert _error(respuesta)["mensaje"] == "Hay muchas fotos en cola; inténtalo en un momento."
+    assert respuesta.headers["retry-after"] == "5"
 
 
 @pytest.mark.ac("AC-17.2")

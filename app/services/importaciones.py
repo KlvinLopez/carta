@@ -72,7 +72,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errores import ErrorCarta, mensaje_por_http
+from app.core.errores import RETRY_AFTER_COLA_S, ErrorCarta, mensaje_por_http, servicio_ocupado
 from app.db.models import (
     CategoriaMenu,
     EstadoImportacion,
@@ -266,7 +266,7 @@ async def _preparar_en_cola(datos: bytes) -> ArchivoPreparado:
         async with asyncio.timeout(assets.PLAZO_COLA_SEGUNDOS):
             await assets._semaforo.acquire()
     except TimeoutError as error:
-        raise ErrorCarta("SERVICIO_OCUPADO", assets.MENSAJE_OCUPADO, 503) from error
+        raise servicio_ocupado(assets.MENSAJE_OCUPADO, RETRY_AFTER_COLA_S) from error
     try:
         return await asyncio.to_thread(preparar_archivo, datos)
     finally:
@@ -434,9 +434,7 @@ async def bloquear_cuota(sesion: AsyncSession, restaurante_id: UUID) -> None:
         if getattr(error.orig, "sqlstate", None) != "55P03":
             raise
         await sesion.rollback()
-        raise ErrorCarta(
-            "SERVICIO_OCUPADO", MENSAJE_RESTAURANTE_OCUPADO, 503, cabeceras={"Retry-After": "5"}
-        ) from None
+        raise servicio_ocupado(MENSAJE_RESTAURANTE_OCUPADO, 5) from None
     await sesion.execute(text("SELECT set_config('lock_timeout', :v, true)"), {"v": anterior})
 
 
