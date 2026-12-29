@@ -6795,7 +6795,7 @@ export interface operations {
             header?: {
                 /** @description Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con `Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva en cada intento nuevo (otras cifras u otra llave). */
                 "Idempotency-Key"?: string | null;
-                /** @description `aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) entra igual y no se cuenta entre quienes llegan desde la red del local. Con los textos sin publicar no se mira. */
+                /** @description `aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) se le contesta igual y no se guarda nada que la cuente: ni su llegada desde la red del local, ni cuánto miró el menú. Con los textos sin publicar no se mira. */
                 "X-Carta-Conteo"?: string | null;
             };
             path?: never;
@@ -7802,7 +7802,10 @@ export interface operations {
     eventos_api_v1_p_eventos_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) se le contesta igual y no se guarda nada que la cuente: ni su llegada desde la red del local, ni cuánto miró el menú. Con los textos sin publicar no se mira. */
+                "X-Carta-Conteo"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

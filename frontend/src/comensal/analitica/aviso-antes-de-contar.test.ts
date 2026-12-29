@@ -32,6 +32,8 @@ async function telefono(opciones: Parameters<typeof crearTextosSimulados>[0] = {
     cola,
     enviar,
     salieron: () => enviar.mock.calls.flatMap(([lote]) => lote.map((e) => e.tipo)),
+    /** Qué aviso dijo haber visto cada lote. */
+    vistos: () => enviar.mock.calls.map(([, o]) => o.conteo),
     unirse: () => cola.situar('la-ceiba', true),
     async contesta(r: Parameters<typeof s.contestar>[0]) {
       s.contestar(r);
@@ -49,51 +51,41 @@ const avanzar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-describe('nada se cuenta antes de que se le enseñe el aviso (AC-49.11)', () => {
-  // @ac AC-49.11
-  it('si los textos nunca llegan no sale nada: ni al unirse, ni con el reloj, ni al ocultarse; tampoco sus minutos ni su llegada', async () => {
-    const t = await telefono();
-    t.cola.registrar('menu_view');
-    expect([t.cola.minutos(6), t.cola.conteo()]).toEqual([undefined, undefined]);
-    t.unirse();
-    t.cola.registrar('dish_view', MOLE);
-    await avanzar(10 * 60_000);
-    t.ocultar();
-    t.cola.vaciar();
-    expect(t.enviar).not.toHaveBeenCalled();
-  });
-
+describe('publicados, el teléfono no manda nada antes de que lo vea (AC-49.11)', () => {
+  type Telefono = Awaited<ReturnType<typeof telefono>>;
   // @ac AC-49.11
   it.each([
-    ['llegan después de unirse', async (t: Awaited<ReturnType<typeof telefono>>) => (t.cola.registrar('menu_view'), t.unirse(), t.contesta(TEXTOS_PUBLICADOS))],
-    ['llegan después de unirse y pedir', async (t: Awaited<ReturnType<typeof telefono>>) => (t.unirse(), t.cola.registrar('search'), t.cola.registrar('dish_view', MOLE), t.contesta(TEXTOS_PUBLICADOS))],
+    ['llegan después de unirse', async (t: Telefono) => (t.cola.registrar('menu_view'), t.unirse(), t.contesta(TEXTOS_PUBLICADOS))],
     [
       'llegan tras un 429, ya en la mesa',
-      async (t: Awaited<ReturnType<typeof telefono>>) => {
-        t.cola.registrar('menu_view');
+      async (t: Telefono) => {
         await t.contesta(new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'm', {}, 'r', 20));
         t.unirse();
-        t.cola.registrar('dish_view', MOLE);
         await avanzar(30_000);
         await t.contesta(TEXTOS_PUBLICADOS);
       },
     ],
-    ['llegan antes, pero se unió sin que estuvieran en pantalla', async (t: Awaited<ReturnType<typeof telefono>>) => (await t.contesta(TEXTOS_PUBLICADOS), t.cola.registrar('menu_view'), t.unirse())],
-  ])('%s: mientras no lo vea no sale nada, y al verlo se tira lo de antes', async (_nombre, hastaLaMesa) => {
+    ['llegan antes, pero se unió sin que estuvieran en pantalla', async (t: Telefono) => (await t.contesta(TEXTOS_PUBLICADOS), t.cola.registrar('menu_view'), t.unirse())],
+  ])('%s: desde que se sabe no sale nada, y al verlo se tira lo de antes', async (_nombre, hastaSaberse) => {
     const t = await telefono();
-    await hastaLaMesa(t);
-    await avanzar(5 * 60_000);
+    await hastaSaberse(t);
+    // Lo que haya salido antes de saberse iba sin decir qué aviso vio: el servidor no lo guarda.
+    expect(t.vistos().every((v) => v === undefined)).toBe(true);
+    t.enviar.mockClear();
+    t.cola.registrar('search');
+    t.cola.registrar('dish_view', MOLE);
+    await avanzar(20_000);
     t.ocultar();
+    t.cola.vaciar();
     expect(t.enviar).not.toHaveBeenCalled();
-    expect(t.cola.conteo()).toBeUndefined();
+    expect([t.cola.minutos(6), t.cola.conteo()]).toEqual([undefined, undefined]);
     t.textos.ensenado();
-    await avanzar(60_000);
-    expect(t.enviar).not.toHaveBeenCalled(); // lo de antes no sale después
-    // Desde ahora sí; el mole que abrió antes vuelve a contar, porque aquella vez no se contó.
+    // El mole que abrió hace 20 s vuelve a contar: aquella vez no se contó.
     t.cola.registrar('dish_view', MOLE);
     t.cola.registrar('filter');
     await avanzar(5_000);
     expect(t.salieron()).toEqual(['dish_view', 'filter']);
+    expect(t.vistos()).toEqual(['aviso/3']);
   });
 
   // @ac AC-49.8
@@ -108,7 +100,16 @@ describe('nada se cuenta antes de que se le enseñe el aviso (AC-49.11)', () => 
     expect(t.enviar).not.toHaveBeenCalled(); // todavía no es comensal
     t.unirse();
     await avanzar(5_000);
-    expect(t.salieron()).toEqual(['menu_view']);
+    expect([t.salieron(), t.vistos()]).toEqual([['menu_view'], ['aviso/3']]);
+  });
+
+  // @ac AC-49.11
+  it('lo que sale al ocultarse la página también dice qué aviso vio', async () => {
+    const t = await telefono({ respuesta: TEXTOS_PUBLICADOS, visto: 3 });
+    t.unirse();
+    t.cola.registrar('menu_view');
+    t.ocultar();
+    expect(t.enviar.mock.calls.map(([, o]) => [o.keepalive, o.conteo])).toEqual([[true, 'aviso/3']]);
   });
 
   // @ac AC-49.11
@@ -116,30 +117,54 @@ describe('nada se cuenta antes de que se le enseñe el aviso (AC-49.11)', () => 
     for (const [visto, esperado] of [[3, ['menu_view']], [2, []]] as const) {
       const t = await telefono({ visto });
       t.cola.registrar('menu_view');
-      t.unirse();
       await t.contesta(TEXTOS_PUBLICADOS);
+      t.unirse();
       await avanzar(5_000);
       expect(t.salieron()).toEqual(esperado);
       expect(t.cola.conteo()).toBe(visto === 3 ? 'aviso/3' : undefined);
     }
   });
 
+  // @ac AC-49.11
+  it('la cola de la pestaña pregunta por los textos de la pestaña', async () => {
+    vi.resetModules();
+    const { analiticaDelComensal } = await import('./cola');
+    const { textosDelComensal } = await import('../textos/textosDelComensal');
+    textosDelComensal.pedir(async () => TEXTOS_PUBLICADOS);
+    await avanzar(0);
+    expect([analiticaDelComensal().minutos(6), analiticaDelComensal().conteo()]).toEqual([undefined, undefined]);
+    textosDelComensal.ensenado();
+    expect([analiticaDelComensal().minutos(6), analiticaDelComensal().conteo()]).toEqual([6, 'aviso/3']);
+    analiticaDelComensal().detener();
+    textosDelComensal.detener();
+    window.localStorage.clear();
+  });
+});
+
+describe('mientras no se sepa, y sin publicar, sale todo como siempre (AC-49.5)', () => {
   // @ac AC-49.5
   it.each([
-    ['publicados: false', SIN_TEXTOS],
-    ['un 404', new ErrorApi(404, 'NO_ENCONTRADO', 'm', {}, 'r', null)],
-  ])('sin publicar (%s) sale todo como hoy, también lo que esperaba, y su llegada no lleva nada', async (_nombre, r) => {
+    ['`publicados: false`', SIN_TEXTOS],
+    ['el 404 de un servidor anterior', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'm', {}, 'r', null)],
+    ['un 503 que pide esperar', new ErrorApi(503, 'SERVICIO_OCUPADO', 'm', {}, 'r', 30)],
+    ['nadie contesta', null],
+  ])('%s: ni un segundo más tarde, y sin decir que vio nada: decide el servidor', async (_nombre, r) => {
     const t = await telefono();
+    if (r) await t.contesta(r);
     t.cola.registrar('menu_view');
-    t.unirse();
-    await avanzar(20_000);
-    expect(t.enviar).not.toHaveBeenCalled(); // mientras no se sepa, se guarda
-    await t.contesta(r);
-    await avanzar(5_000);
-    expect(t.salieron()).toEqual(['menu_view']);
     expect([t.cola.minutos(6), t.cola.conteo()]).toEqual([6, undefined]);
+    t.unirse();
+    expect(t.salieron()).toEqual(['menu_view']);
+    t.cola.registrar('dish_view', MOLE);
+    await avanzar(5_000);
+    t.cola.registrar('search');
+    t.ocultar();
+    expect(t.salieron()).toEqual(['menu_view', 'dish_view', 'search']);
+    expect(t.vistos()).toEqual([undefined, undefined, undefined]);
   });
+});
 
+describe('«Mis ajustes» manda sobre el aviso', () => {
   // @ac AC-48.8
   it('verlo no enciende lo que apagó en «Mis ajustes»', async () => {
     const t = await telefono({ respuesta: TEXTOS_PUBLICADOS });

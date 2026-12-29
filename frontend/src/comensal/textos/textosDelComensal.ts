@@ -2,10 +2,10 @@
  * Los textos legales de quien come (Spec 011, ADR-027 §4; T-4.114): lo que contestó `GET /p/textos` se guarda aquí, y sólo
  * aquí, por encima de las pantallas. El menú no lo espera, unirse tampoco.
  *
- * - **No publicados** es `publicados: false` o un 404 (un servidor de antes): todo se queda como estaba y no se vuelve a
- *   preguntar.
- * - **No se sabe** es que no contestó nadie, o que falló: se repite en silencio, sin adelantarse a un `Retry-After`. No se
- *   toma por «no publicados»: con los textos publicados se contaría a quien no vio el aviso.
+ * - **No publicados** es `publicados: false` o el 404 de Carta (un servidor de antes): todo se queda como estaba y no se vuelve
+ *   a preguntar.
+ * - **No se sabe** es que no contestó nadie, o que falló, también con el 404 de un proxy: se repite en silencio, sin
+ *   adelantarse a un `Retry-After`. No se toma por «no publicados»: a esa persona nunca se le enseñaría el aviso.
  *
  * Que ya se le enseñó el aviso se recuerda en el teléfono con la versión y nada más (`carta:aviso:v1`). Con ese recuerdo
  * decide `analitica/cola.ts`, que es quien cuenta.
@@ -72,7 +72,7 @@ export interface TextosDelComensal extends FuenteDelAviso {
   leer(): EstadoTextos;
   /** Empieza a pedirlos si nadie lo ha hecho; repetirlo no hace nada. `real` es a quién (`servicioTextos.ts`). */
   pedir(real: PedirTextos): void;
-  /** El aviso está, o estaba al tocar, en la pantalla de esta persona. Sin textos publicados no hace nada. */
+  /** Lo tenía delante al tocar el botón con que se une, o «Entendido» en la mesa. Sin textos publicados no hace nada. */
   ensenado(): void;
   /** Para las pruebas: no deja temporizador ni oyente. */
   detener(): void;
@@ -80,6 +80,8 @@ export interface TextosDelComensal extends FuenteDelAviso {
 
 const NO_SE_SABE: EstadoTextos = { publicados: null, aviso: { estado: 'no_se_sabe' } };
 const SIN_PUBLICAR: EstadoTextos = { publicados: null, aviso: { estado: 'no_hace_falta' } };
+/** El de una ruta que ese servidor no tiene (`app/core/errores.py`). */
+const NO_EXISTE = 'RECURSO_NO_ENCONTRADO';
 
 /** `pedir` lo ponen las pruebas y las capturas: gana a la petición real. */
 export function crearTextosDelComensal({ pedir: falso, almacen = crearAlmacenAviso() }: { pedir?: PedirTextos; almacen?: AlmacenAviso } = {}): TextosDelComensal {
@@ -98,7 +100,7 @@ export function crearTextosDelComensal({ pedir: falso, almacen = crearAlmacenAvi
   function recibir(r: RespuestaTextos) {
     if (!r.publicados) return poner(SIN_PUBLICAR);
     const { version } = r.aviso!;
-    // El título del archivo («Aviso corto para quien come») es para quien lo edita, no para quien come.
+    // El título del archivo es de quien lo edita: el servidor ya lo quita, y aquí no pasa si volviera a venir.
     const [primero, ...resto] = r.aviso!.bloques;
     const bloques = primero?.tipo === 'titulo' && primero.nivel === 1 ? resto : r.aviso!.bloques;
     poner({
@@ -121,7 +123,7 @@ export function crearTextosDelComensal({ pedir: falso, almacen = crearAlmacenAvi
           recibir(await pedir(signal));
         } catch (error) {
           if (signal.aborted) return { tipo: 'detenida' };
-          if (error instanceof ErrorApi && error.estado === 404) poner(SIN_PUBLICAR);
+          if (error instanceof ErrorApi && error.estado === 404 && error.codigo === NO_EXISTE) poner(SIN_PUBLICAR);
           else {
             const pedidoS = error instanceof ErrorApi ? error.reintentarEn : null;
             porRed = !pedidoS && claseDeError(error) === 'sin_conexion';

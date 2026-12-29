@@ -16,10 +16,12 @@
  * **Aquí, y sólo aquí, se decide si se cuenta** (AC-48.8, AC-48.9): con «Contar cómo uso el menú» apagado no se guarda ni se
  * manda nada, y lo pendiente se tira. Se vuelve a mirar al anotar y al mandar: lo pudo apagar otra pestaña.
  *
- * Con los textos legales publicados, además, **nada sale antes de que se le enseñe el aviso** (AC-49.11, T-4.114): ni los
- * lotes, ni los minutos que viajan en `entrar`, ni la cabecera con la que el servidor cuenta su llegada. Mientras no se sepa
- * si están publicados se guarda. A quien ya estaba en la mesa cuando se le enseñó se le tira lo de antes; a quien se le
- * enseñó junto al botón de unirse, no: al tocarlo aceptó el conteo de lo que miró (ADR-027 §4).
+ * Con los textos legales publicados, además, **no se cuenta a nadie antes de que se le enseñe el aviso** (AC-49.11, T-4.114).
+ * Lo decide el servidor: los lotes y `entrar` llevan en `X-Carta-Conteo` qué aviso se le enseñó y, publicados, sin ella no
+ * guarda nada. Por eso, mientras no se sepa si están publicados, sale todo como siempre y sin decir que vio nada (AC-49.5: con
+ * los textos apagados nada se retrasa ni se pierde). Cuando ya se sabe que sí y no lo ha visto, aquí se queda. A quien ya
+ * estaba en la mesa cuando lo aceptó se le tira lo de antes; a quien se le enseñó junto al botón de unirse, no: al tocarlo
+ * aceptó el conteo de lo que miró (ADR-027 §4).
  */
 import { textosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenConteo, type AlmacenConteo } from './preferencia';
@@ -45,7 +47,7 @@ export interface Analitica {
   contar(si: boolean): void;
   /** De los minutos que miró el menú (AC-42.24), los que pueden salir al unirse; `undefined`, ninguno. */
   minutos(vistos: number): number | undefined;
-  /** `X-Carta-Conteo` al unirse: qué versión del aviso se le enseñó; `undefined`, ninguna (y el servidor no cuenta su llegada). */
+  /** `X-Carta-Conteo`: qué versión del aviso se le enseñó; `undefined`, ninguna (y el servidor, publicados, no la cuenta). */
   conteo(): string | undefined;
 }
 
@@ -67,6 +69,8 @@ export interface OpcionesEnvio {
   keepalive: boolean;
   /** Uno por lote (`EventosLote.lote_id`). */
   loteId: string;
+  /** `X-Carta-Conteo`, como en `entrar`. */
+  conteo?: string;
 }
 
 export type EnviarLote = (eventos: EventoAnalitica[], opciones: OpcionesEnvio) => Promise<unknown>;
@@ -134,8 +138,10 @@ export function crearColaAnalitica({
   let apagados = conteo.leer().apagados; // cuántos «no» había cuando se anotó lo que hay en la cola
 
   let avisoVisto = aviso.aviso().estado;
-  /** Si lo que hay puede salir del teléfono: no hace falta el aviso, o ya se le enseñó. */
-  const puedeSalir = () => avisoVisto === 'no_hace_falta' || avisoVisto === 'ensenado';
+  const queVio = () => {
+    const visto = aviso.aviso();
+    return visto.estado === 'ensenado' ? `aviso/${visto.version}` : undefined;
+  };
 
   /** Si se cuenta. De paso tira lo pendiente que no puede salir: apagado, o anotado antes de un «no» (de otra pestaña). */
   function alDia(): boolean {
@@ -152,13 +158,14 @@ export function crearColaAnalitica({
     clearTimeout(temporizador);
     temporizador = undefined;
     alDia();
-    if (!enLaMesa || !puedeSalir()) return;
+    if (!enLaMesa || avisoVisto === 'por_ensenar') return;
+    const visto = queVio();
     while (cola.length > 0) {
       const lote = cola.slice(0, MAXIMO_POR_LOTE);
       cola = cola.slice(MAXIMO_POR_LOTE);
       try {
         // Sin await y sin reintento: lo que falle se pierde, y eso está bien.
-        void Promise.resolve(enviar(lote, { keepalive, loteId: nuevoLoteId() })).catch(() => undefined);
+        void Promise.resolve(enviar(lote, { keepalive, loteId: nuevoLoteId(), conteo: visto })).catch(() => undefined);
       } catch {
         // Un envío que lanza de forma síncrona tampoco debe llegar a la pantalla.
       }
@@ -172,7 +179,7 @@ export function crearColaAnalitica({
   const soltarAviso = aviso.suscribir(() => {
     const antes = avisoVisto;
     avisoVisto = aviso.aviso().estado;
-    // Se unió sin que llegara: lo de antes de verlo no se cuenta (AC-49.11).
+    // Ya estaba en la mesa: lo de antes de aceptarlo no se cuenta (AC-49.11).
     if (antes === 'por_ensenar' && avisoVisto === 'ensenado' && enLaMesa) {
       cola = [];
       vistos.clear();
@@ -231,14 +238,11 @@ export function crearColaAnalitica({
     },
     minutos(vistosEnElMenu) {
       const { contar, desde } = conteo.leer();
-      if (!contar || !puedeSalir()) return undefined;
+      if (!contar || avisoVisto === 'por_ensenar') return undefined;
       // Vuelto a encender: cuenta desde ese momento, nunca lo de antes.
       return desde === null ? vistosEnElMenu : Math.min(vistosEnElMenu, Math.max(0, Math.round((ahora().getTime() - desde) / 60_000)));
     },
-    conteo() {
-      const visto = aviso.aviso();
-      return visto.estado === 'ensenado' ? `aviso/${visto.version}` : undefined;
-    },
+    conteo: queVio,
     detener() {
       soltarAviso();
       clearTimeout(temporizador);
@@ -252,10 +256,10 @@ export function crearColaAnalitica({
 }
 
 /** `POST /api/v1/p/eventos` con la cookie del invitado; `keepalive` para que sobreviva al cierre de la página. */
-export const enviarLoteReal: EnviarLote = (eventos, { keepalive, loteId }) =>
+export const enviarLoteReal: EnviarLote = (eventos, { keepalive, loteId, conteo }) =>
   fetch('/api/v1/p/eventos', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(conteo !== undefined && { 'X-Carta-Conteo': conteo }) },
     body: JSON.stringify({ lote_id: loteId, eventos }),
     credentials: 'same-origin',
     keepalive,

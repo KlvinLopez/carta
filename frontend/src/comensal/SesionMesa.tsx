@@ -434,12 +434,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setEnfocarNota(null);
     tomar.olvidarResultado();
   }
-  // Se unió sin que el aviso llegara (AC-49.11): una tarjeta en la mesa y, al abrirla, el aviso entero. Abierto ya se enseñó.
+  // Se unió sin que el aviso llegara (AC-49.11): una tarjeta en la mesa y, al abrirla, el aviso entero. Su uso se cuenta
+  // desde que toca «Entendido»; cerrarlo de otra forma, o «Ahora no», lo deja para la próxima vez que abra Carta.
   const [avisoAbierto, setAvisoAbierto] = useState(false);
   const [avisoPospuesto, setAvisoPospuesto] = useState(false);
-  const leerElAviso = () => {
-    textos.ensenado();
-    setAvisoAbierto(true);
+  if (avisoAbierto && !enLaMesa) setAvisoAbierto(false); // si vuelve a unirse, no se abre solo
+  const cerrarElAviso = (entendido: boolean) => {
+    if (entendido) textos.ensenado();
+    else setAvisoPospuesto(true);
+    setAvisoAbierto(false);
   };
   /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
   const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
@@ -565,12 +568,13 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     )}
     {vista.fase === 'lista' && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
-        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoPospuesto && !otroAvisoArriba && !ordenAbierta && !cuentaAbierta && (
-          <TarjetaAvisoTardio textos={publicados} onLeer={leerElAviso} onAhoraNo={() => setAvisoPospuesto(true)} />
+        {/* En el detalle de un platillo taparía «Volver al menú». */}
+        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && !enDetalle && !ordenAbierta && !cuentaAbierta && (
+          <TarjetaAvisoTardio textos={publicados} onLeer={() => setAvisoAbierto(true)} onAhoraNo={() => cerrarElAviso(false)} />
         )}
       </AvisosDeLaMesa>
     )}
-    <HojaAvisoTardio textos={publicados} abierta={avisoAbierto && enLaMesa} onCerrar={() => setAvisoAbierto(false)} analitica={analitica ?? analiticaDelComensal()} />
+    <HojaAvisoTardio textos={publicados} abierta={avisoAbierto} onEntendido={() => cerrarElAviso(true)} onCerrar={() => cerrarElAviso(false)} analitica={analitica ?? analiticaDelComensal()} />
     {vista.fase === 'lista' && !ordenAbierta && !cuentaAbierta && <AvisoYaPasoEnElMenu tomar={tomar} />}
     {vista.fase === 'lista' && (
       <AvisoNoSubieron

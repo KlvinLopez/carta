@@ -127,13 +127,15 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     const s = publicados();
     const m = await montarVisita({ textos: s.textos, entrada: { variante: 'comoda' } });
     m.entrada.abrirVentanaComoda(true);
-    await m.u.click(await botonUnirme());
+    const unirme = await botonUnirme();
+    await avanzar(60_000);
+    await m.u.click(unirme);
     const entrar = await screen.findByRole('button', { name: 'Entrar a la mesa' });
     comprobarLoQueSeLee(entrar);
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     expect(screen.queryByText(/apunta la cámara/)).toBeNull();
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
-    // El segundo de un doble toque no lo da por leído.
+    // El segundo de un doble toque no lo da por leído, aunque los textos llegaran hace rato: cuenta desde que se ven.
     await m.u.click(entrar);
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
@@ -183,6 +185,32 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(cambiarme);
     expect(s.guardado()).toBe('3');
+  });
+
+  // @ac AC-49.8
+  it('si la pantalla cambia sola y el botón sale bajo el dedo, ese toque no cambia a nadie de mesa', async () => {
+    const m = await montarMesa(RUTA_OCHO, {
+      esperarMesa: false,
+      textos: publicados().textos,
+      preparar: ({ entrada }) => {
+        entrada.fallarUnaVez('entrar', enOtraMesa());
+        entrada.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED'));
+      },
+    });
+    const intentos = () => m.entrada.llamadas.filter((l) => l.metodo === 'unirse').length;
+    await screen.findByText((_t, e) => e?.tagName === 'P' && e.textContent === RENGLONES);
+    await avanzar(ESPERA_TRAS_LLEGAR_MS);
+    await m.u.click(await screen.findByRole('button', { name: 'Cambiarme a esta mesa' }));
+    await screen.findByRole('heading', { name: 'Estamos confirmando tu cambio de mesa' });
+    m.entrada.fallarUnaVez('unirse', new ErrorApi(409, 'OTRO', 'm', { sigue_en_mesa: 7 }, 'r', null));
+    await screen.findByRole('heading', { name: 'Sigues en la mesa 7' }, { timeout: 60_000 });
+    const antes = intentos();
+    const cambiarme = screen.getByRole('button', { name: 'Cambiarme a esta mesa' });
+    await m.u.click(cambiarme);
+    expect(intentos()).toBe(antes);
+    await avanzar(ESPERA_TRAS_LLEGAR_MS);
+    await m.u.click(cambiarme);
+    expect(intentos()).toBe(antes + 1);
   });
 
   // @ac AC-49.8

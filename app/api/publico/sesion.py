@@ -9,7 +9,6 @@ manda en `If-None-Match`; con 304 conserva lo que ya pintó.
 
 from __future__ import annotations
 
-import re
 from typing import Annotated
 from uuid import UUID
 
@@ -19,9 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.contrato import MAX_IDEMPOTENCY_KEY, RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea, version_esperada
 from app.api.publico import limites
+from app.api.publico.conteo import ConteoDelAviso, se_puede_contar
 from app.api.publico.tope import RutaComensal, RutaEntrar
-from app.core import idempotencia, textos_legales
-from app.core.config import settings
+from app.core import idempotencia
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     Invitado,
@@ -101,29 +100,6 @@ ClaveDeUnirse = Annotated[
     ),
 ]
 
-# Sin `max_length` ni patrón a propósito: una cabecera rara no puede dejar a nadie fuera de su mesa.
-ConteoDelAviso = Annotated[
-    str | None,
-    Header(
-        alias="X-Carta-Conteo",
-        description=(
-            "`aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le "
-            "enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) entra "
-            "igual y no se cuenta entre quienes llegan desde la red del local. Con los textos sin "
-            "publicar no se mira."
-        ),
-    ),
-]
-_AVISO_ENSENADO = re.compile(r"aviso/[1-9][0-9]{0,8}")
-
-
-def _vio_el_aviso(conteo: str | None) -> bool:
-    """Si a esta persona se le puede contar (AC-49.11, ADR-027 §4). Vale cualquier versión: quien
-    tenía la pantalla abierta cuando cambió vio la de antes, y la vio."""
-    if not textos_legales.publicacion(settings).publicados:
-        return True
-    return conteo is not None and _AVISO_ENSENADO.fullmatch(conteo) is not None
-
 
 @router_entrar.post(
     "/sesion/entrar",
@@ -188,6 +164,7 @@ async def entrar(
     lugar de la llave ni crear otro comensal.
 
     `X-Carta-Conteo` dice qué versión del aviso de privacidad vio. Nunca decide si entra."""
+    contar = se_puede_contar(conteo)
     resultado = await entrada.entrar(
         sesion,
         cuerpo.codigo_mesa,
@@ -197,8 +174,8 @@ async def entrar(
         caducado=pase_caducado(request),
         cubo=(cubo := limites.ip_de_peticion(request)),  # tope de la ventana (AC-33.9)
         red=limites.red_confiable(cubo),  # red del local (AC-42.25)
-        contar_en_la_red=_vio_el_aviso(conteo),
-        minutos_menu=cuerpo.minutos_menu,
+        contar_en_la_red=contar,
+        minutos_menu=cuerpo.minutos_menu if contar else None,
         armados=[
             orden.Armado(item.platillo_id, item.cantidad, item.notas) for item in cuerpo.orden
         ],

@@ -56,7 +56,7 @@ describe('los textos legales llegan al teléfono (AC-49.5, AC-49.11)', () => {
   // @ac AC-49.5
   it.each([
     ['publicados: false', SIN_TEXTOS],
-    ['un 404: el servidor de antes no conoce la ruta', servidor(404)],
+    ['el 404 de Carta: un servidor de antes no conoce la ruta', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'm', {}, 'req', null)],
   ])('%s es que no, y no se vuelve a preguntar', async (_nombre, r) => {
     const s = await conPrimera(r);
     expect(s.textos.leer()).toEqual({ publicados: null, aviso: { estado: 'no_hace_falta' } });
@@ -84,6 +84,7 @@ describe('los textos legales llegan al teléfono (AC-49.5, AC-49.11)', () => {
   it.each([
     ['sin red', sinRed()],
     ['un 503', servidor(503)],
+    ['un 404 que no es de Carta (el de un proxy, sin su envoltura)', servidor(404)],
     ['algo que no es un error de la API', new TypeError('x')],
   ])('%s no dice nada: se sigue sin saber y se repite solo, cada vez más despacio', async (_nombre, error) => {
     const s = await conPrimera(error);
@@ -183,6 +184,16 @@ describe('`GET /p/textos`', () => {
     const [url, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
     expect([url, init.method, init.body]).toEqual(['/api/v1/p/textos', 'GET', undefined]);
     expect(Object.keys(init.headers as object)).toEqual(['Accept']);
+  });
+
+  // @ac AC-49.11
+  it('un 404 se distingue por su envoltura: el de Carta trae su código, el de un proxy no', async () => {
+    const codigoDe = async (cuerpo: string) => {
+      const buscar = vi.fn(async () => new Response(cuerpo, { status: 404 }));
+      return crearPedirTextos(buscar as unknown as typeof fetch)(new AbortController().signal).catch((e: ErrorApi) => e.codigo);
+    };
+    expect(await codigoDe('{"error":{"codigo":"RECURSO_NO_ENCONTRADO","mensaje":"m","detalles":{},"request_id":"r"}}')).toBe('RECURSO_NO_ENCONTRADO');
+    for (const ajeno of ['<html>404 Not Found</html>', '{"error":"not found"}', '']) expect(await codigoDe(ajeno)).not.toBe('RECURSO_NO_ENCONTRADO');
   });
 
   // @ac AC-49.11

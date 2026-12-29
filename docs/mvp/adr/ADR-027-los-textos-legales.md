@@ -60,9 +60,11 @@ Fuera de producción se admite un texto sin fecha y sale con «Texto en revisió
 
 **El aviso del personal nunca detiene la lista de nombres.** Si algo falla al armarlo, la respuesta va sin él, y un evento en el registro.
 
-**Qué aviso vio quien se une.** El teléfono manda en `entrar` la cabecera `X-Carta-Conteo: aviso/<n>` sólo si le enseñó esa versión. Con los textos publicados, sin cabecera la persona entra igual y no se cuenta entre quienes llegan desde la red del local; una pestaña con el JS de antes cae ahí, y es lo correcto: no enseñó nada. Con los textos sin publicar el servidor no la mira y cuenta como hoy. Una cabecera, y no un campo, porque un servidor anterior la ignora.
+**Qué aviso vio la persona.** El teléfono manda en `entrar` y en `POST /p/eventos` la cabecera `X-Carta-Conteo: aviso/<n>` sólo si le enseñó esa versión. **Quien decide si se cuenta es el servidor** (`app/api/publico/conteo.py`): con los textos publicados y sin cabecera, la persona entra igual y no se guarda nada de su uso (ni sus minutos con el menú, ni la visita, ni el lote, ni el conteo por platillo) ni suma entre quienes llegan desde la red del local; una pestaña con el JS de antes cae ahí, y es lo correcto: no enseñó nada. Con los textos sin publicar no la mira y cuenta como hoy. Una cabecera, y no un campo, porque un servidor anterior la ignora.
 
-**«No ha llegado» no es «no están publicados».** Un `publicados: false` o un 404 (un servidor anterior) es que no: el teléfono se porta como hoy y no pregunta más. Un fallo o un silencio es que no se sabe: el conteo se queda en memoria y sale, o se tira, según lo que conteste.
+**«No ha llegado» no es «no están publicados».** Un `publicados: false` o el 404 de Carta (un servidor anterior) es que no: el teléfono se porta como hoy y no pregunta más. Un fallo, un silencio o el 404 de un proxy, que no trae la envoltura de Carta, es que no se sabe: el conteo sale como hoy, sin cabecera, y decide el servidor. El teléfono lo retiene sólo cuando ya sabe que están publicados y esta persona no lo ha visto; si estaba en la mesa cuando lo aceptó, tira lo de antes.
+
+**Precisado al construir T-4.114** (29 de diciembre de 2026): antes la cabecera iba sólo en `entrar` y decidía sólo la red del local, y mientras no se supiera el conteo esperaba en memoria. Así, una pestaña con el JS de antes seguía contando el menú de quien nunca vio el aviso y, con los textos apagados, un `/p/textos` lento contaba de menos (AC-49.5). El criterio AC-49.11 no cambia.
 
 ### 5. Las versiones viven en el repositorio
 

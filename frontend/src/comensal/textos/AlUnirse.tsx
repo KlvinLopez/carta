@@ -50,7 +50,7 @@ export function AlUnirse({ children, activo = true, analitica = analiticaDelCome
   return (
     <>
       {textos && (
-        <p className={estilos.renglones} data-junto-al-campo="">
+        <p className={estilos.renglones}>
           <Trozos trozos={textos.alUnirse} />
         </p>
       )}

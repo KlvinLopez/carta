@@ -93,7 +93,7 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, sinCif
           </>
         )}
         {problema && (
-          <p className={estilos.error} role="alert" data-junto-al-campo={conRenglones ? '' : undefined}>
+          <p className={estilos.error} role="alert">
             {problema}
           </p>
         )}
