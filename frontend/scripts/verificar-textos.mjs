@@ -355,11 +355,15 @@ async function main() {
     navegador = await abrirNavegador();
     const ejecuciones = [];
     const avisos = [];
-    const contexto = async (opciones = {}, apuntes = { ejecuciones, avisos }) => {
+    const dondeAviso = [];
+    const contexto = async (opciones = {}, apuntes = { ejecuciones, avisos, dondeAviso }) => {
       const nuevo = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...(WEBKIT && { serviceWorkers: 'block' }), ...opciones });
       nuevo.setDefaultTimeout(20_000);
       await nuevo.exposeBinding('__ejecutado', ({ page }) => void apuntes.ejecuciones.push(new URL(page.url()).pathname.split('/')[1]));
-      await nuevo.exposeBinding('__aviso', (_, regla) => void apuntes.avisos.push(regla));
+      await nuevo.exposeBinding('__aviso', ({ page }, regla) => {
+        apuntes.avisos.push(regla);
+        apuntes.dondeAviso?.push(`${regla} en ${new URL(page.url()).pathname.replace(/^\/(m|staff)\/.*/, '/$1/…')}`);
+      });
       await nuevo.addInitScript(() => {
         window.z = () => window.__ejecutado();
         // El logo de otra página no se carga: `img-src` no lo deja y sale la inicial. Es lo de siempre (`observabilidad/politica.ts`).
@@ -915,7 +919,7 @@ async function main() {
     // @ac AC-43.16
     comprobar('nada se ejecutó', ejecuciones.length === 0, ejecuciones.join(', '));
     // @ac AC-43.16
-    comprobar('y la política no detuvo ni avisó de nada', avisos.length === 0, [...new Set(avisos)].join(', '));
+    comprobar('y la política no detuvo ni avisó de nada', avisos.length === 0, [...new Set(dondeAviso)].join(', '));
   } finally {
     await navegador?.close();
     await servidor?.detener();

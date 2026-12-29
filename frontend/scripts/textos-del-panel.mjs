@@ -59,9 +59,10 @@ const altura = async (elemento) => Math.round((await elemento.boundingBox()).y);
 /** El alta avisa antes de salir de ella; aquí se sale. */
 const salir = (dialogo) => void dialogo.accept();
 
-/** El alta, desde cero. */
+/** El alta, desde cero. Se pasa por el menú y no por `/health`: WebKit pinta un documento de texto con un `style` suyo, y la política avisa. */
 async function abrirAlta(pagina, panel) {
-  await pagina.goto(`${panel}/health`);
+  await pagina.goto(`${panel}/admin/menu`);
+  await pagina.getByRole('navigation').first().waitFor();
   await pagina.evaluate(() => sessionStorage.removeItem('carta.alta.progreso'));
   await pagina.goto(`${panel}/admin/alta`);
   await pagina.getByLabel('Nombre del restaurante').waitFor();
@@ -183,13 +184,27 @@ export async function nadaSeMueve({ pagina, panel, textos, avisos, comprobar }) 
   const franja = pagina.locator('[data-franja-legal] section').first();
   await enAjustes();
   await pagina.evaluate(() => scrollTo(0, 500));
-  const abajo = pagina.getByRole('button', { name: /^Dar de baja/ }).last();
-  const antes = await altura(abajo);
+  await pagina.evaluate(() => {
+    // Sólo lo que va después de la franja: lo de antes sube con la página, y es lo que debe pasar.
+    const lugar = document.querySelector('[data-franja-legal]');
+    const debajo = (n) => !lugar.contains(n) && lugar.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const bloques = [...document.querySelectorAll('main h2, main h3, main label, main button')].filter((n) => debajo(n) && n.getClientRects().length);
+    const donde = () => bloques.map((n) => n.getBoundingClientRect().top);
+    const antes = donde();
+    window.__corridos = () =>
+      donde().map((y, i) => ({ que: bloques[i].textContent.slice(0, 30), aLaVista: antes[i] >= 0 && antes[i] < innerHeight, px: Math.round((y - antes[i]) * 10) / 10 }));
+  });
   soltar();
   await franja.waitFor();
-  const despues = await altura(abajo);
+  const corridos = await pagina.evaluate(() => window.__corridos());
+  const seMovieron = corridos.filter((c) => Math.abs(c.px) >= 1);
+  const alto = await franja.evaluate((n) => n.getBoundingClientRect().height);
   // @ac AC-49.19
-  comprobar('la franja: llega fuera de la vista y lo que se leía no se mueve', Math.abs(despues - antes) <= 1, `de ${antes} a ${despues} px`);
+  comprobar(
+    'la franja: llega fuera de la vista y lo que se leía no se mueve',
+    corridos.some((c) => c.aLaVista) && seMovieron.length === 0,
+    `la franja mide ${alto.toFixed(1)} px; ${seMovieron.length} de ${corridos.length} se corrieron: ${seMovieron.slice(0, 3).map((c) => `«${c.que}» ${c.px} px${c.aLaVista ? ', a la vista' : ''}`).join('; ')}`,
+  );
   await pagina.unroute(AVISOS);
 
   // ── La franja llega a la vista: el toque que ya venía no cuenta ──

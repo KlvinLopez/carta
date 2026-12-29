@@ -28,7 +28,8 @@ export function useSinMoverLoDeAbajo(franja: RefObject<HTMLElement>, clave: stri
     hasta.current.franja = performance.now() + ESPERA_TRAS_CAMBIO_MS;
     if (!sigue?.isConnected || antes === undefined) return;
     const corrido = () => sigue.getBoundingClientRect().top - antes;
-    if (inicio < 0 && corrido() !== 0) window.scrollBy(0, corrido());
+    // Safari desplaza píxeles enteros y corta la fracción: redondeado, lo que falte es medio píxel y no casi uno.
+    if (inicio < 0) window.scrollBy(0, Math.round(corrido()));
     if (Math.abs(corrido()) >= 1) hasta.current.abajo = performance.now() + ESPERA_TRAS_CAMBIO_MS;
   });
 
