@@ -248,6 +248,9 @@ try {
   await anotar('con una mesa abierta, «Mesas»');
   await secciones.getByText('Turno', { exact: true }).tap();
   await anotar('con una mesa abierta, «Turno»');
+  // Desde T-4.129 (B60) eso lleva al turno: se vuelve a la mesa con «atrás» y desde ella «← Mesas».
+  await pagina.goBack();
+  await anotar('y «atrás»');
   await boton(pagina, '← Mesas').tap();
   await anotar('y después «← Mesas»');
   medido.pestana = pestana;

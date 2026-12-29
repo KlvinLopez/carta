@@ -62,6 +62,14 @@ export function escenariosDelPersonal(servidor) {
       await pagina.getByRole('heading', { name: `Mesa ${numero}`, exact: true }).waitFor();
     };
     await medir('una mesa con comanda', () => detalle(1));
+    // Con la comanda en cocina sale bajo «Servida» la frase que dice cuándo tocarla (AC-13.8).
+    const pedida = (await guion.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_id === idDe(1));
+    const atendida = await guion.http.pedir('POST', `/comandas/${pedida.id}/atender`);
+    if (atendida.estado >= 300) throw new Error(`No se pudo atender la comanda: ${atendida.estado}`);
+    await medir('una mesa con la comanda en cocina', async () => {
+      await detalle(1);
+      await pagina.getByText('Tócalo cuando la lleves a la mesa.').waitFor();
+    });
     await medir('una mesa con una llamada', () => detalle(2));
     await medir('dar entrada', async () => {
       await detalle(3);
