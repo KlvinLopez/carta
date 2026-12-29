@@ -356,9 +356,13 @@ async def test_tras_un_reinicio_repite_lo_que_sigue_atrasado(crear: Any) -> None
     antes: Mundo = crear()
     antes.r2.objetos = [guardado(AHORA - timedelta(hours=4))]
     await antes.ciclo()
+    # Un rojo suelto (29 de diciembre de 2026, sin repetirse en 460 veces) no dijo si faltó el
+    # candado o el correo: cada cosa por su lado.
+    assert antes.vigilante.es_lider, "el primero no ganó el candado"
     await soltar_y_esperar(antes.vigilante)
     despues: Mundo = crear()
     await despues.tras(minutes=5)
+    assert despues.vigilante.es_lider, "el segundo no ganó el candado"
     assert antes.correo.asuntos == [NO_SALEN, NO_SALEN]
 
 

@@ -238,6 +238,7 @@ Comensal escanea QR de mesa
 - **AC-11.3** — EL sistema DEBERÁ permitir deshacer la confirmación mientras la sesión no haya sido enviada a comandas.
 - **AC-11.4** — CUANDO se confirme una orden, EL sistema DEBERÁ actualizar el indicador de progreso de todos los miembros en ≤ 3 s.
 - **AC-11.5** — *Añadido el 6 de diciembre de 2026 (decisión de Calvin).* MIENTRAS la mesa no haya enviado ninguna comanda, CUANDO un comensal sin ítems vigentes toque «No voy a pedir», EL sistema DEBERÁ contarlo como listo, en «N de M listos» y para la regla de AC-12.1, y permitirle deshacerlo como una confirmación (AC-11.3). Su orden vacía no entra en la comanda. SI todos los miembros activos están listos y nadie tiene ítems, ENTONCES EL sistema NO DEBERÁ crear una comanda vacía.
+- **AC-11.6** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B59; T-4.131).* MIENTRAS la mesa no haya enviado ninguna comanda, o alguien tenga platillos sin enviar, EL sistema DEBERÁ mostrar a los comensales cuántos van listos («N de M listos»); CUANDO la ronda salga y hasta que alguien vuelva a agregar algo, NO DEBERÁ mostrar ese conteo.
 
 #### US-12 — Que se avise al mesero cuando todos estemos listos
 - **AC-12.1** — CUANDO todos los miembros activos de una sesión tengan su orden en estado `confirmada`, EL sistema DEBERÁ transicionar la sesión a `lista_para_enviar` y crear una comanda. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* «activos» excluye a los retirados y a las cuentas flotantes; la mesa pide en rondas sucesivas, cada una con su comanda (AC-29.2).
@@ -246,6 +247,7 @@ Comensal escanea QR de mesa
 - **AC-12.4** — SI un miembro se une después de que la sesión pasó a `lista_para_enviar`, ENTONCES EL sistema DEBERÁ permitirle crear una orden adicional que aparece como comanda separada vinculada a la misma mesa. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* es el caso general de las rondas de AC-29.2.
 - **AC-12.5** — EL sistema DEBERÁ garantizar que ninguna comanda creada se pierda: toda comanda persiste hasta ser marcada como atendida por el personal.
 - **AC-12.6** — *Añadido el 6 de diciembre de 2026 (decisión de Calvin, respaldo de AC-11.5).* CUANDO el personal mande la ronda de una mesa, EL sistema DEBERÁ crear la comanda con las órdenes ya confirmadas, sin esperar a quien sigue armando; las órdenes que no estaban confirmadas siguen abiertas para la ronda siguiente. SI ninguna orden confirmada tiene ítems, ENTONCES EL sistema NO DEBERÁ crear una comanda vacía.
+- **AC-12.7** — *Añadido el 29 de diciembre de 2026 (misma tarjeta; T-4.131).* CUANDO salga una ronda, EL sistema DEBERÁ mostrar a cada comensal, junto a cómo va esa ronda, lo que pidió él en ella, con su cantidad y su precio, y no lo que pidieron los demás. SI el personal cancela algo de eso, ENTONCES DEBERÁ decirlo ahí mismo y dejar de sumarlo.
 
 ---
 
@@ -259,6 +261,7 @@ Comensal escanea QR de mesa
 - **AC-13.5** — SI se pierde la conexión, ENTONCES EL sistema DEBERÁ mostrar un indicador visible de "sin conexión" y reintentar automáticamente.
 - **AC-13.6** — CUANDO alguien del personal o el dueño marque una comanda como `atendida` o `servida`, EL sistema DEBERÁ registrar quién lo hizo y cuándo, también cuando una sola acción la deja atendida y servida a la vez. *Enmienda del 18 de diciembre de 2026 (decisión de Calvin, tarjeta B4 del registro de decisiones; T-4.19).*
 - **AC-13.7** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B57; T-4.128).* MIENTRAS una mesa tenga una comanda sin atender, EL sistema DEBERÁ enseñarla, al abrir esa mesa, antes que a las personas y sus cuentas, con «Atender» a la vista sin bajar la pantalla. Atendida, vuelve a su lugar.
+- **AC-13.8** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B60; T-4.129).* MIENTRAS una comanda esté en cocina, EL sistema DEBERÁ decirle al personal, junto al botón «Servida», que se toca al llevarla a la mesa.
 
 #### US-14 — Ver una llamada de mesero
 - **AC-14.1** — CUANDO un comensal llame al mesero, EL sistema DEBERÁ mostrar una alerta de tipo `llamada` en la Vista de Comandas, distinguible de una comanda, con la mesa y la hora.
