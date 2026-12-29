@@ -4,7 +4,7 @@ Las pruebas no construyen el frontend: arman este dist en `tmp_path`, apuntan
 `settings.FRONTEND_DIST` ahí y crean la aplicación con `create_app()`. Tiene la misma forma
 que deja `vite build`: `index.html` (la carta) y `panel.html` (el panel del dueño), cada uno con
 su `<div id="app">` y su marca, `assets/` y `panel-assets/` con nombres con hash, `fonts/`, `sw.js`,
-`manifest.webmanifest` y un ícono en la raíz; y «Carta Avisos»: `avisos.html` y, en `admin/avisos/`,
+`manifest.webmanifest`, un ícono y `compartir.png` en la raíz; y «Carta Avisos»: `avisos.html` y, en `admin/avisos/`,
 su worker y su manifiesto (T-4.60).
 """
 
@@ -23,6 +23,7 @@ CSS = "body{background:#FEF9F1}\n"
 FUENTE = b"wOF2" + bytes(16)
 MANIFEST = '{"name": "Carta", "start_url": "/"}'
 SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
 
 MARCA_AVISOS = 'data-entrada="avisos"'
 AVISOS_HTML = (
@@ -50,6 +51,7 @@ def construir_dist(raiz: Path) -> Path:
     (raiz / FUENTE_WOFF2).write_bytes(FUENTE)
     (raiz / "manifest.webmanifest").write_text(MANIFEST, encoding="utf-8")
     (raiz / "icono.svg").write_text(SVG, encoding="utf-8")
+    (raiz / "compartir.png").write_bytes(PNG)
     (raiz / "admin" / "avisos").mkdir(parents=True)
     (raiz / "avisos.html").write_text(AVISOS_HTML, encoding="utf-8")
     (raiz / "admin" / "avisos" / "sw.js").write_text(SW_AVISOS, encoding="utf-8")
