@@ -5,8 +5,8 @@ Hay dos clases de orden sobre `item_orden` y sobre su reparto. El que decide **q
 siempre igual**, o que una suma se arme por ítem, va por `id` y no se cambia: con otro orden, dos
 transacciones se abrazan. Una consulta nueva que falte aquí hace fallar la prueba.
 
-No ve un `sorted()` sobre valores sueltos (`correcciones.cancelar_item`, que toma por `id` los comensales
-que va a tocar) ni una lista **sin** orden: PostgreSQL no promete ninguno.
+No ve un `sorted()` sobre ids sueltos (`correcciones.perdio_su_lugar`, que escribe por `id` un movimiento por
+cargo) ni una lista **sin** orden: PostgreSQL no promete ninguno.
 """
 
 from __future__ import annotations

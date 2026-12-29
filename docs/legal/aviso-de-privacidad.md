@@ -13,7 +13,7 @@ Carta es el menú por código QR del restaurante donde estás. Este aviso dice q
 ### Qué datos usamos
 
 - **Tu apodo.** El que tú escribas. Si no escribes ninguno, te llamamos «Comensal» y un número. No hace falta que sea tu nombre.
-- **Lo que pides.** Platillos, cantidades, precios y las notas que escribes para la cocina.
+- **Lo que pides.** Platillos, cantidades, precios, a qué hora agregas cada platillo y las notas que escribes para la cocina.
 - **Tu cuenta.** Lo que te toca pagar y la propina que declaras. No tenemos datos de tu tarjeta ni de tu banco: pagas directo al restaurante.
 - **Lo que pasa en tu mesa.** A qué hora te uniste, cómo entraste y si le diste entrada a alguien; a qué hora llamaste al mesero, cerraste tu cuenta o avisaste que ya pagaste, y si alguien de tu mesa avisó que no te conoce.
 - **Cuánto usas el menú.** Cuántas veces al día lo abres, abres un platillo, buscas o filtras, y qué tipo de navegador usas. Si eres la primera persona en unirse a la mesa, también cuántos minutos llevabas viendo el menú. No guardamos qué buscaste ni qué filtros elegiste.
