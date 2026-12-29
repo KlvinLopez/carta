@@ -5,6 +5,7 @@ import { act, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
+import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
@@ -376,6 +377,43 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
   });
 
   // @ac AC-12.7
+  it('también cuando el personal cancela un platillo mío: su renglón crece aunque la ronda siga igual', async () => {
+    const mesa = await conRondas([GUACAMOLE, TOSTADAS]);
+    await avanzar(6_000);
+    const pasan = pararElReloj();
+    await act(async () => {
+      mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
+      mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
+    });
+    await avanzar(0);
+    expect(renglones(1)[1]).toContain('cancelado por el personal');
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(0);
+    pasan(600);
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('lo mío sin enviar que trae la cuenta no enciende la espera: el siguiente «+» cuenta', async () => {
+    const mesa = await conRondas([GUACAMOLE]);
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await avanzar(12_000); // que ni la lectura pendiente de ese cambio quede a menos de 5 s
+    const mas = () => enLaHoja('Agregar uno de Guacamole de la casa');
+    pararElReloj();
+    mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...GUACAMOLE, ronda: null }]);
+    const antes = lecturas(mesa);
+    await mesa.u.click(mas());
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(antes + 1); // la cuenta ya llegó con esa partida sin ronda
+    await mesa.u.click(mas());
+    await avanzar(0);
+    expect(mesa.orden.orden()!.items[0]!.cantidad).toBe(3);
+  });
+
+  // @ac AC-12.7
   it('el teclado y la «×» de la hoja pasan', async () => {
     const mesa = await esperandoLosRenglones();
     pararElReloj();
@@ -467,6 +505,15 @@ describe('las peticiones que añade (T-4.131)', () => {
     expect(lecturas(mesa)).toBe(4);
     await avanzar(PLAZO);
     expect(lecturas(mesa)).toBe(4); // la pendiente iba en ésa
+  });
+
+  // @ac AC-12.7
+  it('con el reloj del teléfono atrasado una hora, un cambio de la mesa se sigue leyendo en 5 s', async () => {
+    const mesa = await conOtro();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await cambioDeOtro(mesa);
+    await avanzar(5_000);
+    expect(lecturas(mesa)).toBe(3);
   });
 
   // @ac AC-12.7
