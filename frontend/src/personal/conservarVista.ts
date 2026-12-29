@@ -65,9 +65,8 @@ export function useConservarVista(ms: number, pantalla: string): void {
     const falta = corrido();
     if (Math.abs(falta) >= 1) window.scrollBy(0, falta);
     if (otraPantalla || altoDeLaFranja() === franjaAntes) return;
-    // El encabezado sólo cuenta si no hubo que desplazar (una pantalla sin bloques que seguir): si se desplazó para dejar
-    // quieto el bloque, que el encabezado se haya ido es parte de eso.
-    const subio = Math.abs(falta) < 1 && encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
+    // El encabezado es lo que se mira en una pantalla sin bloques que seguir («Turno»).
+    const subio = encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
     if (Math.abs(corrido()) < 1 && Math.abs(subio) < 1) return;
     const libres = antes.filter((a) => a.nodo.getAttribute('data-ancla') !== a.marca).map((a) => a.nodo);
     bloqueo.current = { hasta: Date.now() + ms, libres };

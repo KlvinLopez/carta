@@ -485,6 +485,25 @@ describe('un toque que iba a otra cosa no hace nada', () => {
   });
 
   // @ac AC-14.2
+  it('la barra fija del panel no se mueve con la página: sigue respondiendo', async () => {
+    pantallaQueMide({ desplaza: false });
+    const { op, u } = await montarMesa(3, gente);
+    const tocada = { barra: vi.fn(), fuera: vi.fn() };
+    const barra = document.body.appendChild(document.createElement('nav'));
+    barra.setAttribute('aria-label', 'Secciones del panel');
+    const deLaBarra = barra.appendChild(Object.assign(document.createElement('button'), { onclick: tocada.barra, textContent: 'Menú' }));
+    const otro = document.body.appendChild(Object.assign(document.createElement('button'), { onclick: tocada.fuera, textContent: 'Otro' }));
+    op.crearLlamada(2);
+    await avanzar(100);
+    await u.click(deLaBarra);
+    await u.click(otro);
+    barra.remove();
+    otro.remove();
+    expect(tocada.barra).toHaveBeenCalledTimes(1);
+    expect(tocada.fuera).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-14.2
   it('cuando la franja se va y lo de abajo sube, tampoco', async () => {
     pantallaQueMide({ desplaza: false });
     const { op, u } = await montarMesa(3, gente);
