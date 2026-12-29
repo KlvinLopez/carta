@@ -109,8 +109,8 @@ async def test_cada_pagina_abre_igual_en_las_dos_direcciones(
     assert carta.content == panel.content
     for respuesta in (carta, panel):
         assert respuesta.headers["content-type"] == "text/html; charset=utf-8"
-        # `no-transform`: el borde esconde los correos de un HTML tras un script, y aquí no corre
-        # ninguno: sin eso, el `mailto:` del reclamo no abriría nada.
+        # **No quites `no-transform` para que se comprima.** Sin él, Cloudflare cambia cada
+        # `mailto:` por un script suyo, y el botón del reclamo deja de abrir el correo (ADR-027 §1).
         assert respuesta.headers["cache-control"] == "no-cache, no-transform"
         assert respuesta.headers["x-robots-tag"] == "noindex, noarchive"
         assert "set-cookie" not in respuesta.headers and not respuesta.cookies
@@ -162,6 +162,7 @@ async def test_head_y_la_copia_que_ya_se_tiene(pedir: Pedir, publicados: Path, r
                 sin_cambios = await pedir(host, metodo, ruta, headers={"If-None-Match": enviada})
                 assert (sin_cambios.status_code, sin_cambios.content) == (304, b"")
                 assert sin_cambios.headers["etag"] == huella
+                assert sin_cambios.headers["cache-control"] == entera.headers["cache-control"]
         assert (await pedir(host, "GET", ruta, headers={"If-None-Match": '"otra"'})).content
 
 

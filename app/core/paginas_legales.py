@@ -350,10 +350,21 @@ def _articulo(
 
 # ── Reclamar una foto ───────────────────────────────────────────────────────────────────────────
 
-# Bajo qué parte del anexo va cada correo ya escrito, la frase que lo trae y el rótulo de su botón.
+# Bajo qué parte del anexo va cada correo ya escrito, la frase que lo trae, la que dice a quién le
+# llega y el rótulo de su botón, que esa frase nombra en su título.
 _CORREOS = (
-    ("Si algo publicado en Carta", "correo_de_reclamo", "Escribir el reclamo"),
-    ("Si quitamos algo tuyo", "correo_de_respuesta", "Escribir la respuesta"),
+    (
+        "Si algo publicado en Carta",
+        "correo_de_reclamo",
+        "junto_al_reclamo",
+        "Escribir el reclamo",
+    ),
+    (
+        "Si quitamos algo tuyo",
+        "correo_de_respuesta",
+        "junto_a_la_respuesta",
+        "Escribir la respuesta",
+    ),
 )
 
 
@@ -375,7 +386,7 @@ def _escrito(frase: Sequence[Elemento]) -> tuple[str, list[str]]:
     return asunto, parrafos
 
 
-def _correo(publicacion: Publicacion, clave: str, boton: str) -> str:
+def _correo(publicacion: Publicacion, clave: str, junto: str, boton: str) -> str:
     """El botón que abre el correo y, debajo, lo mismo para copiarlo."""
     asunto, parrafos = _escrito(publicacion.frase(clave))
     # RFC 6068: UTF-8 y `%20` (un `+` saldría escrito), con `%0D%0A` entre renglones.
@@ -393,7 +404,7 @@ def _correo(publicacion: Publicacion, clave: str, boton: str) -> str:
         )
         if isinstance(e, Parrafo)
         else e
-        for e in publicacion.frase("junto_al_reclamo")
+        for e in publicacion.frase(junto)
     )
     texto = "".join(f"<p>{html.escape(p)}</p>" for p in parrafos)
     return "\n".join(

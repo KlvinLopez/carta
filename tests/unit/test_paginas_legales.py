@@ -501,10 +501,18 @@ def test_lo_mismo_queda_a_la_vista_para_copiarlo(carpeta: Path) -> None:
 
 @pytest.mark.ac("AC-49.28")
 def test_junto_a_cada_boton_dice_a_quien_le_llega_y_enlaza_la_seccion_4(carpeta: Path) -> None:
+    """Quien reclama lee qué pasa con su reclamo, y el restaurante, a quién le damos su respuesta."""
     documento = abrir("/derechos-de-autor")
-    for bloque in documento.xpath("//section[.//a[starts-with(@href, 'mailto:')]]"):
+    reclamo, respuesta = documento.xpath("//section[.//a[starts-with(@href, 'mailto:')]]")
+    al_reclamar = "Le avisamos al restaurante y, si contesta, te mandamos una copia."
+    al_contestar = "nos llega por correo y le mandamos una copia a quien reclamó."
+    assert al_reclamar in reclamo.text_content() and al_reclamar not in respuesta.text_content()
+    assert al_contestar in respuesta.text_content() and al_contestar not in reclamo.text_content()
+    for bloque, junto in ((reclamo, "junto_al_reclamo"), (respuesta, "junto_a_la_respuesta")):
         texto = bloque.text_content()
-        assert "Lo que escribas nos llega por correo." in texto
+        (boton,) = bloque.xpath(".//a[starts-with(@href, 'mailto:')]/text()")
+        # El título de la frase, que es lo que lee legal, nombra este botón.
+        assert textos_legales.FRASES[junto].endswith(f"junto al botón «{boton}»")
         assert bloque.xpath(".//a[text()='aviso de privacidad']/@href") == [
             "/privacidad#privacidad-4"
         ]

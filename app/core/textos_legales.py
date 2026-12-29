@@ -63,7 +63,12 @@ FRASES = {
     "personal_sin_restaurante": (
         "En la página del aviso del personal, en lugar del nombre del restaurante"
     ),
-    "junto_al_reclamo": "En la página para reclamar una foto, junto a cada botón",
+    "junto_al_reclamo": (
+        "En la página para reclamar una foto, junto al botón «Escribir el reclamo»"
+    ),
+    "junto_a_la_respuesta": (
+        "En la página para reclamar una foto, junto al botón «Escribir la respuesta»"
+    ),
     "correo_de_reclamo": "Correo ya escrito para reclamar una foto o un texto",
     "correo_de_respuesta": "Correo ya escrito para que el restaurante conteste un reclamo",
     "correo_de_cambio": "Correo para cada dueño, 30 días antes de que cambien los términos",

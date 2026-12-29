@@ -74,9 +74,13 @@ Esta versión valió del {primer día} al {último día}. La vigente está en {p
 
 El restaurante donde trabajas
 
-## En la página para reclamar una foto, junto a cada botón
+## En la página para reclamar una foto, junto al botón «Escribir el reclamo»
 
 Lo que escribas nos llega por correo. Le avisamos al restaurante y, si contesta, te mandamos una copia. Qué hacemos con tus datos está en la sección 4 del [aviso de privacidad](aviso-de-privacidad.md).
+
+## En la página para reclamar una foto, junto al botón «Escribir la respuesta»
+
+Lo que escribas nos llega por correo y le mandamos una copia a quien reclamó. Qué hacemos con tus datos está en la sección 4 del [aviso de privacidad](aviso-de-privacidad.md).
 
 ## Correo ya escrito para reclamar una foto o un texto
 
