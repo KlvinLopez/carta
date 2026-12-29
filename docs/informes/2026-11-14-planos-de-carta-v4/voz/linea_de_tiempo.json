@@ -1,6 +1,6 @@
 {
  "ritmo": 1.13,
- "total": 380.1,
+ "total": 380.2,
  "tomas": [
   {
    "toma": "mesa",
@@ -55,111 +55,111 @@
   {
    "toma": "ofrece",
    "inicio": 108.2,
-   "duracion": 9.8
+   "duracion": 10.2
   },
   {
    "toma": "escanea",
-   "inicio": 118,
-   "duracion": 6.5
+   "inicio": 118.4,
+   "duracion": 6.2
   },
   {
    "toma": "filtra",
-   "inicio": 124.5,
+   "inicio": 124.6,
    "duracion": 10.6
   },
   {
    "toma": "top3",
-   "inicio": 135.1,
+   "inicio": 135.2,
    "duracion": 8.4
   },
   {
    "toma": "plato",
-   "inicio": 143.5,
+   "inicio": 143.6,
    "duracion": 3.9
   },
   {
    "toma": "agrega",
-   "inicio": 147.4,
+   "inicio": 147.5,
    "duracion": 3.7
   },
   {
    "toma": "juntos",
-   "inicio": 151.1,
+   "inicio": 151.2,
    "duracion": 11.3
   },
   {
    "toma": "recomienda",
-   "inicio": 162.4,
+   "inicio": 162.5,
    "duracion": 6.1
   },
   {
    "toma": "confirma",
-   "inicio": 168.5,
+   "inicio": 168.6,
    "duracion": 5.6
   },
   {
    "toma": "esperan",
-   "inicio": 174.1,
+   "inicio": 174.2,
    "duracion": 3
   },
   {
    "toma": "avisa",
-   "inicio": 177.1,
+   "inicio": 177.2,
    "duracion": 5.3
   },
   {
    "toma": "llega",
-   "inicio": 182.4,
+   "inicio": 182.5,
    "duracion": 13.3
   },
   {
    "toma": "cocina",
-   "inicio": 195.7,
+   "inicio": 195.8,
    "duracion": 5
   },
   {
    "toma": "abierta",
-   "inicio": 200.7,
+   "inicio": 200.8,
    "duracion": 59.4
   },
   {
    "toma": "cierres",
-   "inicio": 260.1,
+   "inicio": 260.2,
    "duracion": 37
   },
   {
    "toma": "cuenta",
-   "inicio": 297.1,
+   "inicio": 297.2,
    "duracion": 31
   },
   {
    "toma": "pagada",
-   "inicio": 328.1,
+   "inicio": 328.2,
    "duracion": 22.5
   },
   {
    "toma": "factura",
-   "inicio": 350.6,
+   "inicio": 350.7,
    "duracion": 10.3
   },
   {
    "toma": "sucia",
-   "inicio": 360.9,
+   "inicio": 361,
    "duracion": 4.9
   },
   {
    "toma": "prepara",
-   "inicio": 365.8,
+   "inicio": 365.9,
    "duracion": 3.2
   },
   {
    "toma": "limpia",
-   "inicio": 369,
+   "inicio": 369.1,
    "duracion": 6.1
   },
   {
    "toma": "fin",
-   "inicio": 375.1,
+   "inicio": 375.2,
    "duracion": 5
   }
  ]

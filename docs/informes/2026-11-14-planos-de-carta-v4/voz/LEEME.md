@@ -54,9 +54,10 @@ integra con sus voces y las grabaciones se quedan en las ramas de trabajo. **Ant
 comercial se vuelven a grabar con un plan de pago**; los términos no dicen que pasar a un plan de pago
 cubra lo ya generado.
 
-Créditos, leídos de la cuenta el 25 de diciembre de 2026: antes de grabar, 0 gastados de 10,000; después,
-1,450 (quedan 8,550), en 21 frases y las repeticiones de `ticket-02`, `b3-01` y `abierta-11`. La cuenta
-renueva el 22 de enero de 2027. El guion entero son 4,815 caracteres con marcas (lo cuenta
+Créditos, leídos de la cuenta: el 25 de diciembre de 2026 había 0 gastados de 10,000 antes de grabar y
+1,450 después (21 frases y las repeticiones de `ticket-02`, `b3-01` y `abierta-11`); el 29 de diciembre,
+1,596 (quedan 8,404), con `escanea-01` y `ofrece-01` grabadas de nuevo, una toma cada una. La cuenta
+renueva el 22 de enero de 2027. El guion entero son 4,825 caracteres con marcas (lo cuenta
 `apoyo/cine/guion.mjs`), a un crédito por carácter.
 
 ## Susurros
@@ -184,7 +185,7 @@ a otro ritmo, se detiene con un error en vez de hornear una pista mala.
 Para grabar muchas frases de una voz en una sola generación, únelas con ` [pause] ` y sepáralas
 con `corta_lotes.py`.
 
-La película dura 5:36 (380.1 s de guion a `RITMO = 1.13`, en `voz/linea_de_tiempo.json`) y
+La película dura 5:36 (380.2 s de guion a `RITMO = 1.13`, en `voz/linea_de_tiempo.json`) y
 `verificar.mjs` falla si pasa de 5:37.
 
 ## Lo que conviene saber

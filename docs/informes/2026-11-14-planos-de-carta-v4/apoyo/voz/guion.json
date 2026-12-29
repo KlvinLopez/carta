@@ -281,8 +281,8 @@
   "id": "ofrece-01",
   "toma": "ofrece",
   "quien": "mesero",
-  "texto": "Aquí usamos Carta: con el QR ven el menú y piden desde su teléfono.",
-  "inicio": 1.2
+  "texto": "Aquí usamos Carta: el QR trae el menú. Para pedir, yo les doy entrada.",
+  "inicio": 0.4
  },
  {
   "id": "ofrece-02",
@@ -296,7 +296,7 @@
   "id": "escanea-01",
   "toma": "escanea",
   "quien": "narrador",
-  "texto": "Ana escanea el código… [gasps] y ya está adentro. Sin descargar nada.",
+  "texto": "Ana escanea y ve el menú. [warmly] Javier le da entrada. Sin descargar nada.",
   "inicio": 0.6
  },
  {
