@@ -56,11 +56,15 @@ export function NadieVaARecibir({ rid, ajustes, avisos, personalRecibe }: Props)
     };
   }, [rid, ajustes, avisos]);
 
-  const texto = !mostrar || personalRecibe === null ? '' : personalRecibe ? SOLO_EL_PERSONAL : NADIE_VA_A_RECIBIR;
-  // Llega después de las mesas y cambia solo, cuando alguien del personal entra o sale: lo de abajo no se mueve bajo el dedo.
+  if (!mostrar || personalRecibe === null) return null;
+  return <Aviso texto={personalRecibe ? SOLO_EL_PERSONAL : NADIE_VA_A_RECIBIR} />;
+}
+
+function Aviso({ texto }: { texto: string }) {
+  // Cambia solo, cuando alguien del personal entra o sale, y puede ocupar otro renglón: el toque que iba a una mesa no cae en
+  // otra. Al llegar no frena nada: abrir Pedidos no puede costarle un toque a quien va a atender (AC-49.19).
   const caja = useRef<HTMLDivElement>(null);
   useSinMoverLoDeAbajo(caja, texto);
-  if (texto === '') return <div ref={caja} className={estilos.sinAviso} />;
   return (
     <div ref={caja} className={estilos.aviso} role="status">
       <p>{texto}</p>

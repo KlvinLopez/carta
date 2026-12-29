@@ -83,7 +83,8 @@
  *      arriba con sus diez cifras a la vista, «Atrás» deja los nombres arriba, y a 320×568 con la letra al doble el saludo
  *      queda a la vista (T-4.115).
  *   AD. los avisos en un aparato del personal (T-4.71, AC-45.34 a AC-45.36): la app enlaza el manifiesto del personal y
- *      la carta el suyo; el permiso sólo se pide al tocar «Activar avisos»; la de prueba se enseña, la de comandas
+ *      la carta el suyo; la tarjeta llega después de las mesas y el toque que iba a una no la abre ni pide el permiso, que
+ *      sólo se pide al tocar «Activar avisos»; la de prueba se enseña, la de comandas
  *      sustituye a la anterior, tocarla abre la mesa (con la ventana abierta y sin ella), «Salir» cierra la sesión del
  *      aparato sin soltar su suscripción, otro toque pide el PIN y después enseña la mesa, y quien entra recibe sin
  *      activar otra vez hasta que toca «Quitar». El servicio de push no se llama (`avisos-de-guion.mjs`). Sólo en
@@ -379,6 +380,12 @@ async function avisosEnElAparato(mesa) {
     const sesionAbierta = () =>
       servidor.sql(`select coalesce((select p.nombre from aparato_personal a join personal_restaurante p on p.id = a.ultima_persona_id where a.nombre = 'Teléfono con avisos' and a.sesion_emitida_en is not null), 'nadie')`);
     const enseñadas = () => pagina.evaluate(notificaciones, ALCANCE);
+    /** La tarjeta que acaba de llegar o de cambiar ignora los toques 600 ms, como lo recién movido (T-4.128). */
+    const tocarYaQuieta = async (boton) => {
+      await boton.waitFor();
+      await espera(700);
+      await boton.click();
+    };
 
     await pagina.goto(APP);
     await aprobarEnElPanel(pagina, 'Teléfono con avisos');
@@ -396,15 +403,33 @@ async function avisosEnElAparato(mesa) {
     await espera(1000);
     // La carta, en el mismo teléfono que ya usó el personal: su manifiesto y ningún permiso pedido (AC-45.35).
     const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest' && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    // La tarjeta llega cuando las mesas ya están: las empuja, y el toque que iba a una no la abre ni pide el permiso.
+    let soltar;
+    const retenida = new Promise((listo) => (soltar = listo));
+    const LO_QUE_SABE = '**/api/v1/op/avisos/este';
+    await pagina.route(LO_QUE_SABE, async (ruta) => {
+      await retenida;
+      await ruta.continue();
+    });
     await pagina.goto(APP);
+    const primera = pagina.getByRole('button', { name: /^Mesa \d+,/ }).first();
+    await primera.waitFor();
+    await espera(700);
+    const antes = await primera.boundingBox();
+    soltar();
     await activarBoton.waitFor();
+    await pagina.mouse.click(antes.x + antes.width / 2, antes.y + antes.height / 2);
+    const empuja = (await primera.boundingBox()).y - antes.y;
+    await espera(300);
+    const noRobaElToque = empuja > 40 && new URL(pagina.url()).pathname === `/staff/${SLUG}` && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    await pagina.unroute(LO_QUE_SABE);
 
     await contexto.grantPermissions(['notifications'], { origin: ORIGEN });
     const entregar = await entregador(contexto, pagina, ORIGEN, ALCANCE);
-    await activarBoton.click();
+    await tocarYaQuieta(activarBoton);
     const activado = (await se(teAvisa.waitFor())) && (await registrado()) && suscripciones() === '1';
 
-    await pagina.getByRole('button', { name: 'Mandar una de prueba' }).click();
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Mandar una de prueba' }));
     const prueba = await envioA(telefono);
     await entregar(prueba);
     const abre = JSON.parse(prueba).notification.navigate;
@@ -456,7 +481,7 @@ async function avisosEnElAparato(mesa) {
 
     await pagina.goto(APP); // entra otra persona: la tarjeta ya dice que avisa, sin pedir nada
     const sinActivar = (await se(teAvisa.waitFor())) && (await pagina.evaluate(() => window.__pidioPermiso === 0)) && sesionAbierta() === 'Chema';
-    await pagina.getByRole('button', { name: 'Mandar una de prueba' }).click();
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Mandar una de prueba' }));
     const leLlega = await se(envioA(telefono));
 
     // «Salir» sin red: Carta no se entera y la entrada lo dice; al volver la red se manda solo (AC-45.32).
@@ -475,13 +500,13 @@ async function avisosEnElAparato(mesa) {
     await conPin('Marisol');
     await teAvisa.waitFor();
 
-    await pagina.getByRole('button', { name: 'Quitar', exact: true }).click();
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Quitar', exact: true }));
     const quitado = (await se(activarBoton.waitFor())) && suscripciones() === '0' && !(await pagina.evaluate(estaSuscrito));
     const sinVetos = (await pagina.evaluate(() => window.__vetado)).length === 0;
 
-    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
+    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, noRobaElToque, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
     const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
-    anotar('AD. avisos en el aparato: permiso sólo al tocar, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
+    anotar('AD. avisos en el aparato: permiso sólo al tocar, sin robar el toque de una mesa, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
   } finally {
     await navegador.close();
   }

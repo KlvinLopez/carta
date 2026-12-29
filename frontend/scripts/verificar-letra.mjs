@@ -835,12 +835,13 @@ async function main() {
     const dist = await construir(carpeta, 'hoy');
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
-    // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
+    // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone», y «Mesas» del personal, su tarjeta (T-4.71).
+    const AVISOS = { AVISOS_LLAVE: randomBytes(32).toString('base64') };
     // Con los textos legales publicados, Personal y Ajustes traen además lo del aviso del equipo (T-4.115).
-    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, ...TEXTOS_ENCENDIDOS, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, ...TEXTOS_ENCENDIDOS, ...AVISOS } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    servidorPersonal = await prepararServidor({ dist, entorno: TEXTOS_ENCENDIDOS, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, entorno: { ...TEXTOS_ENCENDIDOS, ...AVISOS }, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);

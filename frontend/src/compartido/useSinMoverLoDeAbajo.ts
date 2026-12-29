@@ -26,9 +26,9 @@ function loQueOcupaSitio(desde: Element | null | undefined): Element | null {
 
 /**
  * Lo que está debajo de la franja no se mueve bajo el dedo cuando ella llega, cambia o se va (AC-49.19). `clave` dice qué
- * enseña. La usan la de los textos legales, el aviso fijo de Pedidos y la tarjeta de los avisos del personal: las tres llegan
- * solas, encima de algo que se iba a tocar. `franja` va siempre en la página, también sin nada que decir (sin ocupar sitio):
- * sin ella no se sabría qué movió.
+ * enseña. La usan la franja de los textos legales, la tarjeta de los avisos del personal y el aviso fijo de Pedidos: las tres
+ * cambian solas, encima de algo que se iba a tocar. Para que cuente también cuando llega, `franja` ya tiene que estar en la
+ * página, sin nada que decir y sin ocupar sitio: montarse no es cambiar.
  *
  * - Si la franja queda fuera de la vista, por arriba, se desplaza la página lo mismo y nada se mueve (Safari no lo hace
  *   solo; donde el navegador ya lo hizo, la diferencia es cero).
