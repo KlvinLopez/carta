@@ -63,8 +63,8 @@
  *      ninguna petición a /p/eventos, ni al unirse, ni al ocultarse la página, ni en la visita siguiente; encendido, sí
  *      sale (el control).
  *   p. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
- *      regresar: ni en la primera visita ni con el service worker al mando. El control, un navegador que no guarda nada, sí. Va al
- *      final y sola: tarda un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
+ *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
+ *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -1386,11 +1386,11 @@ async function main() {
 
     decir('p. un menú viejo no regresa (T-4.125)');
     const medido = await medirMenuViejo(servidor, { vueltas: 1 });
-    const [vieron, ocasiones, regresaron] = ['vieron', 'conLoViejoVivo', 'regresaron'].map((que) => sumar(medido, false, que));
-    const elControl = sumar(medido, true, 'regresaron');
+    const [vieron, ocasiones, regresaron] = ['vieron', 'conLoViejoVivo', 'regresaron'].map((que) => sumar(medido, 'perfil', que));
+    const elControl = sumar(medido, 'control', 'regresaron');
     comprobar('control: sin la caché del navegador, un platillo agotado sí vuelve a verse disponible', ocasiones > 0 && elControl > 0, `${ocasiones} ocasiones, ${elControl} regresos`);
     // @ac AC-04.4
-    comprobar('con la caché normal, y con el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
+    comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
   } finally {
     await navegador.close();
     proxy.frente?.closeAllConnections();

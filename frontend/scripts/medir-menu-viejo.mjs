@@ -4,14 +4,15 @@
  * workers y lo mide en el motor que diga `MOTOR` (Chromium si falta).
  *
  *   npm --prefix frontend run build
- *   node frontend/scripts/medir-menu-viejo.mjs [informe.md [registro]]     unos 4 min
+ *   node frontend/scripts/medir-menu-viejo.mjs [informe.md [registro…]]     unos 4 min
  *
- * `registro`: un archivo con la línea `RESULTADO …` del otro motor. WebKit no está en el contenedor de nube: sale de la CI, donde
- * `verificar-pwa.mjs` corre una vuelta.
+ * `registro`: un archivo con la línea `RESULTADO …` de un motor ya medido, que no se vuelve a medir. WebKit no está en el contenedor de
+ * nube: sale de la CI, donde `verificar-pwa.mjs` corre una vuelta y `verificar-todo.mjs` copia esa línea.
  *
  * Cada vuelta: un worker arma su copia del menú y el otro la arma 14 s después; el dueño agota un platillo en el primero, que olvida la
- * suya; la del segundo sigue diciendo «disponible» hasta cumplir 30 s. Mientras, cada teléfono vuelve a la pestaña una y otra vez. El
- * último grupo es el control: el mismo teléfono con un navegador que no guarda nada.
+ * suya; la del segundo sigue diciendo «disponible» hasta cumplir 30 s. Mientras, cada teléfono vuelve a la pestaña una y otra vez. Los
+ * de perfil en disco no deben ver regresar nada. Los de memoria sólo se miden: en WebKit no reúsan el menú y sí lo ven. El último grupo es
+ * el control: un navegador que no guarda nada.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, createServer, request } from 'node:http';
@@ -30,11 +31,12 @@ const DESFASE_MS = 14_000;
 /** Desde que se agota: las dos copias viejas ya cumplieron sus 30 s. */
 const DURA_MS = 34_000;
 const GRUPOS = [
-  { nombre: 'Primera visita, sin service worker', perfil: false, worker: false, telefonos: 4 },
-  { nombre: 'Navegador que conserva su caché en disco, sin service worker', perfil: true, worker: false, telefonos: 2 },
-  { nombre: 'Segunda visita, con el service worker al mando', perfil: true, worker: true, telefonos: 3 },
-  { nombre: 'Control: el navegador no guarda nada', perfil: false, worker: false, telefonos: 4, sinGuardar: true },
+  { nombre: 'Perfil en disco, sin service worker', perfil: true, worker: false, telefonos: 4 },
+  { nombre: 'Perfil en disco, segunda visita, con el service worker al mando', perfil: true, worker: true, telefonos: 4 },
+  { nombre: 'Sesión sólo en memoria, sin service worker', perfil: false, worker: false, telefonos: 3 },
+  { nombre: 'Control: el navegador no guarda nada', perfil: false, worker: false, telefonos: 3, control: true },
 ];
+const EN_MEMORIA = 2;
 const RUTA_MENU = `/api/v1/p/menu/${SLUG}`;
 const esElMenu = (url) => (url ?? '').startsWith(RUTA_MENU);
 
@@ -118,7 +120,8 @@ const estaAgotado = (menu, id) => menu.categorias.flatMap((c) => c.platillos).fi
 
 /**
  * Devuelve, por grupo de `GRUPOS`, cuántos vieron «Agotado», cuántos volvieron a mirar con lo viejo vivo y cuántos lo vieron regresar. Si en
- * las `vueltas` pedidas el control no regresó, o los demás no tuvieron ocasión, da hasta dos más: sin eso no prueba nada.
+ * las `vueltas` pedidas el control no regresó, o alguno de los de perfil en disco no tuvo ocasión, da hasta dos más. Y si ni así, falla:
+ * un cero sin ocasión no prueba nada.
  */
 export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-menu-viejo-'));
@@ -135,7 +138,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       const grupo = GRUPOS[g];
       const opciones = {
         locale: 'es-MX',
-        userAgent: `${agenteBase} guion-${g}${grupo.sinGuardar ? '-control' : ''}`,
+        userAgent: `${agenteBase} guion-${g}${grupo.control ? '-control' : ''}`,
         serviceWorkers: grupo.worker ? 'allow' : 'block',
         viewport: { width: 390, height: 844 },
       };
@@ -168,7 +171,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
     const viejoS = [];
     const inicio = Date.now();
     frente.pedidos.clear();
-    const huboOcasion = () => sumar({ cuentas }, true, 'regresaron') > 0 && sumar({ cuentas }, false, 'conLoViejoVivo') > 0;
+    const huboOcasion = () => GRUPOS.every((g, i) => (g.control ? cuentas[i].regresaron : g.perfil ? cuentas[i].conLoViejoVivo : 1) > 0);
     for (let vuelta = 0; vuelta < vueltas || (vuelta < vueltas + 2 && !huboOcasion()); vuelta++) {
       const id = disponibles[vuelta];
       for (const w of workers) await w.guardar(id, { disponible: true }); // no cambia nada: los dos olvidan su copia
@@ -211,9 +214,10 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       decir(`  ${MOTOR}, vuelta ${vuelta + 1}: el otro worker siguió con lo de antes ${viejoS.at(-1).toFixed(1)} s`);
     }
     const minutos = (Date.now() - inicio) / 60_000;
-    GRUPOS.forEach((grupo, g) => (cuentas[g].pedidos = (frente.pedidos.get(g) ?? 0) / minutos / grupo.telefonos));
+    GRUPOS.forEach((grupo, g) => (cuentas[g].pedidos = Number(((frente.pedidos.get(g) ?? 0) / minutos / grupo.telefonos).toFixed(2))));
     const resultado = { motor: MOTOR, version: navegador.version(), vueltas: viejoS.length, viejoS, cuentas };
     decir(`RESULTADO ${JSON.stringify(resultado)}`);
+    if (!huboOcasion()) throw new Error('Sin ocasión de regresar en algún grupo: esta medición no prueba nada.');
     return resultado;
   } finally {
     workers.forEach((w) => w.cerrar());
@@ -224,8 +228,8 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
   }
 }
 
-/** Con la caché normal del navegador, o sin ella. */
-export const sumar = ({ cuentas }, sinGuardar, que) => cuentas.reduce((n, x, g) => n + (Boolean(GRUPOS[g].sinGuardar) === sinGuardar ? x[que] : 0), 0);
+/** `cuales`: `perfil`, los que guardan en disco; `control`. */
+export const sumar = ({ cuentas }, cuales, que) => cuentas.reduce((n, x, g) => n + (GRUPOS[g][cuales] ? x[que] : 0), 0);
 
 const NOMBRES = { chromium: 'Chromium', webkit: 'WebKit de Playwright' };
 
@@ -233,7 +237,7 @@ function informe(motores, ruta) {
   const filas = motores.flatMap(({ motor, cuentas }) =>
     cuentas.map((x, g) => `| ${NOMBRES[motor]} | ${GRUPOS[g].nombre} | ${x.vieron} | ${x.conLoViejoVivo} | ${x.regresaron} | ${x.pedidos.toFixed(1)} |`),
   );
-  const suma = (sinGuardar, que) => motores.reduce((n, m) => n + sumar(m, sinGuardar, que), 0);
+  const suma = (cuales, que) => motores.reduce((n, m) => n + sumar(m, cuales, que), 0);
   const viejo = motores.flatMap((m) => m.viejoS.map((x) => x.toFixed(1))).sort((a, b) => a - b);
   const cuanto = viejo[0] === viejo.at(-1) ? viejo[0] : `entre ${viejo[0]} y ${viejo.at(-1)}`;
   writeFileSync(
@@ -244,14 +248,16 @@ function informe(motores, ruta) {
 
 **Contesta:** si un teléfono que ya vio un platillo agotado puede volver a verlo disponible, porque el otro worker le contesta con su copia de antes.
 
-**Resultado:** con la caché normal del navegador regresó **${suma(false, 'regresaron')} de ${suma(false, 'vieron')}** veces, y en ${suma(false, 'conLoViejoVivo')} el otro worker seguía contestando con lo de antes cuando el teléfono volvió a mirar. Con un navegador que no guarda nada (el control) regresó **${suma(true, 'regresaron')} de ${suma(true, 'vieron')}**.
+**Resultado:** en un navegador con su perfil en disco, que es lo normal, regresó **${suma('perfil', 'regresaron')} de ${suma('perfil', 'vieron')}** veces, y en ${suma('perfil', 'conLoViejoVivo')} de ellas el otro worker seguía contestando con lo de antes cuando el teléfono volvió a mirar. En el control, que no guarda nada, regresó **${suma('control', 'regresaron')} de ${suma('control', 'vieron')}**. En una sesión que sólo vive en memoria depende del motor: ${motores.map((m) => `${NOMBRES[m.motor]}, ${m.cuentas[EN_MEMORIA].regresaron} de ${m.cuentas[EN_MEMORIA].vieron}`).join('; ')}.
 
 | Motor | Teléfono | Vieron «Agotado» | Volvieron a mirar con lo viejo vivo | Regresaron | Peticiones por minuto y teléfono |
 |---|---|---|---|---|---|
 ${filas.join('\n')}
 
-- **Por qué no regresa:** la copia del navegador vive lo que le quedaba a la del servidor (\`max-age\` descuenta su edad). Lo que se leyó después caduca después: cuando el teléfono vuelve a pedir, lo de antes ya no existe en ningún worker.
+- **Por qué no regresa con el perfil en disco:** la copia del navegador vive lo que le quedaba a la del servidor (\`max-age\` descuenta su edad). Lo que se leyó después caduca después: cuando el teléfono vuelve a pedir, lo de antes ya no existe en ningún worker.
 - **Cómo se provoca:** API local con dos workers y la semilla. Uno arma su copia ${DESFASE_MS / 1000} s después que el otro, y el dueño agota un platillo en el primero: el segundo siguió con lo de antes ${cuanto} s. Cada teléfono vuelve a la pestaña cada ${PASO_MS / 1000} s; uno de verdad pide el menú cada 25 s: aquí se pide mucho más seguido, para dar ocasión.
+- **La sesión en memoria** es la de \`newContext\` de Playwright. Donde regresó, las peticiones por minuto son las del control: ese navegador no reusó el menú. Apple dice que un almacén así es el de la navegación privada ([documentación](https://developer.apple.com/documentation/webkit/wkwebsitedatastore/nonpersistent%28%29.md), consultada el 29 de diciembre de 2026); que una pestaña privada de Safari haga lo mismo es deducción, no está visto.
+- **La primera versión de esta medición no valía:** daba 0 regresos sin que ningún teléfono hubiera tenido ocasión. Por eso las ocasiones se cuentan y, si a un grupo le faltan, el guion falla.
 - **Lo que no dice:** no es un iPhone ni Safari, y delante no está Cloudflare.
 - **Versiones:** ${motores.map((m) => `${NOMBRES[m.motor]} ${m.version}, ${m.vueltas} ${m.vueltas === 1 ? 'vuelta' : 'vueltas'}`).join(' · ')}.
 `,
@@ -259,15 +265,16 @@ ${filas.join('\n')}
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === ESTE) {
-  const [destino, registro] = process.argv.slice(2);
-  const servidor = await prepararServidor();
-  let suya;
-  try {
-    suya = await medirMenuViejo(servidor);
-  } finally {
-    await servidor.detener();
+  const [destino, ...registros] = process.argv.slice(2);
+  const motores = registros.map((registro) => JSON.parse(/RESULTADO (\{.*\})/.exec(readFileSync(registro, 'utf8'))[1]));
+  if (motores.every(({ motor }) => motor !== MOTOR)) {
+    const servidor = await prepararServidor();
+    try {
+      motores.unshift(await medirMenuViejo(servidor));
+    } finally {
+      await servidor.detener();
+    }
   }
-  const motores = registro ? [suya, JSON.parse(/RESULTADO (\{.*\})/.exec(readFileSync(registro, 'utf8'))[1])] : [suya];
   if (destino) {
     informe(motores, resolve(destino));
     decir(`Informe: ${relative(RAIZ, resolve(destino))}`);
