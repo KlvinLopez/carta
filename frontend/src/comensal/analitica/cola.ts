@@ -18,7 +18,7 @@
  *
  * Con los textos legales publicados, además, **no se cuenta a nadie antes de que se le enseñe el aviso** (AC-49.11, T-4.114).
  * Lo decide el servidor: los lotes y `entrar` llevan en `X-Carta-Conteo` qué aviso se le enseñó y, publicados, sin ella no
- * guarda nada. Por eso, mientras no se sepa si están publicados, sale todo como siempre y sin decir que vio nada (AC-49.5: con
+ * guarda nada. Con el interruptor apagado tampoco va: así no se le cuenta al llegar desde la red del local (AC-49.32). Por eso, mientras no se sepa si están publicados, sale todo como siempre y sin decir que vio nada (AC-49.5: con
  * los textos apagados nada se retrasa ni se pierde). Cuando ya se sabe que sí y no lo ha visto, aquí se queda. A quien ya
  * estaba en la mesa cuando lo aceptó se le tira lo de antes; a quien se le enseñó junto al botón de unirse, no: al tocarlo
  * aceptó el conteo de lo que miró (ADR-027 §4).
@@ -47,7 +47,10 @@ export interface Analitica {
   contar(si: boolean): void;
   /** De los minutos que miró el menú (AC-42.24), los que pueden salir al unirse; `undefined`, ninguno. */
   minutos(vistos: number): number | undefined;
-  /** `X-Carta-Conteo`: qué versión del aviso se le enseñó; `undefined`, ninguna (y el servidor, publicados, no la cuenta). */
+  /**
+   * `X-Carta-Conteo`: qué versión del aviso se le enseñó; `undefined`, ninguna o con el conteo apagado (y el servidor,
+   * publicados, no la cuenta).
+   */
   conteo(): string | undefined;
 }
 
@@ -242,7 +245,7 @@ export function crearColaAnalitica({
       // Vuelto a encender: cuenta desde ese momento, nunca lo de antes.
       return desde === null ? vistosEnElMenu : Math.min(vistosEnElMenu, Math.max(0, Math.round((ahora().getTime() - desde) / 60_000)));
     },
-    conteo: queVio,
+    conteo: () => (conteo.leer().contar ? queVio() : undefined),
     detener() {
       soltarAviso();
       clearTimeout(temporizador);

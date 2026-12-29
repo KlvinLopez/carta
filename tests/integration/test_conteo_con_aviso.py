@@ -195,6 +195,45 @@ async def test_reanudar_no_suma_a_quien_no_se_conto(
     assert await _conteo(sesion, ceiba) == (0, 0)
 
 
+@pytest.mark.ac("AC-49.32")
+async def test_no_contarse_no_cambia_quien_puede_entrar_por_la_red_del_local(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    ceiba: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con el interruptor apagado el teléfono se une sin la cabecera (T-4.119). El tope de personas
+    nuevas desde una misma red (AC-33.9) la cuenta igual: en las dos mesas entran las mismas y a la
+    siguiente se le pide la llave. Sólo cambia la suma del día."""
+    _poner(monkeypatch, "si")
+    monkeypatch.setattr(settings, "TOPE_ENTRADAS_POR_RED", 2)
+    restaurante = await sesion.get(Restaurante, ceiba["restaurante"].id)
+    assert restaurante is not None
+    restaurante.variante_entrada = "comoda"
+    await sesion.commit()
+    codigos = {m: ceiba[m].codigo_publico for m in ("ocho", "siete")}
+
+    async def hasta_que_pide_llave(codigo: str, conteo: str | None) -> int:
+        cabeceras = {SIN_LLAVE: "1", **via_borde(WIFI)}
+        if conteo is not None:
+            cabeceras["X-Carta-Conteo"] = conteo
+        for entraron in range(8):
+            r = await cliente.post(
+                f"{P}/sesion/entrar", json={"codigo_mesa": codigo}, headers=cabeceras
+            )
+            cliente.cookies.clear()  # cada vuelta es otro teléfono
+            if r.status_code != 200:
+                assert r.json()["error"]["codigo"] == "LLAVE_NECESARIA", r.text
+                return entraron
+        raise AssertionError("el tope por red no cerró la ventana")
+
+    apagado = await hasta_que_pide_llave(codigos["ocho"], None)
+    assert await _conteo(sesion, ceiba) == (0, 0)
+    encendido = await hasta_que_pide_llave(codigos["siete"], "aviso/1")
+    assert apagado == encendido == 3  # quien abre la mesa no cuenta para el tope
+    assert await _conteo(sesion, ceiba) == (3, 3)
+
+
 async def _minutos(sesion: AsyncSession, respuesta: Response) -> int | None:
     return await sesion.scalar(
         select(MiembroSesion.minutos_menu).where(
