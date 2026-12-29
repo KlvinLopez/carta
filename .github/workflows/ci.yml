@@ -134,6 +134,8 @@ jobs:
           }
           traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
           traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
+          # La v0.3.0 todavía no tiene etiqueta (T-4.116): al publicarse, `traer v0.3.0` y su commit.
+          git fetch --no-tags --depth=1 origin 4b1c1c4afc2846d745cbe0eb9138b6614d7aaf3d
 
       - name: pytest --cov=app (su parte, en grupos a la vez)
         # La mitad de la suite en grupos, cada uno en su base (T-4.35 y T-4.74): el guion comprueba

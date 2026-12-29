@@ -375,6 +375,8 @@ El comando lo pasa a `Se renombran` y te da la línea para confirmar. **La const
 
 **Mira sus aparatos** como con alguien del personal: salen los de todos sus restaurantes, y también se añaden con `--aparato`. Si Google no nos dio su nombre, salen casi todos en `Quizá suyos`. Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. Si era su único dueño, ese restaurante se queda sin nadie que lo administre: el comando lo avisa, por si un día se vuelve a abrir. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
 
+**Los términos que aceptó también se quedan, sin su nombre:** son la prueba del contrato y se guardan 10 años. Al terminar, después de la constancia, el comando dice cuáles son y te da la frase para el mensaje C, con la fecha. Cópiala tal cual donde el mensaje dice «Se conserva». ¿Cerraste la terminal antes de copiarla? Corre otra vez la misma línea. Si no aceptó ninguno, no dice nada.
+
 **¿Avisa que en «Personal» hay alguien que se llama igual?** Un dueño suele darse de alta también como mesero. Esa ficha no se toca, porque puede ser de otra persona: pregúntale y, si es suya, sigue «Si es del personal de un restaurante».
 
 ### Volver a quitar después de restaurar una copia
@@ -406,6 +408,52 @@ Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están e
 | `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
 
 **Por confirmar la primera vez,** contra staging y con una mesa de prueba (la misma orden con `-e staging`): que `railway ssh` deje contestar la pregunta del apodo. Su documentación no lo dice. Si no, se busca con `--apodo`; corregir no se podría, y se avisa a la maestra.
+
+---
+
+## 12. Escribirle a todos los dueños
+
+Para tres casos. Los correos los mandas tú, desde hola@carta.cooking (registro B52): Carta no manda ninguno de estos. `scripts/aceptaciones.py` te da la lista, **con los restaurantes cerrados también**, porque Carta sigue guardando sus datos.
+
+| Qué pasó | Cuándo se manda | Qué dice |
+|---|---|---|
+| **Cambian los términos** (§14) | 30 días antes o más, el mismo día en que llega a producción la versión que los anuncia | El correo ya escrito de [`frases-de-las-pantallas.md`](../legal/frases-de-las-pantallas.md), «Correo para cada dueño» |
+| **Cambia un servicio que guarda datos del personal** (Anexo 1) | Igual. Si fue urgente, el día en que cambia | Lo mismo que la franja del panel, en ese archivo |
+| **Una falla afectó los datos de alguien** (§9) | En cuanto se confirme, **72 horas como máximo** | Qué pasó, de quién son los datos, qué hicimos y qué tiene que hacer el restaurante. El texto se prepara con la maestra |
+
+**El día en que mandas los correos es el `--anunciada-el` de esa versión** ([cómo se congela](../legal/LEEME.md)): desde ahí se cuentan los 30 días. Al congelarla deja unos días de más entre esa fecha y `--desde`, por si producción se atrasa. ¿Ya no quedan 30 días completos? No los mandes todavía: avisa a la maestra, que mueve la fecha del cambio.
+
+La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción tiene que llevar T-4.116.
+
+1. **Abre la terminal** en la carpeta de §10. Si cerraste la sesión, `railway login`.
+2. **Pide la lista.** No cambia nada.
+   - **Windows (PowerShell):**
+
+     ```powershell
+     [Console]::OutputEncoding = [Text.Encoding]::UTF8
+     railway ssh -i "$HOME\.ssh\railway" -e produccion -s api -- /app/.venv/bin/python /app/scripts/aceptaciones.py
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     railway ssh -i ~/.ssh/railway -e produccion -s api -- /app/.venv/bin/python /app/scripts/aceptaciones.py
+     ```
+
+   Sale cada restaurante con sus dueños, quién aceptó los términos y qué día, y al final los correos juntos.
+3. **Busca los que faltan.** De quien no ha comprobado su correo, Carta no lo tiene: sale un código. Pégalo en el buscador de [Firebase](https://console.firebase.google.com) → **carta-produccion** → **Authentication**, y ahí está el correo con el que entra.
+4. **Escribe uno por uno, o a todos en copia oculta (CCO).** Nadie debe ver el correo de otro. El correo ya escrito lleva el nombre del restaurante: ése va uno por uno.
+5. **Guarda lo que mandaste** en una carpeta «Avisos» de hola@carta.cooking: es la prueba de que se avisó, y de qué día.
+6. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. La lista son datos de personas: no la guardes en un archivo, no le tomes captura y no la pegues en un chat, tampoco en el de una sesión de Claude.
+
+| Si dice | Qué pasa |
+|---|---|
+| `FALTA ACEPTAR` | Nadie de ese restaurante ha aceptado los términos que hoy se piden. Su dueño lo ve en su panel; puedes recordárselo |
+| `Los textos legales no están publicados` | Es lo normal antes de publicarlos (T-4.5). La lista sirve igual |
+| `No tiene dueño: no hay a quién escribirle.` | Su dueño pidió que se quitaran sus datos, o alguien le quitó el acceso |
+| `no se sabe de cuál dueño` | Tiene varios dueños y ese correo se comprobó con el botón. Escríbele ahí, y además busca a cada uno en Firebase |
+| `La base no respondió (…)` | Vuelve a probar en unos minutos; si sigue igual, avisa a la maestra |
+| `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
 
 ---
 

@@ -2909,7 +2909,7 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Criterios:** AC-49.17, AC-49.19, AC-49.20, AC-49.21, AC-49.22, AC-49.27, AC-49.31
 
 **Entregable**
-1. **Migración `0028`,** sólo de expansión, con el skill `/migracion`: `aceptacion_terminos` como la fija el ADR-027 §6. Cuelga de la última que haya en `master`. En 03, en la lista «con candado» de §5.1 y en §7 (10 años); en `tests/borrado_pruebas.py`; y la semilla borra las suyas antes que el restaurante.
+1. **Migración `0032`,** sólo de expansión, con el skill `/migracion`: `aceptacion_terminos` como la fija el ADR-027 §6. Cuelga de la última que haya en `master`. En 03, en la lista «con candado» de §5.1 y en §7 (10 años); en `tests/borrado_pruebas.py`; y la semilla borra las suyas antes que el restaurante.
 2. **Al crear:** la cabecera `X-Carta-Acepto`, en la misma transacción que `operadores.crear_restaurante`. Sin ella, se crea sin aceptación. Con una versión que no es la vigente, 409 `TERMINOS_CAMBIADOS` y nada escrito. Con los textos sin publicar, se ignora.
 3. **Después:** `POST /admin/restaurantes/{rid}/aceptacion`, sólo el propietario. Repetir devuelve la primera.
 4. **Qué falta,** opcional en la respuesta del restaurante y sólo para su propietario: si falta aceptar, qué versión, y cuál le sigue valiendo.
