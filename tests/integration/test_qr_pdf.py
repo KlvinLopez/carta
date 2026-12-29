@@ -10,10 +10,12 @@ from __future__ import annotations
 import asyncio
 import io
 import ipaddress
+import json
 import math
 import re
 import socket
 import threading
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +38,7 @@ from tests.conftest import Fabrica
 
 A = "/api/v1/admin"
 UUID_X = "00000000-0000-4000-8000-0000000000aa"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
 PUBLICA = "93.184.216.34"
@@ -490,6 +493,10 @@ async def test_dos_pdf_a_la_vez_el_segundo_espera_o_503(
         turno.release()
     assert ocupado.status_code == 503, ocupado.text
     assert ErrorRespuesta.model_validate(ocupado.json()).error.codigo == "SERVICIO_OCUPADO"
+    # La misma respuesta que lee la prueba de «Descargar» (`admin-mesas.test.tsx`).
+    dice = json.loads((FIXTURES / "pdf_ocupado.json").read_text(encoding="utf-8"))
+    assert (ocupado.status_code, _sin_id(ocupado)["error"]) == (dice["estado"], dice["error"])
+    assert {c: ocupado.headers.get(c) for c in dice["cabeceras"]} == dice["cabeceras"]
     libre = await _descargar(cliente, restaurante, cabecera_operador)
     assert libre.status_code == 200
     assert _decodificar(libre.content) == [_url(mesa.codigo_publico)]

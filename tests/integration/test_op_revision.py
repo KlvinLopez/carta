@@ -732,14 +732,14 @@ async def test_un_503_del_pool_de_argon2_no_cuenta_como_fallo(
     fabrica_personal: Fabrica,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.core.errores import ErrorCarta
+    from app.core.errores import servicio_ocupado
     from app.services import personal
 
     persona = await fabrica_personal(restaurante)
     original = personal.verificar_pin
 
     async def ocupado(_hash: str, _pin: str) -> bool:
-        raise ErrorCarta("SERVICIO_OCUPADO", "ocupado", 503)
+        raise servicio_ocupado("ocupado", 1)
 
     monkeypatch.setattr(personal, "verificar_pin", ocupado)
     cuerpo = {"slug": restaurante.slug, "personal_id": str(persona.id), "pin": "1234"}

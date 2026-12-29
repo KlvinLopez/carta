@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operacion import limites as limites_op
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, servicio_ocupado
 from app.core.seguridad import (
     COOKIE_PERSONAL,
     CredencialPersonal,
@@ -568,7 +568,7 @@ async def test_sin_turno_para_el_hash_el_intento_no_cuenta_exista_o_no_la_person
     """Nadie comprobó el PIN: cuesta lo mismo en los dos casos."""
 
     async def lleno(*_: str) -> Any:
-        raise ErrorCarta("SERVICIO_OCUPADO", "Ocupado.", 503)
+        raise servicio_ocupado("Ocupado.", 1)
 
     persona = (await fabrica_personal(restaurante)).id if existe else uuid4()
     monkeypatch.setattr(comanda, "_hash_de_relleno", None)

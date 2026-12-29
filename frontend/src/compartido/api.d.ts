@@ -7048,7 +7048,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: otra petición cambió de mesa a esta persona mientras ésta esperaba; no cambió nada. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `SERVICIO_OCUPADO`, con `Retry-After`: otra petición cambió de mesa a esta persona mientras ésta esperaba; no cambió nada. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10132,7 +10132,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchas entradas con PIN a la vez. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `SERVICIO_OCUPADO`, con `Retry-After`: hay muchas entradas con PIN a la vez. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15051,7 +15051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO` sin `Retry-After`: hay demasiadas fotos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `ALMACEN_NO_DISPONIBLE`: el almacén de fotos no contestó. `SERVICIO_OCUPADO`, con `Retry-After`: hay demasiadas fotos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15574,7 +15574,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay otro PDF preparándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            /** @description `SERVICIO_OCUPADO`, con `Retry-After`: hay otro PDF preparándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15705,7 +15705,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. `ALMACEN_NO_DISPONIBLE`: no se pudo guardar el archivo. `SERVICIO_OCUPADO` sin `Retry-After`: hay demasiados archivos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. `ALMACEN_NO_DISPONIBLE`: no se pudo guardar el archivo. `SERVICIO_OCUPADO`, con `Retry-After`: hay demasiados archivos procesándose. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -16242,7 +16242,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `SERVICIO_OCUPADO`, con `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -16472,7 +16472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            /** @description `SERVICIO_OCUPADO`, con `Retry-After`: hay muchos cambios de PIN en curso. De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;

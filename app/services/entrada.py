@@ -122,7 +122,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import idempotencia
-from app.core.errores import ErrorCarta
+from app.core.errores import RETRY_AFTER_OCUPADO_S, ErrorCarta, servicio_ocupado
 from app.core.seguridad import Invitado
 from app.db.models import (
     ESTADOS_SESION_VIVA,
@@ -671,7 +671,7 @@ class _AlEmpezar:
 
 
 def _ocupado() -> ErrorCarta:
-    return ErrorCarta("SERVICIO_OCUPADO", "Intenta otra vez en un momento.", 503)
+    return servicio_ocupado("Intenta otra vez en un momento.", RETRY_AFTER_OCUPADO_S)
 
 
 async def _mirar_el_cambio(

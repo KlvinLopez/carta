@@ -62,7 +62,9 @@ async def listar_personal(
     return list(await personal.listar_personal(sesion, restaurante.id, activo))
 
 
-PIN_OCUPADO = error_503("`SERVICIO_OCUPADO` sin `Retry-After`: hay muchos cambios de PIN en curso.")
+PIN_OCUPADO = error_503(
+    "`SERVICIO_OCUPADO`, con `Retry-After`: hay muchos cambios de PIN en curso."
+)
 
 
 @router.post(

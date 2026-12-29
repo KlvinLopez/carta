@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.api.admin import importaciones as rutas_importaciones
 from app.core.config import settings
 from app.core.errores import ErrorCarta, mensaje_por_http
+from app.core.firebase import obtener_verificador
 from app.db.models import (
     CategoriaMenu,
     EstadoImportacion,
@@ -53,10 +54,12 @@ from app.schemas.importacion import (
     ResultadoImportacion,
 )
 from app.services import assets, importacion_menu, importaciones, procesador
-from app.services.assets import AlmacenLocal, ErrorAlmacen
+from app.services.assets import AlmacenLocal, ErrorAlmacen, obtener_almacen
 from app.services.importacion_menu import Extraccion, Propuestas, extraer_menu_detallado
 from app.services.procesador import PLAZO_CORRIDA_SEGUNDOS, PLAZO_RECUPERACION, Procesador
 from tests import imagenes_pruebas as img
+from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
+from tests.avisos_pruebas import cliente_confirmado
 from tests.borrado_pruebas import borrado_fisico
 from tests.conftest import Fabrica
 from tests.integration.test_fotos import Cuerpo, CuerpoQueMira, _crudo
@@ -1559,6 +1562,7 @@ async def test_con_la_cola_de_pillow_y_pypdf_llena_es_503(
         "SERVICIO_OCUPADO",
         "Hay muchas fotos en cola; inténtalo en un momento.",
     )
+    assert respuesta.headers["retry-after"] == "5"
     assert await sesion.scalar(select(func.count()).select_from(ImportacionMenu)) == 0
 
 
@@ -1652,6 +1656,27 @@ async def test_con_el_restaurante_ocupado_el_archivo_no_se_queda(
         error, quedan = await _subir_y_fallar(real, almacen_de, s)
     assert isinstance(error, ErrorCarta)
     assert (error.http, error.codigo, quedan) == (503, "SERVICIO_OCUPADO", [])
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_con_el_restaurante_ocupado_la_subida_dice_cuanto_esperar(
+    real: dict[str, Any], almacen_de: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importaciones, "PLAZO_CANDADO_CUOTA", "200ms")
+    monkeypatch.setitem(
+        app.dependency_overrides, obtener_verificador, lambda: VERIFICADOR_DE_PRUEBA
+    )
+    monkeypatch.setitem(app.dependency_overrides, obtener_almacen, lambda: almacen_de)
+    cabecera = cabecera_de(real["usuario"].firebase_uid)
+    async with await cliente_confirmado() as cliente, real["fabrica"]() as otra:
+        await otra.execute(
+            select(Restaurante.id).where(Restaurante.id == real["restaurante"].id).with_for_update()
+        )
+        respuesta = await _subir(cliente, real["restaurante"], cabecera)
+        await otra.rollback()
+    assert respuesta.status_code == 503, respuesta.text
+    assert _error_de(respuesta)[0] == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "5"
 
 
 @pytest.mark.ac("AC-25.1")
