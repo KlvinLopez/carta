@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { uuid } from '../../mocks/servicioMenuSimulado';
 import type { Platillo } from './tipos';
-import { montarMenu } from './utilesPrueba';
+import { MENSAJE_GENERICO } from './useMenu';
+import { laRed, montarMenu } from './utilesPrueba';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -174,6 +175,20 @@ describe('reordenar dentro de la categoría (AC-16.1)', () => {
       .map((p) => p.nombre);
     expect(servidor).toEqual(['Cecina enchilada', 'Suadero', 'Pastor']);
     await waitFor(() => expect(nombresEn(/^Tacos/)).toEqual(servidor));
+  });
+
+  // @ac AC-16.1
+  it('una respuesta que no se puede leer se dice, y no detiene al siguiente movimiento', async () => {
+    const m = await cargada();
+    const { sim, u } = m;
+    laRed(m, 'reordenarPlatillos', () => Promise.resolve(null));
+    asa('Pastor').focus();
+    await u.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent(MENSAJE_GENERICO);
+    asa('Pastor').focus();
+    await u.keyboard('{ArrowDown}');
+    await waitFor(() => expect(sim.llamadasDe('reordenarPlatillos')).toHaveLength(1), { timeout: 2000 }); // el de verdad: el primero no llegó
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('una categoría con un solo platillo no ofrece asa; con búsqueda o en bajas tampoco', async () => {

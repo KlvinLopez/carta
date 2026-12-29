@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { platilloDe } from '../../mocks/servicioMenuSimulado';
 import type { Platillo } from './tipos';
-import { laRed, montarMenu, nuncaLlego, pararElReloj, quedoSinRespuesta, SIN_RED, type M } from './utilesPrueba';
+import { enCamino, laRed, montarMenu, nuncaLlego, pararElReloj, quedoSinRespuesta, SIN_RED, type M } from './utilesPrueba';
 
 let avanzar: (ms: number) => void;
 beforeEach(() => {
@@ -156,8 +156,68 @@ describe('la hoja contesta por un alérgeno si cambió algo suyo', () => {
 });
 
 describe('la hoja que no contestó', () => {
+  // @ac AC-47.6 AC-47.9
+  it.each<[campo: string, platillo: Partial<Platillo>, alergeno: string, texto: string]>([
+    ['Descripción', TORTA, 'Huevo', 'Con aderezo de la casa y queso'],
+    ['¿Qué lleva?', { nombre: 'Torta', que_lleva: 'leche, sal' }, 'Lácteos', 'sal'],
+    ['Nombre', { nombre: 'Torta de queso' }, 'Lácteos', 'Torta de la casa'],
+  ])('borrar la palabra no es decir que no: «%s». La pregunta sigue con lo que pasó, y ahí se contesta', async (campo, platillo, alergeno, texto) => {
+    const m = await montar(platillo);
+    await contestar(m, `Marcar ${alergeno}: ${platillo.nombre}`, nuncaLlego);
+    await enLaHoja(m, platillo.nombre!, async (hoja) => {
+      await m.u.clear(hoja.getByRole('textbox', { name: campo }));
+      await m.u.type(hoja.getByRole('textbox', { name: campo }), texto);
+    });
+    const { nombre, alergenos } = m.sim.platillos[0]!;
+    expect(alergenos).toEqual(platillo.alergenos ?? []);
+    expect(hay(`Marcar ${alergeno}: ${nombre}`)).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('No sabemos si se guardó.');
+    await contestar(m, `No lo lleva: ${alergeno}, ${nombre}`);
+    expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-47.6 AC-47.11
+  it('ni quitar una marca que sólo se le parece: la leche de coco no dice nada de los lácteos', async () => {
+    const m = await montar({ nombre: 'Curry', descripcion: 'Con arroz', alergenos: ['lacteos', 'leche_de_coco'], etiquetas: ['vegano'] });
+    await contestar(m, 'Lleva lácteos: Curry', nuncaLlego);
+    m.sim.platillos[0]!.alergenos = ['leche_de_coco']; // otra pantalla
+    await loDeHoy(m, 'Curry');
+    await enLaHoja(m, 'Curry', (hoja) => m.u.click(hoja.getByRole('button', { name: /^Quitar.*coco/i })));
+    expect(m.sim.platillos[0]!.alergenos).toEqual([]);
+    expect(hay('Lleva lácteos: Curry')).toBe(true);
+  });
+
+  // @ac AC-47.6 AC-47.9
+  it.each<[string, Parameters<typeof enCamino>[0]?]>([['quedó'], ['quedó sin respuesta', quedoSinRespuesta]])(
+    'lo que se contestó en la lista con la hoja en camino es más nuevo: sigue a la vista cuando la hoja %s',
+    async (_, antes) => {
+      const m = await montar(TORTA);
+      const guardado = enCamino(antes);
+      laRed(m, 'cambiarPlatillo', guardado.como);
+      await m.u.click(boton('Editar Torta'));
+      const hoja = within(await screen.findByRole('dialog'));
+      await cambiarPrecio(m, hoja, '55');
+      await decirQueNo(m, hoja, 'Huevo');
+      pasaUnRato();
+      await m.u.click(hoja.getByRole('button', { name: 'Guardar cambios' }));
+      await m.u.keyboard('{Escape}');
+      await m.u.click(await screen.findByRole('button', { name: 'Descartar' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      pasaUnRato();
+      await m.u.click(boton(MARCAR));
+      const OCUPADO = 'No se guardó: se estaba guardando otro cambio. Contesta otra vez.';
+      expect(screen.getByRole('alert')).toHaveTextContent(OCUPADO);
+      await guardado.soltar();
+      await respira();
+      expect(m.sim.platillos[0]).toMatchObject({ alergenos: ['lacteos'], precio: 55 });
+      expect(hay(MARCAR)).toBe(true);
+      expect(screen.getByRole('alert')).toHaveTextContent(OCUPADO);
+    },
+  );
+
   // @ac AC-47.9
-  it('si ahí quedó marcado, no es decir que no: la pregunta sigue con lo que pasó', async () => {
+  it.each([false, true])('si ahí quedó marcado, no es decir que no: la pregunta sigue con lo que pasó (quitado y vuelto a poner: %s)', async (deVuelta) => {
     const m = await montar(TORTA);
     await contestar(m, MARCAR, nuncaLlego);
     const guardar = vi.fn(nuncaLlego);
@@ -166,6 +226,10 @@ describe('la hoja que no contestó', () => {
       'Torta',
       async (hoja) => {
         await cambiarPrecio(m, hoja, '55');
+        if (deVuelta) {
+          await decirQueNo(m, hoja, 'Huevo');
+          return m.u.type(hoja.getByRole('textbox', { name: 'Alérgenos' }), 'Huevo{Enter}');
+        }
         await m.u.click(hoja.getByRole('button', { name: 'Guardar cambios' })); // marca lo que dice el texto, y lo enseña
         await hoja.findByRole('button', { name: 'No lo lleva: Huevo' });
       },
@@ -261,6 +325,17 @@ describe('un «no» que no quedó', () => {
     falla();
     await respira();
     expect(screen.getByRole('alert')).toHaveTextContent('Huevo ya quedó marcado. Si no lo lleva, toca el platillo y quítalo.');
+  });
+
+  // @ac AC-47.9 AC-47.11
+  it.each([
+    ['Es vegano: Curry', 'vegano', 'lacteos', 'leche_de_coco'],
+    ['No lleva gluten: Curry', 'sin_gluten', 'gluten', 'harina_de_maiz'],
+  ])('si sí quedó, no se pide quitar una marca que sólo se le parece: «%s»', async (es, etiqueta, seVa, seQueda) => {
+    const m = await montar({ nombre: 'Curry', descripcion: 'Con arroz', alergenos: [seVa, seQueda], etiquetas: [etiqueta] });
+    await contestar(m, es);
+    expect(m.sim.platillos[0]).toMatchObject({ alergenos: [seQueda], etiquetas: [etiqueta] });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   // @ac AC-47.11

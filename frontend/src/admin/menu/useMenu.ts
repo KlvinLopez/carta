@@ -8,10 +8,10 @@ import { nombreGuardado } from './comoLoGuarda';
 import {
   cambiosPorRespuesta,
   constaQueSi,
-  contestoPor,
   loQueCambio,
   loTieneMarcado,
   preguntasConSies,
+  quito,
   sobreElDeHoy,
   yaDiceQueNo,
   type Completo,
@@ -253,6 +253,9 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     async (id: string, completo: Completo, abierto: Platillo, puesto: Cosas): Promise<void> => {
       const dudas = enDuda.current.get(id) ?? [];
       const alContestar = alGuardarOtraCosa(id);
+      const alSalir = refSinConstar.current.get(id);
+      /** Si la hoja contestó por ese alérgeno. Lo que se dijo en la lista después de mandarla es más nuevo. */
+      const contesto = (x: SinConstar, alergeno: string) => x === alSalir?.get(alergeno) && puesto.has(quito(alergeno));
       let envio: Envio = { abierto, cambios: loQueCambio(completo, abierto), suyo: new Set() };
       if (hayQueLeer(completo, abierto, puesto, dudas)) {
         const hoy = await conPlazo(() => releer(id)).catch((error: unknown) => {
@@ -270,12 +273,13 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         if (dijoQueNo(error)) throw error; // no se aplicó nada, y lo que ya estaba en duda sigue en duda
         enDuda.current.set(id, [...dudas, envio]);
         // Un «no» de la hoja manda sobre el «sí» de la lista, aunque no se sepa si quedó.
-        const seNego = (alergeno: string) => contestoPor(alergeno, abierto, completo) && !loTieneMarcado(completo, alergeno);
-        revisarSinConstar(id, (x, alergeno) => (x.siLoLleva && seNego(alergeno) ? { ...x, siLoLleva: false } : x));
+        revisarSinConstar(id, (x, alergeno) =>
+          x.siLoLleva && contesto(x, alergeno) && !loTieneMarcado(completo, alergeno) ? { ...x, siLoLleva: false } : x,
+        );
         throw noSabemos(error, GUARDAR);
       }
       enDuda.current.delete(id);
-      revisarSinConstar(id, (x, alergeno) => (contestoPor(alergeno, abierto, completo) ? null : x));
+      revisarSinConstar(id, (x, alergeno) => (contesto(x, alergeno) ? null : x));
     },
     [alGuardarOtraCosa, reemplazar, releer, revisarSinConstar, servicio],
   );
@@ -459,8 +463,9 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       const suyo = refSinConstar.current.get(id) ?? NADA_SIN_CONSTAR;
       const sies = [...suyo].filter(([, x]) => x.siLoLleva).map(([otro]) => otro);
       const deEsta = suyo.get(alergeno)?.enDuda ?? [];
-      /** Se contestó que no, y está marcado: la marca se queda, y se dice. */
-      const siQuedoMarcado = (p: Platillo) => (!siLoLleva && loTieneMarcado(p, alergeno) ? yaQuedoMarcado(pregunta, p) : null);
+      /** Se contestó que no, y todavía hay una marca que quitar: se queda, y se dice. */
+      const siQuedoMarcado = (p: Platillo) =>
+        !siLoLleva && cambiosPorRespuesta(p, pregunta, false).alergenos ? yaQuedoMarcado(pregunta, p) : null;
       /** Qué falta escribir para que `p` quede como se contestó. Si nada, si ya está así. */
       const comparar = (p: Platillo): { porEscribir: CambiosPlatillo } | { porEscribir: null; ya: Contestada | null } => {
         const consta = deEsta.some((x) => yaConsta(alergeno, x, p));
@@ -598,7 +603,11 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       const ids = cola.pendiente;
       cola.pendiente = null;
       cola.mandando = true;
-      const puestos = await conPlazo((signal) => servicio.reordenarPlatillos(rid, ids, signal)).catch((error: unknown) => mensajeDe(error));
+      const puestos = await conPlazo(async (signal) => {
+        const contestado = await servicio.reordenarPlatillos(rid, ids, signal);
+        if (!Array.isArray(contestado)) throw new Error('respuesta ilegible');
+        return contestado;
+      }).catch((error: unknown) => mensajeDe(error));
       cola.mandando = false;
       fallo = typeof puestos === 'string' ? puestos : null;
       // La respuesta de otra cosa que salió antes trae el lugar anterior: también el de los de baja, que no van en `ids`.

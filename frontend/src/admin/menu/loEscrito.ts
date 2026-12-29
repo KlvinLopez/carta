@@ -265,7 +265,7 @@ export interface Contradiccion {
  * Los alérgenos que de verdad dice una marca. Para comparar con una etiqueta, `opcionesDe` se pasa: «leche_de_coco» o
  * «crema_de_cacahuate» no le quitan lo vegano a un platillo. Una de varias palabras se lee como un texto.
  */
-function loQueDice(marca: string): string[] {
+export function loQueDice(marca: string): string[] {
   if (palabrasDe(marca).length <= 1) return opcionesDe(marca);
   return alergenosDelTexto([marca.replace(/_/g, ' ')]).nombra.map((x) => x.alergeno);
 }
@@ -403,17 +403,8 @@ export function sobreElDeHoy(p: Publicado, x: Pregunta, fueDeAqui = false): Preg
   return (fueDeAqui || loNombra(p, x.alergeno)) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
 }
 
-/** Lo que un platillo dice de un alérgeno: sus marcas, se llamen como se llamen, sus «No lo lleva» y las palabras que lo nombran. */
-const loQueDiceDe = (p: Publicado, alergeno: string): string =>
-  JSON.stringify([
-    p.alergenos.filter((x) => opcionesDe(x).includes(alergeno)),
-    (p.no_lo_lleva ?? []).filter((x) => x.alergeno === alergeno).map(llave).sort(),
-    queLoNombran(loEscrito(textosDe(p), marcasDe(p)), alergeno),
-  ]);
-
-/** Si la hoja contestó por ese alérgeno: entre cómo se abrió y cómo se guardó cambió algo suyo. */
-export const contestoPor = (alergeno: string, abierto: Publicado, completo: Publicado): boolean =>
-  loQueDiceDe(abierto, alergeno) !== loQueDiceDe(completo, alergeno);
+/** En `Cosas`, un alérgeno cuya marca se quitó con un toque: eso contesta por él. Borrar la palabra que lo nombra, no (regla 6). */
+export const quito = (alergeno: string): string => `quitó ${alergeno}`;
 
 /** Ya está contestado que no, como se pidió: por una respuesta que se perdió, o desde otra pantalla. */
 export const yaDiceQueNo = (p: Publicado, x: Pregunta): boolean =>
