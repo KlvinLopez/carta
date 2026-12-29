@@ -16,6 +16,7 @@ import { EditorHorario } from './Horario';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { SeccionBaja } from './SeccionBaja';
 import { EditorSinMovimiento } from './SinMovimiento';
+import { TerminosAceptados } from './TerminosAceptados';
 import { useCorreo } from './useCorreo';
 import { VarianteEntrada } from './VarianteEntrada';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
@@ -298,6 +299,8 @@ export function PantallaAjustesConServicio({
       <EditorSinMovimiento servicio={servicio} restaurante={restaurante} alGuardar={alGuardar} />
 
       <Enlaces restaurante={restaurante} />
+
+      <TerminosAceptados restaurante={restaurante} />
 
       {pie}
 

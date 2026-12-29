@@ -128,6 +128,43 @@ describe('aceptar desde la franja', () => {
   });
 
   // @ac AC-49.19
+  it('lo acepte quien lo acepte, Ajustes dice qué versión y cuándo, sin recargar', async () => {
+    const porAceptar = { ...LA_CEIBA, terminos: { falta: true, version: 1, aceptada: null } };
+    const enAjustes = () => screen.getByRole('region', { name: 'Términos del servicio' });
+    // Aquí mismo.
+    const servidor = conAceptar();
+    const { unmount } = await montar(servidor, { restaurantes: [porAceptar] });
+    await region('Términos por aceptar');
+    expect(enAjustes()).toHaveTextContent('Faltan por aceptar.');
+    await quieta();
+    tocar(acepto());
+    await screen.findByText(YA_CONSTA);
+    expect(enAjustes()).toHaveTextContent('Aceptados: la versión 1, el 29 de diciembre de 2026.');
+    expect(enAjustes()).not.toHaveTextContent('Faltan');
+    unmount();
+    // En el teléfono del otro dueño.
+    const otro = conAceptar();
+    await montar(otro, { restaurantes: [porAceptar] });
+    await region('Términos por aceptar');
+    otro.estado.avisos[LA_CEIBA.id] = [];
+    otro.estado.aceptadas[LA_CEIBA.id] = { version: 1, aceptada_en: '2026-12-29T18:00:00Z' };
+    await pasar(1050);
+    await volverALaPestana();
+    await waitFor(() => expect(enAjustes()).toHaveTextContent('Aceptados: la versión 1, el 29 de diciembre de 2026.'));
+    expect(document.body).not.toHaveTextContent(YA_CONSTA);
+  });
+
+  // @ac AC-49.5
+  it('sin nada que decir no pide nada de más', async () => {
+    const servidor = crearServidorDeAvisosSimulado({ [LA_CEIBA.id]: [] });
+    await montar(servidor);
+    await waitFor(() => expect(servidor.lecturas()).toBe(1));
+    await pasar(50);
+    expect(servidor.peticiones).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Términos del servicio' })).toBeNull();
+  });
+
+  // @ac AC-49.19
   it.each([
     ['el 404 de un proxy', () => new Response('<html>', { status: 404 }), true],
     ['un 503', () => new Response('', { status: 503 }), true],

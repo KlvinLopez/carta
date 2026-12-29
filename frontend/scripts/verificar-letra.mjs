@@ -1086,7 +1086,10 @@ async function main() {
         await tocar(boton('Continuar'), boton('Confirmar y crear mi menú'));
       });
       await pantalla('el alta, las mesas', () => alta({ paso: 'mesas' }, paso('¿Cuántas mesas tienes?')));
-      await pantalla('el alta, el personal', () => alta({ paso: 'personal', mesas: lasMesas }, paso(/equipo|personal|mesero/i)));
+      await pantalla('el alta, el personal', async () => {
+        await alta({ paso: 'personal', mesas: lasMesas }, paso(/^Tu equipo$/));
+        await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
+      });
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 

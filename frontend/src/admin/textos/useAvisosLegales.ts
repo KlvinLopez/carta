@@ -58,15 +58,23 @@ export function useAvisosLegales(restaurante: Restaurante, alCambiar: (restauran
         try {
           const enDuda = dichoAhora.current?.tipo === 'sin_saber' || dichoAhora.current?.tipo === 'no_consta';
           // Que ya no se pida no dice que se haya aceptado: lo dice el restaurante.
-          const suyo = enDuda ? await conPlazo((s) => servicio.restaurante(id, s), signal) : null;
+          let suyo = enDuda ? await conPlazo((s) => servicio.restaurante(id, s), signal) : null;
           const avisos = await conPlazo((s) => servicio.leer(id, s), signal);
           if (signal.aborted) return { tipo: 'detenida' };
           setLectura(avisos);
+          // Aceptó el otro dueño, o cambiaron: Ajustes también lo dice.
+          const falta = avisos.avisos.some(pideAceptar);
+          if (!suyo && falta !== (actual.current.restaurante.terminos?.falta ?? false)) {
+            suyo = await conPlazo((s) => servicio.restaurante(id, s), signal);
+            if (signal.aborted) return { tipo: 'detenida' };
+          }
           if (suyo) {
             // Sólo lo suyo: lo demás puede ser más viejo que lo que se acaba de guardar en Ajustes.
             actual.current.alCambiar({ ...actual.current.restaurante, terminos: suyo.terminos });
+          }
+          if (suyo && enDuda) {
             if (suyo.terminos?.falta === false) decir({ tipo: 'aceptado' });
-            else decir(avisos.avisos.some(pideAceptar) ? { tipo: 'no_consta' } : null);
+            else decir(falta ? { tipo: 'no_consta' } : null);
           }
         } catch (error) {
           // Dado de baja, ya no es suyo o un servidor de antes: no hay nada que decirle.
