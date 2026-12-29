@@ -61,28 +61,43 @@ const RESUMEN = { zona_horaria: 'America/Mexico_City', hoy: periodo('2026-11-18'
 
 // ── Medir ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** En qué se va el tiempo (ms sumados entre los grupos, que corren a la vez): se dice al final, para no adivinar. */
+const tiempos = { abrir: 0, acomodar: 0, cuadros: 0, crecer: 0, medir: 0 };
+
 /** La letra del navegador: lo de `capturas-comensal.mjs`, por el DOM porque la política del panel veta un `<style>`. */
 const ponerLetra = (pagina, letra) =>
   pagina.evaluate((pct) => document.documentElement.style.setProperty('font-size', `${pct}%`, 'important'), letra);
 
 /**
  * Ancho y letra, y se espera a que la página se quede quieta. Con menos movimiento `base.css` deja toda transición en
- * 1 ms, también la del tamaño de letra, que así baja un nivel del árbol por cuadro: con dos cuadros se medía la de antes.
+ * 1 ms, también la del tamaño de letra, que así baja un nivel del árbol por cuadro: con dos cuadros se medía la de antes,
+ * y esperar a que bajaran todos era casi todo el tiempo del guion. Mientras se acomoda no hay transiciones.
  */
 async function acomodar(pagina, ancho, letra) {
+  const desde = Date.now();
+  await pagina.evaluate(() => {
+    if (document.adoptedStyleSheets.includes(window.sinTransiciones)) return;
+    window.sinTransiciones = new CSSStyleSheet();
+    window.sinTransiciones.replaceSync('*, *::before, *::after { transition: none !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.sinTransiciones];
+  });
   await pagina.setViewportSize({ width: ancho, height: ALTO });
   await ponerLetra(pagina, letra);
-  await pagina.evaluate(async () => {
+  const vueltas = await pagina.evaluate(async () => {
     await document.fonts.ready;
     const cuadro = () => new Promise((listo) => requestAnimationFrame(listo));
     const enMarcha = () => document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
-    for (let i = 0; i < 120; i++) {
+    let i = 0;
+    do {
       await cuadro();
       await cuadro();
-      if (!enMarcha()) break;
-    }
+      i += 1;
+    } while (enMarcha() && i < 120);
     scrollTo(0, 0);
+    return i;
   });
+  tiempos.acomodar += Date.now() - desde;
+  tiempos.cuadros += 2 * vueltas;
 }
 
 /**
@@ -529,8 +544,6 @@ const crecimiento = async ({ excepciones, crece, apuntar }) => {
 };
 /** WebKit mide el crecimiento sólo a 390 px (un tope en `vw` a 320 lo ve Chromium): en los tres anchos no cabía en el plazo. */
 const mideElCrecimiento = (ancho) => !WEBKIT || ancho === 390;
-/** Cuánto costó, para saberlo sin adivinar cuando el guion se acerque a su plazo. */
-const costo = { ms: 0, medidas: 0 };
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -663,10 +676,12 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     await pagina.setViewportSize({ width: 390, height: ALTO });
     await ponerLetra(pagina, 100);
     let error = '';
+    const alAbrir = Date.now();
     const abrio = await abrir().then(
       () => true,
       (e) => ((error = String(e.message).split('\n')[0]), false),
     );
+    tiempos.abrir += Date.now() - alAbrir;
     comprobar(`${nombre}: se abre`, abrio, error);
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
@@ -683,10 +698,11 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
           const desde = Date.now();
           const opciones = { excepciones: NO_CRECEN.map((e) => e.selector), crece: CRECE, apuntar: letra === 100 };
           for (const uno of await pagina.evaluate(crecimiento, opciones)) quietos.add(uno);
-          costo.ms += Date.now() - desde;
-          costo.medidas += 1;
+          tiempos.crecer += Date.now() - desde;
         }
+        const alMedir = Date.now();
         const faltas = (await faltasEn(pagina, raiz, comensal)) ?? [`no está ${raiz}`];
+        tiempos.medir += Date.now() - alMedir;
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
         comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));
@@ -1069,7 +1085,8 @@ async function main() {
     limpiar();
   }
 
-  console.log(`\nEl crecimiento de la letra: ${costo.medidas} medidas, ${(costo.ms / 1000).toFixed(1)} s sumados entre los grupos.`);
+  const s = (ms) => `${Math.round(ms / 1000)} s`;
+  console.log(`\nTiempos sumados: abrir ${s(tiempos.abrir)}, acomodar ${s(tiempos.acomodar)} (${tiempos.cuadros} cuadros), crecer ${s(tiempos.crecer)}, medir ${s(tiempos.medir)}.`);
   if (fallos.length) {
     console.log(`\n${fallos.length} comprobación(es) fallaron.`);
     process.exitCode = 1;

@@ -180,6 +180,8 @@ function informarDePasos(resultados) {
     if (!resumen) continue;
     console.log(`${r.nombre}: ${resumen.corridos} pasos, ${resumen.saltados} saltados en ${MOTOR}.`);
     for (const linea of resumen.saltos) console.log(linea);
+    // En qué se le fue el tiempo, si lo dice: el que corre solo es el que llega al plazo.
+    for (const [linea] of readFileSync(r.registro, 'utf8').matchAll(/^Tiempos sumados: .*$/gm)) console.log(`${r.nombre}: ${linea}`);
     corridos += resumen.corridos;
     saltados += resumen.saltados;
   }
