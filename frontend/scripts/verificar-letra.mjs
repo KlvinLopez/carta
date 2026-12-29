@@ -35,6 +35,7 @@ import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
 import { escenariosDelComensal } from './letra-comensal.mjs';
+import { leerTextosPublicados } from './textos-publicados.mjs';
 import { escenariosDelPersonal } from './letra-personal.mjs';
 
 const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
@@ -52,7 +53,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 837;
+const PASOS = 917;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1096,7 +1097,7 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
-    const delComensal = [...escenariosDelComensal(servidorComensal), ...escenariosDelPersonal(servidorPersonal)];
+    const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.

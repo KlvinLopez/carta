@@ -631,6 +631,11 @@ async function main() {
     await enSuTelefono('POST', '/orden/items', { platillo_id: platillo.id, cantidad: 1, notas: TEXTOS.nota });
     await comensal.goto(`${origen}/m/${mesa.codigo}`);
     await comensal.getByRole('heading', { name: `Estás en la mesa ${mesa.numero}` }).waitFor();
+    // Se unió por la API, sin leer el aviso de privacidad: sale su tarjeta, que tapa el encabezado como las de «Entró…» (T-4.114).
+    // No responde a un toque pegado a su llegada: se repite hasta que se va.
+    const ahoraNo = comensal.getByRole('button', { name: 'Ahora no' });
+    await ahoraNo.waitFor();
+    if (!(await esperarA(async () => (await ahoraNo.count()) === 0 || (await ahoraNo.click({ timeout: 1000 }).catch(() => {}), false), { plazo: 10_000 }))) throw new Error('la tarjeta del aviso no se fue');
     await mirar('la bienvenida', comensal, ['restaurante', 'alias']);
     await comensal.getByRole('button', { name: /^Cambiar mi nombre/ }).click();
     await mirar('cambiar mi nombre', comensal, ['alias']);

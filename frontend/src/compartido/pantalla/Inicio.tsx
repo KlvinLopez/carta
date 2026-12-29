@@ -1,7 +1,10 @@
+import { EnlacesLegales } from '../../comensal/textos/EnlacesLegales';
+import { usePedirTextos } from '../../comensal/textos/servicioTextos';
 import { Pantalla, estilosPantalla as e } from './Pantalla';
 
-/** Raíz del dominio. La página "Acerca de Carta" y el aviso de privacidad llegan en T-4.5. */
+/** Raíz del dominio. Con los textos legales publicados lleva sus enlaces (AC-49.4). */
 export function Inicio() {
+  usePedirTextos();
   return (
     <Pantalla>
       <div className={e.centrado}>
@@ -14,6 +17,7 @@ export function Inicio() {
         </p>
       </div>
       <p className={e.pie}>Sin cuentas, sin instalar nada.</p>
+      <EnlacesLegales />
     </Pantalla>
   );
 }

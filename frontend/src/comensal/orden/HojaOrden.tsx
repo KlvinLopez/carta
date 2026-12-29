@@ -11,8 +11,10 @@ import {
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import { fraseDeSobran } from "../../compartido/letras";
+import { Trozos } from "../../compartido/textos/TextoLegal";
 import type { Partida } from "../cuenta/servicioCuenta";
 import type { SesionEstado } from "../entrada/servicio";
+import { useTextosDelComensal } from "../textos/textosDelComensal";
 import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
 import { MAX_NOTA, notaALaVista, sobranEnLaNota, notaParaEnviar } from "./nota";
@@ -316,6 +318,9 @@ function FilaItem({
 }) {
   const idNota = useId();
   const idQuienLee = useId();
+  // AC-49.12. Lo que haya al abrir la hoja: si llegara con ella abierta, movería lo de abajo bajo un dedo.
+  const textos = useTextosDelComensal();
+  const [bajoLaNota] = useState(() => textos.leer().publicados?.bajoLaNota ?? null);
   const idSobran = useId();
   const nota = notaALaVista(item, controlador.notas);
   const sobran = sobranEnLaNota(nota);
@@ -399,6 +404,12 @@ function FilaItem({
           {/* AC-10.5: la mesa ve la nota mientras se arma la orden; se dice donde se escribe. */}
           <p id={idQuienLee} className={estilos.quienLee}>
             La leen tu mesa y el personal.
+            {bajoLaNota && (
+              <>
+                {" "}
+                <Trozos trozos={bajoLaNota} />
+              </>
+            )}
           </p>
           {sobran > 0 && (
             <p ref={refSobran} id={idSobran} className={estilos.aviso}>

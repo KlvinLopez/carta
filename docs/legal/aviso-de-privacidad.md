@@ -34,7 +34,7 @@ Para darte el servicio que pides. Es necesario, así que no requiere tu consenti
 - aclarar un pedido o una cuenta si hay una duda;
 - cuidar que nadie abuse del servicio y arreglarlo cuando falla.
 
-Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimiento. Lo das al tocar el botón para unirte a una mesa, que tiene debajo el aviso corto:
+Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimiento. Lo das al tocar el botón para unirte a una mesa, que tiene debajo el aviso corto, o, si ya estabas en la mesa cuando lo leíste, al tocar «Entendido»:
 
 - contar cuánto se usa el menú, para mejorarlo;
 - contar cuántas personas entran a las mesas desde la red del restaurante, para saber si esa red ayuda a cuidar la entrada. Guardamos sólo el número del día, sin nada que diga quiénes fueron.

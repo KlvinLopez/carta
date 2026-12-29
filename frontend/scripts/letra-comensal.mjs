@@ -6,6 +6,7 @@
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
 import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
 const ALIAS_LARGO = 'Maximiliano Alejandro';
@@ -14,7 +15,8 @@ const RESTAURANTE_LARGO = 'Cocina de la Abuela Refugio y Compañía';
 // Con una palabra que no cabe sola en un renglón: sin `overflow-wrap` en lo pedido, se sale de la hoja.
 const PLATILLO_LARGO = 'Chile en nogada extraordinariamentepoblano de temporada con nuez de Castilla';
 
-export function escenariosDelComensal(servidor) {
+/** `textos`: lo que contesta `GET /p/textos` con los textos publicados (`leerTextosPublicados`), para la sección 14. */
+export function escenariosDelComensal(servidor, textos) {
   const { origen, sql } = servidor;
   const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
   const mesa = (numero) => {
@@ -446,6 +448,100 @@ export function escenariosDelComensal(servidor) {
     });
   };
 
+  // ── Con los textos legales publicados (T-4.114, ADR-027) ────────────────────────────────────────────────────────
+  const conLosTextos = async (g) => {
+    const { pagina, boton, hoja } = g;
+    const pantalla = medir(g);
+    const { menu } = carta(g, 8);
+    const enlaces = pagina.getByRole('navigation', { name: 'Textos legales' });
+    const interruptor = pagina.getByRole('switch', { name: 'Contar cómo uso el menú' });
+    /** Vuelve a ponerlos: `retenidos` no los deja llegar hasta que se llama a lo que devuelve. */
+    const poner = async (retenidos = false) => {
+      await pagina.unrouteAll({ behavior: 'ignoreErrors' });
+      let llegan = () => {};
+      await conTextos(pagina, textos, retenidos ? new Promise((sigue) => (llegan = sigue)) : undefined);
+      return llegan;
+    };
+    await poner();
+    const personal = await entrarElPersonal('Teléfono de los textos');
+    g.titulo('14. Con los textos legales publicados');
+    await pantalla('la portada, con los textos', async () => {
+      await pagina.goto(`${origen}/`);
+      await enlaces.waitFor();
+    });
+    const pie = async () => {
+      await menu();
+      await enlaces.waitFor({ state: 'attached' });
+    };
+    await g.pantalla('el pie del menú, con los textos', pie, 'footer', { comensal: true });
+    const unirme = async () => {
+      await pie();
+      await boton(/^Unirme a la mesa \d+$/).click();
+      await interruptor.waitFor();
+    };
+    await pantalla('unirme, con los textos', unirme);
+    await pantalla('unirme con un código que no es, con los textos', async () => {
+      await unirme();
+      await g.esperarUnRato();
+      await hoja.getByLabel('Las seis cifras de la entrada').fill('000000');
+      await hoja.getByRole('button', { name: 'Entrar a la mesa' }).click();
+      await hoja.getByText('Ese código no es.').waitFor();
+    });
+    // La entrada sin código se pone sólo en lo que lee este teléfono: en la base la verían las otras secciones.
+    await pagina.route('**/api/v1/p/mesa/ver', async (r) => {
+      const respuesta = await r.fetch();
+      await r.fulfill({ response: respuesta, json: { ...(await respuesta.json()), variante: 'comoda' } });
+    });
+    await pantalla('unirme sin código, con los textos', async () => {
+      await unirme();
+      if ((await hoja.getByLabel('Las seis cifras de la entrada').count()) > 0) throw new Error('pide las cifras');
+    });
+    await poner();
+    const { rutaLlave } = await personal.darEntrada(8);
+    await pantalla('la entrada de una llave, con los textos', async () => {
+      await pagina.goto(`${origen}${rutaLlave}`);
+      await interruptor.waitFor();
+    });
+    await pagina.route('**/api/v1/p/sesion/entrar', (r) =>
+      r.fulfill({
+        status: 409,
+        json: { error: { codigo: 'YA_EN_OTRA_MESA', mensaje: 'x', detalles: { restaurante: { nombre: RESTAURANTE_LARGO, slug: SLUG }, mesa_numero: 12, puede_cambiarse: true, puede_llamar: true } } },
+      }),
+    );
+    await pantalla('cambiarme de mesa, con los textos', async () => {
+      await pagina.goto(`${origen}${rutaLlave}`);
+      await g.esperarUnRato();
+      await boton('Unirme a la mesa').click();
+      await boton('Cambiarme a esta mesa').waitFor();
+      await interruptor.waitFor();
+    });
+
+    // El aviso que llega ya en la mesa, a un teléfono que no lo ha visto.
+    await pagina.evaluate(() => localStorage.clear());
+    const llegan = await poner(true);
+    await sentarse(g, personal, 8);
+    llegan();
+    const tarjeta = async () => {
+      await menu();
+      await boton('Leer el aviso').waitFor();
+    };
+    await pantalla('el aviso que llegó tarde, su tarjeta', tarjeta);
+    await agregarEn(g, 8, 'Guacamole de la casa');
+    await pantalla('la nota para la cocina, con los textos', async () => {
+      await tarjeta();
+      await boton(/^Mi orden/).click();
+      await hoja.getByText(/^La leen tu mesa y el personal\. ./).waitFor();
+    });
+    await pantalla('el aviso que llegó tarde, entero', async () => {
+      // Leído una vez no vuelve a salir: se olvida para poder abrirlo de nuevo.
+      await pagina.evaluate(() => localStorage.removeItem('carta:aviso:v1'));
+      await tarjeta();
+      await g.esperarUnRato();
+      await boton('Leer el aviso').click();
+      await hoja.getByRole('button', { name: 'Entendido' }).waitFor();
+    });
+  };
+
   async function agregarEn(g, numero, nombre) {
     const { menu, ver } = carta(g, numero);
     await menu();
@@ -454,5 +550,5 @@ export function escenariosDelComensal(servidor) {
     await g.pagina.getByText('Agregado a tu orden').waitFor();
   }
 
-  return [visitante, laMesa, laCuenta, laCaja];
+  return [visitante, laMesa, laCuenta, laCaja, conLosTextos];
 }

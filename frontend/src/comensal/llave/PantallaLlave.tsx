@@ -16,6 +16,9 @@ import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
 import { servicioEntradaReal } from '../entrada/PantallaEntrada';
 import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from '../entrada/servicio';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
+import type { Analitica } from '../analitica/cola';
+import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
+import { usePedirTextos } from '../textos/servicioTextos';
 import type { ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
 import { MENSAJES_UNIRSE } from './HojaUnirme';
@@ -25,6 +28,7 @@ export interface PropsPantallaLlave {
   almacenArmado?: AlmacenArmado;
   /** «Llamar a mi mesero» desde «ya estás en la mesa N»; por omisión, el real. */
   servicioOrden?: ServicioOrden;
+  analitica?: Analitica;
 }
 
 type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
@@ -35,7 +39,7 @@ type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
  * Se une con un toque —lo armado antes sube con la persona— y sigue en `/m/mesa`, que lee su mesa con el pase. Una llave
  * que ya no vale, o una dirección sin secreto, dicen lo mismo: «Esta entrada ya no vale».
  */
-export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden }: PropsPantallaLlave) {
+export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden, analitica }: PropsPantallaLlave) {
   // Antes de pintar: el secreto sale de la barra en el primer render.
   const [secreto] = useState(() => leerLlaveDelEnlace());
   const navigate = useNavigate();
@@ -46,6 +50,8 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   const [aviso, setAviso] = useState<string | null>(null);
   const [claveUnirse] = useState(crearClaveDeIntento);
   const yaEnviando = useRef(false);
+  usePedirTextos(secreto !== null); // aquí no hay menú que esperar; sin llave no hay a qué unirse
+  const alTocar = useAlUnirse();
   /** Lo que se mandó al tocar «Unirme»: «Cambiarme a esta mesa» lo repite. Lleva el secreto: sólo en memoria. */
   const ultimaEntrada = useRef<DatosUnirse | null>(null);
 
@@ -117,6 +123,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
         detalles={fallo.detalles}
         {...cambio}
         servicioOrden={servicioOrden}
+        analitica={analitica}
         // La mesa de antes ya se cerró: la llave sigue en memoria y con ella entra directo, como cualquiera.
         onVolverAEntrar={() => {
           setFallo(null);
@@ -144,14 +151,16 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
           Te dieron entrada a una mesa
         </h1>
         <p className={e.texto}>Toca para sumarte. Lo que armaste en el menú sube contigo.</p>
-        <Boton ancho cargando={enCurso} onClick={() => void unirse()}>
-          Unirme a la mesa
-        </Boton>
-        {aviso && (
-          <p className={estilosEntrada.error} role="alert">
-            {aviso}
-          </p>
-        )}
+        <AlUnirse analitica={analitica} nivel={2}>
+          <Boton ancho cargando={enCurso} onClick={() => alTocar() && void unirse()}>
+            Unirme a la mesa
+          </Boton>
+          {aviso && (
+            <p className={estilosEntrada.error} role="alert">
+              {aviso}
+            </p>
+          )}
+        </AlUnirse>
       </div>
     </Pantalla>
   );
