@@ -68,12 +68,15 @@ function certificado(carpeta, nombres = [HOST_CARTA, HOST_PANEL, ...DE_GOOGLE]) 
   return { key: readFileSync(llave), cert: pem, huella };
 }
 
+/** La API ya contestó (y confirmó), pero al navegador no le llega nada. */
+const PERDIDA = 'perdida';
+
 /** Pasa una petición a la API de `destino`, conservando el `Host`, como lo hace lo que va delante en producción. */
 function pasarA(destino, peticion, salida, abiertas, alResponder = () => undefined) {
   const adentro = request(
     { host: '127.0.0.1', port: destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' } },
     (respuesta) => {
-      alResponder(respuesta.statusCode);
+      if (alResponder(respuesta.statusCode) === PERDIDA) return salida.destroy();
       salida.writeHead(respuesta.statusCode, respuesta.headers);
       salida.flushHeaders();
       respuesta.pipe(salida);
@@ -204,7 +207,11 @@ export async function abrirFrente({ token, uid }) {
   const { key, cert, huella } = certificado(carpeta);
   const google = proveedor({ token, uid });
 
-  const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false, borde: false };
+  /**
+   * `alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
+   * (`'despues'`); también puede cambiarle las cabeceras (T-4.134).
+   */
+  const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false, borde: false, alMandar: null };
   /** Cada petición a la carta o al panel: lo que hace falta para saber qué mandó el navegador. */
   const peticiones = [];
   /** Las que siguen abiertas hacia la app: la línea de avisos dura minutos. */
@@ -219,7 +226,13 @@ export async function abrirFrente({ token, uid }) {
       anotada.estado = 403;
       return salida.writeHead(403, { 'content-type': 'text/plain' }).end('negado por el borde');
     }
-    const enviar = () => pasarA(estado.destino, peticion, salida, abiertas, (codigo) => (anotada.estado = codigo));
+    const corte = estado.alMandar?.(peticion);
+    if (corte === 'antes') return peticion.socket.destroy();
+    const enviar = () =>
+      pasarA(estado.destino, peticion, salida, abiertas, (codigo) => {
+        anotada.estado = codigo;
+        return corte === 'despues' ? PERDIDA : undefined;
+      });
     const esDocumento = String(peticion.headers.accept ?? '').includes('text/html');
     const retraso = Math.max(estado.retraso, esDocumento ? estado.retrasoDeDocumentos : 0);
     if (retraso) setTimeout(enviar, retraso);

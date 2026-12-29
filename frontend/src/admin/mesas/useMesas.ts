@@ -74,7 +74,8 @@ export function useMesas(servicio: ServicioMesas, rid: string, alQuedar?: () => 
       // Pudieron llegar ya con una lectura de la lista: cada una sale una sola vez.
       const nuevas = new Set(creadas.map((m) => m.id));
       setDatos((previas) => [...previas.filter((m) => !nuevas.has(m.id)), ...creadas].sort(porNumero));
-      setAvisoDeCreadas(repetida ? yaEstaban(creadas) : hubo ? yaQuedaron(creadas) : null);
+      // Sin duda de por medio no hay nada que contar, aunque el navegador haya reenviado la petición por su cuenta.
+      setAvisoDeCreadas(hubo ? (repetida ? yaEstaban(creadas) : yaQuedaron(creadas)) : null);
       alQuedar?.();
     },
     alNegar(error) {

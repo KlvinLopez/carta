@@ -130,6 +130,19 @@ describe('agregar mesas, si se pierde la respuesta', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Las 4 mesas que pediste antes ya estaban creadas, así que no creamos otras.');
   });
 
+  it('si el navegador reenvió la petición por su cuenta, quien tocó una vez no lee que «ya estaban»', async () => {
+    const { sim, u } = await montar();
+    const crearDeVerdad = sim.servicio.crear;
+    vi.spyOn(sim.servicio, 'crear').mockImplementationOnce(async (rid, datos, signal, unaVez) => {
+      await crearDeVerdad(rid, datos, signal, unaVez);
+      return crearDeVerdad(rid, datos, signal, unaVez);
+    });
+    await u.click(crear(await abrir(u)));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.mesas()).toHaveLength(habia + 4);
+    expect(screen.queryByText(/ya estaban creadas|quedaron creadas/)).toBeNull();
+  });
+
   it('pedir más después de que quedaron son otras', async () => {
     const { sim, u } = await montar();
     for (const van of [4, 8]) {

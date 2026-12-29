@@ -17,11 +17,11 @@ export interface Duda<P> {
 }
 
 export interface ComoQuedo {
-  /** El servidor ya lo había creado: esta respuesta no creó nada. */
+  /** El servidor ya lo había creado: esta respuesta no creó nada. Puede pasar con un solo toque (ver abajo). */
   repetida: boolean;
   /** Con este intento se mandaron cosas distintas, o no se sabe qué se mandó: lo creado puede no ser lo de ahora. */
   otro: boolean;
-  /** La pantalla llegó a decir que no lo sabía. */
+  /** Antes hubo otra que se quedó sin respuesta, aquí o en otra pestaña. */
   hubo: boolean;
 }
 
@@ -53,6 +53,8 @@ const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
  *
  * - Sin respuesta (sin red, 408, 429, un 5xx, algo ilegible o que no escribió Carta) se repite sola lo mismo con el ritmo y el
  *   plazo de `iniciarRepeticion`; pasado, espera un toque en «Comprobar».
+ * - El navegador también repite: Chromium reenvía solo un POST cuando la conexión que reusaba se cae sin contestar (medido el 29
+ *   de diciembre de 2026, 04 §11, fila T-4.134). Sin la clave, un solo toque creaba dos.
  * - Un 4xx de Carta es un no. Si antes hubo una sin respuesta, sólo aclara ésa si lo dio la propia operación (`aclara`): un 401
  *   o un campo mal escrito no dicen nada de ella.
  * - Al recargar, o en otra pestaña, no se manda nada sin un toque.
