@@ -3147,7 +3147,7 @@ Consecuencias:
 2. **Cuántos segundos, con su razón escrita al lado.** Los que ya la mandan no cambian. Los nuevos, según lo que se espera [supuestos]: 2 s donde basta repetir (`entrada.py`, `llaves.py`; es `RETRY_AFTER_OCUPADO_S`) y 5 s donde hay una cola (fotos, archivos, PIN, PDF).
 3. **Una prueba que lo vigila:** en `app/`, el código `SERVICIO_OCUPADO` sólo se construye en `core/errores.py`. Recorre el árbol sintáctico, no el texto (los docstrings lo nombran), y ve también un `ErrorCarta` con el código en una variable o en un argumento con nombre. Lleva su control: un archivo de mentira que lo lanza a mano la pone en rojo.
 4. **El contrato deja de decir «sin `Retry-After`»** en las siete rutas (fotos, importaciones, el PDF, las dos del PIN del personal, `POST /op/entrar` y `POST /p/sesion/entrar`) y conserva el motivo propio de cada una. 04_API_Spec §1.2 lo dice igual en sus dos sitios: la fila del 503 («`Retry-After` es opcional») y el párrafo de `/openapi.json` («donde puede salir un `SERVICIO_OCUPADO` sin `Retry-After`»).
-5. **«Descargar» cuenta la espera** con el PDF de verdad ocupado: la prueba va con la cabecera que manda el servidor, y no con una inventada.
+5. **«Descargar» cuenta la espera** con el PDF de verdad ocupado: la prueba va con la cabecera que manda el servidor, y no con una inventada. En `frontend/src/admin/mesas/` sólo se toca `admin-mesas.test.tsx`: `PantallaMesas.tsx` ya sabe hacerlo, y T-4.134 (de la otra maestra) trabaja en esa carpeta después. Si hiciera falta cambiar la pantalla, dilo antes.
 
 **Lo que no cambia, y hay que comprobarlo**
 - **Nada se repite solo por esto.** Ninguna pantalla empieza a repetir una escritura porque ahora venga la cabecera. La que ya repetía («Cambiarme a esta mesa», `entrada/repetirCambio.ts`) pasa a esperar como mínimo lo que pide: comprueba que sigue cabiendo en su plazo de 3 minutos. Recorre los sitios que leen `reintentarEn` (`git grep reintentarEn frontend/src`) y di en tu RESULTADO qué hace cada uno con un 503 que antes venía sin ella. Los textos «Demasiados intentos» (PIN) y «Vamos un poco rápido» (llave) son del 429 y ahí se quedan.
@@ -3157,7 +3157,9 @@ Consecuencias:
 
 **Trampas**
 - `entrada.py` lanza el suyo en cuatro sitios, uno con los dos candados tomados: sólo cambia cómo se construye el error, nunca dónde ni cuándo.
-- Hay pruebas que lanzan `ErrorCarta("SERVICIO_OCUPADO", …, 503)` a mano para simular el fallo (`test_aparatos_personal.py`, `test_op_entrar.py`, `test_op_revision.py`): que usen la función nueva, o simularán algo que ya no existe.
+- Hay pruebas que lanzan `ErrorCarta("SERVICIO_OCUPADO", …, 503)` a mano para simular el fallo (`test_aparatos_personal.py`, `test_op_entrar.py`, `test_op_revision.py`, `test_observabilidad.py`): que usen la función nueva, o simularán algo que ya no existe.
+- `tests/unit/test_contrato_esperas.py` exige hoy lo contrario de esta tarea: su lista `SIN_RETRY_AFTER` y la prueba que comprueba que esas siete rutas lo dicen. La lista se queda (son las que además se ocupan por su cuenta) con un nombre que diga eso; la prueba pasa a pedir que cada una diga su motivo delante del texto de la base y que **ninguna** ruta diga «sin `Retry-After`» de un 503.
+- `MENSAJE_OTRO_CAMBIO` de `operadores.py` también dice «en un momento», pero es un 409: no se toca (ese archivo es de T-4.134).
 - `probar_contrato.py` espera como mucho 60 s en toda la corrida (`ESPERA_TOTAL_S`): con 5 s por espera caben doce. Corre la pasada tres veces y di cuántos 503 hubo.
 - `SERVICIO_OCUPADO` de `manejar_base` y de `manejar_pool_lleno` no pasa por `ErrorCarta`: que la cabecera y el mensaje salgan de las mismas constantes.
 
