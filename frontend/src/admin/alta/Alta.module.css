@@ -328,6 +328,27 @@ div.mensajeError {
   color: var(--carbon-suave);
 }
 
+.queLleva {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+}
+
+.propuestas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+/* 10 px entre renglones: el área táctil de cada ficha (44 px) pasa 5 px de su píldora por arriba y por abajo. */
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px var(--esp-2);
+}
+
 .chipsPar {
   display: grid;
   gap: var(--esp-4);

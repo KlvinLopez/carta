@@ -1,16 +1,22 @@
+import { fraseDeSobran, letrasQueSobran } from '../../compartido/letras';
+import { textoGuardado } from '../menu/comoLoGuarda';
 import {
   cambiarAlergenos,
+  claveDelTrozo,
   esDelDueno,
+  loEscrito,
   quedaElAlergeno,
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
+  siDiceLoMismo,
   sinLugar,
   type Contradiccion,
   type Marcas,
   type Textos,
 } from '../menu/loEscrito';
 import { normalizarClave } from './claves';
+import { encendida, fichasPara, ponerEnElRenglon, propuestasPorLugar, quitarDelRenglon, type Propuestas } from './propuestas';
 import { descripcionPublicada } from './publicada';
 import { TOPES, type Confianza, type Resultado } from './tipos';
 
@@ -26,9 +32,14 @@ export interface VarianteBorrador {
   precio: string;
 }
 
-/** Los alérgenos, los que marcó el panel y los «No lo lleva» son sus `Marcas` (Spec 009). */
+/** Los alérgenos, los que marcó el panel, los «No lo lleva» y «¿Qué lleva?» son sus `Marcas` (Spec 009). */
 export interface PlatilloBorrador extends Marcas {
   clave: string;
+  queLleva: string;
+  /** Por qué se le pregunta (AC-47.16): palabras de la lista, nunca lo que escribió el modelo. No cambian al editar. */
+  fichas: string[];
+  /** Todo lo escrito la última vez que se leyó: de ahí salen las palabras de sus avisos (`siDiceLoMismo`). */
+  leido: Textos;
   nombre: string;
   descripcion: string;
   precio: string;
@@ -94,6 +105,9 @@ export function platilloVacio(): PlatilloBorrador {
     alergenos: [],
     puestas: [],
     noLoLleva: [],
+    queLleva: '',
+    fichas: [],
+    leido: ['', '', ''],
     etiquetas: [],
     pagina: null,
   };
@@ -130,13 +144,21 @@ const textosDe = (p: Pick<PlatilloBorrador, 'nombre' | 'descripcion' | 'variante
   ),
 ];
 
-export function aBorrador(resultado: ResultadoLeido): Borrador {
-  const ordenadas = [...resultado.categorias].sort((a, b) => a.orden - b.orden);
+/** Las palabras de sus avisos ya son las de lo escrito ahora. El mismo platillo si ya lo eran. */
+function yaLeido(p: PlatilloBorrador): PlatilloBorrador {
+  const leido = loEscrito(textosDe(p), p);
+  return leido.every((texto, i) => texto === p.leido[i]) ? p : { ...p, leido };
+}
+
+export function aBorrador(resultado: ResultadoLeido, propuestas?: Propuestas): Borrador {
+  const propuesto = propuestasPorLugar(propuestas);
+  // El lugar de cada propuesta es el que tiene su categoría en `resultado`: se casa antes de ordenar.
+  const ordenadas = resultado.categorias.map((c, lugar) => ({ ...c, lugar })).sort((a, b) => a.orden - b.orden);
   const notas: string[] = [];
   const categorias = ordenadas.map((c) => ({
     clave: nuevaClave(),
     nombre: c.nombre,
-    platillos: c.platillos.map((p) => {
+    platillos: c.platillos.map((p, i) => {
       const alergenos = normalizarLista(p.alergenos_sugeridos ?? []);
       const etiquetas = normalizarLista(p.etiquetas_sugeridas ?? []);
       if (alergenos.recortadas > 0 || etiquetas.recortadas > 0) {
@@ -152,10 +174,8 @@ export function aBorrador(resultado: ResultadoLeido): Borrador {
         precio: textoDePrecio(v.precio),
       }));
       const descripcion = p.descripcion ?? '';
-      const marcas = revisar(
-        { alergenos: alergenos.claves, puestas: [], noLoLleva: [] },
-        textosDe({ nombre: p.nombre, descripcion, variantes }),
-      );
+      const textos = textosDe({ nombre: p.nombre, descripcion, variantes });
+      const marcas = revisar({ alergenos: alergenos.claves, puestas: [], noLoLleva: [] }, textos);
       return {
         clave: nuevaClave(),
         nombre: p.nombre,
@@ -168,6 +188,9 @@ export function aBorrador(resultado: ResultadoLeido): Borrador {
         variantes,
         ...marcas,
         puestas: marcas.puestas.map((x) => ({ ...x, deLaCarta: true })),
+        queLleva: '',
+        fichas: fichasPara(propuesto(c.lugar, i), { textos, alergenos: marcas.alergenos, etiquetas: etiquetas.claves }),
+        leido: loEscrito(textos, { queLleva: '' }),
         etiquetas: etiquetas.claves,
         pagina: p.pagina ?? null,
       };
@@ -188,7 +211,7 @@ export function leerPrecio(texto: string): number | null {
 export interface Problema {
   /** `clave` de la categoría o del platillo con el problema; `''` si es del borrador entero. */
   clave: string;
-  campo: 'nombre' | 'precio' | 'descripcion' | 'categoria' | 'variante' | 'alergenos';
+  campo: 'nombre' | 'precio' | 'descripcion' | 'queLleva' | 'categoria' | 'variante' | 'alergenos';
   mensaje: string;
 }
 
@@ -233,6 +256,8 @@ export function validar(borrador: Borrador): Problema[] {
       if (largo(p.descripcion.trim()) > TOPES.descripcion) {
         problemas.push({ clave: p.clave, campo: 'descripcion', mensaje: 'La descripción es muy larga (máximo 1000 letras).' });
       }
+      const sobran = letrasQueSobran(textoGuardado(p.queLleva), TOPES.queLleva);
+      if (sobran > 0) problemas.push({ clave: p.clave, campo: 'queLleva', mensaje: fraseDeSobran(TOPES.queLleva, sobran) });
       if (leerPrecio(p.precio) === null) {
         problemas.push({
           clave: p.clave,
@@ -288,8 +313,16 @@ export function aResultado(borrador: Borrador): Resultado {
       c.platillos.flatMap((p, platillo) => respuestasPorGuardar(p).map((r) => ({ ...r, categoria, platillo }))),
     )
     .slice(0, TOPES.noLoLlevaPorCarta);
+  // Igual con «¿Qué lleva?». `tocadas` es sólo un número, para saber si las propuestas sirven.
+  const queLleva = categorias.flatMap((c, categoria) =>
+    c.platillos.flatMap((p, platillo) => {
+      const suyo = textoGuardado(p.queLleva);
+      return suyo ? [{ categoria, platillo, que_lleva: suyo, tocadas: p.fichas.filter((f) => encendida(suyo, f)).length }] : [];
+    }),
+  );
   return {
     ...(noLoLleva.length > 0 ? { no_lo_lleva: noLoLleva } : {}),
+    ...(queLleva.length > 0 ? { que_lleva: queLleva } : {}),
     moneda: borrador.moneda,
     avisos: borrador.avisos,
     categorias: categorias.map((c, i) => ({
@@ -330,11 +363,30 @@ function mapearPlatillos(b: Borrador, f: (c: CategoriaBorrador) => CategoriaBorr
   return cambio ? { ...b, categorias } : b;
 }
 
-/** El mismo platillo si no hay nada que marcar ni que olvidar. */
+/** El mismo platillo si no hay nada que marcar, que olvidar ni que leer. */
 function conLoQueNombra(p: PlatilloBorrador): PlatilloBorrador {
   const marcas: Marcas = p;
   const revisadas = revisar(marcas, textosDe(p));
-  return revisadas === marcas ? p : { ...p, ...revisadas };
+  return yaLeido(revisadas === marcas ? p : { ...p, ...revisadas });
+}
+
+/** Lo que contesta un toque en un aviso, sólo por las palabras que enseñaba; si ya son otras, las enseña y no contesta. */
+function contestando(p: PlatilloBorrador, alergeno: string, responder: (m: Marcas) => Marcas): PlatilloBorrador {
+  return yaLeido({ ...p, ...siDiceLoMismo(p, alergeno, textosDe(p), p.leido, responder) });
+}
+
+/**
+ * Tocar una ficha es escribir esa palabra, o borrarla (AC-47.22). La que entra se dice ahora: un «No lo lleva» de antes por esa misma
+ * palabra ya no vale.
+ */
+function conFichaTocada(p: PlatilloBorrador, palabra: string): PlatilloBorrador {
+  if (encendida(p.queLleva, palabra)) return conLoQueNombra({ ...p, queLleva: quitarDelRenglon(p.queLleva, palabra) });
+  const esDeElla = (trozo: string) => claveDelTrozo(trozo) === claveDelTrozo(palabra);
+  return conLoQueNombra({
+    ...p,
+    queLleva: ponerEnElRenglon(p.queLleva, palabra),
+    noLoLleva: p.noLoLleva.filter((r) => !esDeElla(r.trozo)),
+  });
 }
 
 /** Cambia un platillo; si `f` devuelve el mismo, también el borrador es el mismo. */
@@ -373,14 +425,23 @@ export const operaciones = {
   },
   /** El dueño cambió los chips: quitar uno que el texto nombra vale como «No lo lleva» (regla 7). */
   cambiarAlergenos(b: Borrador, clave: string, alergenos: string[], escritas?: string[]): Borrador {
-    return cambiarUno(b, clave, (p) => ({ ...p, ...cambiarAlergenos(p, alergenos, textosDe(p), escritas) }));
+    return cambiarUno(b, clave, (p) => yaLeido({ ...p, ...cambiarAlergenos(p, alergenos, textosDe(p), escritas) }));
+  },
+  /** «No lo lleva», en su aviso (AC-47.6). */
+  noLoLleva(b: Borrador, clave: string, alergeno: string): Borrador {
+    return cambiarUno(b, clave, (p) =>
+      contestando(p, alergeno, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textosDe(p))),
+    );
+  },
+  tocarFicha(b: Borrador, clave: string, palabra: string): Borrador {
+    return cambiarUno(b, clave, (p) => conFichaTocada(p, palabra));
   },
   /** «Lleva huevo» o «Es vegano» (AC-47.11). */
   escoger(b: Borrador, clave: string, x: Contradiccion, lleva: boolean): Borrador {
     return cambiarUno(b, clave, (p) =>
       lleva
         ? { ...p, ...esDelDueno(p, x.alergeno), etiquetas: quedaElAlergeno(p.etiquetas, x) }
-        : { ...p, ...quedaLaEtiqueta(p, x.alergeno, textosDe(p)) },
+        : contestando(p, x.alergeno, (m) => quedaLaEtiqueta(m, x.alergeno, textosDe(p))),
     );
   },
   /** Al salir de un campo: marca lo que el texto nombra y olvida lo que ya no está. */

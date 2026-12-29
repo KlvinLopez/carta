@@ -34,7 +34,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 91;
+const PASOS = 93;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -73,6 +73,7 @@ const TEXTOS = {
   alergenoDelPdf: imagen('gp'),
   etiquetaDelPdf: imagen('ep'),
   varianteDelPdf: `Grande ${imagen('vp')}${GUION}`,
+  queLlevaDelPdf: `Canela ${imagen('qp')}${GUION}`,
   // Una frase que Carta corta de la descripción y enseña aparte (AC-47.3): también se lee tal cual.
   loQueDice: `Dice "sin ${imagen('ng')} ni pescado": pregunta`,
 };
@@ -124,6 +125,7 @@ const CAMPOS = {
     'categorias[].platillos[].precio': PRECIO,
     'categorias[].platillos[].variantes[].precio': PRECIO,
     ...RESPUESTAS,
+    'que_lleva[].que_lleva': 'queLlevaDelPdf',
   },
   [`POST ${R}/{rid}/personal`]: { nombre: 'persona' },
   [`POST ${R}/{rid}/platillos`]: PLATILLO,
@@ -442,8 +444,9 @@ async function main() {
     sql(`update importacion_menu set resultado = $txt$${JSON.stringify(borrador)}$txt$::jsonb where id = '${importacion}'`);
     // Se confirma antes de que nadie lea la carta (cada worker guarda el menú hasta 30 s) y vuelve a quedar por revisar,
     // para mirar también esa pantalla.
-    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, { ...borrador, no_lo_lleva: [{ categoria: 0, platillo: 0, alergeno: CALLADO, trozo: CALLADO }] });
-    sql(`update importacion_menu set estado = 'listo', confirmado_en = null where id = '${importacion}'`);
+    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, { ...borrador, no_lo_lleva: [{ categoria: 0, platillo: 0, alergeno: CALLADO, trozo: CALLADO }], que_lleva: [{ categoria: 0, platillo: 0, que_lleva: TEXTOS.queLlevaDelPdf }] });
+    // Y lo que el modelo supone, que es texto de un desconocido: de ahí sólo sale «pan», la palabra de la lista (AC-47.24).
+    sql(`update importacion_menu set estado = 'listo', confirmado_en = null, propuestas = jsonb_build_object('iniciado_en', iniciado_en, 'platillos', $txt$${JSON.stringify([{ categoria: 0, platillo: 0, cosas: [`pan ${imagen('pm')}`, GUION] }])}$txt$::jsonb) where id = '${importacion}'`);
 
     const sala = await PersonalDeGuion.entrar(servidor, { persona: TEXTOS.persona, aparato: TEXTOS.aparato });
     const [mesa] = servidor.mesas();
@@ -477,6 +480,8 @@ async function main() {
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
     await mirar('el platillo', comensal, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
+    await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${sql("select id from platillo where nombre like 'Flan <img%'")}`);
+    await mirar('un platillo que llegó de un PDF', comensal, ['platilloDelPdf', 'queLlevaDelPdf']);
 
     /** Desde la página de un comensal, con sus cookies: lo mismo que mandan sus botones. */
     const enElTelefonoDe = (pagina) => async (metodo, ruta, cuerpo) => {
@@ -782,6 +787,9 @@ async function main() {
     await duena.goto(`${origenPanel}/admin/alta`);
     // Los alérgenos y las etiquetas no: esta pantalla los deja en minúsculas y guiones bajos (`normalizarClave`).
     await mirar('la carta leída de un PDF', duena, ['aviso', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
+    const suposiciones = await duena.getByRole('group', { name: /^¿Lleva algo de esto\?/ }).getByRole('button').allInnerTexts();
+    // @ac AC-47.24
+    comprobar('de lo que contestó el modelo se pinta sólo la palabra de la lista', suposiciones.join() === 'pan' && !(await duena.content()).includes('src=pm'), suposiciones.join());
 
     // Liberar con consumo sin cobrar deja escrito quién lo hizo.
     await admin('PUT', `/restaurantes/${rid}/capitan-libera-con-cargos`, { activo: true });

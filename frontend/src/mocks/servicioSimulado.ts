@@ -14,6 +14,8 @@ export interface OpcionesSimulado {
   sinTerminar?: boolean;
   /** Borrador que «extrae» el servicio simulado. */
   resultado?: Importacion['resultado'];
+  /** Lo que el modelo «supone» que lleva cada platillo (Spec 009, parte 2). */
+  propuestas?: Importacion['propuestas'];
   /** Errores por método para ejercitar los estados de fallo. */
   errores?: Partial<Record<keyof ServicioAlta, ErrorApi>>;
 }
@@ -37,6 +39,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     errorMensaje = 'No pudimos leer esta carta. Prueba con otro archivo o captura tus platillos a mano.',
     sinTerminar = false,
     resultado = menuSemilla,
+    propuestas = null,
     errores = {},
   } = opciones;
 
@@ -105,7 +108,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
       }
       if (sinTerminar || consultas <= consultasAntesDeTerminar) return importacion;
       if (final === 'listo') {
-        importacion = { ...importacion, estado: 'listo', resultado, finalizado_en: AHORA };
+        importacion = { ...importacion, estado: 'listo', resultado, propuestas, finalizado_en: AHORA };
       } else if (final === 'listo-sin-resultado') {
         importacion = { ...importacion, estado: 'listo', resultado: null, finalizado_en: AHORA };
       } else if (final === 'confirmado') {
@@ -133,7 +136,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         );
       }
       consultas = 0;
-      importacion = { ...importacion, estado: 'pendiente', error_mensaje: null, resultado: null, iniciado_en: null, finalizado_en: null };
+      importacion = { ...importacion, estado: 'pendiente', error_mensaje: null, resultado: null, propuestas: null, iniciado_en: null, finalizado_en: null };
       return importacion;
     },
     async confirmarImportacion(_rid, id, cuerpo: Resultado) {
@@ -152,8 +155,17 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         const errores = [{ campo: `body.no_lo_lleva.${sinPlatillo}`, mensaje, tipo: 'respuesta_sin_platillo' }];
         throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores });
       }
+      // Como `importaciones.casar_que_lleva`: ni el de un platillo que no está, ni dos del mismo.
+      const vistos = new Set<string>();
+      cuerpo.que_lleva?.forEach((r, n) => {
+        const lugar = `${r.categoria} ${r.platillo}`;
+        if (cuerpo.categorias[r.categoria]?.platillos[r.platillo] && !vistos.has(lugar)) return void vistos.add(lugar);
+        const mensaje = 'Una respuesta no corresponde a ningún platillo.';
+        const tipo = vistos.has(lugar) ? 'respuesta_repetida' : 'respuesta_sin_platillo';
+        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: `body.que_lleva.${n}`, mensaje, tipo }] });
+      });
       confirmaciones += 1;
-      importacion = { ...(importacion as Importacion), estado: 'confirmado', confirmado_en: AHORA };
+      importacion = { ...(importacion as Importacion), estado: 'confirmado', propuestas: null, confirmado_en: AHORA };
       return importacion;
     },
     async crearMesas(_rid, datos) {

@@ -50,7 +50,7 @@ export const MAXIMO_DE_RESPUESTAS = 300;
  * Sólo las letras: las cifras, el «$», los signos y los espacios no cuentan. Así «Camarón», «Camarón $65» y lo que el
  * servidor limpia al guardar (espacios raros, caracteres que no se ven) son el mismo trozo.
  */
-function claveDelTrozo(trozo: string): string {
+export function claveDelTrozo(trozo: string): string {
   let clave = CLAVES.get(trozo);
   if (clave === undefined) {
     clave = (trozo.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().match(/\p{L}+/gu) ?? []).join(' ');
