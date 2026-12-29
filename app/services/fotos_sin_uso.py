@@ -170,6 +170,12 @@ def archivo_del_logo(logo_url: str | None) -> Archivo | None:
     return Archivo("publico", clave[1]) if clave and ".." not in clave[1] else None
 
 
+def dueno_del_logo(logo_url: str | None) -> UUID | None:
+    """El restaurante a cuyo nombre se anota ese logo al dejarlo. `None` si no hay nada que anotar."""
+    archivo = archivo_del_logo(logo_url)
+    return archivo.restaurante_id if archivo else None
+
+
 def archivos_de(platillo: Platillo | Row[*tuple[Any, ...]]) -> set[Archivo]:
     """Los que nombra un platillo (o una fila con sus cuatro columnas y su restaurante)."""
     rid = platillo.restaurante_id
@@ -299,11 +305,19 @@ async def cambiar_de_archivos(
 async def dejar_logo(sesion: AsyncSession, logo_url: str | None) -> None:
     """En la transacción que cambia o quita el logo de un restaurante, y sin confirmarla: si el que
     deja era una foto de Carta, sus 35 días empiezan hoy. Va a nombre del restaurante de la carpeta,
-    que puede ser otro, si existe: la dirección se pegó a mano."""
+    que puede ser otro, si existe: la dirección se pegó a mano.
+
+    La fila de ese restaurante se toma **antes** de anotar, con el mismo candado que pide la llave
+    foránea. Ésa la toma al final de la sentencia, con la foto ya en la mano: si el dueño cambiaba a la
+    vez su dirección y dejaba la misma foto, se esperaban entre sí (T-4.79)."""
     archivo = archivo_del_logo(logo_url)
     if archivo is None:
         return
-    dueno = select(Restaurante.id).where(Restaurante.id == archivo.restaurante_id)
+    dueno = (
+        select(Restaurante.id)
+        .where(Restaurante.id == archivo.restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
     if (restaurante_id := await sesion.scalar(dueno)) is not None:
         await _anotar(sesion, restaurante_id, [archivo])
 

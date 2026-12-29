@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -39,7 +40,9 @@ from app.services.permisos import ROLES_DUENO
 INTERVALO_ULTIMO_LOGIN = timedelta(hours=1)
 LARGO_BASE_SLUG = 50  # deja sitio al sufijo dentro de los 60 de `RestauranteCrear`
 INTENTOS_SLUG = 5
+INTENTOS_LOGO = 3  # [supuesto] hace falta que alguien cambie el mismo logo en cada uno
 MENSAJE_SLUG_OCUPADO = "Esa dirección ya la usa otro restaurante; elige otra."
+MENSAJE_LOGO_EN_CAMBIO = "Alguien más está cambiando el logo. Inténtalo de nuevo en un momento."
 MENSAJE_TOPE_RESTAURANTES = "Ya tienes el máximo de restaurantes que permite una cuenta."
 
 
@@ -238,6 +241,46 @@ async def crear_restaurante(
     raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409)  # pragma: no cover
 
 
+def _logo_que_deja(restaurante: Restaurante, cambios: dict[str, Any]) -> str | None:
+    if "logo_url" in cambios and cambios["logo_url"] != restaurante.logo_url:
+        return restaurante.logo_url
+    return None
+
+
+async def _tomar_por_id(sesion: AsyncSession, ids: Iterable[UUID]) -> None:
+    """Las filas de esos restaurantes, de menor a mayor. Sólo toma: lo que decide se lee después."""
+    await sesion.execute(
+        select(Restaurante.id)
+        .where(Restaurante.id.in_(sorted(ids)))
+        .order_by(Restaurante.id)
+        .with_for_update(key_share=True)
+    )
+
+
+async def _tomar_con_el_dueno_del_logo(
+    sesion: AsyncSession, restaurante: Restaurante, cambios: dict[str, Any]
+) -> None:
+    """Su fila y la del restaurante de la foto que deja de logo, que puede ser otro (T-4.79).
+
+    De quién es la foto se lee antes de tomar nada, y se vuelve a mirar con las filas tomadas: alguien
+    pudo cambiar el logo mientras se esperaba. Si ya es de otro, se sueltan y se empieza de nuevo,
+    porque tomar una más podría ir contra el orden. El punto de guardado es para poder soltarlas sin
+    deshacer la transacción de quien llama. Aquí no se ha escrito nada: repetirlo no repite ningún
+    efecto."""
+    for _ in range(INTENTOS_LOGO):
+        dueno = fotos_sin_uso.dueno_del_logo(_logo_que_deja(restaurante, cambios))
+        tomadas = {restaurante.id, dueno or restaurante.id}
+        punto = await sesion.begin_nested()
+        await _tomar_por_id(sesion, tomadas)
+        await sesion.refresh(restaurante)
+        dueno = fotos_sin_uso.dueno_del_logo(_logo_que_deja(restaurante, cambios))
+        if dueno is None or dueno in tomadas:
+            await punto.commit()  # las filas siguen tomadas hasta el `commit` de todo
+            return
+        await punto.rollback()
+    raise ErrorCarta("CONFLICTO", MENSAJE_LOGO_EN_CAMBIO, 409)
+
+
 async def actualizar_restaurante(
     sesion: AsyncSession, restaurante: Restaurante, cambios: dict[str, Any]
 ) -> Restaurante:
@@ -248,11 +291,18 @@ async def actualizar_restaurante(
 
     Los candados van siempre en este orden: `restaurante`, `ajuste_restaurante` y
     `foto_por_borrar`. La fila del restaurante se toma también cuando sólo cambian los tiempos:
-    otro `PATCH` puede traer además el logo o el nombre."""
+    otro `PATCH` puede traer además el logo o el nombre.
+
+    **Con logo y dirección, dos filas de `restaurante`** (T-4.79). Cambiar la dirección cierra la fila
+    propia hasta para las llaves foráneas, y anotar la foto que deja necesita la de su dueño: dos
+    restaurantes que tenían el logo del otro se esperaban entre sí, y uno recibía un 500. Se toman
+    las dos antes de escribir nada, por id. Sin las dos cosas a la vez basta la propia: nadie espera
+    una fila que sólo está tomada `FOR NO KEY UPDATE` para una llave foránea."""
     cambios = dict(cambios)
     tiempos = cambios.pop(sin_movimiento.CAMPO, None)
-    logo_anterior = None
-    if "logo_url" in cambios or tiempos is not None:
+    if "logo_url" in cambios and "slug" in cambios:
+        await _tomar_con_el_dueno_del_logo(sesion, restaurante, cambios)
+    elif "logo_url" in cambios or tiempos is not None:
         await sesion.refresh(restaurante, with_for_update={"key_share": True})
     if tiempos is not None:
         try:
@@ -260,8 +310,7 @@ async def actualizar_restaurante(
         except ErrorCarta:
             await sesion.rollback()
             raise
-    if "logo_url" in cambios and cambios["logo_url"] != restaurante.logo_url:
-        logo_anterior = restaurante.logo_url
+    logo_anterior = _logo_que_deja(restaurante, cambios)
     for campo, valor in cambios.items():
         setattr(restaurante, campo, valor)
     try:
