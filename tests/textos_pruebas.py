@@ -10,7 +10,9 @@ from typing import Any
 
 from app.core import textos_legales, versiones_legales
 from app.core.config import Settings
+from app.core.markdown_legal import Elemento
 from app.core.versiones_legales import TEXTOS
+from app.schemas.textos import bloques_de
 from scripts.congelar_texto import congelar
 
 DATOS = {
@@ -51,3 +53,17 @@ def congelar_todo(carpeta: Path, desde: date, *, menos: tuple[str, ...] = ()) ->
 def indice(carpeta: Path) -> tuple[versiones_legales.Version, ...]:
     ruta = carpeta / versiones_legales.CARPETA_DE_VERSIONES / versiones_legales.INDICE
     return versiones_legales.leer_indice(ruta.read_text(encoding="utf-8"))
+
+
+def plano(elementos: tuple[Elemento, ...]) -> str:
+    """Todo lo que se lee, en orden: un renglón por párrafo, punto de lista o celda."""
+    partes: list[str] = []
+    for bloque in bloques_de(elementos):
+        volcado = bloque.model_dump()
+        grupos = (
+            volcado.get("elementos")
+            or [*volcado.get("encabezado", []), *[c for f in volcado.get("filas", []) for c in f]]
+            or [volcado["trozos"]]
+        )
+        partes += ["".join(t["texto"] for t in trozos) for trozos in grupos]
+    return "\n".join(partes)
