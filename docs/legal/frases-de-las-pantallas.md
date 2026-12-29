@@ -94,3 +94,7 @@ Asunto: Los términos de Carta cambian el {día del cambio}
 Hola. Los términos de Carta para [NOMBRE DEL RESTAURANTE] cambian el {día del cambio}. {qué cambia}
 
 Los nuevos se pueden leer completos en {página}. Si no estás de acuerdo, puedes dar de baja tu restaurante en Ajustes antes de esa fecha, sin costo, y te siguen valiendo los de ahora hasta que te vayas.
+
+## En la respuesta a un dueño que pidió quitar sus datos, si aceptó los términos
+
+Se conserva qué términos aceptaste, para qué restaurante y cuándo, porque es la prueba del contrato, hasta el {último día}. No lleva tu nombre, sólo un número de cuenta.

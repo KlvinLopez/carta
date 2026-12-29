@@ -22,6 +22,7 @@ from uuid import UUID
 
 import pytest
 
+from app.core import textos_legales
 from app.services import derechos
 from app.services.derechos import (
     Aparato,
@@ -36,6 +37,7 @@ from app.services.derechos import (
     Quitado,
     Rechazo,
     SuRestaurante,
+    TerminosAceptados,
 )
 from scripts import derechos as guion
 
@@ -629,3 +631,20 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
     assert len(citas) == 3
     assert {c for c in citas if c not in junto} == set()
     assert "es la única dueña o el único dueño de un restaurante que sigue abierto" in junto
+
+
+@pytest.mark.ac("AC-49.22")
+def test_si_la_frase_no_se_puede_leer_lo_dice_y_no_pierde_lo_demas(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Sus datos ya se quitaron: un archivo que falta no puede tapar la constancia con un error."""
+    aceptadas = [TerminosAceptados("La Ceiba", 1, date(2027, 2, 8))]
+    entera = guion._lo_que_se_conserva(aceptadas)
+    assert "hasta el 8 de febrero de 2037" in entera[-1]
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", tmp_path)
+    assert guion._lo_que_se_conserva(aceptadas) == [
+        *entera[:-3],
+        "Se conservan hasta el 8 de febrero de 2037. La frase para decírselo no se pudo leer: avisa a la "
+        "maestra antes de contestarle.",
+    ]
+    assert guion._lo_que_se_conserva([]) == []

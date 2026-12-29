@@ -8,28 +8,41 @@
   la última que la pide. La primera siempre la pide; una que no la pide no le falta a nadie (AC-49.25).
 - **Con los textos sin publicar no pasa nada** (AC-49.5): `terminos_de_hoy` es `None`, y sin él ninguna función
   de aquí se llama ni se consulta la base.
+- **`todos` es la lista de a quién escribirle** y sale sólo por la terminal (`scripts/aceptaciones.py`, 05 §12):
+  también con los textos sin publicar, porque avisar una falla de seguridad no espera.
 - La hora la pone la base, repetir devuelve la primera, y ninguna fila se cambia ni se borra (`0032`, 03 §2.13).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import textos_legales, versiones_legales
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.db.models import AceptacionTerminos, OperadorRestaurante, Restaurante
+from app.db.models import (
+    AceptacionTerminos,
+    BajaRestaurante,
+    OperadorRestaurante,
+    Restaurante,
+    Usuario,
+)
 from app.services import operadores
+from app.services.correo_comprobado import columnas_del_correo, correo_que_vale
 from app.services.permisos import ROLES_DUENO
 
 MENSAJE_TERMINOS_CAMBIADOS = "Los términos cambiaron. Lee los de ahora y toca otra vez."
+
+# Lo que dicen el aviso de privacidad (§3) y 03 §7. Se cuentan desde que se aceptó, mientras legal no diga otra
+# cosa (`docs/legal/hoja-para-revisar.md`, §3).
+ANIOS_QUE_SE_GUARDA = 10
 
 
 @dataclass(frozen=True)
@@ -151,9 +164,150 @@ async def de_sus_restaurantes(
     )
     return {
         rid: Estado(
-            falta=version is None or version < terminos.pedida,
+            falta=_falta(version, terminos),
             version=terminos.version,
             aceptada=None if version is None else Aceptacion(version, cuando),
         )
         for rid, version, cuando in filas
     }
+
+
+def se_guarda_hasta(dia: date) -> date:
+    """El día que se cumplen los 10 años; del 29 de febrero, el 1 de marzo."""
+    anio = dia.year + ANIOS_QUE_SE_GUARDA
+    try:
+        return dia.replace(year=anio)
+    except ValueError:
+        return date(anio, 3, 1)
+
+
+def frase_de_lo_que_se_conserva(hasta: date) -> str:
+    """Para contestarle a un dueño que pidió quitar sus datos (AC-49.22). Sale de `docs/legal/`, también
+    con los textos sin publicar. Lanza `ErrorTexto` o un error de lectura si no se puede leer."""
+    frases = textos_legales.biblioteca(textos_legales.RAIZ_LEGAL).documento(
+        textos_legales.FRASES_DE_LAS_PANTALLAS, versiones_legales.hoy(), produccion=False
+    )
+    assert frases is not None  # fuera de `produccion` siempre hay copia de trabajo
+    parrafo = textos_legales.un_parrafo(
+        textos_legales.armar_frase(
+            frases,
+            "se_conserva_la_aceptacion",
+            {},
+            {"último día": textos_legales.fecha_larga(hasta)},
+        )
+    )
+    return "".join(trozo.texto for trozo in parrafo)
+
+
+# ---------------------------------------------------------------------------
+# A quién escribirle
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, repr=False)  # lleva datos de personas: que un error no los escriba
+class Dueno:
+    usuario_id: UUID
+    nombre: str | None
+    firebase_uid: str  # con él se busca su correo en la consola de Firebase
+    aceptada: Aceptacion | None  # la más nueva suya
+    correo: str | None  # el del restaurante, si está comprobado y es a quien le llega
+
+
+@dataclass(frozen=True, repr=False)
+class Contrato:
+    """Un restaurante y quiénes responden por él hoy."""
+
+    nombre: str
+    slug: str
+    zona_horaria: str
+    abierto: bool
+    lo_cerro_su_dueno: bool
+    correo: str | None
+    duenos: tuple[Dueno, ...]
+    de_antes: tuple[Aceptacion, ...]  # de quien ya no es su dueño: siguen contando
+    aceptada: int | None  # la versión más nueva que aceptó alguien por él
+
+    @property
+    def correo_sin_dueno(self) -> str | None:
+        """El comprobado con el botón, si tiene varios dueños: no se sabe de cuál es."""
+        return None if any(d.correo for d in self.duenos) else self.correo
+
+    def falta(self, terminos: Terminos) -> bool:
+        return _falta(self.aceptada, terminos)
+
+
+def _falta(aceptada: int | None, terminos: Terminos) -> bool:
+    return aceptada is None or aceptada < terminos.pedida
+
+
+def _la_mas_nueva(suyas: Iterable[AceptacionTerminos]) -> Aceptacion | None:
+    ultima = max(suyas, key=lambda a: a.version, default=None)
+    return None if ultima is None else Aceptacion(ultima.version, ultima.aceptada_en)
+
+
+async def todos(sesion: AsyncSession) -> list[Contrato]:
+    """Todos los restaurantes, abiertos o cerrados, por nombre. No escribe."""
+    restaurantes = await sesion.execute(
+        select(
+            Restaurante.id,
+            Restaurante.nombre,
+            Restaurante.slug,
+            Restaurante.zona_horaria,
+            Restaurante.activo,
+            exists()
+            .where(
+                BajaRestaurante.restaurante_id == Restaurante.id,
+                BajaRestaurante.deshecha_en.is_(None),
+            )
+            .label("con_baja"),
+            *columnas_del_correo(),
+        ).order_by(Restaurante.nombre, Restaurante.slug)
+    )
+    duenos: dict[UUID, list[Usuario]] = {}
+    for rid, usuario in await sesion.execute(
+        select(OperadorRestaurante.restaurante_id, Usuario)
+        .join(Usuario, Usuario.id == OperadorRestaurante.usuario_id)
+        .where(OperadorRestaurante.activo.is_(True), OperadorRestaurante.rol.in_(ROLES_DUENO))
+        .order_by(OperadorRestaurante.creado_en, OperadorRestaurante.id)
+    ):
+        duenos.setdefault(rid, []).append(usuario)
+    aceptadas: dict[UUID, list[AceptacionTerminos]] = {}
+    for a in await sesion.scalars(
+        select(AceptacionTerminos).order_by(AceptacionTerminos.aceptada_en)
+    ):
+        aceptadas.setdefault(a.restaurante_id, []).append(a)
+
+    contratos = []
+    for r in restaurantes:
+        suyos, del_restaurante = duenos.get(r.id, []), aceptadas.get(r.id, [])
+        correo, ids = correo_que_vale(r), {u.id for u in suyos}
+        contratos.append(
+            Contrato(
+                nombre=r.nombre,
+                slug=r.slug,
+                zona_horaria=r.zona_horaria,
+                abierto=r.activo,
+                lo_cerro_su_dueno=not r.activo and r.con_baja,
+                correo=correo,
+                duenos=tuple(
+                    Dueno(
+                        usuario_id=u.id,
+                        nombre=u.nombre_display,
+                        firebase_uid=u.firebase_uid,
+                        aceptada=_la_mas_nueva(a for a in del_restaurante if a.usuario_id == u.id),
+                        # Comprobado con el botón no dice de cuál es: con varios, a todos se les busca.
+                        correo=correo
+                        if r.cuenta == u.id or (r.cuenta is None and len(suyos) == 1)
+                        else None,
+                    )
+                    for u in suyos
+                ),
+                de_antes=tuple(
+                    Aceptacion(a.version, a.aceptada_en)
+                    for a in del_restaurante
+                    if a.usuario_id not in ids
+                ),
+                aceptada=max((a.version for a in del_restaurante), default=None),
+            )
+        )
+    return contratos

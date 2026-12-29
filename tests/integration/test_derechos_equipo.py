@@ -19,8 +19,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core.textos_legales import fecha_larga
 from app.services import avisos, derechos, operadores, personal, sesion
 from app.services import comanda as servicio_comanda
+from app.services.aceptaciones import se_guarda_hasta
 from app.services.derechos import Clase, Constancia, Numero, Quitado, Rechazo
 from tests.bd_pruebas import alembic, base_desechable
 from tests.carreras_pruebas import corre, espera_a, terminan
@@ -860,6 +862,51 @@ async def test_del_dueno_de_un_restaurante_cerrado_se_quita_todo_lo_que_dice_qui
     # Lo que hizo conserva su hora y su autor, sin nombre.
     comanda = despues["comanda", str(sala.comanda)]
     assert comanda["servida_por_usuario_id"] == u and comanda["servida_en"]
+
+
+@pytest.mark.ac("AC-49.22", "AC-49.21")
+async def test_los_terminos_que_acepto_se_quedan_sin_su_nombre_y_dice_como_contestarle(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """La frase del mensaje C: qué se conserva, por qué y hasta cuándo."""
+    sin_aceptar = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))
+    assert "Términos: no ha aceptado" in sin_aceptar and "se quedan" not in sin_aceptar
+    for version in (1, 2):
+        await sala.hacer(
+            "INSERT INTO aceptacion_terminos (restaurante_id, usuario_id, version, huella) "
+            f"VALUES (:r, :u, :v, {HEX})",
+            r=sala.local.id,
+            u=sala.local.dueno_id,
+            v=version,
+        )
+    await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    async with sala.fabrica() as s:
+        hoy = await uno(s, "SELECT (now() AT TIME ZONE 'America/Mexico_City')::date")
+    dia, hasta = fecha_larga(hoy), fecha_larga(se_guarda_hasta(hoy))
+    antes = await sala.foto()
+    suyas = {fila: valores for fila, valores in antes.items() if fila[0] == "aceptacion_terminos"}
+    assert len(suyas) == 2
+
+    acepto = [f"aceptó la versión {n} para «La Prueba» el {dia}" for n in (1, 2)]
+    ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))
+    assert f"Términos: {'; '.join(acepto)}" in ver
+    assert "Los términos que aceptó se quedan, sin su nombre." in ver
+
+    # Otra vez, como quien cerró la terminal antes de copiarla.
+    for _ in range(2):
+        hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
+        assert _seguido(hecho).endswith(
+            f"Se quedan los términos que aceptó, sin su nombre: {' '.join(acepto)} "
+            "En el mensaje C, usa esta frase donde dice «Se conserva»: "
+            "Se conserva qué términos aceptaste, para qué restaurante y cuándo, porque es la prueba "
+            f"del contrato, hasta el {hasta}. No lleva tu nombre, sólo un número de cuenta."
+        )
+        despues = await sala.foto()
+        assert {f: v for f, v in despues.items() if f[0] == "aceptacion_terminos"} == suyas
+        assert donde_dice(despues, "Dueña de prueba") == set()
+    # Al repetirlo en una copia no hay a quién contestarle.
+    constancia = next(x for x in hecho.splitlines() if x.startswith("constancia-dueno-"))
+    assert "Se conserva" not in await _comando(tmp_path, url_bd, "repetir", constancia)
 
 
 @pytest.mark.parametrize("abierto", [True, False])
