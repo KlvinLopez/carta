@@ -1,0 +1,109 @@
+/* Los textos legales en el panel (T-4.117). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px. */
+.aviso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-4) min(var(--esp-5), 5vw);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--carbon);
+}
+
+.enRevision {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--aviso);
+}
+
+.junto {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--carbon-suave);
+}
+
+/* Al crear: el alta compensa sola lo que entra encima del botón. */
+.alCrear {
+  overflow-anchor: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+/* 44 px de alto para el dedo sin separar los renglones. */
+.junto a,
+.aviso a,
+.franja p a {
+  position: relative;
+}
+
+.junto a::after,
+.aviso a::after,
+.franja p a::after {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+
+.enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--esp-5);
+  width: 100%;
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  color: var(--vino);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* La franja. */
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--esp-5);
+}
+
+.franja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+/* Fuera del flujo para que no sume un hueco, pero en la página: lo que diga se anuncia. */
+.vacia {
+  position: absolute;
+}
+
+.franja section:focus,
+.dicho:focus {
+  outline: none;
+}
+
+.dicho {
+  margin: 0;
+}
+
+.dicho:empty {
+  position: absolute;
+}
+
+.exito {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--exito-tenue);
+  color: var(--exito);
+}

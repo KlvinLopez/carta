@@ -58,8 +58,8 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   }
 
   const servicio: ServicioAlta = {
-    async crearRestaurante({ nombre, direccion, telefono, email, logo_url }) {
-      registrar('crearRestaurante', { nombre, direccion, telefono, email, logo_url });
+    async crearRestaurante({ nombre, direccion, telefono, email, logo_url }, _signal, acepta) {
+      registrar('crearRestaurante', { nombre, direccion, telefono, email, logo_url }, acepta);
       const slug = nombre
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
