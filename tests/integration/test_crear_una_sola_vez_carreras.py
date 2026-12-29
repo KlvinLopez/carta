@@ -205,3 +205,20 @@ async def test_dos_altas_de_mesas_con_claves_distintas_son_dos(
     una, otra = await _a_la_vez(escena, monkeypatch, escena.mesas(UNA), escena.mesas(OTRA, 5))
     assert (una.repetida, otra.repetida) == (False, False)
     assert [m.numero for m in [*una.mesas, *otra.mesas]] == list(range(1, 9))
+
+
+@pytest.mark.ac("AC-49.17", "AC-21.1")
+@pytest.mark.parametrize("que", ["restaurante", "mesas"])
+async def test_si_la_primera_llena_el_tope_la_segunda_no_recibe_un_no(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, que: str
+) -> None:
+    """Era la última que cabía. El tope, mirado antes que la clave, le diría al panel que no se hizo."""
+    monkeypatch.setattr(operadores.settings, "MAX_RESTAURANTES_POR_CUENTA", 2)
+    monkeypatch.setattr(mesas, "MAX_MESAS_ACTIVAS", 3)
+    pide = escena.restaurante if que == "restaurante" else escena.mesas
+    una, otra = await _a_la_vez(escena, monkeypatch, pide(UNA), pide(UNA))
+    assert not isinstance(otra, ErrorCarta), otra
+    assert (una.repetida, otra.repetida) == (False, True)
+    async with escena.fabrica() as s:
+        with pytest.raises(ErrorCarta):  # el tope sí estaba lleno
+            await pide(OTRA)(s)
