@@ -9,6 +9,7 @@ import { NoEncontrada } from '../../compartido/pantalla/NoEncontrada';
 import { crearAlerta, type Alerta } from '../../personal/alerta';
 import { DetalleMesa } from '../../personal/DetalleMesa';
 import { Mesas } from '../../personal/Mesas';
+import { QueMesaLlama } from '../../personal/QueMesaLlama';
 import { usePagosSinRegistrar } from '../../personal/pagosSinRegistrar';
 import { RutasPisoProvider, type RutasPiso } from '../../personal/rutasPiso';
 import type { ServicioPiso } from '../../personal/servicio';
@@ -60,7 +61,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
   // Sin acceso (no es el dueño, o se lo quitaron con la app abierta) lo que quedó en memoria no suena.
-  useSonidoSinMovimiento(piso, alerta, ahora, acceso === 'si');
+  const sonaron = useSonidoSinMovimiento(piso, alerta, ahora, acceso === 'si');
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
 
@@ -102,6 +103,8 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
   }
   return (
     <RutasPisoProvider rutas={RUTAS}>
+      {/* En una computadora la lista va al lado y ya lo dice. */}
+      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!conMesa} className={estilos.soloAngosto} />
       {encabezado}
       {piso.aviso && (
         <p className={estilos.aviso} role="status">

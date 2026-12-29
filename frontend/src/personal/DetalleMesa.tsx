@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
@@ -6,8 +6,10 @@ import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
+import { useConservarVista, useRecienMovido } from './conservarVista';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
+import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
 import { deOtroGrupo, type PagoSinRegistrar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
@@ -438,6 +440,16 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     }
   }, [llave, mesaVigente]);
 
+  // Lo que llega o se va mueve lo de abajo: recién movido, no atiende el toque (T-4.128).
+  const recienMovido = useRecienMovido(
+    mesaId,
+    vista.fase === 'lista'
+      ? [...vista.detalle.llamadas.filter((l) => !l.atendida_en).map((l) => l.id), ...vista.detalle.comandas.filter((c) => c.estado === 'abierta').map((c) => c.id)]
+      : null,
+    ESPERA_TRAS_MOVERSE_MS,
+  );
+  useConservarVista();
+
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
     <Boton variante="fantasma" compacto onClick={() => navegar(rutas.mesas)}>
@@ -558,8 +570,35 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     },
   };
 
+  // Lo que espera a alguien va antes que las personas, lo más viejo primero; atendida, la comanda vuelve abajo (AC-13.7).
+  const sinAtender = detalle.comandas.filter((c) => c.estado === 'abierta').sort((a, b) => Date.parse(a.creada_en) - Date.parse(b.creada_en) || a.secuencia - b.secuencia);
+  const yaVistas = detalle.comandas.filter((c) => c.estado !== 'abierta').sort((a, b) => b.secuencia - a.secuencia);
+  const pintarComanda = (c: ComandaOp) => (
+    <Comanda
+      key={c.id}
+      comanda={c}
+      ahora={ahora}
+      haciendo={haciendo}
+      onAccion={ejecutar}
+      servicio={servicio}
+      puedeCancelar={puede('cancelar_item') && sesion === c.sesion_id}
+      onCancelar={(itemId) => setHoja({ tipo: 'cancelar', itemId })}
+    />
+  );
+
   return (
-    <section ref={seccion} className={estilos.seccion} aria-label={`Mesa ${mesa.numero}`}>
+    <section
+      ref={seccion}
+      className={estilos.seccion}
+      aria-label={`Mesa ${mesa.numero}`}
+      data-detalle={mesa.id}
+      onClickCapture={(e) => {
+        // Las hojas van en un portal (`contains` falso) y tienen sus propias guardas.
+        if (!e.currentTarget.contains(e.target as Node) || !recienMovido(e.target as Element)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       {volver}
       <div className={estilos.cabeceraFila}>
         <h2>Mesa {mesa.numero}</h2>
@@ -571,7 +610,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
         </div>
       </div>
       {estatus && (
-        <span className={estilos.estatus} data-estatus={estatus.color}>
+        <span className={estilos.estatus} data-estatus={estatus.color} data-aviso="estatus" tabIndex={-1}>
           {estatus.minutos} min sin acciones
         </span>
       )}
@@ -609,7 +648,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       )}
       {/* Una llamada es siempre de la mesa (AC-12.3): nada que llegue de fuera de ella avisa al personal (AC-42.12). */}
       {pendientes.map((l) => (
-        <Tarjeta key={l.id} className={estilos.llamada}>
+        <Tarjeta key={l.id} className={estilos.llamada} data-aviso={l.id} data-ancla="llamada" tabIndex={-1}>
           <div>
             <strong>La mesa llama</strong>
             <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
@@ -619,9 +658,12 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           </Boton>
         </Tarjeta>
       ))}
-      {/* El aviso de «revisar» ocupa el lugar del recordatorio: nunca salen los dos (AC-30.14). */}
-      {porRevisar !== null && (
-        <Tarjeta className={estilos.sinMoverse} aria-label="Sin movimiento">
+      {/* Una sola lista con llave: la comanda cambia de lugar al atenderla sin que nada de esto se vuelva a montar. */}
+      {[
+        ...sinAtender.map(pintarComanda),
+        // El aviso de «revisar» ocupa el lugar del recordatorio: nunca salen los dos (AC-30.14).
+        porRevisar !== null && (
+        <Tarjeta key="quieta" className={estilos.sinMoverse} aria-label="Sin movimiento">
           <strong>{avisoSinMoverse(mesa.numero, porRevisar)}</strong>
           {porCobrar > 0 && <span>Falta cobrar {pesos(porCobrar)}.</span>}
           {enLaMesa && <span>La cuenta de {nombreDe(enLaMesa)} quedó en la mesa.</span>}
@@ -632,17 +674,17 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             {salidaDelAviso()}
           </div>
         </Tarjeta>
-      )}
-      {sesion && porRevisar === null && recordatorio && (
-        <Tarjeta className={estilos.recordatorio}>
+        ),
+        sesion && porRevisar === null && recordatorio && (
+        <Tarjeta key="recordatorio" className={estilos.recordatorio}>
           <strong>Llevan {estatus?.minutos} min sin acciones. ¿Todo bien con la mesa?</strong>
           <Boton compacto cargando={haciendo.has('todo_bien')} onClick={todoBien}>
             Todo bien con la mesa
           </Boton>
         </Tarjeta>
-      )}
-      {mesa.marcada && (
-        <Tarjeta className={`${estilos.llamada} ${estilos.marca}`} aria-label="Mesa marcada">
+        ),
+        mesa.marcada && (
+        <Tarjeta key="marcada" className={`${estilos.llamada} ${estilos.marca}`} aria-label="Mesa marcada">
           <div>
             <strong>Marcada: no había nadie</strong>
             <span>
@@ -656,9 +698,9 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             </Boton>
           )}
         </Tarjeta>
-      )}
-      {sesion && dudas > 0 && (
-        <Tarjeta className={estilos.recordatorio} aria-label="Dudas de la mesa">
+        ),
+        sesion && dudas > 0 && (
+        <Tarjeta key="dudas" className={estilos.recordatorio} aria-label="Dudas de la mesa">
           <strong>
             Dijeron «No lo conozco» de {dudas === 1 ? 'un comensal' : `${dudas} comensales`}. Revisa quién es: quítalo de la mesa o toca «Todo bien».
           </strong>
@@ -666,14 +708,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             Todo bien
           </Boton>
         </Tarjeta>
-      )}
-      {!sesion && (
-        <div className={estilos.barra} role="group" aria-label="Acciones de la mesa">
+        ),
+        !sesion && (
+        <div key="acciones" className={estilos.barra} role="group" aria-label="Acciones de la mesa" data-ancla="acciones">
           {botonDarEntrada}
         </div>
-      )}
-      {sesion && (
-        <div className={estilos.barra} role="group" aria-label="Acciones de la mesa">
+        ),
+        sesion && (
+        <div key="acciones" className={estilos.barra} role="group" aria-label="Acciones de la mesa" data-ancla="acciones">
           {botonDarEntrada}
           {hayListos && (
             <Boton compacto cargando={haciendo.has('ronda')} onClick={() => void ejecutar('ronda', sesionActual((s) => servicio.mandarRonda(mesa.id, s)))}>
@@ -711,10 +753,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             </Boton>
           )}
         </div>
-      )}
-      {mesa.entrada_cerrada && <p className={estilos.estado}>La entrada está cerrada: sólo entra quien reciba la llave del personal.</p>}
-      {detalle.miembros.length > 0 && (
-        <section className={estilos.seccion} aria-label="Comensales">
+        ),
+        mesa.entrada_cerrada && (
+          <p key="entrada" className={estilos.estado} data-ancla="entrada">
+            La entrada está cerrada: sólo entra quien reciba la llave del personal.
+          </p>
+        ),
+        detalle.miembros.length > 0 && (
+        <section key="comensales" className={estilos.seccion} aria-label="Comensales">
           {/* El conteo de listos sólo dice algo mientras la mesa ordena (AC-30.12). */}
           <h3>{estado === 'armando' ? `Comensales · ${mesa.listos} de ${mesa.comensales} listos` : `Comensales · ${mesa.comensales}`}</h3>
           {detalle.miembros
@@ -723,25 +769,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
               <TarjetaComensal key={m.id} miembro={m} puede={puede} acciones={acciones} haciendo={haciendo} />
             ))}
         </section>
-      )}
-      {detalle.comandas.length === 0 ? (
-        <p className={estilos.vacio}>Sin comandas todavía.</p>
-      ) : (
-        [...detalle.comandas]
-          .sort((a, b) => b.secuencia - a.secuencia)
-          .map((c) => (
-            <Comanda
-              key={c.id}
-              comanda={c}
-              ahora={ahora}
-              haciendo={haciendo}
-              onAccion={ejecutar}
-              servicio={servicio}
-              puedeCancelar={puede('cancelar_item') && sesion === c.sesion_id}
-              onCancelar={(itemId) => setHoja({ tipo: 'cancelar', itemId })}
-            />
-          ))
-      )}
+        ),
+        ...yaVistas.map(pintarComanda),
+        detalle.comandas.length === 0 && (
+          <p key="sin" className={estilos.vacio}>
+            Sin comandas todavía.
+          </p>
+        ),
+      ]}
       <Hojas
         hoja={hojaSigue ? hoja : null}
         alCerrar={() => {
@@ -1118,8 +1153,21 @@ interface PropsComanda {
 function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
   // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
   const enfriando = useEnfriamientoTrasCambio(comanda.estado);
+  const pendiente = comanda.estado === 'abierta';
+  // Atendida baja a su lugar, y mover un nodo le quita el foco: si lo tenía, se le devuelve sin desplazar (AC-13.7).
+  const pie = useRef<HTMLDivElement>(null);
+  const teniaFoco = pie.current !== null && pie.current.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (teniaFoco && !pie.current?.contains(document.activeElement)) pie.current?.querySelector('button')?.focus({ preventScroll: true });
+  });
   return (
-    <Tarjeta className={estilos.comanda} aria-label={`Comanda ${comanda.secuencia}`}>
+    <Tarjeta
+      className={estilos.comanda}
+      aria-label={`Comanda ${comanda.secuencia}`}
+      data-ancla={`comanda:${comanda.id}:${pendiente ? 'pendiente' : 'vista'}`}
+      data-aviso={pendiente ? comanda.id : undefined}
+      tabIndex={-1}
+    >
       <div className={estilos.comandaCabeza}>
         <strong>Comanda {comanda.secuencia}</strong>
         <Chip tono={comanda.estado === 'abierta' ? 'vino' : comanda.estado === 'atendida' ? 'dorado' : 'neutro'}>{ETIQUETA_COMANDA[comanda.estado]}</Chip>
@@ -1160,18 +1208,20 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
       {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
       {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
-        <Boton
-          ancho
-          variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
-          cargando={haciendo.has(comanda.id)}
-          conservarFoco
-          onClick={() => {
-            if (enfriando()) return;
-            void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
-          }}
-        >
-          <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
-        </Boton>
+        <div ref={pie} className={estilos.pieComanda} data-fijo={pendiente || undefined}>
+          <Boton
+            ancho
+            variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
+            cargando={haciendo.has(comanda.id)}
+            conservarFoco
+            onClick={() => {
+              if (enfriando()) return;
+              void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
+            }}
+          >
+            <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
+          </Boton>
+        </div>
       )}
     </Tarjeta>
   );

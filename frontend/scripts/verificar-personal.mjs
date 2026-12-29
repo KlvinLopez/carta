@@ -55,6 +55,11 @@
  *      La de la segunda vuelta es otra comanda, y también suena.
  *   R. en un teléfono táctil, escribir la nota para la cocina y tocar «Confirmar mi orden» sin nada en medio: el personal
  *      la lee en la comanda (T-4.97, AC-10.6). El caso más duro: el toque no le quita el foco al campo.
+ *   S. en un teléfono de 390×844, un pedido de doce platillos sin atender va primero y «Atender» se ve sin bajar; con la
+ *      pantalla abajo, la llamada de otra mesa sale en la franja sin mover lo que se está viendo, se toca y lleva a ella,
+ *      y desde ahí la franja regresa al pedido (T-4.128, AC-13.7, AC-14.2);
+ *   T. un pedido que entra mientras se va a tocar «Cerrar todas las cuentas» no mueve el botón (AC-14.2; Safari no ancla
+ *      el desplazamiento solo, así que este paso en `MOTOR=webkit` es el que lo prueba).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -70,7 +75,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 18;
+const PASOS = 20;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -292,6 +297,7 @@ async function main() {
     await sinFlotante('una mesa armando');
     await pagina.getByRole('button', { name: 'Mandar la ronda' }).click();
     await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
+    await espera(700); // el pedido recién llegado sube a la cabeza: lo recién movido ignora los toques 600 ms (T-4.128)
     await pagina.getByRole('button', { name: /^Cancelar .* de / }).click();
     await pagina.getByRole('button', { name: 'Cancelar el platillo' }).click();
     await pagina.getByText('(cancelado)').waitFor({ timeout: 8000 });
@@ -822,6 +828,88 @@ async function main() {
       await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
       const llego = await pagina.getByLabel('Comanda 1').getByText(nota).waitFor({ timeout: 8000 }).then(() => true, () => false);
       anotar('R. escribir la nota y tocar «Confirmar mi orden» sin salir del campo: el personal la lee en la comanda', sinSalir && llego, `sin salir del campo: ${sinSalir}; en la comanda: ${llego}`);
+    }
+
+    // S y T. La franja y el pedido primero, en el tamaño de un teléfono.
+    {
+      // Nada pendiente de los pasos de antes: la franja nombra lo más viejo.
+      const pendientes = (await salon.http.pedir('GET', '/comandas')).datos;
+      for (const c of pendientes.comandas.filter((x) => x.estado === 'abierta')) await salon.http.pedir('POST', `/comandas/${c.id}/atender`);
+      for (const l of pendientes.llamadas) await salon.http.pedir('POST', `/llamadas/${l.id}/atender`);
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      const [mesaS, mesaT] = [servidor.mesas()[5], mesaB];
+      // Las ocho mesas ya se usaron: estas dos se cierran directo en la base para sentar gente nueva.
+      servidor.sql(`update sesion_grupal s set estado = 'cerrada', fin = now() from mesa m where m.id = s.mesa_id and m.numero in (${mesaS.numero}, ${mesaT.numero}) and s.estado <> 'cerrada'`);
+      const gente = [];
+      for (let i = 0; i < 4; i++) gente.push(await sentar(mesaS));
+      for (const g of gente) {
+        for (const p of disponibles.slice(0, 3)) await g.agregar(p.id);
+        await g.confirmar();
+      }
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(mesaS.numero).click();
+      const atender = pagina.getByRole('button', { name: 'Atender', exact: true });
+      await atender.waitFor({ timeout: 8000 });
+      /** Entero dentro de la ventana y sin nada encima. */
+      const aLaVista = (boton) =>
+        boton.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= window.innerHeight && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+      await espera(400); // la entrada de la pantalla
+      const sinBajar = await aLaVista(atender);
+      const deDoce = await pagina.getByLabel('Comanda 1').getByRole('listitem').count();
+
+      // Con la pantalla abajo, mirando a una persona, llama otra mesa.
+      const otra = await sentar(mesaT);
+      await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+      await espera(300);
+      const persona = pagina.locator('[data-miembro]').nth(1);
+      await persona.scrollIntoViewIfNeeded();
+      const antes = await persona.boundingBox();
+      const llamada = await otra.http.pedir('POST', '/llamar-mesero');
+      if (llamada.estado !== 201) throw new Error(`llamar al mesero: HTTP ${llamada.estado}`);
+      const franja = pagina.locator('[data-franja] button');
+      await franja.filter({ hasText: `La mesa ${mesaT.numero} llama` }).waitFor({ timeout: 8000 });
+      await espera(500);
+      const despues = await persona.boundingBox();
+      const corrido = Math.round(Math.abs(despues.y - antes.y));
+      const franjaArriba = await aLaVista(franja);
+      await espera(700); // recién aparecida no atiende el toque
+      await franja.click();
+      const fue = await pagina.getByRole('heading', { name: `Mesa ${mesaT.numero}`, exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false);
+      // Desde la otra mesa, la franja regresa al pedido que sigue sin atender.
+      await franja.filter({ hasText: `La mesa ${mesaS.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
+      await espera(700);
+      await franja.click();
+      await pagina.getByRole('heading', { name: `Mesa ${mesaS.numero}`, exact: true }).waitFor({ timeout: 6000 });
+      await atender.waitFor();
+      await espera(400);
+      const deVuelta = await aLaVista(atender);
+      anotar(
+        'S. un pedido de doce platillos va primero con «Atender» a la vista; la franja nombra la otra mesa sin mover lo que se ve, lleva a ella y regresa',
+        sinBajar && deDoce === 12 && corrido <= 2 && franjaArriba && fue && deVuelta,
+        `sin bajar ${sinBajar}, renglones ${deDoce}, corrido ${corrido} px, franja arriba ${franjaArriba}, fue ${fue}, de vuelta ${deVuelta}`,
+      );
+
+      // T. Con el pedido atendido y la mesa a la vista, entra otro mientras se va a tocar «Cerrar todas las cuentas».
+      await espera(700);
+      await atender.click();
+      await pagina.getByRole('button', { name: 'Servida', exact: true }).waitFor({ timeout: 8000 });
+      await pagina.evaluate(() => window.scrollTo(0, 0));
+      const cerrar = pagina.getByRole('button', { name: 'Cerrar todas las cuentas' });
+      await espera(700);
+      const boton = await cerrar.boundingBox();
+      // Desde la segunda ronda sólo se espera a quien pidió: cada uno manda la suya, y entran tres seguidas.
+      for (const g of gente.slice(0, 3)) {
+        await g.agregar(disponibles[0].id);
+        await g.confirmar();
+      }
+      await pagina.getByLabel('Comanda 4').waitFor({ timeout: 8000 });
+      await espera(500);
+      const enSuSitio = Math.round(Math.abs((await cerrar.boundingBox()).y - boton.y));
+      anotar('T. tres pedidos que entran seguidos no mueven el botón que se iba a tocar', enSuSitio <= 2, `se corrió ${enSuSitio} px`);
+      await pagina.setViewportSize({ width: 820, height: 1180 });
     }
   } catch (error) {
     await alFallar?.();

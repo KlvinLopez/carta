@@ -1,0 +1,46 @@
+/* Sin caja propia: la franja se pega contra la pantalla entera, y sin nada que decir no deja hueco. */
+.envoltura {
+  display: contents;
+}
+
+.franja {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+}
+
+.boton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 0.3em;
+  width: 100%;
+  min-height: var(--tactil);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+  box-shadow: var(--sombra-flotante);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.boton:active {
+  transform: scale(0.98);
+}
+
+.ver {
+  white-space: nowrap;
+}
+
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
