@@ -40,12 +40,56 @@ const anotarSucesos = () => {
 
 // Lo que se rompe es `notaParaEnviar` (`comensal/orden/nota.ts`): el fin de la función, que devuelve la nota si tiene algo que se vea.
 const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}', 1];
+/**
+ * T-4.124: qué mueve la hoja, visto desde la página: cada desplazamiento, cada foco, cada cambio del área visible y cuándo
+ * salió «Pedir otra vez». Sólo mira. Devuelve y vacía lo anotado.
+ */
+const sondaDeLaHoja = () => {
+  if (window.__hoja) return window.__hoja.splice(0);
+  const lista = (window.__hoja = []);
+  const quien = (e) => (e?.tagName ? `${e.tagName.toLowerCase()}${e.getAttribute('aria-label') ? `[${e.getAttribute('aria-label')}]` : e.tagName === 'BUTTON' ? `[${e.textContent.trim().slice(0, 24)}]` : ''}` : String(e?.nodeName ?? e));
+  const pedirOtraVez = () => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
+  const anotar = (que) => {
+    const hoja = document.querySelector('[role="dialog"]');
+    if (!hoja) return;
+    const caja = hoja.lastElementChild;
+    const boton = pedirOtraVez();
+    const donde = boton ? Math.round(boton.getBoundingClientRect().top - caja.getBoundingClientRect().top) : '-';
+    lista.push(`${Math.round(performance.now())} ${que} · caja ${Math.round(caja.scrollTop)}/${caja.scrollHeight - caja.clientHeight} alto ${caja.clientHeight} · hoja ${Math.round(hoja.scrollTop)} · vv ${Math.round(visualViewport.height)} · teclado ${hoja.parentElement.dataset.teclado ?? '-'} · foco ${quien(document.activeElement)} · «Pedir otra vez» a ${donde}`);
+  };
+  const enLaHoja = (e) => Boolean(e?.closest?.('[role="dialog"]'));
+  document.addEventListener('scroll', (e) => enLaHoja(e.target) && anotar(`desplazó ${quien(e.target)}`), true);
+  visualViewport.addEventListener('resize', () => anotar('cambió el área visible'));
+  document.addEventListener('focusin', (e) => enLaHoja(e.target) && anotar('tomó el foco'), true);
+  document.addEventListener('focusout', (e) => enLaHoja(e.target) && anotar('perdió el foco'), true);
+  for (const [tipo, nombre] of [[HTMLElement.prototype, 'focus'], [Element.prototype, 'scrollIntoView']]) {
+    const deSiempre = tipo[nombre];
+    tipo[nombre] = function (...args) {
+      if (!enLaHoja(this)) return deSiempre.apply(this, args);
+      anotar(`antes de ${nombre}(${quien(this)})`);
+      deSiempre.apply(this, args);
+      anotar(`después de ${nombre}`);
+    };
+  }
+  let habia = Boolean(pedirOtraVez());
+  new MutationObserver(() => {
+    const hay = Boolean(pedirOtraVez());
+    if (hay !== habia) anotar(hay ? 'salió «Pedir otra vez»' : 'se fue «Pedir otra vez»');
+    habia = hay;
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  anotar('empieza');
+  return [];
+};
+
 /** Hasta dónde llega la hoja, si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
 const dondeQuedoLaHoja = () => {
   const hoja = document.querySelector('[role="dialog"]');
   const boton = [...hoja.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
   const r = boton?.getBoundingClientRect();
+  const caja = hoja.lastElementChild;
   return {
+    desplazada: Math.round(caja.scrollTop),
+    cabe: caja.scrollHeight - caja.clientHeight,
     teclado: hoja.parentElement.dataset.teclado ?? null,
     abajo: Math.round(hoja.getBoundingClientRect().bottom),
     pagina: innerHeight,
@@ -109,6 +153,7 @@ try {
       await telefono.tocar({ empieza: 'Mi orden' });
       await esperar(800);
       await telefono.mirar(anotarSucesos);
+      await telefono.mirar(sondaDeLaHoja);
       await telefono.tocar({ campo: 'Nota para la cocina' });
       await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
     });
@@ -128,6 +173,9 @@ try {
     await esperar(1500);
     const hoja = await telefono.mirar(dondeQuedoLaHoja);
     decir(`    la hoja, ya enviada: ${JSON.stringify(hoja)}`);
+    const traza = await telefono.mirar(sondaDeLaHoja);
+    for (const t of traza) decir(`      ☐ ${t}`);
+    decir(`  ${hoja.pedirOtraVezALaVista ? '✓' : '✗'} «Pedir otra vez» ${hoja.pedirOtraVezALaVista ? 'queda' : 'NO queda'} a la vista al salir la ronda`);
     await foto(`ronda${ronda}-confirmada`);
     const sucesos = await telefono.mirar(anotarSucesos);
     const mandado = frente.peticiones
@@ -141,7 +189,7 @@ try {
     // El teclado del teléfono pone mayúscula al empezar: lo que cuenta es que sea la misma nota.
     const vista = JSON.stringify(piso).toLowerCase().includes(nota);
     const llego = enLaBase.toLowerCase().includes(nota) && vista;
-    resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, hoja, sucesos, mandado });
+    resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, hoja, traza, sucesos, mandado });
     decir(`  ${llego ? '✓' : '✗'} se escribió «${escrito}»; en la comanda: «${enLaBase || '(sin nota)'}»; el mesero ${vista ? 'la ve' : 'NO la ve'}; teclado al tocar: ${tecladoAlTocar ? 'abierto' : 'cerrado'}`);
     for (const s of sucesos) decir(`      ${s}`);
     for (const m of mandado) decir(`      ⇢ ${m}`);
@@ -270,4 +318,6 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(!(toques?.length > 1) && !sinEfecto.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+const fuera = resultados.filter((r) => !r.hoja.pedirOtraVezALaVista).map((r) => r.ronda);
+if (vueltas) decir(`Al salir la ronda, «Pedir otra vez» fuera de la vista: ${fuera.length} de ${resultados.length}${fuera.length ? ` (rondas ${fuera.join(', ')})` : ''}.`);
+process.exit(!(toques?.length > 1) && !sinEfecto.length && !fuera.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

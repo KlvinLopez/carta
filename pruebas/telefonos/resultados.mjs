@@ -36,6 +36,10 @@ export function comprobaciones(datos) {
     ['con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo', (v) => !v.confirmaPrimero],
     ['con la red lenta, corregida después de tocar «Confirmar»: llega la del campo', (v) => v.confirmaPrimero],
   ].map(([nombre, cuales]) => [nombre, (datos.vaivenes ?? []).filter((v) => v.sirve && cuales(v))]);
+  // T-4.124: al salir la ronda, lo primero de la hoja queda a la vista.
+  const conHoja = datos.resultados.filter((r) => r.hoja);
+  const fuera = conHoja.filter((r) => !r.hoja.pedirOtraVezALaVista).length;
+  if (conHoja.length) toque.push({ nombre: 'al salir la ronda, «Pedir otra vez» queda a la vista', bien: !fuera, detalle: `${conHoja.length - fuera} de ${conHoja.length}` });
   return [...toque, ...[...notas, ...vaivenes]
     .filter(([, suyas]) => suyas.length)
     .map(([nombre, suyas]) => {
