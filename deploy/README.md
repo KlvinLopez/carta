@@ -735,13 +735,14 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Dio de baja a una persona o un teléfono | **Pueden volver a entrar** | El dueño los da de baja otra vez. **Es lo primero** |
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
-| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Ese mismo día, y lo haces tú. Los datos: 8.10, con tu hoja de solicitudes. El restaurante: busca en el correo de Carta el aviso de su baja, que trae su id y la hora, y apágalo como en **Suspender un restaurante**, antes de la sección 8 |
+| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Ese mismo día, y lo haces tú. Los datos: 8.10. El restaurante: busca en el correo de Carta el aviso de su baja, que trae su id y la hora, y apágalo como en **Suspender un restaurante**, antes de la sección 8 |
 | Cambió un precio, alérgenos, etiquetas, «¿Qué lleva?», un platillo o una categoría | Todo como antes, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
-| Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
-| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
+| Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita esas ventas? Pídeselas a la maestra **antes de borrar esa base** |
+| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal, «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
 | Dio de alta a una persona o un aparato | No existe | Se da de alta otra vez; el aparato pide un código nuevo |
-| Regeneró el QR de una mesa | El QR nuevo no abre; **el viejo sí** | Se regenera otra vez y se imprime. Tirar los dos impresos |
+| Regeneró el QR de una mesa | El QR nuevo no abre; **el viejo sí** | Se regenera otra vez y se imprime. Tira los dos impresos |
 | Agregó mesas | No existen, y su QR da «No encontramos esta mesa» | Se agregan otra vez; el QR es otro: se imprime |
+| Aceptó los términos | No consta | Nada ese día: su panel se los vuelve a pedir |
 | Creó su restaurante | No existe | Llámalo: que no toque «Crear mi restaurante» hasta hablar contigo |
 
 **El mensaje de vuelta**, con la hora de la copia **en hora de Ciudad de México**. El punto 1 no puede esperar: si no te contestan, llama.
@@ -755,13 +756,13 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 >
 > Los pedidos que tomaron en papel se quedan en papel. Si necesitan sus ventas desde esa hora, díganme. Perdón por la molestia.
 
-**La lista de lo que se perdió** (sólo si la base de antes abre y conserva a tus restaurantes). [`que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia; arriba salen los «LLAMA PRIMERO». Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
+**La lista de lo que se perdió** (si la base de antes abre y conserva a tus restaurantes). [`que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia. Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
 
 En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**. ¿`does not exist`? 8.12. No cuenta las mesas nuevas ni los cambios en las categorías o en Ajustes: pregúntaselos al dueño.
 
 ### 8.9 Qué le pasa a quien tiene la aplicación abierta
 
-**Mientras está apagada** (cómo se comprobó: [`restauraciones.md` §2](../docs/plan/perf/restauraciones.md)). Railway puede contestar con un error 404 o con un 502, y no se ve lo mismo **[ensayo: cuál de los dos]**.
+**Mientras está apagada.** Railway puede contestar con un error 404 o con un 502, y no se ve lo mismo **[ensayo: cuál de los dos]**.
 
 | Quién | Qué ve |
 |---|---|
@@ -789,7 +790,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 - [ ] **Cada** restaurante confirmó que su menú abre desde el QR, con sus precios.
 - [ ] En un restaurante, de principio a fin: un comensal entra con las 6 cifras que le da el mesero, pide, el mesero lo atiende, y la cuenta se cierra.
 - [ ] Cada dueño contestó y repitió sus bajas (personas y aparatos) y sus cambios de PIN y de puesto.
-- [ ] Repetiste lo que **quitaste o corregiste** desde el día anterior al de la copia, según tu hoja de solicitudes: «Después de restaurar una copia», justo antes de la sección 8. ¿No hay nada? Márcala.
+- [ ] Repetiste lo que **quitaste o corregiste** desde el día anterior al de la copia, según tu hoja de solicitudes: «Después de restaurar una copia», antes de la sección 8. ¿No hay nada? Márcala.
 - [ ] La puerta está cerrada: ninguna base tiene **Public Access** en **Settings → Networking**. Y en tu carpeta personal ya no están la llave ni los `.env` (8.6, paso 8).
 - [ ] `api` y `respaldo` tienen **el mismo** `DATABASE_URL`.
 - [ ] Si la base de antes tenía copias en **Backups**, la nueva también. Si no, enciéndelas con el mismo horario: puede nacer sin ellas **[ensayo]**.
@@ -799,18 +800,19 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 - [ ] En R2, `respaldos/produccion/` tiene un archivo **posterior al encendido de la base nueva**. En **respaldo** → **Deployments** → **View Logs**, «volcando» nombra tras la `@` la tarjeta nueva (¿vieja? 8.7, paso 3, y su **Redeploy**; ¿no llegó? dice por qué).
 - [ ] Le contaste a la maestra qué pasó y a qué hora, y cómo se llaman la tarjeta y la base nuevas (no las renombres), para corregir [`railway/README.md`](railway/README.md) §E.
 - [ ] **Si fue un ataque**, cambia con la maestra las llaves que faltan en **api** (`ANTHROPIC_API_KEY`, `CLOUDFLARE_API_TOKEN`, `RESEND_API_KEY`, `METRICAS_TOKEN`, `SECRETO_DEL_BORDE`) y crea otra vez el token `maestra-staging` ([`railway/README.md`](railway/README.md) §F, punto 7).
-- [ ] Si la base de antes existe, ponte una alarma a 7 días para borrarla.
+- [ ] Si la base de antes existe, ponte una alarma a 7 días.
 
 **Cuándo borrar la base de antes.** Con todo lo de arriba marcado, pasados **7 días** **[supuesto]** y cuando **tú** lo digas.
 
-1. **Primero sólo apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
-2. **Espera a la mañana siguiente.** Si Carta funciona y siguen llegando a R2 los archivos de cada hora, ya nada la usa.
-3. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. Si su disco se queda suelto en el lienzo **[ensayo]**, bórralo también: se sigue cobrando.
-4. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, dentro de la nueva quedó una base que no usas: pídele a la maestra la orden para quitarla.
+1. **Guarda quién aceptó los términos,** si la lista de 8.8 lo nombra o no la corriste: [05 §12](../docs/plan/05_Operacion.md), al final. Apagada ya no se puede.
+2. **Apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
+3. **Espera a la mañana siguiente.** Si Carta funciona y a R2 llegan los archivos de cada hora, ya nada la usa.
+4. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. ¿Queda su disco suelto en el lienzo **[ensayo]**? Bórralo también: se sigue cobrando.
+5. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, en la nueva quedó una base que no usas: pídele a la maestra cómo quitarla.
 
 ---
 
-**Hasta aquí la emergencia.** Lo que sigue es para un día tranquilo, menos 8.12: ahí entras sólo si un paso te mandó.
+**Hasta aquí la emergencia.** Lo que sigue es para un día tranquilo; a 8.12, sólo si un paso te manda.
 
 ### 8.11 Cuánto tarda
 

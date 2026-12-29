@@ -16,6 +16,7 @@ CITAN = [
     "scripts/dia_perdido.py",
     "deploy/recuperacion/que_se_perdio.sql",
     "deploy/recuperacion/carta_de_antes.sql",
+    "deploy/recuperacion/aceptaciones.sql",
     "deploy/railway/README.md",
     "docs/plan/05_Operacion.md",
     "docs/plan/perf/restauraciones.md",

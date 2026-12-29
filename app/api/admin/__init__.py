@@ -8,13 +8,15 @@ carta, `personal.py` (T-1.6) el personal y su PIN y `aparatos.py` (T-3.27) los a
 autorizados del personal (sólo el `propietario`), `pedidos.py` (T-3.7) los pedidos en vivo
 del dueño y `resumen.py` (T-4.6) las cuentas del restaurante, todas aisladas por restaurante
 (`app.api.admin.dependencias`); `bajas.py` (T-4.47) dar de baja un restaurante y volver a abrirlo,
-`correo.py` (T-4.58) comprobar su correo y `avisos.py` (T-4.59) los teléfonos del dueño. Ya no quedan rutas de ejemplo (`ejemplos.py` y
+`correo.py` (T-4.58) comprobar su correo, `avisos.py` (T-4.59) los teléfonos del dueño y
+`aceptaciones.py` (T-4.116) aceptar los términos. Ya no quedan rutas de ejemplo (`ejemplos.py` y
 `solo_desarrollo` se quitaron con T-1.6).
 """
 
 from fastapi import APIRouter, Depends
 
 from app.api.admin import (
+    aceptaciones,
     aparatos,
     avisos,
     bajas,
@@ -58,6 +60,8 @@ router.include_router(pedidos.router)
 router.include_router(resumen.router)
 # Dar de baja y volver a abrir, y la carta en un archivo (T-4.47): sólo el `propietario`.
 router.include_router(bajas.router)
+# Aceptar los términos por un restaurante (T-4.116): sólo el `propietario`.
+router.include_router(aceptaciones.router)
 # Comprobar el correo de los avisos (T-4.58). Las rutas de su enlace van aparte, sin sesión.
 router.include_router(correo.router)
 # Los teléfonos que reciben los avisos del dueño (T-4.59). Las de su página van aparte, sin sesión.

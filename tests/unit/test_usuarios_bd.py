@@ -21,6 +21,8 @@ _SECRETA = re.compile(r".*_hash|(.*_)?huella(_.*)?|destino|p256dh|auth")
 SE_LEEN = {
     # Va con la llave de Carta, y la dirección de la que sale está al lado, en `restaurante.email`.
     ("restaurante", "correo_comprobado_huella"),
+    # La de un texto público: con ella se comprueba qué términos aceptó (T-4.116).
+    ("aceptacion_terminos", "huella"),
 }
 CON_HUELLA = {
     nombre: secretas

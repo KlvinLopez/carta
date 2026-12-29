@@ -18,7 +18,7 @@
 # `/ready` en 200 y el menú de La Ceiba; y las cookies de los teléfonos que seguían abiertos
 # (`scripts/dia_perdido.py`). También al revés: un respaldo más nuevo que la imagen que corre. Al
 # final, la base de antes está fila por fila como estaba. Y `que_se_perdio.sql` sobre una base de la
-# migración 0004, la de v0.2.0, que todavía no tiene aparatos.
+# migración 0004, la de v0.2.0, que todavía no tiene aparatos ni aceptaciones.
 #
 # Requisitos: age, age-keygen, pg_dump, pg_restore, psql y curl; PostgreSQL local con
 # `DATABASE_URL_SYNC` (el hook de sesión lo deja listo); y para el paso 6, que el clon traiga el commit
@@ -409,6 +409,8 @@ predespliegue "$RAIZ" "$VIVA"
 [ "$(revision "$VIVA")" = "$V_DESTINO" ] || fallar "la base viva no llegó a $V_DESTINO"
 encender_api "$RAIZ" "$VIVA"
 dia despues
+# Por SQL: con los textos sin publicar la API no deja aceptar.
+[ "$(psq -d "$VIVA" -c "WITH a AS (INSERT INTO aceptacion_terminos (restaurante_id, usuario_id, version, huella) SELECT o.restaurante_id, o.usuario_id, v, repeat('a', 64) FROM operador_restaurante o JOIN restaurante r ON r.id = o.restaurante_id, generate_series(1, 2) v WHERE r.slug = 'la-ceiba' AND o.rol = 'propietario' RETURNING 1) SELECT count(*) FROM a")" = 2 ] || fallar "no se guardó quién aceptó los términos"
 
 echo "   desastre: se apaga la API y se restaura al lado, en $NUEVA"
 apagar_api
@@ -436,13 +438,19 @@ echo "   qué se perdió, según la base de antes (deploy/recuperacion/que_se_pe
 psql --no-psqlrc -X -d "$VIVA" -v ON_ERROR_STOP=1 -v corte="$CORTE" -f deploy/recuperacion/que_se_perdio.sql | tee "$TMP/perdido"
 for espera in 'LLAMA PRIMERO: personas .*| *3$' 'LLAMA PRIMERO: aparatos .*| *1$' 'restaurante nuevo: .*| *1$' \
   'QR regenerados: .*| *1$' 'platillos nuevos o cambiados: .*| *1$' 'personas dadas de alta: .*| *1$' \
-  'aparatos autorizados: .*| *1$' 'mesas que ya se habían cerrado .*| *2$' 'comandas que ya no están *| *2$' 'pagos validados .*| *1$'; do
+  'aparatos autorizados: .*| *1$' 'mesas que ya se habían cerrado .*| *2$' 'comandas que ya no están *| *2$' 'pagos validados .*| *1$' \
+  'aceptaciones de los términos: .*| *2$'; do
   grep -q "$espera" "$TMP/perdido" || fallar "que_se_perdio.sql no trae: $espera"
 done
 
-[ "$(grep -c ' | ' "$TMP/perdido")" = 11 ] || fallar "que_se_perdio.sql trae renglones que nadie provocó"
+[ "$(grep -c ' | ' "$TMP/perdido")" = 12 ] || fallar "que_se_perdio.sql trae renglones que nadie provocó"
 case "$(sed -n 3p "$TMP/perdido")" in *'LLAMA PRIMERO'*) ;; *) fallar "lo urgente no sale arriba" ;; esac
-# La producción de v0.2.0 llega a la migración 0004, que no tiene aparatos: la lista no puede fallar entera.
+# Lo que se guarda antes de borrar la base de antes (docs/plan/05_Operacion.md §12): está en ella y no en la nueva.
+psql --no-psqlrc -X -At -d "$VIVA" -v ON_ERROR_STOP=1 -f deploy/recuperacion/aceptaciones.sql >"$TMP/aceptaciones"
+[ "$(cut -d' ' -f1-5 "$TMP/aceptaciones")" = "$(printf '1 de 2 | la-ceiba\n2 de 2 | la-ceiba')" ] || { cat "$TMP/aceptaciones"; fallar "aceptaciones.sql no trae las dos que hay"; }
+[ -z "$(psql --no-psqlrc -X -At -d "$NUEVA" -v ON_ERROR_STOP=1 -f deploy/recuperacion/aceptaciones.sql)" ] || fallar "la base nueva ya trae las aceptaciones: este caso no prueba nada"
+echo "   ok: quién aceptó los términos sólo está en la base de antes, y aceptaciones.sql lo trae completo"
+# La producción de v0.2.0 llega a la migración 0004, sin aparatos ni aceptaciones: la lista no puede fallar entera.
 VIEJA="carta_viva_0004_${SUFIJO}"
 psq -d postgres -c "CREATE DATABASE \"$VIEJA\" TEMPLATE template0" >/dev/null
 (ejecutar "$RAIZ" "$VIEJA" "$PYTHON" -m alembic upgrade 0004_ciclo_de_la_mesa) >"$TMP/alembic" 2>&1 || { cat "$TMP/alembic"; fallar "la base en la 0004"; }
