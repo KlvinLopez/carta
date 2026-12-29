@@ -209,7 +209,7 @@ class Destinatario:
     nombre: str | None
     firebase_uid: str  # con él se busca su correo en la consola de Firebase
     aceptada: Aceptacion | None  # la más nueva suya
-    correo: str | None  # el del restaurante, si está comprobado y es a quien le llega
+    correo: str | None  # el del restaurante, sólo si es con el que esta persona entra al panel
 
 
 @dataclass(frozen=True, repr=False)
@@ -221,14 +221,15 @@ class Contrato:
     zona_horaria: str
     abierto: bool
     lo_cerro_su_dueno: bool
-    correo: str | None
+    correo: str | None  # el que vale (`correo_que_vale`), sea de quien sea
     duenos: tuple[Destinatario, ...]
     de_antes: tuple[Aceptacion, ...]  # de quien ya no es su dueño: siguen contando
     aceptada: int | None  # la versión más nueva que aceptó alguien por él
 
     @property
-    def correo_sin_dueno(self) -> str | None:
-        """El comprobado con el botón, si tiene varios dueños: no se sabe de cuál es."""
+    def correo_del_restaurante(self) -> str | None:
+        """El comprobado con el botón. Puede ser el del contador: no se da por de ningún dueño, ni
+        habiendo uno solo."""
         return None if any(d.correo for d in self.duenos) else self.correo
 
     def falta(self, terminos: Terminos) -> bool:
@@ -296,10 +297,7 @@ async def todos(sesion: AsyncSession) -> list[Contrato]:
                         nombre=u.nombre_display,
                         firebase_uid=u.firebase_uid,
                         aceptada=_la_mas_nueva(a for a in del_restaurante if a.usuario_id == u.id),
-                        # Comprobado con el botón no dice de cuál es: con varios, a todos se les busca.
-                        correo=correo
-                        if r.cuenta == u.id or (r.cuenta is None and len(suyos) == 1)
-                        else None,
+                        correo=correo if r.cuenta == u.id else None,
                     )
                     for u in suyos
                 ),

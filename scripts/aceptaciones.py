@@ -84,13 +84,13 @@ def _restaurante(c: Contrato, terminos: Terminos | None) -> list[str]:
         acepto = _acepto(d.aceptada, c.zona_horaria) if d.aceptada else "no ha aceptado"
         lineas += [
             f"  {_nombre(d)}: {acepto}",
-            f"    {d.correo or f'Sin correo comprobado. Búscalo en Firebase: {d.firebase_uid}'}",
+            f"    {d.correo or f'Su correo se busca en Firebase: {d.firebase_uid}'}",
         ]
     lineas += [f"  Alguien que ya no es su dueño: {_acepto(a, c.zona_horaria)}" for a in c.de_antes]
-    if c.correo_sin_dueno:
+    if c.correo_del_restaurante:
         lineas += [
-            "  Correo comprobado del restaurante, no se sabe de cuál dueño:",
-            f"    {c.correo_sin_dueno}",
+            "  Correo comprobado con el botón, que puede no ser de un dueño:",
+            f"    {c.correo_del_restaurante}",
         ]
     elif not c.duenos:
         lineas.append("  No tiene dueño: no hay a quién escribirle.")

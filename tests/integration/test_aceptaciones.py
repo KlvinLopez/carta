@@ -289,6 +289,37 @@ async def test_la_version_nueva_no_se_acepta_antes_de_su_dia(
     assert (await escena.crear(1)).status_code == 201
 
 
+@pytest.mark.ac("AC-49.17", "AC-49.21")
+async def test_con_la_siguiente_ya_anunciada_se_guarda_la_huella_de_la_que_vale(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    """Desde que se congela la 2, `terminos.md` ya es la 2; quien acepta sigue leyendo la 1."""
+    textos.publicar()
+    textos.version(2, desde=SEGUNDA)
+    assert textos.huella(1) != textos.huella(2)
+    assert (await escena.aceptar(escena.lupe)).status_code == 200
+    assert (await escena.crear()).status_code == 201
+    assert [(version, huella) for _, _, version, huella, _ in await escena.filas()] == [
+        (1, textos.huella(1))
+    ] * 2
+
+
+@pytest.mark.ac("AC-49.20")
+@pytest.mark.parametrize("valor", ["", " "])
+async def test_una_cabecera_vacia_no_es_como_no_mandarla(
+    escena: Escena, textos: TextosDePrueba, valor: str
+) -> None:
+    """Sin ella se crea y queda pendiente; vacía, alguien tocó «Acepto» y no sabemos qué leyó."""
+    textos.publicar()
+    respuesta = await escena.cliente.post(
+        RESTAURANTES,
+        json={"nombre": "El Fogón"},
+        headers={**cabecera_de(escena.lupe.firebase_uid), "X-Carta-Acepto": valor},
+    )
+    assert _codigo(respuesta) == (409, "TERMINOS_CAMBIADOS")
+    assert (await escena.cuantos(), await escena.filas()) == (1, [])
+
+
 async def test_el_tope_de_restaurantes_sigue_igual(
     escena: Escena, textos: TextosDePrueba, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -322,6 +353,35 @@ async def test_se_le_pide_a_los_dos_duenos_y_no_al_gerente_hasta_que_acepta_uno(
     for dueno in (escena.lupe, escena.beto):
         assert (await escena.ver(dueno))["terminos"] == esperado
     assert await escena.ver(escena.gerente) == del_gerente
+
+
+@pytest.mark.ac("AC-49.19")
+async def test_guardar_ajustes_contesta_tambien_como_van_los_terminos(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    """El panel se queda con esta respuesta: sin el campo, la franja se iría al guardar."""
+
+    async def guardar(quien: Usuario) -> dict[str, Any]:
+        respuesta = await escena.cliente.patch(
+            f"{RESTAURANTES}/{escena.rid}",
+            json={"direccion": "Calle de Ejemplo 1"},
+            headers=cabecera_de(quien.firebase_uid),
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        cuerpo: dict[str, Any] = respuesta.json()
+        return cuerpo
+
+    assert "terminos" not in await guardar(escena.lupe)
+    textos.publicar()
+    pide = {"falta": True, "version": 1, "aceptada": None}
+    assert (await guardar(escena.lupe))["terminos"] == pide
+    assert "terminos" not in await guardar(escena.gerente)
+    aceptada = (await escena.aceptar(escena.beto)).json()
+    assert (await guardar(escena.lupe))["terminos"] == {
+        "falta": False,
+        "version": 1,
+        "aceptada": aceptada,
+    }
 
 
 @pytest.mark.ac("AC-49.19")

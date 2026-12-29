@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -24,7 +24,7 @@ from app.db.models import (
     RolOperador,
     Usuario,
 )
-from app.services import aceptaciones, correo_comprobado
+from app.services import aceptaciones, correo_comprobado, derechos
 from app.services.aceptaciones import Terminos
 from scripts import aceptaciones as guion
 from tests.aceptaciones_pruebas import TextosDePrueba, textos_de_prueba
@@ -123,21 +123,23 @@ Hoy vale la versión 1 de los términos. 3 restaurantes no la han aceptado.
 
 «Botón» (boton), abierto. FALTA ACEPTAR
   «Nora»: no ha aceptado
+    Su correo se busca en Firebase: uid-nora
+  Correo comprobado con el botón, que puede no ser de un dueño:
     b@x.example
 
 «Cerrado» (cerrado), dado de baja por su dueño. FALTA ACEPTAR
   Sin nombre: no ha aceptado
-    Sin correo comprobado. Búscalo en Firebase: uid-sin-nombre
+    Su correo se busca en Firebase: uid-sin-nombre
 
 «La Ceiba» (la-ceiba), abierto. Aceptado
   «Doña Lupe»: aceptó la versión 1 el HOY
     lupe@x.example
   «Beto»: no ha aceptado
-    Sin correo comprobado. Búscalo en Firebase: uid-beto
+    Su correo se busca en Firebase: uid-beto
 
 «Reabierto» (reabierto), abierto. Aceptado
   «Doña Lupe»: no ha aceptado
-    Sin correo comprobado. Búscalo en Firebase: uid-lupe
+    Su correo se busca en Firebase: uid-lupe
   Alguien que ya no es su dueño: aceptó la versión 1 el HOY
 
 «Solo» (solo), cerrado por Carta. FALTA ACEPTAR
@@ -148,8 +150,9 @@ Correos comprobados (2):
 b@x.example
 lupe@x.example
 
-Cuentas cuyo correo se busca en Firebase, en Authentication (3):
+Cuentas cuyo correo se busca en Firebase, en Authentication (4):
 
+uid-nora
 uid-sin-nombre
 uid-beto
 uid-lupe
@@ -215,20 +218,74 @@ async def test_una_direccion_sin_comprobar_no_sale(
     assert "no@x.example" not in lista
 
 
-async def test_un_correo_del_boton_con_dos_duenos_no_dice_de_quien_es(sesion: AsyncSession) -> None:
-    r = await crear_restaurante(sesion, slug="dos", **comprobado("dos@x.example"))
-    for uid in ("uid-a", "uid-b"):
+@pytest.mark.parametrize("cuantos", [1, 2])
+async def test_un_correo_del_boton_no_se_da_por_de_un_dueno_ni_habiendo_uno_solo(
+    sesion: AsyncSession, cuantos: int
+) -> None:
+    """Puede ser el del contador: el aviso de 30 días o el de una falla le llegaría sólo a él."""
+    r = await crear_restaurante(sesion, slug="boton", **comprobado("contador@x.example"))
+    cuentas = ["uid-a", "uid-b"][:cuantos]
+    for uid in cuentas:
         await _dueno(sesion, r, await _persona(sesion, None, uid))
     [contrato] = await aceptaciones.todos(sesion)
-    assert contrato.correo == "dos@x.example"
-    assert [d.correo for d in contrato.duenos] == [None, None]
+    assert contrato.correo == contrato.correo_del_restaurante == "contador@x.example"
+    assert [d.correo for d in contrato.duenos] == [None] * cuantos
     lista = guion.escribir([contrato], UNA)
     assert (
-        "  Correo comprobado del restaurante, no se sabe de cuál dueño:\n    dos@x.example\n"
+        "  Correo comprobado con el botón, que puede no ser de un dueño:\n    contador@x.example\n"
         in lista
     )
-    assert "Correos comprobados (1):\n\ndos@x.example\n" in lista
-    assert "(2):\n\nuid-a\nuid-b\n" in lista
+    assert "Correos comprobados (1):\n\ncontador@x.example\n" in lista
+    assert f"({cuantos}):\n\n" + "\n".join(cuentas) + "\n" in lista
+
+
+async def test_a_quien_tiene_dos_restaurantes_se_le_escribe_una_vez(sesion: AsyncSession) -> None:
+    lupe, beto = await _persona(sesion, None, "uid-lupe"), await _persona(sesion, None, "uid-beto")
+    for slug in ("uno", "dos"):
+        r = await crear_restaurante(sesion, slug=slug, email="lupe@x.example")
+        await _dueno(sesion, r, lupe)
+        await _dueno(sesion, r, beto)
+    await correo_comprobado.comprobar_los_suyos(sesion, lupe.id, "lupe@x.example")
+    lista = guion.escribir(await aceptaciones.todos(sesion), UNA)
+    final = lista[lista.index("Correos comprobados") :]
+    assert "Correos comprobados (1):\n\nlupe@x.example\n\n" in final
+    assert "Authentication (1):\n\nuid-beto\n\n" in final
+    assert "Correo comprobado con el botón" not in lista
+
+
+@pytest.mark.ac("AC-49.21", "AC-49.22")
+@pytest.mark.parametrize(
+    ("zona", "cuando"),
+    [
+        ("America/Mexico_City", datetime(2027, 2, 9, 3, 30, tzinfo=UTC)),  # las 21:30
+        ("America/Tijuana", datetime(2027, 2, 9, 7, 30, tzinfo=UTC)),  # 23:30; en México ya es el 9
+    ],
+)
+async def test_el_dia_es_el_del_restaurante_aunque_en_utc_ya_sea_otro(
+    sesion: AsyncSession, zona: str, cuando: datetime
+) -> None:
+    """En la lista, y en lo que se le contesta a quien pidió quitar sus datos."""
+    r = await crear_restaurante(sesion, slug="de-noche", zona_horaria=zona)
+    lupe = await _persona(sesion, None, "uid-lupe")
+    await _dueno(sesion, r, lupe)
+    # La hora la pone la base aunque se mande otra: aquí, sin su disparador, y la transacción se deshace.
+    tabla = "ALTER TABLE aceptacion_terminos {} TRIGGER tr_aceptacion_terminos_inmutable"
+    await sesion.execute(text(tabla.format("DISABLE")))
+    sesion.add(
+        AceptacionTerminos(
+            restaurante_id=r.id,
+            usuario_id=lupe.id,
+            version=1,
+            huella="a" * 64,
+            aceptada_en=cuando,
+        )
+    )
+    await sesion.flush()
+    await sesion.execute(text(tabla.format("ENABLE")))
+    lista = guion.escribir(await aceptaciones.todos(sesion), UNA)
+    assert "aceptó la versión 1 el 8 de febrero de 2027\n" in lista
+    [ficha] = await derechos.buscar_dueno(sesion, uid="uid-lupe")
+    assert [t.dia for t in ficha.aceptaciones] == [date(2027, 2, 8)]
 
 
 async def test_un_nombre_no_puede_pasar_por_otro_renglon(sesion: AsyncSession) -> None:
