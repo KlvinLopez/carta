@@ -234,7 +234,7 @@ Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ign
 
 Desde una sesión de agente la suite entera no cabe en los 10 minutos de una llamada en primer plano: córrela en cuatro, `--parte 1/4` a `--parte 4/4` (juntas son todo, con sus grupos; T-4.115).
 
-**Textos legales en las pruebas (T-4.115).** El simulado del frontend lleva texto inventado, nunca una frase de `docs/legal/`: lo vigila `test_motor_textos_lector.py`, así que **un cambio sólo de pantallas puede salir rojo en la suite del servidor**. Lo que sólo se ve con los textos publicados se mira en Chromium con `TEXTOS_ENCENDIDOS` (`comun.mjs`) en el `entorno` del guion.
+**Textos legales en las pruebas (T-4.115).** El simulado del frontend lleva texto inventado, nunca una frase de `docs/legal/`: lo vigila `test_motor_textos_lector.py`, así que **un cambio sólo de pantallas puede salir rojo en la suite del servidor**. Lo que sólo se ve con los textos publicados se mira en Chromium con `TEXTOS_ENCENDIDOS` (`comun.mjs`) en el `entorno` del guion. **Antes de medir o comparar cajas de dos pantallas, espera a `document.getAnimations()`:** `.pantalla` entra creciendo (0.96 → 1), aun con movimiento reducido, y en la CI se midió a media entrada lo que aquí salía quieto.
 
 - **Con un `TEST_DATABASE_URL` de nombre nuevo, esa base se crea antes** (`create database …`): sin ella el guion falla al crear las de los grupos (T-4.118).
 - Pone `ENTORNO=pruebas`, crea **una base nueva por grupo** junto a `carta_test` (no borra ninguna) y deja las salidas en la carpeta temporal que imprime (`--carpeta` la fija). Sale con 0 sólo si todo pasó **y** lo que corrieron los grupos es lo que pytest recogió; el resumen de fallos va al final.

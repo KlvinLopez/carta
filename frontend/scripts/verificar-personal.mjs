@@ -240,6 +240,11 @@ async function hastaElPin(navegador, srv) {
   await pagina.getByRole('button', { name: 'Entrar como Marisol' }).click();
   const uno = pagina.getByRole('button', { name: '1', exact: true });
   await uno.waitFor();
+  // La pantalla entra creciendo (0.96 → 1) y las letras pueden llegar tarde: se mide ya quieta, o la tecla sale de otro tamaño.
+  await pagina.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+  });
   return { contexto, pagina, avisos, enNombres, tecla: await uno.boundingBox() };
 }
 
