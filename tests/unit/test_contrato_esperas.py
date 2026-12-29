@@ -117,7 +117,7 @@ def test_toda_operacion_dice_que_puede_pedir_que_esperes(nombre: str) -> None:
     operacion = _operaciones(app.openapi())[nombre]
     assert "503" in operacion["responses"], "no declara el 503"
     dice = _descripcion(operacion, "503")
-    assert "`SERVICIO_OCUPADO`" in dice and "`Retry-After`" in dice
+    assert "De la base, con `Retry-After`" in dice and "`SERVICIO_OCUPADO`" in dice
     # Una escritura que pierde la conexión no es un 503: no se sabe si se hizo (02 §10.4).
     assert ("`BASE_NO_DISPONIBLE`" in dice) is (nombre.split()[0] in LECTURAS)
     assert _lleva_la_envoltura(operacion, "503")
@@ -177,7 +177,12 @@ def test_ninguna_operacion_nombra_un_codigo_de_otra() -> None:
     """Antes, `errores(503)` nombraba el almacén y la importación en todas las rutas."""
     for nombre, operacion in _operaciones(app.openapi()).items():
         dice = _descripcion(operacion, "503")
-        for codigo in ("ALMACEN_NO_DISPONIBLE", "IMPORTACION_NO_DISPONIBLE"):
+        for codigo in (
+            "ALMACEN_NO_DISPONIBLE",
+            "IMPORTACION_NO_DISPONIBLE",
+            "SIN_CORREO",
+            "CORREO_NO_SALIO",
+        ):
             if codigo in dice:
                 assert codigo in PROPIOS.get(nombre, ()), (nombre, codigo)
 

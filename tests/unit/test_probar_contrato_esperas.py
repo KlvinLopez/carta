@@ -1,9 +1,12 @@
 """T-4.98: la prueba del contrato distingue un 503 que pide esperar de uno que no debía salir.
 
-Con una API de mentira y `schemathesis` de verdad, por `probar_contrato.correr`: un 503 con la
-envoltura, `Retry-After` y un código de la base se repite una vez tras esperar lo que pide; lo demás
-es rojo como antes. Lo que se juzga del conjunto (cuántos hubo y si alguna ruta sólo contestó 503)
-lo ve `revisar_las_esperas`.
+Un 503 con la envoltura, `Retry-After` y un código de la base se repite una vez tras esperar lo
+que pide; lo demás es rojo como antes. Lo que se juzga del conjunto (cuántos hubo, en qué rutas y
+si alguno quedó sin repetir) lo ve `revisar_las_esperas`.
+
+De punta a punta, con una API de mentira y `schemathesis` de verdad por `probar_contrato.correr`,
+va lo que sólo ahí se ve: que el reintento está puesto en su envío y que la orden lleva el plazo.
+Qué se repite y cuánto se espera se prueba sobre las funciones.
 """
 
 from __future__ import annotations
@@ -148,7 +151,13 @@ class Pasada(NamedTuple):
 def pasar(tmp_path: Path) -> Iterator[Callable[..., Pasada]]:
     abiertas: list[ApiDeMentira] = []
 
-    def correr(guion: Guion, *, metodos: dict[str, str] | None = None, ejemplos: int = 5) -> Pasada:
+    def correr(
+        guion: Guion,
+        *,
+        metodos: dict[str, str] | None = None,
+        ejemplos: int = 5,
+        comensales: list[pc.Comensal] | None = None,
+    ) -> Pasada:
         api = ApiDeMentira(metodos or {A: "GET", B: "GET"}, guion)
         abiertas.append(api)
         contrato = tmp_path / "openapi.json"
@@ -163,6 +172,7 @@ def pasar(tmp_path: Path) -> Iterator[Callable[..., Pasada]]:
             ejemplos=ejemplos,
             semilla=1,
             minimo=len(api.metodos),
+            comensales=comensales,
         )
         return Pasada(verde, api, contrato.with_name(pc.ARCHIVO_ESPERAS))
 
@@ -183,19 +193,18 @@ def la_primera_de_a(*contestaciones: Contestacion) -> Guion:
 
 
 def test_un_503_suelto_que_pide_esperar_se_repite_una_vez_y_queda_en_verde(
-    pasar: Callable[..., Pasada], capsys: pytest.CaptureFixture[str]
+    pasar: Callable[..., Pasada],
 ) -> None:
-    # Cuatro rutas para pasar de cien peticiones: una de cien no llega a más del 1 %.
-    rutas = {ruta: "GET" for ruta in (A, B, "/api/v1/p/c", "/api/v1/p/d")}
-    pasada = pasar(la_primera_de_a(ocupado("1")), metodos=rutas, ejemplos=150)
+    # Con comensales, como la pasada con cookie: es la que llega a los candados de la mesa.
+    pasada = pasar(
+        la_primera_de_a(ocupado("1")),
+        comensales=[pc.Comensal("carta_invitado=x", "propio", "companero")],
+    )
 
     assert pasada.verde
     assert pasada.con_503() == [[503, 200]]
     antes, despues = pasada.api.horas[A][:2]
     assert despues - antes >= 1  # esperó lo que pedía
-    assert pc.revisar_las_esperas(pasada.registro)
-    dicho = capsys.readouterr().out
-    assert "503: 1 de " in dicho and f"{OPERACION_A} ×1" in dicho
 
 
 def test_dos_seguidos_son_rojo(pasar: Callable[..., Pasada]) -> None:
@@ -203,6 +212,60 @@ def test_dos_seguidos_son_rojo(pasar: Callable[..., Pasada]) -> None:
 
     assert not pasada.verde
     assert [503, 503] in pasada.con_503()
+
+
+def test_un_500_sigue_siendo_rojo_aunque_el_contrato_lo_declare(
+    pasar: Callable[..., Pasada],
+) -> None:
+    pasada = pasar(la_primera_de_a(Contestacion(500, "BASE_NO_DISPONIBLE")))
+
+    assert not pasada.verde
+    assert [500] in [a["estados"] for a in pasada.anotado()]
+
+
+class Envio(NamedTuple):
+    """`repetir_las_esperas` sobre un envío de mentira, en este proceso."""
+
+    mandar: Callable[..., int]  # las contestaciones de una petición → el código que se ve
+    esperado: list[float]
+    registro: Path
+
+    def anotado(self) -> list[dict[str, Any]]:
+        return [json.loads(x) for x in self.registro.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def envio(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[], Envio]:
+    def montar() -> Envio:
+        esperado: list[float] = []
+        monkeypatch.setattr(pc.time, "sleep", esperado.append)
+        pendientes: list[Contestacion] = []
+        metodos: list[str] = []
+
+        def enviar(transporte: object, case: object) -> object:
+            dice = pendientes.pop(0) if pendientes else BIEN
+            cabeceras = {} if dice.retry_after is None else {"retry-after": [dice.retry_after]}
+            error = {"codigo": dice.codigo, "mensaje": "m"}
+            return SimpleNamespace(
+                status_code=dice.estado,
+                request=SimpleNamespace(method=metodos[-1]),
+                headers=cabeceras,
+                content=json.dumps({"error": error}).encode(),
+            )
+
+        registro = tmp_path / pc.ARCHIVO_ESPERAS
+        send = pc.repetir_las_esperas(enviar, registro)
+        caso = SimpleNamespace(operation=SimpleNamespace(path=A))
+
+        def mandar(*contestaciones: Contestacion, metodo: str = "GET") -> int:
+            pendientes[:] = contestaciones
+            metodos.append(metodo)
+            estado: int = send(None, caso).status_code
+            return estado
+
+        return Envio(mandar, esperado, registro)
+
+    return montar
 
 
 @pytest.mark.parametrize(
@@ -228,32 +291,28 @@ def test_dos_seguidos_son_rojo(pasar: Callable[..., Pasada]) -> None:
         "504",
     ],
 )
-def test_lo_demas_es_rojo_y_no_se_repite(
-    pasar: Callable[..., Pasada], contestacion: Contestacion
+def test_lo_demas_no_se_repite_y_se_ve_tal_cual(
+    envio: Callable[[], Envio], contestacion: Contestacion
 ) -> None:
-    pasada = pasar(la_primera_de_a(contestacion))
+    """Lo que ven las comprobaciones es ese 5xx, que `not_a_server_error` pone en rojo."""
+    uno = envio()
 
-    assert not pasada.verde
-    fallidas = [a["estados"] for a in pasada.anotado() if a["estados"] != [200]]
-    assert [contestacion.estado] in fallidas
-    assert all(len(estados) == 1 for estados in fallidas)
+    assert uno.mandar(contestacion) == contestacion.estado
+    assert uno.esperado == []
+    assert uno.anotado()[0]["estados"] == [contestacion.estado]
+    assert "not_a_server_error" in pc.COMPROBACIONES
 
 
-@pytest.mark.parametrize(
-    ("metodo", "codigo", "verde"),
-    [
-        ("POST", "SERVICIO_OCUPADO", True),
-        ("GET", "BASE_NO_DISPONIBLE", True),
-        # De una escritura que perdió la conexión no se sabe si se hizo: es un 500 (02 §10.4).
-        ("POST", "BASE_NO_DISPONIBLE", False),
-    ],
-)
-def test_que_codigos_se_repiten_segun_el_metodo(
-    pasar: Callable[..., Pasada], metodo: str, codigo: str, verde: bool
-) -> None:
-    pasada = pasar(la_primera_de_a(ocupado("0", codigo)), metodos={A: metodo, B: "GET"})
+@pytest.mark.parametrize("metodo", ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+def test_que_codigos_piden_esperar_segun_el_metodo(metodo: str) -> None:
+    """De una escritura que perdió la conexión no se sabe si se hizo: es un 500 (02 §10.4)."""
 
-    assert pasada.verde is verde
+    def pide(codigo: str) -> int | None:
+        cuerpo = json.dumps({"error": {"codigo": codigo, "mensaje": "m"}}).encode()
+        return pc.segundos_que_pide(metodo, 503, {"retry-after": ["2"]}, cuerpo)
+
+    assert pide("SERVICIO_OCUPADO") == 2
+    assert pide("BASE_NO_DISPONIBLE") == (2 if metodo in ("GET", "HEAD") else None)
 
 
 def test_el_dos_por_ciento_de_las_peticiones_es_rojo_aunque_cada_uno_pase_al_repetirlo(
@@ -285,16 +344,14 @@ def test_una_ruta_que_solo_contesta_503_es_rojo(
 
 
 def test_con_la_espera_agotada_ya_no_repite_y_es_rojo(
-    pasar: Callable[..., Pasada], capsys: pytest.CaptureFixture[str]
+    envio: Callable[[], Envio], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Lo que pide pasa del tope: ni espera ni repite."""
-    antes = time.monotonic()
-    pasada = pasar(la_primera_de_a(ocupado(str(pc.ESPERA_TOTAL_S + 1))))
+    uno = envio()
 
-    assert not pasada.verde
-    assert pasada.con_503() == [[503]]
-    assert time.monotonic() - antes < pc.ESPERA_TOTAL_S
-    assert not pc.revisar_las_esperas(pasada.registro)
+    assert uno.mandar(ocupado(str(pc.ESPERA_TOTAL_S + 1))) == 503
+    assert uno.esperado == []
+    assert not pc.revisar_las_esperas(uno.registro)
     assert "1 se quedaron sin repetir" in capsys.readouterr().err
 
 
@@ -314,45 +371,28 @@ def test_los_que_no_cupieron_en_la_espera_son_rojo_y_se_dicen(
     assert f"{OPERACION_A} ×2" in dicho and f"{OPERACION_B} ×1" in dicho
 
 
-def test_varias_esperas_seguidas_del_mismo_proceso_se_suman(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """El tope también cuenta lo que este proceso va esperando, no sólo lo que dejó otra pasada."""
-    esperado: list[float] = []
-    monkeypatch.setattr(pc.time, "sleep", esperado.append)
-    cada_una = pc.ESPERA_TOTAL_S // 2 - 5  # caben dos; la tercera no
-    enviadas = 0
+def test_varias_esperas_seguidas_del_mismo_proceso_se_suman(envio: Callable[[], Envio]) -> None:
+    """Se espera lo que se pide, hasta 60 s en total: también cuenta lo de este mismo proceso."""
+    uno = envio()
 
-    def enviar(transporte: object, case: object) -> object:
-        nonlocal enviadas
-        enviadas += 1
-        ocupada = enviadas % 2 == 1  # la primera de cada petición
-        return SimpleNamespace(
-            status_code=503 if ocupada else 200,
-            request=SimpleNamespace(method="GET"),
-            headers={"retry-after": [str(cada_una)]},
-            content=b'{"error":{"codigo":"SERVICIO_OCUPADO","mensaje":"m"}}',
-        )
+    estados = [uno.mandar(ocupado("10")) for _ in range(7)]
 
-    send = pc.repetir_las_esperas(enviar, tmp_path / pc.ARCHIVO_ESPERAS)
-    caso = SimpleNamespace(operation=SimpleNamespace(path=A))
-    estados = [send(None, caso).status_code for _ in range(3)]
-
-    assert estados == [200, 200, 503]
-    assert esperado == [cada_una, cada_una]
+    assert pc.ESPERA_TOTAL_S == 60
+    assert estados == [200] * 6 + [503]
+    assert uno.esperado == [10] * 6
 
 
 def test_el_tope_de_espera_es_de_toda_la_corrida(
-    pasar: Callable[..., Pasada], tmp_path: Path
+    envio: Callable[[], Envio], tmp_path: Path
 ) -> None:
     """Las cuatro pasadas van en procesos distintos y comparten el tope."""
     gastado = {"op": "GET /api/v1/p/otra", "estados": [503, 200], "espera": pc.ESPERA_TOTAL_S}
     (tmp_path / pc.ARCHIVO_ESPERAS).write_text(json.dumps(gastado) + "\n", encoding="utf-8")
+    uno = envio()
 
-    pasada = pasar(la_primera_de_a(ocupado("1")))
-
-    assert not pasada.verde
-    assert [503] in pasada.con_503()
+    assert uno.mandar(ocupado("1")) == 503
+    assert uno.esperado == []
+    assert uno.anotado()[-1]["sin_repetir"] is True
 
 
 def _registro(tmp_path: Path, *entradas: tuple[str, list[int]]) -> Path:
@@ -365,11 +405,16 @@ def _registro(tmp_path: Path, *entradas: tuple[str, list[int]]) -> Path:
 
 
 @pytest.mark.parametrize(("sueltos", "vale"), [(0, True), (1, True), (2, False)])
-def test_mas_del_uno_por_ciento_es_rojo(tmp_path: Path, sueltos: int, vale: bool) -> None:
+def test_mas_del_uno_por_ciento_es_rojo(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], sueltos: int, vale: bool
+) -> None:
     """1 de 100 peticiones vale; 2 de 100, no. Cada reintento cuenta como petición."""
     repetidas = [(OPERACION_A, [503, 200])] * sueltos
     bien = [(OPERACION_A, [200])] * (100 - 2 * sueltos)
     assert pc.revisar_las_esperas(_registro(tmp_path, *repetidas, *bien)) is vale
+    dicho = capsys.readouterr().out
+    assert f"503: {sueltos} de 100 peticiones" in dicho
+    assert (f"{OPERACION_A} ×{sueltos}" in dicho) is (sueltos > 0)
 
 
 def test_la_ruta_muda_es_rojo_aunque_no_llegue_al_uno_por_ciento(
@@ -387,6 +432,7 @@ def test_la_ruta_muda_es_rojo_aunque_no_llegue_al_uno_por_ciento(
         (3, 6, False),  # la mitad
         (3, 7, True),  # menos de la mitad
         (2, 2, True),  # dos no bastan
+        (2, 3, True),
         (2, 4, True),
         (8, 16, False),
     ],
@@ -407,6 +453,14 @@ def test_la_ruta_que_falla_de_entrada_es_rojo_aunque_al_repetir_conteste(
     assert (f"{OPERACION_A} ({de_entrada} de {suyas})" in dicho) is not vale
 
 
+def test_un_503_y_lo_demas_4xx_no_es_una_ruta_muda(tmp_path: Path) -> None:
+    """Contestar 404 es contestar: muda es la que no dio nada más que 503."""
+    otras = [(OPERACION_B, [200])] * 500
+    registro = _registro(tmp_path, *otras, (OPERACION_A, [503]), (OPERACION_A, [404]))
+
+    assert pc.revisar_las_esperas(registro)
+
+
 def test_el_plazo_de_cada_peticion_alcanza_para_el_503_mas_lento() -> None:
     """Esperar una conexión libre, comprobarla (muerta), abrir otra, empezar, una sentencia que no
     contesta y deshacer: antes de eso no se abandona la respuesta."""
@@ -415,22 +469,25 @@ def test_el_plazo_de_cada_peticion_alcanza_para_el_503_mas_lento() -> None:
     assert pc.PLAZO_DE_PETICION_S > peor
 
 
-def test_un_503_que_tarda_mas_de_diez_segundos_llega_y_se_repite(
+def test_la_orden_lleva_el_plazo_de_cada_peticion(
     pasar: Callable[..., Pasada],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """La base corta una sentencia a los 10 s, lo mismo que espera `schemathesis` si no se le dice
-    otra cosa: sin más plazo ese 503 es un «Network Error»."""
+    """Sin decirlo, `schemathesis` espera 10 s, lo mismo que tarda la base en cortar una sentencia,
+    y ese 503 sale como un error de red. Se prueba acortando el plazo: con 1 s, una respuesta de
+    2 s ya no llega."""
+    monkeypatch.setattr(pc, "PLAZO_DE_PETICION_S", 1)
 
     def guion(metodo: str, ruta: str, vez: int) -> Contestacion:
         if ruta == A and vez == 1:
-            time.sleep(PLAZOS.sentencia_base_s + 1)
-            return ocupado("0")
+            time.sleep(2)
         return BIEN
 
     pasada = pasar(guion)
 
-    assert pasada.verde
-    assert pasada.con_503() == [[503, 200]]
+    assert not pasada.verde
+    assert "Read timed out after 1" in capsys.readouterr().out
 
 
 def test_sin_nada_anotado_es_rojo(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -465,13 +522,16 @@ def test_main_juzga_las_esperas_de_todas_las_pasadas(
 
     registros: set[Path] = set()
     juzgados: list[Path] = []
+    orden: list[str] = []
 
     def correr(url: str, contrato: Path, titulo: str, *extra: str, **resto: object) -> bool:
         registros.add(contrato.with_name(pc.ARCHIVO_ESPERAS))
+        orden.append("pasada")
         return True
 
     def revisar(registro: Path) -> bool:
         juzgados.append(registro)
+        orden.append("juicio")
         return juicio
 
     for nombre in ("esperar_api", "exigir_direcciones", "exigir_desarrollo", "exigir_avisos"):
@@ -485,3 +545,5 @@ def test_main_juzga_las_esperas_de_todas_las_pasadas(
 
     assert pc.main() == codigo
     assert set(juzgados) == registros and len(juzgados) == 1
+    # Después de las cuatro: la de salir también puede dar 503.
+    assert orden == ["pasada"] * 4 + ["juicio"]
