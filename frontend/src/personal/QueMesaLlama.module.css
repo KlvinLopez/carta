@@ -10,11 +10,7 @@
 }
 
 .boton {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  column-gap: 0.3em;
+  display: block;
   width: 100%;
   min-height: var(--tactil);
   padding: var(--esp-3) var(--esp-4);
@@ -30,10 +26,6 @@
 }
 .boton:active {
   transform: scale(0.98);
-}
-
-.ver {
-  white-space: nowrap;
 }
 
 .soloLectores {

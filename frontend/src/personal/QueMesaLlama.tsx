@@ -228,11 +228,10 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
       {primera && (
         <div className={estilos.franja} data-franja="">
           <button type="button" className={estilos.boton} onClick={() => ir(primera)}>
-            <span>
-              {frase(primera)}
-              {otras > 0 ? ` y hay ${otras} más` : ''}
-            </span>{' '}
-            <span className={estilos.ver}>· Ver</span>
+            {/* «· Ver» va pegado a la última palabra: no queda solo en un renglón. */}
+            {frase(primera)}
+            {otras > 0 ? ` y hay ${otras} más` : ''}
+            {'\u00a0·\u00a0Ver'}
           </button>
         </div>
       )}

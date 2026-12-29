@@ -21,7 +21,7 @@ afterEach(() => {
 
 /** El botón de la franja; `null` sin franja. */
 const franja = () => document.querySelector<HTMLButtonElement>('[data-franja] button');
-const dice = () => franja()?.textContent ?? null;
+const dice = () => franja()?.textContent?.replace(/\u00a0/g, ' ') ?? null;
 const anuncio = () => screen.getByTestId('anuncio-franja').textContent;
 const titulo = (n: number) => screen.queryByRole('heading', { name: `Mesa ${n}` });
 /** Lo que se ve y lo que se toca: la franja no atiende un toque pegado a su aparición. */

@@ -23,6 +23,7 @@ import { useRestauranteActivo } from '../armazon/RestauranteActivo';
 import { NadieVaARecibir } from './NadieVaARecibir';
 import estilos from './Pedidos.module.css';
 import { crearServicioPedidos } from './servicio';
+import { useAltoDeLaBarra } from './useAltoDeLaBarra';
 
 const RUTAS: RutasPiso = { mesas: '/admin/pedidos', mesa: (id) => `/admin/pedidos/mesa/${id}` };
 
@@ -64,6 +65,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
   const sonaron = useSonidoSinMovimiento(piso, alerta, ahora, acceso === 'si');
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
+  const sobreLaBarra = useAltoDeLaBarra();
 
   if (acceso === 'no') {
     return <NoEncontrada texto="Esta sección no existe en tu panel. Vuelve al menú para seguir." destino="/admin/menu" enlace="Ir a mi panel" />;
@@ -111,7 +113,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
           {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
         </p>
       )}
-      <div className={estilos.columnas} data-con-mesa={conMesa || undefined}>
+      <div ref={sobreLaBarra} className={estilos.columnas} data-con-mesa={conMesa || undefined}>
         <div className={estilos.lista}>
           <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />
         </div>

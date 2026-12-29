@@ -55,7 +55,7 @@ describe('la franja en los pedidos en vivo del panel', () => {
     await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await avanzar(ESPERA_TRAS_MOVERSE_MS);
-    expect(franja()!.textContent).toBe('La mesa 2 llama · Ver');
+    expect(franja()!.textContent!.replace(/\u00a0/g, ' ')).toBe('La mesa 2 llama · Ver');
     fireEvent.click(franja()!);
     await screen.findByRole('heading', { name: 'Mesa 2' });
     await avanzar(100);
