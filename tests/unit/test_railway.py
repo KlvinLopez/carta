@@ -444,7 +444,11 @@ def test_las_listas_de_variables_son_explicitas() -> None:
     }
     assert railway.PUEDE_FALTAR == {"TRUSTED_TYPES": "api"}
     assert railway.VALOR_EN_RANGO == {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
-    assert railway.SOLO_LECTURA == {"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"}
+    assert railway.SOLO_LECTURA == {
+        "VITE_FIREBASE_APP_ID",
+        "CLOUDFLARE_ZONE_ID",
+        "LEGAL_PUBLICAR",
+    }
     assert railway.VARIABLES_NO_SECRETAS == {
         "ENTORNO",
         "PORT",
@@ -466,6 +470,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "RESPALDO_CLAVE_AGE",
         "RESPALDO_DIAS",
         "RAILWAY_DEPLOYMENT_DRAINING_SECONDS",
+        "LEGAL_PUBLICAR",
     }
     assert railway.DEBEN_ESTAR_SELLADAS == {
         "SECRET_KEY",
@@ -475,6 +480,9 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "SECRETO_DEL_BORDE",
         "SECRETO_DEL_BORDE_NUEVO",
         "AVISOS_LLAVE",
+        "LEGAL_NOMBRE",
+        "LEGAL_DOMICILIO",
+        "LEGAL_LUGAR",
     }
     assert not railway.DEBEN_ESTAR_SELLADAS & railway.VARIABLES_NO_SECRETAS
     assert railway.SERVICIOS_OPERABLES == ("api", "respaldo")
@@ -616,6 +624,50 @@ def test_estado_avisa_de_lo_que_no_esta_como_dice_la_guia() -> None:
 
     codigo, _ = correr(falso, "estado", "--estricto")
     assert codigo == 1
+
+
+@pytest.mark.parametrize(
+    ("variables", "linea", "avisa"),
+    [
+        ({}, "textos legales: apagados · no existe LEGAL_NOMBRE, LEGAL_DOMICILIO, LEGAL_LUGAR", False),
+        (
+            {"LEGAL_PUBLICAR": "si", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": "", "LEGAL_LUGAR": None},
+            "textos legales: encendidos · no existe LEGAL_DOMICILIO",
+            True,
+        ),
+        (
+            {"LEGAL_PUBLICAR": "si", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": None, "LEGAL_LUGAR": None},
+            "textos legales: encendidos",
+            False,
+        ),
+        (
+            {"LEGAL_PUBLICAR": "no", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": None, "LEGAL_LUGAR": None},
+            "textos legales: apagados",
+            False,
+        ),
+    ],
+)
+def test_estado_dice_como_estan_los_textos_legales_sin_ensenar_un_dato(
+    variables: dict[str, str | None], linea: str, avisa: bool
+) -> None:
+    falso = RailwayFalso()
+    falso.variables[API]["ANTHROPIC_API_KEY"] = None
+    falso.variables[API].update(variables)
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert linea in salida.splitlines()
+    assert codigo == (1 if avisa else 0)
+    assert ("no se publica ninguno" in salida) is avisa
+
+
+def test_estado_avisa_de_un_dato_legal_sin_sellar_y_no_lo_ensena() -> None:
+    falso = RailwayFalso()
+    falso.variables[API]["ANTHROPIC_API_KEY"] = None
+    falso.variables[API]["LEGAL_DOMICILIO"] = "Calle de Ejemplo 404"
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1 and "LEGAL_DOMICILIO está sin sellar" in salida
+    assert "Ejemplo 404" not in salida
+    codigo, salida = correr(falso, "variables", "api")
+    assert codigo == 0 and "LEGAL_DOMICILIO" in salida and "Ejemplo 404" not in salida
 
 
 def test_la_base_sin_disparador_no_es_un_aviso_pero_un_fallo_si() -> None:

@@ -45,6 +45,20 @@ uv run python scripts/paquete_legal.py --salida <carpeta> --datos <archivo>  # r
 
 Escribe un Word con todo y uno por documento. Cada uno empieza con la lista de lo que le falta, y los marcadores van resaltados: quien opera Carta los llena en Word, sin mandarlos por ningún chat. La segunda opción es el archivo de datos, JSON, `{"NOMBRE DEL RESPONSABLE": "…"}`. El script se niega si el archivo o la salida están dentro del repositorio.
 
+## Congelar una versión
+
+`docs/legal/<texto>.md` es la copia de trabajo. Carta publica sólo lo congelado en `versiones/<texto>/<n>.md`, anotado en `versiones/indice.json`. Se congela cuando legal ya lo revisó:
+
+```bash
+uv run python scripts/congelar_texto.py --texto terminos --desde AAAA-MM-DD --motivo primera
+```
+
+- `--desde` es el primer día que vale, en la hora del centro de México. Desde la versión 2 se pide `--que-cambia "…"` y `--motivo cambio`, `proveedor` o `uso_nuevo`.
+- Los términos, y un cambio de proveedor, van con 30 días o más desde `--anunciada-el` (hoy). Sólo un proveedor puede ser `--urgente "<por qué>"`. `--pide-aceptar` es sólo de los términos.
+- **Una versión congelada no cambia:** una prueba compara su huella. Antes de su primer despliegue a producción sí se puede mover su `desde`.
+- **En producción, o todos los textos tienen una versión en vigor o no se publica ninguno.** Un texto nuevo se congela en el mismo PR que lo agrega a `TEXTOS` (`app/core/versiones_legales.py`).
+- Los textos entran a la imagen uno por uno: un archivo nuevo se agrega al `Dockerfile` y a `.dockerignore`.
+
 ## Antes de publicar
 
 Lo que un texto dice y Carta todavía no hace, o hace distinto.

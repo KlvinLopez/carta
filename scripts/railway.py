@@ -105,7 +105,9 @@ VALOR_FIJO: dict[str, str] = {
 }
 VALOR_EN_RANGO: dict[str, range] = {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
 # Se muestran pero no se cambian desde aquí (su valor no está en la guía).
-SOLO_LECTURA = frozenset({"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"})
+SOLO_LECTURA = frozenset({"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID", "LEGAL_PUBLICAR"})
+# Los tres datos de quien opera Carta (ADR-027): van sellados y de ellos sólo se mira si existen.
+DATOS_LEGALES = ("LEGAL_NOMBRE", "LEGAL_DOMICILIO", "LEGAL_LUGAR")
 # Lo único cuyo valor se enseña. Quedan fuera a propósito `VITE_FIREBASE_API_KEY` (pública, pero
 # con forma de llave: no hace falta en ningún chat), `R2_ENDPOINT` (lleva el id de la cuenta) y
 # `R2_ACCESS_KEY_ID`. Una variable nueva que no sea secreta se añade aquí en un PR.
@@ -132,6 +134,7 @@ DEBEN_ESTAR_SELLADAS = frozenset(
         "SECRETO_DEL_BORDE",
         "SECRETO_DEL_BORDE_NUEVO",
         "AVISOS_LLAVE",
+        *DATOS_LEGALES,
     }
 )
 # Secretos que un servicio debe tener (sellados): `estado` comprueba **sólo que existen**, sin
@@ -609,6 +612,13 @@ class Railway:
             *(n for n in opcionales if en_claro.get(n, VALOR_FIJO[n]) != VALOR_FIJO[n]),
         ]
 
+    def textos_legales(self, servicio: Servicio) -> tuple[bool, list[str]]:
+        """`(encendidos, datos que no existen)` en `api`. De los datos sólo mira el nombre."""
+        en_claro = self._variables_en_claro(servicio)
+        encendidos = (en_claro.get("LEGAL_PUBLICAR") or "").strip() == "si"
+        faltan = [n for n in DATOS_LEGALES if n not in en_claro or en_claro[n] == ""]
+        return encendidos, faltan
+
     def secretos_que_faltan(self, servicio: Servicio) -> list[str]:
         """Las de `SECRETOS_OBLIGATORIOS` de este servicio que no existen. Sólo mira el nombre
         (una sellada llega con valor nulo y existe); el valor ni se guarda ni se muestra."""
@@ -1069,6 +1079,17 @@ def orden_estado(railway: Railway, args: argparse.Namespace, salida: Callable[[s
     faltan = {s.nombre: railway.secretos_que_faltan(s) for s in servicios}
     a_medias = {s.nombre: railway.rotaciones_a_medias(s) for s in servicios}
     lista = avisos(servicios, sin_sellar, fuera, faltan, a_medias)
+    for servicio in servicios:
+        if servicio.nombre != "api":
+            continue
+        encendidos, sin_datos = railway.textos_legales(servicio)
+        detalle = f" · no existe {', '.join(sin_datos)}" if sin_datos else ""
+        salida(f"textos legales: {'encendidos' if encendidos else 'apagados'}{detalle}")
+        if encendidos and sin_datos:
+            lista.append(
+                f"api: textos legales encendidos sin {', '.join(sin_datos)}: no se publica "
+                "ninguno (deploy/railway/README.md, §M)"
+            )
     if not lista:
         salida("Sin avisos.")
         return 0

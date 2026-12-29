@@ -663,3 +663,26 @@ Al terminar cierra la ventana de la terminal: la variable no queda guardada en n
 - **«Carta (…): no puedo comprobar los respaldos»** (`RespaldosSinMirar`): 3 horas seguidas sin poder leer la lista. **No quiere decir que falten**: míralo en Cloudflare → R2. El log de **api** dice `respaldos: no se pudo mirar la lista (<tipo>)`: `NoSuchBucket`, el nombre del bucket privado está mal escrito; `ClientError`, R2 rechazó la petición (revisa las variables `R2_*` de **api** y su token) o R2 está fallando (míralo en [su página de estado](https://www.cloudflarestatus.com)); `EndpointConnectionError` o `ConnectTimeoutError`, no se llega a R2; `TimeoutError`, R2 tarda demasiado. Si de la avería sólo llegaste a recibir este correo, el de cierre dice «ya puedo comprobar los respaldos».
 
 Si la API se reinicia o despliega con la avería puesta, el aviso sale otra vez; y si se arregló justo antes del reinicio, no llega el de cierre. Con la base caída no se mira nada: de eso avisan `/ready` y el vigía de fuera.
+
+---
+
+## M. Los textos legales (T-4.112, ADR-027)
+
+**Para Calvin. Hoy están apagados y no hay que hacer nada.** Se encienden cuando legal haya revisado los textos y sus primeras versiones estén congeladas en `docs/legal/versiones/` ([`docs/legal/LEEME.md`](../../docs/legal/LEEME.md)).
+
+Cuatro variables del servicio `api`, en `staging` primero y después en `produccion`. **Las crea Calvin en el panel.** Los tres datos son tuyos y quedan públicos al encender: escríbelos sólo ahí, nunca en el repositorio ni en un chat, y **séllalos** (paso 5 de la sección C).
+
+| Variable | Qué es | ¿Se sella? |
+|---|---|---|
+| `LEGAL_NOMBRE` | Tu nombre completo, como responsable de los datos | **Sí** |
+| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas. Hasta 300 letras | **Sí** |
+| `LEGAL_LUGAR` | La ciudad y el estado de los juzgados que nombran los términos | **Sí** |
+| `LEGAL_PUBLICAR` | `si` enciende los textos. Cualquier otro valor, o sin la variable, los deja apagados | No |
+
+Para apagarlos, borra `LEGAL_PUBLICAR` o ponle `no`, y **Deploy**.
+
+**Si los enciendes y falta algo, Carta sigue funcionando y no publica ninguno.** El log de **api** dice al arrancar qué falta, por su nombre: `textos legales: sin publicar; falta LEGAL_DOMICILIO`. `uv run python scripts/railway.py estado` (desde una sesión) dice si están encendidos y qué variable no existe, sin leer ningún valor. Para ver el resultado: `https://staging.carta.cooking/api/v1/p/textos` contesta `"publicados": true`.
+
+En `staging` se admite un texto sin versión congelada y sale marcado «en revisión». En `produccion`, no.
+
+**Un despliegue a producción puede detenerse por los textos** («Plazos de los textos legales» en rojo, antes de subir nada): un cambio de los términos, o de un proveedor que no es urgente, lleva menos de 30 días avisado, contando desde el primer despliegue a producción que lo llevó. El mensaje dice cuál; una sesión mueve su fecha en `docs/legal/versiones/indice.json` y se vuelve a desplegar.
