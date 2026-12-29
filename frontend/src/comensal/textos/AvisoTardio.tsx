@@ -12,7 +12,7 @@ import type { TextosPublicados } from './textosDelComensal';
 /** El aviso corto empieza por su título (lo ata `tests/unit/test_textos_del_comensal.py`): no se escribe otro aquí. */
 const titulo = (textos: TextosPublicados): TrozoTexto[] => {
   const primero = textos.aviso[0]!;
-  return primero.tipo === 'parrafo' || primero.tipo === 'titulo' ? primero.trozos : [];
+  return 'trozos' in primero ? primero.trozos : [];
 };
 
 /**

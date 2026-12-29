@@ -80,6 +80,17 @@
 [data-teclado] .ayuda {
   order: -1;
 }
+/* Con los textos publicados caben también los renglones (AC-49.9): ceden los espacios y «Ese código no es» sube encima de las
+   casillas, donde iba el título. Se mide en el paso t de `verificar-pwa.mjs`. */
+[data-teclado] .conRenglones {
+  gap: var(--esp-2);
+}
+[data-teclado] .conRenglones .error {
+  order: -1;
+}
+[data-teclado='bajo'] .conRenglones .casilla {
+  min-height: 56px;
+}
 
 /* Las cifras y el QR de «Agregar a alguien»: grandes, sólo en pantalla mientras la hoja está abierta. */
 .llave {

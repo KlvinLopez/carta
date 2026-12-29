@@ -4,6 +4,7 @@ import { Boton, HojaInferior } from '../../compartido/componentes';
 import type { Analitica } from '../analitica/cola';
 import type { ResultadoUnirse } from '../entrada/useEntrada';
 import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
+import { useEstadoTextos } from '../textos/textosDelComensal';
 import { CasillasCifras } from './CasillasCifras';
 import { CIFRAS_DE_LA_LLAVE } from './cifras';
 import estilos from './Llave.module.css';
@@ -43,6 +44,13 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, sinCif
   const [enCurso, setEnCurso] = useState(false);
   const yaEnviando = useRef(false);
   const alTocar = useAlUnirse(abierta);
+  const conRenglones = useEstadoTextos().publicados !== null;
+  const caja = useRef<HTMLDivElement>(null);
+  // Llegan con el teclado abierto y empujan el botón: como si se volviera al campo, `compartido/teclado.ts` vuelve a medir.
+  useEffect(() => {
+    const campo = document.activeElement;
+    if (conRenglones && campo && caja.current?.contains(campo)) campo.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  }, [conRenglones]);
   useEffect(() => {
     if (!abierta) {
       setCifras('');
@@ -71,7 +79,7 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, sinCif
 
   return (
     <HojaInferior abierta={abierta} onCerrar={() => !enCurso && onCerrar()} titulo={numeroMesa !== null ? `Unirme a la mesa ${numeroMesa}` : 'Unirme a la mesa'} etiquetaCerrar="Cerrar">
-      <div className={estilos.hoja}>
+      <div ref={caja} className={conRenglones ? `${estilos.hoja} ${estilos.conRenglones}` : estilos.hoja}>
         {aviso && (
           <p className={estilos.aviso} role="status">
             {aviso}
@@ -85,7 +93,7 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, sinCif
           </>
         )}
         {problema && (
-          <p className={estilos.error} role="alert">
+          <p className={estilos.error} role="alert" data-junto-al-campo={conRenglones ? '' : undefined}>
             {problema}
           </p>
         )}

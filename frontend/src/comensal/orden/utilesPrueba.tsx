@@ -13,6 +13,7 @@ import type { Analitica } from '../analitica/cola';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { PaseInicial } from '../entrada/useEntrada';
 import { SesionMesa } from '../SesionMesa';
+import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import type { AlmacenCierre } from '../cuenta/almacenCierre';
 import { crearAlmacenOrden } from './almacenOrden';
@@ -72,6 +73,8 @@ export async function montarMesa(
     pase?: PaseInicial;
     /** Lo que `/m/llave` dejó sin subir (nombres): se dice una vez. */
     noSubieron?: string[];
+    /** Los textos legales; por omisión, sin publicar (`pruebas/setup.ts`). */
+    textos?: TextosDelComensal;
     /** El estado con que se llega a la ruta (lo que deja `navigate`). */
     alNavegar?: unknown;
     /** Los mismos servidores de una pantalla anterior (una recarga): `cuenta` ya trae su cableado. */
@@ -106,6 +109,7 @@ export async function montarMesa(
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const vista = render(
     <MemoryRouter initialEntries={[opciones.alNavegar === undefined ? ruta : { pathname: ruta, state: opciones.alNavegar }]}>
+      <ContextoTextos.Provider value={opciones.textos ?? textosDelComensal}>
       <Routes>
         <Route
           path="/m/:codigo/*"
@@ -130,6 +134,7 @@ export async function montarMesa(
           }
         />
       </Routes>
+      </ContextoTextos.Provider>
     </MemoryRouter>,
   );
   if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });

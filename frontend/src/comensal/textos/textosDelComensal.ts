@@ -97,7 +97,10 @@ export function crearTextosDelComensal({ pedir: falso, almacen = crearAlmacenAvi
 
   function recibir(r: RespuestaTextos) {
     if (!r.publicados) return poner(SIN_PUBLICAR);
-    const { version, bloques } = r.aviso!;
+    const { version } = r.aviso!;
+    // El título del archivo («Aviso corto para quien come») es para quien lo edita, no para quien come.
+    const [primero, ...resto] = r.aviso!.bloques;
+    const bloques = primero?.tipo === 'titulo' && primero.nivel === 1 ? resto : r.aviso!.bloques;
     poner({
       publicados: { enRevision: r.en_revision, version, aviso: bloques, alUnirse: r.al_unirse!, bajoLaNota: r.bajo_la_nota! },
       aviso: almacen.leer() === version ? { estado: 'ensenado', version } : { estado: 'por_ensenar' },
@@ -106,7 +109,7 @@ export function crearTextosDelComensal({ pedir: falso, almacen = crearAlmacenAvi
 
   function arrancar(pedir: PedirTextos) {
     sondeo = iniciarSondeo({
-      cada: REINTENTO_SOLO_MS,
+      cada: REINTENTO_SOLO_MS / 2, // el primer fallo ya la dobla: a los 8 s, 16, 32… hasta 60
       retrocesoMax: REINTENTO_SOLO_MAX_MS,
       azar: AZAR_DEL_REINTENTO_SOLO,
       retryAfterComoMinimo: true,

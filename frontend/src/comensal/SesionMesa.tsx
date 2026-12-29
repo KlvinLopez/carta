@@ -565,7 +565,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     )}
     {vista.fase === 'lista' && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
-        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoPospuesto && !otroAvisoArriba && (
+        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoPospuesto && !otroAvisoArriba && !ordenAbierta && !cuentaAbierta && (
           <TarjetaAvisoTardio textos={publicados} onLeer={leerElAviso} onAhoraNo={() => setAvisoPospuesto(true)} />
         )}
       </AvisosDeLaMesa>

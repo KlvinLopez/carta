@@ -12,7 +12,7 @@ export function esTextosComensal(v: unknown): v is RespuestaTextos {
   if (!esObjetoJson(v) || typeof v.publicados !== 'boolean') return false;
   if (!v.publicados) return true;
   const { aviso } = v;
-  return esObjetoJson(aviso) && Number.isInteger(aviso.version) && Array.isArray(aviso.bloques) && aviso.bloques.length > 0 && esTrozos(v.al_unirse) && esTrozos(v.bajo_la_nota);
+  return esObjetoJson(aviso) && Number.isInteger(aviso.version) && Array.isArray(aviso.bloques) && aviso.bloques.some((b) => esObjetoJson(b) && b.tipo !== 'titulo') && esTrozos(v.al_unirse) && esTrozos(v.bajo_la_nota);
 }
 
 /** `GET /p/textos`: pública, sin nada de quien la pide. */
