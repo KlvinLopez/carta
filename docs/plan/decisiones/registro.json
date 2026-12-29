@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, una franja le dirá al mesero qué mesa llama (B56), el pedido nuevo irá arriba de las personas (B57) y los otros cuatro visitantes simulados ya corren (B58). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
+  "actualizado_texto": "29 de diciembre de 2026: hay dos preguntas nuevas, y ninguna detiene la v0.3.0. Salen de los otros cuatro visitantes simulados, que ya corrieron: qué ve quien ya pidió y cómo paga (B59), y dos textos de la app del mesero (B60). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
   "edicion": "2026-12-29-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -338,9 +338,200 @@
     },
     {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"},
     {"tarjeta": "B56", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "piso.resaltadas.has(l.id)"},
-    {"tarjeta": "B57", "archivo": "frontend/src/personal/DetalleMesa.tsx", "contiene": "aria-label=\"Comensales\""}
+    {"tarjeta": "B57", "archivo": "frontend/src/personal/DetalleMesa.tsx", "contiene": "aria-label=\"Comensales\""},
+    {
+      "tarjeta": "B59",
+      "archivo": "frontend/src/comensal/orden/HojaOrden.tsx",
+      "contiene": "{estado.listos} de {estado.total_miembros} listos"
+    },
+    {
+      "tarjeta": "B60",
+      "archivo": "frontend/src/personal/Mesas.tsx",
+      "contiene": "`Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}`"
+    }
   ],
   "tarjetas": [
+    {
+      "id": "B59", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Lo que ve quien ya pidió, y cómo paga",
+      "titulo": "Quien ya pidió deja de ver qué pidió, y al cerrar su cuenta nada le dice cómo pagar. ¿Lo cambiamos?",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
+      "escena": {
+        "titulo": "Ana come sola en la mesa 5",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pide un guacamole de $145 y confirma."},
+          {
+            "a": "carta",
+            "como": "Su teléfono",
+            "t": "Dice «0 de 1 listos» y «Ronda 1: Enviada al mesero». Ya no dice guacamole ni cuánto es.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Come y cierra su cuenta. Lee «Cerraste tu cuenta.» y no sabe si esperar, ir a la caja o tocar «Ya pagué»."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "«Mi orden», con el pedido ya enviado",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Hoy",
+              "nota": "El contador ya no quiere decir nada",
+              "tarjetas": [{"t": "0 de 1 listos", "color": "rojo"}, {"t": "Ronda 1", "d": "Enviada al mesero"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Con el cambio",
+              "nota": "Sólo lo suyo, no lo de los demás",
+              "tarjetas": [
+                {"t": "Ronda 1", "d": "Enviada al mesero"},
+                {"t": "1 × Guacamole de la casa", "d": "$145.00", "color": "verde"}
+              ]
+            }
+          ]
+        },
+        {
+          "tipo": "telefonos",
+          "titulo": "«Mi cuenta», recién cerrada",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Hoy",
+              "nota": "No dice quién cobra",
+              "tarjetas": [{"t": "Cerraste tu cuenta."}, {"t": "Total", "d": "$159.50"}],
+              "botones": [{"t": "Ya pagué", "primario": true}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Con el cambio",
+              "nota": "Un renglón más",
+              "tarjetas": [
+                {"t": "Cerraste tu cuenta."},
+                {"t": "Enséñale esta pantalla a tu mesero para pagar.", "color": "verde"},
+                {"t": "Total", "d": "$159.50"}
+              ],
+              "botones": [{"t": "Ya pagué", "primario": true}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Los dos comensales simulados se confundieron en los mismos sitios, cada uno por su lado, y los dos llamaron al mesero para saber cómo pagar. Otra sesión lo repitió a mano: sale igual con una y con dos personas.",
+        "El contador vuelve a 0 en cuanto sale el pedido. En B1 lo dejaste sólo mientras piden: se arregló en la app del mesero y faltó el teléfono de quien come.",
+        "Lo que pidió cada quien sólo se vuelve a ver en «Cerrar mi cuenta». El prototipo tampoco lo enseña antes: esa parte es nueva y es la más grande de las tres."
+      ],
+      "opciones": [
+        {
+          "t": "Sí a las tres",
+          "rec": true,
+          "efectos": [
+            "El contador sale sólo mientras piden.",
+            "Debajo de cada ronda, lo que pidió esa persona y cuánto es.",
+            "Al cerrar la cuenta: «Enséñale esta pantalla a tu mesero para pagar.»"
+          ]
+        },
+        {
+          "t": "Sólo el contador y la frase",
+          "efectos": ["Son dos cambios chicos.", "Lo que pidió se sigue viendo sólo en «Cerrar mi cuenta»."]
+        },
+        {"t": "Como hoy", "efectos": ["Quien dude, llama al mesero."]},
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/research/2026-12-29-visitante-comensal-74-anos.md (rama agente/T-4.68-visitantes, 29 de diciembre de 2026); docs/research/2026-12-29-visitante-comensal-con-prisa.md (rama agente/T-4.68-visitantes, 29 de diciembre de 2026); frontend/src/comensal/orden/HojaOrden.tsx (SesionGrupal y EstadoRonda); frontend/src/comensal/cuenta/HojaCuenta.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-37.10); prototipo/js/comensal-*.jsx"
+    },
+    {
+      "id": "B60", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Dos textos de la app del mesero",
+      "titulo": "¿Un renglón que diga cuándo tocar «Servida», y quitamos «Entraron 1 de 4» de la lista de mesas?",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
+      "escena": {
+        "titulo": "Marisol, capitana, en su primer día",
+        "pasos": [
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Atiende el pedido de la mesa 5. Su pantalla dice «En cocina» y abajo hay un botón: «Servida»."
+          },
+          {
+            "a": "carta",
+            "como": "La pantalla",
+            "t": "No dice si le avisará cuando la comida esté, ni quién toca ese botón.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "dueno",
+            "como": "La dueña, en su lista de mesas",
+            "t": "Lee «2 comensales» y, al lado, «Entraron 1 de 4». No sabe cuántos hay sentados."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El pedido, ya en cocina",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Hoy",
+              "nota": "Parece un estado, no algo que se toca",
+              "tarjetas": [{"t": "Comanda 1", "d": "En cocina", "color": "amarillo"}],
+              "botones": [{"t": "Servida"}]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Con el cambio",
+              "nota": "Dice cuándo y quién",
+              "tarjetas": [
+                {"t": "Comanda 1", "d": "En cocina", "color": "amarillo"},
+                {"t": "Tócalo cuando la lleves a la mesa.", "color": "verde"}
+              ],
+              "botones": [{"t": "Servida"}]
+            }
+          ]
+        },
+        {
+          "tipo": "telefonos",
+          "titulo": "La mesa 3 en la lista",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Hoy",
+              "nota": "Parece que faltan tres",
+              "tarjetas": [{"t": "Mesa 3", "d": "2 comensales · Entraron 1 de 4", "color": "rojo"}]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Con el cambio",
+              "nota": "El otro dato se queda junto al código",
+              "tarjetas": [{"t": "Mesa 3", "d": "2 comensales", "color": "verde"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Carta no tiene pantalla de cocina, así que nadie avisa cuando la comida está. «Servida» lo toca quien la lleva a la mesa. Al primer mesero simulado le pasó lo mismo: van dos de dos.",
+        "«Entraron 1 de 4» cuenta a quienes usaron el último código que dio el mesero, y dura los 3 minutos del código. Sirve en la pantalla del código, y ahí se queda.",
+        "Vale también para los pedidos en vivo de tu panel, que usan las mismas pantallas."
+      ],
+      "opciones": [
+        {"t": "Sí a las dos", "rec": true, "efectos": ["Un renglón bajo «Servida» y un dato menos en la lista."]},
+        {
+          "t": "Sólo el renglón de «Servida»",
+          "efectos": ["La lista sigue diciendo cuántos entraron con el último código."]
+        },
+        {
+          "t": "Esperar al primer restaurante",
+          "efectos": ["Se le pregunta a un mesero de verdad, junto con el nombre «Comanda lista»."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/research/2026-12-29-visitante-capitana-primer-dia.md (rama agente/T-4.68-visitantes, 29 de diciembre de 2026); docs/research/2026-12-29-visitante-duena-sin-tecnologia.md (rama agente/T-4.68-visitantes, 29 de diciembre de 2026); frontend/src/personal/DetalleMesa.tsx; frontend/src/personal/Mesas.tsx (llave_en_curso); docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.4)"
+    },
     {
       "id": "B56", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Una franja que diga qué mesa llama",
@@ -471,8 +662,8 @@
     {
       "id": "B58", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Los otros cuatro visitantes simulados",
-      "titulo": "Los otros cuatro visitantes simulados corren ya",
-      "cuando": "Ahora; no detiene la v0.3.0",
+      "titulo": "Los otros cuatro visitantes simulados ya corrieron",
+      "cuando": "Hecho el 29 de diciembre; falta guardar los informes",
       "escena": {
         "titulo": "Qué hizo el primero, el mesero distraído",
         "pasos": [
@@ -511,9 +702,9 @@
       ],
       "fuente": "docs/research/2026-12-28-visitante-mesero-distraido.md (rama de T-4.68, 28 de diciembre de 2026), «Consumo» y «Lo que costarían los otros cuatro»; docs/specs/008-usuarios-simulados/spec.md (AC-46.6)",
       "tu_respuesta": "Sí, los cuatro.",
-      "decision": "Corren uno por uno, contra una copia de prueba. El siguiente confirma que sólo ven la pantalla y, si algo queda sin comprobar, ahí se detiene. De lo que encuentren sólo te llega lo que se pueda repetir a mano, junto con lo que gastaron de tu plan.",
+      "decision": "Corrieron los cuatro, uno por uno, contra una copia de prueba, y los cuatro lograron lo que querían. Gastaron 0.47 dólares, calculados a precio de lista, frente a los 0.77 a 1.02 que te dije; una primera corrida de la dueña se cortó sola y gastó 0.06 más. De ahí salen las preguntas B59 y B60, y dos arreglos que no necesitan tu decisión: «Turno» no hace nada con una mesa abierta, y con la letra grande parte del texto de la cuenta se queda chico.",
       "quien": "La segunda maestra, con T-4.68.",
-      "tu_parte": "Nada por ahora. Si algo de lo que encuentren pide una decisión tuya, te llega como pregunta aquí."
+      "tu_parte": "Nada aquí. Contestar B59 y B60."
     },
     {
       "id": "B48", "seccion": "por_hacer", "grupo": "datos",
@@ -1982,7 +2173,7 @@
       "tu_respuesta": "Sí a las dos.",
       "decision": "Antes del primer restaurante corren las dos. Una noche entera con dieciséis navegadores a la vez, y después también antes de cada versión. Y cinco agentes con personaje, sin guion: corre uno, te digo cuánto gastó de tu plan de Claude y los otros cuatro esperan tu sí.",
       "quien": "La maestra, con T-4.67 y T-4.68. Van después de mudar el panel, porque usan los mismos guiones.",
-      "tu_parte": "Nada. Con tu sí en B58 corren los otros cuatro.",
+      "tu_parte": "Nada. Los cinco visitantes ya corrieron (B58).",
       "cuando": "Antes del primer restaurante",
       "escena": {
         "titulo": "Un viernes a las 21:00, sin clientes de verdad",
