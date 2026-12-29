@@ -658,6 +658,100 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
   });
 });
 
+describe('la cuenta que cerró el personal y todavía no se lee no se enseña como abierta (T-4.131)', () => {
+  const hojaDeCuenta = () => screen.getByRole('dialog', { name: /cuenta/i });
+  const enLaCuenta = () => within(hojaDeCuenta());
+  const boton = () => enLaCuenta().queryByRole('button', { name: 'Cerrar mi cuenta' });
+  /** Sale una ronda, la persona no abre nada (la cuenta queda leída «pidiendo»), el personal la cierra y ella toca «Mi cuenta». */
+  async function cierreSinLeer(antesDeCerrar: (mesa: Awaited<ReturnType<typeof montarMesa>>) => void) {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(1);
+    antesDeCerrar(mesa);
+    await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
+    await avanzar(0);
+    await mesa.u.click(screen.getByRole('button', { name: /^Mi cuenta/ }));
+    await avanzar(0);
+    return mesa;
+  }
+
+  // @ac AC-29.5
+  it('con la lectura en camino se dice que carga: ni el botón de cerrar ni la propina', async () => {
+    let soltar = () => {};
+    await cierreSinLeer((mesa) => (soltar = mesa.cuenta.retener('obtener')));
+    expect(hojaDeCuenta()).toHaveAccessibleName('Mi cuenta');
+    expect(enLaCuenta().getByText('Cargando tu cuenta…')).toBeInTheDocument();
+    expect(boton()).toBeNull();
+    expect(enLaCuenta().queryByText('¿Dejas propina?')).toBeNull();
+    await act(async () => soltar());
+    await avanzar(0);
+    expect(enLaCuenta().getAllByText('Marisol cerró tu cuenta.')).toHaveLength(1);
+    expect(boton()).toBeNull();
+  });
+
+  // @ac AC-29.5
+  it('con la lectura fallando no dice que la cuenta sigue como estaba', async () => {
+    await cierreSinLeer((mesa) => mesa.cuenta.fallarUnaVez('obtener', errorSimulado(0, 'SIN_RED', 'Sin red.')));
+    expect(enLaCuenta().getByRole('alert')).toHaveTextContent(/^Sin conexión\. Revisa tu red e inténtalo otra vez\.$/);
+    expect(boton()).toBeNull();
+    await avanzar(5_000);
+    expect(enLaCuenta().getAllByText('Marisol cerró tu cuenta.')).toHaveLength(1);
+    expect(enLaCuenta().queryByRole('alert')).toBeNull();
+  });
+
+  /** «Cerrar mi cuenta» propio, con el aviso de la mesa antes que la respuesta y la lectura que nace de él retenida. */
+  async function cierroYElAvisoLlegaAntes(preparar: (mesa: Awaited<ReturnType<typeof montarMesa>>) => void = () => {}) {
+    const mesa = await conRondas([GUACAMOLE]);
+    await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await avanzar(1_000);
+    preparar(mesa);
+    const soltarRespuesta = mesa.cuenta.retenerRespuesta('cerrar');
+    const soltarLectura = mesa.cuenta.retener('obtener');
+    const elBoton = boton()!;
+    await mesa.u.click(elBoton);
+    await avanzar(0);
+    return { mesa, elBoton, soltarRespuesta, soltarLectura };
+  }
+  const botonIntacto = (elBoton: HTMLElement) => {
+    expect(elBoton).toBeInTheDocument();
+    expect(elBoton).toHaveFocus();
+    expect(enLaCuenta().queryByText('Cargando tu cuenta…')).toBeNull();
+  };
+
+  // @ac AC-29.5
+  it.each(['primero la respuesta', 'primero la lectura'])('mi propio cierre no desmonta el botón ni suelta el foco: %s', async (orden) => {
+    const { elBoton, soltarRespuesta, soltarLectura } = await cierroYElAvisoLlegaAntes();
+    expect(screen.getByRole('button', { name: /^Mi cuenta/, hidden: true })).toBeInTheDocument(); // el aviso ya llegó
+    botonIntacto(elBoton);
+    const pasos = orden === 'primero la respuesta' ? [soltarRespuesta, soltarLectura] : [soltarLectura, soltarRespuesta];
+    for (const soltar of pasos) {
+      await act(async () => soltar());
+      await avanzar(0);
+      expect(enLaCuenta().getAllByText('Cerraste tu cuenta.')).toHaveLength(1);
+    }
+  });
+
+  // @ac AC-29.5
+  it('mientras va mi cierre, la barra no dice el total de antes', async () => {
+    const { mesa } = await cierroYElAvisoLlegaAntes();
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await avanzar(0);
+    expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta$/);
+  });
+
+  // @ac AC-29.5
+  it('si la respuesta de mi cierre se pierde y la lectura del aviso llega después, se vuelve a leer', async () => {
+    const { soltarRespuesta, soltarLectura } = await cierroYElAvisoLlegaAntes((mesa) => mesa.cuenta.perderRespuesta('cerrar'));
+    await act(async () => soltarRespuesta());
+    await avanzar(0);
+    await act(async () => soltarLectura());
+    await avanzar(0);
+    expect(enLaCuenta().getAllByText('Cerraste tu cuenta.')).toHaveLength(1);
+  });
+});
+
 describe('la cuenta se pide una vez por lo que la cambia (AC-12.7)', () => {
   // @ac AC-12.7
   it('con «Mi orden» a la vista, el cierre del personal la pide una sola vez', async () => {

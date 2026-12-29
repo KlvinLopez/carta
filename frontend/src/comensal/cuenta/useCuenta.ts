@@ -94,6 +94,8 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   const enCurso = useRef(false);
   /** Lo mismo que `enCurso`, para pintarlo: un botón que paga se ve ocupado en vez de no responder. */
   const [ocupado, setOcupado] = useState(false);
+  /** Va en camino el «Cerrar mi cuenta» de esta persona. */
+  const [cerrando, setCerrando] = useState(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
   const secuencia = useRef(0);
   /** Sube en cada reapertura: la respuesta de una acción que salió antes ya no dice cómo está la cuenta. */
@@ -105,6 +107,8 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   alSalirRef.current = alSalirDeLaMesa;
   const yo = estado?.yo ?? null;
   const miCuenta = estadoDeMiCuenta(estado);
+  const miCuentaRef = useRef(miCuenta);
+  miCuentaRef.current = miCuenta;
   const leer = activa || miCuenta !== 'pidiendo';
   const rondasALaVista = ordenALaVista && (estado?.comandas?.length ?? 0) > 0;
   // Lo respondido a la persona vale mientras la cuenta sea la de `vista`: con otra a la vista, «sigue como estaba» sería
@@ -240,7 +244,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
 
   /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
   const accion = useCallback(
-    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false): Promise<ResultadoCuenta> => {
+    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false, cierra = false): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
       setOcupado(true);
@@ -249,8 +253,11 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
       if (!sola) setAviso(null);
       const epoca = reaperturas.current;
       const alTocar = firmaRef.current;
+      if (cierra) setCerrando(true);
+      let contestada = false;
       try {
         const nueva = await llamar();
+        contestada = true;
         // Reabierta mientras iba: la respuesta es de antes y no se pinta.
         if (vivo.current && epoca === reaperturas.current) setCuenta(nueva);
         // El ETag guardado era de la cuenta anterior: la siguiente lectura la trae completa.
@@ -270,9 +277,12 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
       } finally {
         secuencia.current += 1;
         enCurso.current = false;
-        if (vivo.current) setOcupado(false);
-        // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse.
-        if (epoca !== reaperturas.current) void refrescar();
+        if (vivo.current) {
+          setOcupado(false);
+          if (cierra) setCerrando(false);
+        }
+        // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse (también la de un cierre sin respuesta).
+        if (epoca !== reaperturas.current || (cierra && !contestada && miCuentaRef.current !== 'pidiendo')) void refrescar();
       }
     },
     [alFallar, refrescar],
@@ -296,6 +306,8 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
           if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
           return null;
         },
+        false,
+        true,
       ),
     [accion, servicio],
   );
@@ -373,7 +385,11 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   /** Lo que se pinta debajo de cada ronda: sólo si la última lectura contestó (200 o 304). */
   const partidasAlDia = leida ? cuenta?.partidas : undefined;
 
-  return { cuenta, partidasAlDia, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
+  // T-4.131: con la mesa diciendo que mi cuenta ya no está «pidiendo», lo leído así es de antes (la cerró el personal y su
+  // lectura no llegó o falló): es una cuenta sin leer. Salvo mientras va mi «Cerrar», cuyo botón no se desmonta.
+  const vieja = cuenta?.estado === 'pidiendo' && miCuenta !== 'pidiendo' && !cerrando;
+
+  return { cuenta: vieja ? null : cuenta, partidasAlDia, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

@@ -228,7 +228,7 @@ describe('una vez por cierre', () => {
   });
 
   // @ac AC-29.19
-  it('«Seguir pidiendo» con la mesa ya avisada y la cuenta sin llegar: se abre cuando llega', async () => {
+  it('con la hoja ya en «Cerrar mi cuenta» y la cuenta sin llegar, deja de ofrecerlo; cerrada la hoja, se abre cuando llega', async () => {
     const m = await montarMesa(RUTA);
     const orden = await abrirMiOrden(m.u);
     await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));
@@ -238,7 +238,10 @@ describe('una vez por cierre', () => {
     const suelta = m.cuenta.retener('obtener');
     m.cuenta.cerrarPorPersonal('Marisol');
     await avanzar(100);
-    await m.u.click(within(hoja).getByRole('button', { name: 'Seguir pidiendo' }));
+    // T-4.131: lo leído «pidiendo» ya es de antes.
+    expect(within(hoja).queryByRole('button', { name: 'Cerrar mi cuenta' })).toBeNull();
+    expect(within(hoja).queryByRole('button', { name: 'Seguir pidiendo' })).toBeNull();
+    await cerrarLaHoja(m);
     suelta();
     await abierta();
     await quien();
