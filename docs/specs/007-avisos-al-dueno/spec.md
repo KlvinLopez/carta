@@ -448,6 +448,7 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 - **AC-45.35** — LA app del personal DEBERÁ pedir el permiso sólo cuando alguien toque «Activar avisos», y decir si ese aparato recibe. A un comensal NUNCA se le DEBERÁ pedir, aunque use la misma dirección.
 - **AC-45.36** — CUANDO alguien ponga la app del personal en su pantalla de inicio, el ícono DEBERÁ abrir la entrada del personal de ese restaurante. El de la carta DEBERÁ seguir abriendo la carta.
 - **AC-45.37** — MIENTRAS el correo esté apagado, lo que Carta se avisaba a sí misma por correo cuando les pasa a varios restaurantes a la vez DEBERÁ llegarle por su reporte de errores, sin mesas ni nombres.
+- **AC-45.38** — CUANDO alguien active los avisos en un Android, sea el dueño o su personal, EL sistema DEBERÁ decirle en dos renglones dónde poner su navegador en «Sin restricciones» de batería, qué pasa si no lo hace y que conectado al cargador el teléfono no se duerme. NO DEBERÁ detener la activación por eso, ni enseñarlo en un iPhone o en una computadora. (B50, 27 de diciembre de 2026.)
 
 ### Escenarios
 
@@ -459,6 +460,7 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 - **AC-45.35** · Dado un comensal que recorre toda la carta y paga · Cuando se cuentan las veces que el navegador pidió permiso · Entonces son cero.
 - **AC-45.36** · Dado el ícono puesto desde `/staff/la-ceiba` · Cuando se abre · Entonces sale la entrada del personal de La Ceiba; el puesto desde la carta abre la carta.
 - **AC-45.37** · Dado el correo apagado y dos restaurantes con comandas olvidadas, la mitad de los que atienden · Cuando pasa la revisión · Entonces a Carta le llega un evento con cuántos son.
+- **AC-45.38** · Dado que Marisol toca «Activar avisos» en su Android y Doña Lupe en su iPhone · Cuando las dos terminan · Entonces Marisol lee «Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones» y por qué, y ya recibe avisos aunque no lo cambie; a Doña Lupe no le sale nada de eso.
 
 ### Quién podría abusar
 

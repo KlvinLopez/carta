@@ -15,7 +15,7 @@ Pediste tres capas de usuarios simulados antes del primer restaurante. La primer
 
 **Dónde corren.** En la máquina de la sesión, contra una copia de Carta que se crea para eso y se queda ahí. No tocan staging ni producción, y no necesitan ninguna cuenta tuya.
 
-**Qué no sustituyen.** Tu prueba con teléfonos de verdad (P1) ni la de los agentes en tu laptop (P10). Un navegador con tamaño de iPhone no es un iPhone: no suena, no se bloquea y no usa Safari.
+**Qué no sustituyen.** Tu prueba con tu iPhone (P1). Un navegador con tamaño de iPhone no es un iPhone: no suena, no se bloquea y no usa Safari.
 
 **Qué cuesta.** Tu tiempo: decir si siguen los otros cuatro visitantes y leer un informe corto. Dinero: nada aparte; la capa 3 gasta de tu plan de Claude. **No sé todavía cuánto**, y por eso corre primero un visitante, se mide y te lo enseño antes de los otros cuatro.
 
@@ -69,7 +69,7 @@ Antes de cada versión hay una corrida que dice si una noche completa sale bien:
 
 ## Decisiones de diseño, y por qué
 
-1. **En la propia máquina, no en staging.** La propuesta del 13 de noviembre decía staging. Desde entonces el personal necesita un aparato autorizado (ADR-019) y el comensal una llave (ADR-021): correr allá obligaría a guardar credenciales de staging. Aquí se crean y se quedan en la copia. Lo que sólo se ve en staging, el camino por Cloudflare, lo cubren P1, P10 y la medición de B29.
+1. **En la propia máquina, no en staging.** La propuesta del 13 de noviembre decía staging. Desde entonces el personal necesita un aparato autorizado (ADR-019) y el comensal una llave (ADR-021): correr allá obligaría a guardar credenciales de staging. Aquí se crean y se quedan en la copia. Lo que sólo se ve en staging, el camino por Cloudflare, lo cubren P1 y la medición de B29.
 2. **Antes de cada versión, no en cada cambio.** Los cinco guiones de navegador ya corren en cada cambio. Dieciséis navegadores a la vez son lentos y sensibles a la carga de la máquina: en cada cambio darían rojos falsos.
 3. **Los visitantes no deciden nada.** Son una fuente de sospechas. Un agente puede equivocarse con seguridad; por eso AC-46.8.
 4. **Los cinco personajes** [supuesto]: comensal con prisa, comensal mayor con la letra grande, mesero distraído, capitán en su primer día y dueña que no sabe de tecnología.
@@ -93,7 +93,7 @@ Ninguna. **¿Corremos también nuestros visitantes, además del plugin de tu lap
 
 | Dato | Cómo se consigue |
 |---|---|
-| Cuánto gasta un visitante | Correr uno y leer su consumo. La única cifra que hay es de otra herramienta: 88 segundos y 0.48 USD por siete agentes, según el autor del plugin (P10) |
+| Cuánto gasta un visitante | Correr uno y leer su consumo. La única cifra que hay es de otra herramienta: 88 segundos y 0.48 USD por siete agentes, según el autor del plugin web-agent-testers, que ya no se corre (B49) |
 | Si caben 16 navegadores y el servidor en la máquina de la sesión (4 procesadores, 15 GB) | Primer paso de T-4.67. Si no caben, se baja a doce y se dice; menos de diez ya no cumple lo que pediste |
 | Cuántos pasos necesita una persona para completar su visita | La corrida del primer visitante fija el tope |
 
@@ -102,7 +102,7 @@ Ninguna. **¿Corremos también nuestros visitantes, además del plugin de tu lap
 No toca `02_Arquitectura_v1.md` ni `03_Datos_v1.md` y no pide ADR. Dos tareas, las dos del carril I y antes de T-4.7; sus encargos están en [04 §8](../../plan/04_Fases_y_Tareas.md):
 
 - **T-4.67 — La noche de La Ceiba** (capa 2; AC-46.1, AC-46.2, AC-46.3, AC-46.4, AC-46.5, AC-46.9, AC-46.10). Depende de T-4.41 y T-4.51, que cambian los mismos guiones. Modelo: Sonnet `high`. Verificar: la noche en verde dos veces seguidas y en rojo con una mutación por criterio.
-- **T-4.68 — Los visitantes** (capa 3; AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10). Depende de T-4.67 y de P10. Modelo: Sonnet `high`. Verificar: el informe del primer visitante con su consumo; los otros cuatro, después del sí de Calvin.
+- **T-4.68 — Los visitantes** (capa 3; AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10). Depende de T-4.67. Modelo: Sonnet `high`. Verificar: el informe del primer visitante con su consumo; los otros cuatro, después del sí de Calvin.
 
 ## Lecturas aprobadas con la tarjeta B30
 

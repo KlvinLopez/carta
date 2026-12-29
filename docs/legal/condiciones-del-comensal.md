@@ -4,6 +4,8 @@ Versión 1. Última actualización: [FECHA DE PUBLICACIÓN].
 
 Carta la opera [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO]. Escríbenos a hola@carta.cooking. Al unirte a una mesa aceptas estas condiciones. Usarla no te cuesta.
 
+Si no estás de acuerdo con ellas o con el [aviso de privacidad](aviso-de-privacidad.md), no te unas a la mesa. Puedes pedirle al restaurante un menú físico, si tiene, o decirle a tu mesero qué quieres para que tome tu pedido.
+
 ## Qué es Carta
 
 Es la herramienta con la que el restaurante donde estás te enseña su menú y recibe lo que pide tu mesa. La comida, los precios, el servicio y el cobro son del restaurante.
@@ -42,7 +44,7 @@ Pídele a tu mesero: el restaurante te puede atender sin Carta. Si el problema e
 
 Nada de esto te quita los derechos que te da la ley como consumidor. Si tienes una queja, puedes acudir a la Procuraduría Federal del Consumidor (PROFECO).
 
-Qué hacemos con tus datos está en el [aviso de privacidad](aviso-de-privacidad.md).
+Qué hacemos con tus datos, y cómo pedir que los quitemos cuando el restaurante cierre tu mesa, está en el [aviso de privacidad](aviso-de-privacidad.md).
 
 ## Si cambian
 

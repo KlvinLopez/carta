@@ -12,6 +12,8 @@
 | [aviso-del-dueno.md](aviso-del-dueno.md) | Dueño o gerente | Al entrar y al crear su restaurante |
 | [terminos.md](terminos.md) | Restaurante | carta.cooking/terminos y al crear el restaurante |
 | [condiciones-del-comensal.md](condiciones-del-comensal.md) | Quien come | carta.cooking/terminos |
+| [acerca.md](acerca.md) | Cualquiera | carta.cooking/acerca |
+| [frases-de-las-pantallas.md](frases-de-las-pantallas.md) | Todos | Junto a cada botón o campo, en las franjas del panel y en los correos ya escritos |
 | [acuerdo del piloto](../piloto/acuerdo.md) | El primer restaurante | Se firma en papel |
 | [hoja-para-revisar.md](hoja-para-revisar.md) | La persona de legal | No se publica |
 | [como-contestar-una-solicitud.md](como-contestar-una-solicitud.md) | Quien opera Carta | No se publica |
@@ -23,7 +25,7 @@ Las fuentes, con artículo, enlace y fecha, están en [Qué le exige la ley a Ca
 
 ## Los datos que faltan
 
-Van como marcadores entre corchetes. **El repositorio es público:** se llenan en el Word o en un archivo local, nunca aquí.
+Van como marcadores entre corchetes. **El repositorio es público:** se llenan en el Word o en un archivo local, nunca aquí. Lo que va entre llaves, como `{día del cambio}`, lo llena Carta al enseñar la frase.
 
 | Marcador | Quién lo da |
 |---|---|
@@ -49,22 +51,25 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 
 | # | Qué falta | Qué texto lo necesita | Propuesta |
 |---|---|---|---|
-| 1 | **Quitar los datos de un comensal.** La nota de un pedido confirmado no se puede vaciar: la base lo rechaza (INV-3). Buscar y quitar lo demás se haría a mano | Aviso, §8 | T-4.108 (Spec 010): `scripts/derechos.py`, que busca por restaurante, día, hora, mesa y apodo, enseña lo de una sola persona y, con confirmación, deja el apodo en «Comensal», vacía las notas, los minutos de menú y borra su conteo. Con una puerta en la base sólo para vaciar una nota, como la de T-4.38. Lo mismo para el nombre de una persona del personal o de un dueño |
-| 2 | **Decir que no al conteo de uso, en el teléfono.** Hoy sólo por correo, después de contar | Aviso, §2; aviso corto | T-4.109 (Spec 010): un interruptor en «Mis ajustes», también antes de unirse; el aviso corto, con T-4.5. Apagado, `cola.ts` no manda nada. El conteo por red (AC-42.25) lo respeta también, o se retira al cerrar el piloto |
-| 3 | **Las páginas y los avisos cortos** en su sitio, y cada versión guardada con su fecha | Todos | T-4.5. Una ruta nueva entra en `TABLA` de `app/core/sitios.py`. El aviso del personal lleva nombre y domicilio de su restaurante, y el domicilio y el correo hoy son opcionales |
-| 4 | **Guardar la aceptación del dueño:** versión, fecha y cuenta, 10 años | Términos, §1 | En T-4.5: tabla nueva sin borrado físico, y el botón «Acepto» al crear el restaurante |
-| 6 | **Decir junto a la nota que no se escriban datos de salud.** Hoy dice quién la lee | Aviso, §2 | En T-4.5: «Escribe qué quieres, no el motivo. Si es una alergia, díselo a tu mesero» |
-| 7 | **Firmar el acuerdo de datos de Railway y aceptar el de Sentry.** El contrato de Cloudflare no incluye el suyo para datos de personas en México | Aviso, §5; términos, Anexo 1 | Calvin, en sus cuentas. Lo de Cloudflare, según lo que diga legal (hoja, punto 10) |
-| 8 | **Un formulario público para reclamar una foto,** listo el 2 de febrero de 2027: es lo más pronto que puede entrar en vigor; lo más probable es el 17 | Términos, Anexo 2 | Con T-4.5: el Anexo 2 como página propia, con un correo ya armado |
+| 1 | **Quitar los datos de un comensal.** La nota de un pedido confirmado no se puede vaciar: la base lo rechaza (INV-3). Buscar y quitar lo demás se haría a mano | Aviso, §2 y §8 | T-4.108 (Spec 010), construida; entra después de la v0.3.0, con el ajuste de B55: nada se quita hasta que la mesa se libere. `scripts/derechos.py`, que busca por restaurante, día, hora, mesa y apodo, enseña lo de una sola persona y, con confirmación, deja el apodo en «Comensal», vacía las notas, los minutos de menú y borra su conteo. Con una puerta en la base sólo para vaciar una nota, como la de T-4.38. Lo mismo para el nombre de una persona del personal o de un dueño |
+| 2 | **Que un solo interruptor apague los dos conteos.** El de «Mis ajustes» (T-4.109) está construido y entra después de la v0.3.0. Apaga sólo el conteo del menú, no el de personas desde la red del local (AC-42.25), y no está en la pantalla donde alguien se une | Aviso, §2 y §9; aviso corto | T-4.114 lo pone en esa pantalla y T-4.119 le hace apagar los dos (Spec 011). Los textos no se publican antes. El conteo de la red se retira al cerrar el piloto (T-4.8) |
+| 3 | **Las páginas y los avisos cortos** en su sitio, y cada versión guardada con su fecha | Todos | T-4.112 a T-4.115 (Spec 011). Una ruta nueva entra en `TABLA` de `app/core/sitios.py`. El aviso del personal lleva nombre y domicilio de su restaurante, y el domicilio y el correo hoy son opcionales. El aviso §7 ya dice que el teléfono recuerda qué aviso se enseñó, y el §3, que el personal lee el domicilio y el correo |
+| 4 | **Guardar la aceptación del dueño:** versión, fecha y cuenta, 10 años | Términos, §1; aviso, §3 | T-4.116 y T-4.117 (Spec 011): tabla nueva sin borrado físico, y el botón «Acepto y sigo» al crear el restaurante. El aviso §3 ya dice qué se guarda y por cuánto, y los términos §1, que también se acepta después en el panel |
+| 6 | **Decir junto a la nota que no se escriban datos de salud.** Hoy dice quién la lee | Aviso, §2 | T-4.114 (Spec 011): «Escribe qué quieres, no el motivo. Si es una alergia, díselo a tu mesero» |
+| 7 | **Firmar el acuerdo de datos de Railway y aceptar el de Sentry.** El contrato de Cloudflare no incluye el suyo para datos de personas en México | Aviso, §5; términos, Anexo 1 | **Hecho** (Calvin, 27 de diciembre de 2026). Falta lo de Cloudflare, según lo que diga legal (hoja, punto 10) |
+| 8 | **Un formulario público para reclamar una foto,** listo el 2 de febrero de 2027: es lo más pronto que puede entrar en vigor; lo más probable es el 17 | Términos, Anexo 2 | T-4.113 (Spec 011): el Anexo 2 como página propia, `/derechos-de-autor`, con un correo ya armado |
 | 10 | **Retirar la analítica de antes** (`evento_analitica`), que guarda la hora de cada cosa que hizo una persona y no tiene purga | Aviso, §2 y §8 | Migración de contracción, una versión después de la v0.3.0 (ADR-016) |
-| 11 | **Enseñar el domicilio y el teléfono del restaurante** antes de pedir. Hoy son opcionales y el menú no los trae | Condiciones; términos, §6 | T-4.110 (Spec 010): dos campos opcionales en `RestaurantePublico` y una línea al pie del menú; pedirlos al crear el restaurante |
-| 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | Un paso en `deploy/README.md`: quitarla del platillo y borrarla de R2 a mano. Un botón, cuando haga falta |
+| 11 | **Enseñar el domicilio y el teléfono del restaurante** antes de pedir. Hoy son opcionales y el menú no los trae | Aviso, §3; condiciones; términos, §6 | T-4.110 (Spec 010), construida; entra después de la v0.3.0 |
+| 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | T-4.113 (Spec 011): un paso en `deploy/README.md`, quitarla del platillo y borrarla de R2 a mano. Un botón, cuando haga falta |
+| 18 | **Avisar en el panel** un cambio de los términos o de un servicio que guarde datos del personal, y un uso nuevo de los datos | Términos, §14 y Anexo 1; aviso, §12 | T-4.117 (Spec 011): una franja, 30 días antes |
+| 19 | **Escribirle a cada dueño** 30 días antes de que cambien los términos. Los correos automáticos están apagados (B31) | Términos, §14 | T-4.116 (Spec 011): un comando da la lista, y quien opera Carta los manda a mano desde hola@carta.cooking |
 
 Con fecha, después de publicar:
 
 | # | Qué falta | Para cuándo | Propuesta |
 |---|---|---|---|
 | 13 | **Borrar lo que cumpla 24 meses** (sesiones, órdenes y comandas) | Antes de noviembre de 2028 | Tarea de purga, que también quita los nombres del personal de un restaurante con 24 meses de baja (términos, Anexo 1). Decide también `llamada_mesero`, `marca_ciclo` y `llave_mesa`, que no tienen plazo |
-| 14 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Cuanto antes | T-4.108: con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
+| 14 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Antes de publicar: el aviso §2 ya lo dice | T-4.108, construida: con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
 | 15 | **Avisar antes de quitar lo de una baja.** La pantalla lo dice, y la purga de 24 meses no avisará | Con la fila 13 | Decidir si se avisa o si cambia la frase |
 | 16 | **Volver a quitar lo ya quitado** si se restaura un respaldo | Con la fila 1 | Un paso en `deploy/README.md` §8 |
+| 17 | **Borrar las aceptaciones de los términos que cumplan 10 años** | No antes de 2037 | Una purga, cuando legal diga desde qué día se cuentan (Spec 011) |

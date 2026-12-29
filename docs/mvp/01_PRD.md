@@ -258,9 +258,12 @@ Comensal escanea QR de mesa
 - **AC-13.4** — MIENTRAS la vista esté abierta, EL sistema DEBERÁ refrescar el listado al menos cada 5 s sin intervención del usuario. *Enmienda del 13 de noviembre de 2026 (ADR-018):* se cumple reflejando cada cambio en ≤ 5 s por aviso, sin preguntar periódicamente; preguntar cada 5 s queda como modo degradado (AC-28.3, AC-40.5).
 - **AC-13.5** — SI se pierde la conexión, ENTONCES EL sistema DEBERÁ mostrar un indicador visible de "sin conexión" y reintentar automáticamente.
 - **AC-13.6** — CUANDO alguien del personal o el dueño marque una comanda como `atendida` o `servida`, EL sistema DEBERÁ registrar quién lo hizo y cuándo, también cuando una sola acción la deja atendida y servida a la vez. *Enmienda del 18 de diciembre de 2026 (decisión de Calvin, tarjeta B4 del registro de decisiones; T-4.19).*
+- **AC-13.7** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B57; T-4.128).* MIENTRAS una mesa tenga una comanda sin atender, EL sistema DEBERÁ enseñarla, al abrir esa mesa, antes que a las personas y sus cuentas, con «Atender» a la vista sin bajar la pantalla. Atendida, vuelve a su lugar.
 
 #### US-14 — Ver una llamada de mesero
 - **AC-14.1** — CUANDO un comensal llame al mesero, EL sistema DEBERÁ mostrar una alerta de tipo `llamada` en la Vista de Comandas, distinguible de una comanda, con la mesa y la hora.
+- **AC-14.2** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B56; T-4.128).* MIENTRAS una mesa llame o tenga una comanda sin atender, y el personal o el dueño esté en una pantalla que no lo enseña, EL sistema DEBERÁ decirle, siempre a la vista, qué mesa es y por qué, y llevarlo a ella con un toque. SI esperan varias, DEBERÁ nombrar la que lleva más tiempo y decir cuántas más hay.
+- **AC-14.3** — *Añadido el 29 de diciembre de 2026 (misma tarjeta).* CUANDO suene porque una mesa lleva demasiado sin moverse (AC-30.15), EL sistema DEBERÁ decir de la misma manera cuál es.
 
 ---
 
