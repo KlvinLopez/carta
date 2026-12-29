@@ -81,6 +81,27 @@ describe('servicio de alta contra el contrato', () => {
     expect(pedir.mock.calls[0]![1]!.body).toBe(pedir.mock.calls[1]![1]!.body);
   });
 
+  // @ac AC-21.1 AC-49.17
+  it('la clave del intento viaja en las dos altas, y si el servidor ya lo había creado se entera (T-4.134)', async () => {
+    const repetida = (cuerpo: unknown) =>
+      new Response(JSON.stringify(cuerpo), { status: 201, headers: { 'Content-Type': 'application/json', 'Idempotent-Replay': 'true' } });
+    const { pedir, servicio } = montar([json({ id: RID }, 201), repetida({ id: RID }), json([], 201), repetida([]), json({ id: RID }, 201)]);
+    const alRepetir = vi.fn();
+    const unaVez = { clave: 'k-1', alRepetir };
+    await servicio.crearRestaurante({ nombre: 'La Cocina' }, undefined, 4, unaVez);
+    expect(alRepetir).not.toHaveBeenCalled();
+    await servicio.crearRestaurante({ nombre: 'La Cocina' }, undefined, 4, unaVez);
+    expect(alRepetir).toHaveBeenCalledTimes(1);
+    await servicio.crearMesas(RID, { cantidad: 6, capacidad: 4 }, undefined, unaVez);
+    expect(alRepetir).toHaveBeenCalledTimes(1);
+    await servicio.crearMesas(RID, { cantidad: 6, capacidad: 4 }, undefined, unaVez);
+    expect(alRepetir).toHaveBeenCalledTimes(2);
+    await servicio.crearRestaurante({ nombre: 'La Cocina' });
+    const cabeceras = pedir.mock.calls.map(([, init]) => new Headers(init!.headers));
+    expect(cabeceras.map((c) => c.get('Idempotency-Key'))).toEqual(['k-1', 'k-1', 'k-1', 'k-1', null]);
+    expect(cabeceras[0]!.get('X-Carta-Acepto')).toBe('terminos/4');
+  });
+
   // @ac AC-48.11
   it('el domicilio y el teléfono van en el mismo POST que crea el restaurante, y sin escribir no viajan (T-4.110)', async () => {
     const creado = json({ id: RID, nombre: 'La Cocina' }, 201);

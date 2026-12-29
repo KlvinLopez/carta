@@ -2,6 +2,7 @@ import type { ServicioAlta } from '../admin/alta/servicio';
 import type { Importacion, Mesa, Personal, Resultado, Restaurante } from '../admin/alta/tipos';
 import { ErrorApi } from '../compartido/http';
 import { menuSemilla } from './menuSemilla';
+import { crearUnaVezSimulado } from './unaVez';
 
 export interface OpcionesSimulado {
   /** Cuántas consultas devuelven `procesando` antes del estado final. 0 = ya sale `listo`. */
@@ -51,37 +52,49 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   let mesas: Mesa[] = [];
   let fallosPendientes: Partial<Record<keyof ServicioAlta, ErrorApi[]>> = {};
 
-  function registrar<K extends keyof ServicioAlta>(metodo: K, ...argumentos: unknown[]) {
+  const restaurantes: Restaurante[] = [];
+  const altas = crearUnaVezSimulado((ids) => ({ ...restaurantes.find((r) => r.id === ids[0])! }));
+  const altasDeMesas = crearUnaVezSimulado((ids) => mesas.filter((m) => ids.includes(m.id)));
+
+  function anotar<K extends keyof ServicioAlta>(metodo: K, ...argumentos: unknown[]): ErrorApi | undefined {
     llamadas.push({ metodo, argumentos });
-    const fallo = fallosPendientes[metodo]?.shift() ?? errores[metodo];
+    return fallosPendientes[metodo]?.shift() ?? errores[metodo];
+  }
+  function registrar<K extends keyof ServicioAlta>(metodo: K, ...argumentos: unknown[]) {
+    const fallo = anotar(metodo, ...argumentos);
     if (fallo) throw fallo;
   }
 
   const servicio: ServicioAlta = {
-    async crearRestaurante({ nombre, direccion, telefono, email, logo_url }, _signal, acepta) {
-      registrar('crearRestaurante', { nombre, direccion, telefono, email, logo_url }, acepta);
-      const slug = nombre
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '');
-      const restaurante: Restaurante = {
-        id: '00000000-0000-4000-8000-0000000000a1',
-        nombre,
-        slug,
-        enlace_personal: `https://carta.cooking/staff/${slug}`,
-        direccion: direccion ?? null,
-        telefono: telefono ?? null,
-        email: email ?? null,
-        logo_url: logo_url ?? null,
-        tema: 'vino',
-        activo: true,
-        horario: { horario: null, zona_horaria: 'America/Mexico_City' },
-        variante_entrada: 'segura',
-        creado_en: AHORA,
-      };
-      return restaurante;
+    async crearRestaurante({ nombre, direccion, telefono, email, logo_url }, _signal, acepta, unaVez) {
+      const fallo = anotar('crearRestaurante', { nombre, direccion, telefono, email, logo_url }, acepta, unaVez?.clave);
+      return altas.atender(unaVez, fallo, () => {
+        const base = nombre
+          .normalize('NFD')
+          .replace(/[̀-ͯ]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        const iguales = restaurantes.filter((r) => r.nombre === nombre).length;
+        const slug = iguales ? `${base}-${iguales + 1}` : base;
+        const restaurante: Restaurante = {
+          id: `00000000-0000-4000-8000-0000000000a${restaurantes.length + 1}`,
+          nombre,
+          slug,
+          enlace_personal: `https://carta.cooking/staff/${slug}`,
+          direccion: direccion ?? null,
+          telefono: telefono ?? null,
+          email: email ?? null,
+          logo_url: logo_url ?? null,
+          tema: 'vino',
+          activo: true,
+          horario: { horario: null, zona_horaria: 'America/Mexico_City' },
+          variante_entrada: 'segura',
+          creado_en: AHORA,
+        };
+        restaurantes.push(restaurante);
+        return [restaurante.id];
+      });
     },
     async subirCarta(_rid, archivo) {
       registrar('subirCarta', archivo.name, archivo.type, archivo.size);
@@ -168,17 +181,21 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
       importacion = { ...(importacion as Importacion), estado: 'confirmado', propuestas: null, confirmado_en: AHORA };
       return importacion;
     },
-    async crearMesas(_rid, datos) {
-      registrar('crearMesas', datos);
-      mesas = Array.from({ length: datos.cantidad }, (_, i) => ({
-        id: `00000000-0000-4000-8000-00000000d${String(i + 1).padStart(3, '0')}`,
-        numero: i + 1,
-        codigo_publico: `Jx3k9QwLmN2pR7sT4vY8z${i + 1}`,
-        url_publica: `https://carta.cooking/m/Jx3k9QwLmN2pR7sT4vY8z${i + 1}`,
-        capacidad: datos.capacidad,
-        activa: true,
-      }));
-      return mesas;
+    async crearMesas(_rid, datos, _signal, unaVez) {
+      const fallo = anotar('crearMesas', datos, unaVez?.clave);
+      return altasDeMesas.atender(unaVez, fallo, () => {
+        const ya = mesas.length;
+        const nuevas = Array.from({ length: datos.cantidad }, (_, i) => ({
+          id: `00000000-0000-4000-8000-00000000d${String(ya + i + 1).padStart(3, '0')}`,
+          numero: ya + i + 1,
+          codigo_publico: `Jx3k9QwLmN2pR7sT4vY8z${ya + i + 1}`,
+          url_publica: `https://carta.cooking/m/Jx3k9QwLmN2pR7sT4vY8z${ya + i + 1}`,
+          capacidad: datos.capacidad,
+          activa: true,
+        }));
+        mesas = [...mesas, ...nuevas];
+        return nuevas.map((m) => m.id);
+      });
     },
     async descargarQr(rid) {
       registrar('descargarQr', rid);
@@ -219,6 +236,12 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     fallarUnaVez(metodo: keyof ServicioAlta, error: ErrorApi) {
       fallosPendientes = { ...fallosPendientes, [metodo]: [...(fallosPendientes[metodo] ?? []), error] };
     },
+    /** Lo que quedó en el «servidor». */
+    restaurantes: () => restaurantes.map((r) => ({ ...r })),
+    mesas: () => mesas.map((m) => ({ ...m })),
+    /** La próxima alta queda, pero su respuesta no llega. */
+    perderRespuesta: (metodo: 'crearRestaurante' | 'crearMesas', veces = 1) =>
+      (metodo === 'crearRestaurante' ? altas : altasDeMesas).perderRespuesta(veces),
     veces: (metodo: keyof ServicioAlta) => llamadas.filter((l) => l.metodo === metodo).length,
     ultima: (metodo: keyof ServicioAlta) => [...llamadas].reverse().find((l) => l.metodo === metodo),
   };

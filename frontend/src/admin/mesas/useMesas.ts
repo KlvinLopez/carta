@@ -2,7 +2,9 @@ import { useCallback, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { tipoDeError } from '../gestion/mensajes';
+import { useCrearUnaVez } from '../gestion/useCrearUnaVez';
 import { useLista } from '../gestion/useLista';
+import { aclaraLasMesas, lugarDeMesas, recuperarPedido, yaEstaban, yaQuedaron, type PedidoDeMesas } from './pedido';
 import type { Mesa, ServicioMesas } from './servicio';
 
 const porNumero = (a: Mesa, b: Mesa) => a.numero - b.numero;
@@ -17,8 +19,11 @@ export interface CodigoNuevo {
  * Estado de la pantalla de mesas. Regenerar sigue «el último que regenera gana» (T-1.5, B5): cada
  * petición por mesa lleva un número de turno y sólo la más reciente puede pintar el código nuevo; la
  * respuesta de una anterior se descarta, de modo que nunca se muestra un QR que ya dejó de servir.
+ *
+ * Las mesas que se piden viven aquí y no en su hoja: cerrarla con la respuesta en duda no lo olvida (T-4.134).
+ * `alQuedar` avisa que ya están en la lista.
  */
-export function useMesas(servicio: ServicioMesas, rid: string) {
+export function useMesas(servicio: ServicioMesas, rid: string, alQuedar?: () => void) {
   // Dos listas (activas y bajas) para que las bajas nunca desplacen a las activas del tope de 500.
   const lista = useLista<Mesa>(
     async (signal) => {
@@ -52,20 +57,37 @@ export function useMesas(servicio: ServicioMesas, rid: string) {
     }
   }, [servicio, rid, setDatos]);
 
-  const crear = useCallback(
-    async (datos: { cantidad: number; capacidad: number }) => {
-      try {
-        const creadas = await servicio.crear(rid, datos);
-        setDatos((previas) => [...previas, ...(Array.isArray(creadas) ? creadas : [])].sort(porNumero));
-        return creadas;
-      } catch (error) {
-        // El tope lo cuenta el servidor: si dice que no caben, la lista que se ve estaba vieja.
-        if (error instanceof ErrorApi && (error.estado === 409 || tipoDeError(error) === 'limite_de_mesas')) void recargar();
-        throw error;
-      }
+  const [falloAlCrear, setFalloAlCrear] = useState<ErrorApi | null>(null);
+  const [avisoDeCreadas, setAvisoDeCreadas] = useState<string | null>(null);
+  const alta = useCrearUnaVez<PedidoDeMesas, Mesa[]>({
+    lugar: lugarDeMesas(rid),
+    async mandar(pedido, unaVez, signal) {
+      const creadas = await servicio.crear(rid, pedido, signal, unaVez);
+      if (!Array.isArray(creadas)) throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'La respuesta llegó incompleta.');
+      return creadas;
     },
-    [servicio, rid, setDatos, recargar],
-  );
+    contenido: (pedido) => pedido,
+    recordar: (pedido) => pedido,
+    recuperar: recuperarPedido,
+    aclara: aclaraLasMesas,
+    alCrear(creadas, { repetida, hubo }) {
+      // Pudieron llegar ya con una lectura de la lista: cada una sale una sola vez.
+      const nuevas = new Set(creadas.map((m) => m.id));
+      setDatos((previas) => [...previas.filter((m) => !nuevas.has(m.id)), ...creadas].sort(porNumero));
+      setAvisoDeCreadas(repetida ? yaEstaban(creadas) : hubo ? yaQuedaron(creadas) : null);
+      alQuedar?.();
+    },
+    alNegar(error) {
+      // El tope lo cuenta el servidor: si dice que no caben, la lista que se ve estaba vieja.
+      if (error.estado === 409 || tipoDeError(error) === 'limite_de_mesas') void recargar();
+      setFalloAlCrear(error);
+    },
+  });
+  const pedir = (pedido: PedidoDeMesas) => {
+    setFalloAlCrear(null);
+    setAvisoDeCreadas(null);
+    void alta.crear(pedido);
+  };
 
   const regenerar = useCallback(
     async (id: string): Promise<Mesa | null> => {
@@ -101,7 +123,11 @@ export function useMesas(servicio: ServicioMesas, rid: string) {
     regenerando,
     codigoNuevo,
     descartarCodigoNuevo: () => setCodigoNuevo(null),
-    crear,
+    alta: { ...alta, crear: pedir },
+    falloAlCrear,
+    descartarFalloAlCrear: () => setFalloAlCrear(null),
+    avisoDeCreadas,
+    descartarAvisoDeCreadas: () => setAvisoDeCreadas(null),
     regenerar,
   };
 }

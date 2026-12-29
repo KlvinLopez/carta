@@ -12,6 +12,7 @@ import { ErrorApi } from '../../compartido/http';
 import { crearServicioAjustesSimulado, restauranteSemilla, type AjustesSimulado } from '../../mocks/servicioAjustesSimulado';
 import type { AlCambiarSesion, ProveedorAcceso } from '../acceso/proveedor';
 import { SesionProvider, useSesion, type FabricaProveedor } from '../acceso/Sesion';
+import { guardarIntento, leerIntento } from '../gestion/intentos';
 import { olvidarLoQueEstaEnDuda, sinSaber } from '../gestion/useGuardadoConDuda';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
@@ -127,5 +128,25 @@ describe('lo que está en duda y la cuenta', () => {
     await entrar(OTRA);
     await act(async () => contestar());
     expect(datos().queryByText('Cambios guardados.')).not.toBeInTheDocument();
+  });
+});
+
+describe('lo que se pidió crear y no se sabe si quedó, y la cuenta (T-4.134)', () => {
+  const PEDIDO = { clave: 'k-1', desde: Date.now(), datos: { nombre: 'La Ceiba' } };
+
+  it.each([
+    ['sale y vuelve la misma persona', true, DUENA, null],
+    ['vence la sesión y entra otra cuenta', false, OTRA, null],
+    ['vence la sesión y vuelve la misma persona', false, DUENA, PEDIDO],
+  ] as const)('%s', async (_caso, tocaSalir, despues, queda) => {
+    const { u, entrar } = montar(crearServicioAjustesSimulado());
+    await screen.findByText('Sin sesión');
+    await entrar(DUENA);
+    guardarIntento('restaurante', PEDIDO);
+    if (tocaSalir) await u.click(screen.getByRole('button', { name: 'Salir' }));
+    else await entrar(null);
+    await screen.findByText('Sin sesión');
+    await entrar(despues);
+    expect(leerIntento('restaurante')).toEqual(queda);
   });
 });

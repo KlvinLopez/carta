@@ -143,7 +143,7 @@ describe('agregar mesas (AC-21.1)', () => {
     await u.click(screen.getByRole('button', { name: 'Agregar mesas' }));
     const hoja = await screen.findByRole('dialog');
     await u.click(within(hoja).getByRole('button', { name: 'Crear mesas' }));
-    expect(await within(hoja).findByRole('alert')).toHaveTextContent('No pudimos conectar con Carta.');
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent('no sabemos si tus 4 mesas quedaron creadas');
     await u.click(within(hoja).getByRole('button', { name: 'Crear mesas' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sim.veces('crear')).toBe(2);

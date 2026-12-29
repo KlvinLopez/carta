@@ -52,6 +52,16 @@ describe('contrato de mesas (T-1.5)', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ activa: 'false', limit: '1' });
   });
 
+  // @ac AC-21.1
+  it('POST de mesas: la clave del intento en su cabecera, y se entera si ya estaban (T-4.134)', async () => {
+    const headers = { 'Content-Type': 'application/json', 'Idempotent-Replay': 'true' };
+    const { servicio, fetchFalso } = montar(() => new Response('[]', { status: 201, headers }));
+    const alRepetir = vi.fn();
+    await servicio.crear(RID, { cantidad: 2, capacidad: 4 }, undefined, { clave: 'k-1', alRepetir });
+    expect(new Headers(ultima(fetchFalso).init.headers).get('Idempotency-Key')).toBe('k-1');
+    expect(alRepetir).toHaveBeenCalledTimes(1);
+  });
+
   it('POST de mesas: el cuerpo cumple MesasCrear y el restaurante va sólo en la ruta', async () => {
     const { servicio, fetchFalso } = montar(() => json([], 201));
     await servicio.crear(RID, { cantidad: 12, capacidad: 6 });

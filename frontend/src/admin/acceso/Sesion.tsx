@@ -15,6 +15,7 @@ import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
 import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias, olvidarTerminosVistos } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
+import { olvidarIntentos } from '../gestion/intentos';
 import {
   crearProveedorFirebase,
   ErrorAcceso,
@@ -150,6 +151,7 @@ export function SesionProvider({
               if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) {
                 olvidarLoQueEstaEnDuda();
                 olvidarAltaAMedias();
+                olvidarIntentos();
                 olvidarTerminosVistos();
               }
               ultimaCuenta.current = usuario.correo;
@@ -257,6 +259,7 @@ export function SesionProvider({
     token.current = null;
     borrarAlmacenDelPanel();
     olvidarLoQueEstaEnDuda();
+    olvidarIntentos();
     setExpirada(false);
     setError(null);
     try {

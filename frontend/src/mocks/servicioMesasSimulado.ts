@@ -1,6 +1,7 @@
 import type { Mesa, ServicioMesas } from '../admin/mesas/servicio';
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import { ErrorApi } from '../compartido/http';
+import { crearUnaVezSimulado } from './unaVez';
 
 export function uuidMesa(n: number): string {
   return `00000000-0000-4000-8000-0000000d${String(n).padStart(4, '0')}`;
@@ -51,9 +52,15 @@ export function crearServicioMesasSimulado(opciones: OpcionesMesasSimulado = {})
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   let pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
 
-  function registrar(metodo: Metodo, ...argumentos: unknown[]) {
+  const claves: (string | undefined)[] = [];
+  const altas = crearUnaVezSimulado((ids) => mesas.filter((m) => ids.includes(m.id)).map((m) => ({ ...m })));
+
+  function anotar(metodo: Metodo, ...argumentos: unknown[]): ErrorApi | undefined {
     llamadas.push({ metodo, argumentos });
-    const fallo = pendientes[metodo]?.shift() ?? opciones.errores?.[metodo];
+    return pendientes[metodo]?.shift() ?? opciones.errores?.[metodo];
+  }
+  function registrar(metodo: Metodo, ...argumentos: unknown[]) {
+    const fallo = anotar(metodo, ...argumentos);
     if (fallo) throw fallo;
   }
 
@@ -62,23 +69,26 @@ export function crearServicioMesasSimulado(opciones: OpcionesMesasSimulado = {})
       registrar('listar', { activa, limite });
       return mesas.filter((m) => activa === undefined || m.activa === activa).slice(0, limite).map((m) => ({ ...m }));
     },
-    async crear(_rid, datos) {
-      registrar('crear', datos);
+    async crear(_rid, datos, _signal, unaVez) {
+      const fallo = anotar('crear', datos);
+      claves.push(unaVez?.clave);
       const malos = erroresDePeticion('MesasCrear', datos);
       if (malos) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: malos });
-      const activas = mesas.filter((m) => m.activa).length;
-      if (activas + datos.cantidad > 500) {
-        const mensaje = 'Cada restaurante puede tener hasta 500 mesas activas.';
-        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, {
-          errores: [{ campo: 'body.cantidad', mensaje, tipo: 'limite_de_mesas' }],
-        });
-      }
-      const ultimo = Math.max(0, ...mesas.map((m) => m.numero));
-      const nuevas = Array.from({ length: datos.cantidad }, (_, i) =>
-        mesaDe(ultimo + i + 1, { capacidad: datos.capacidad }),
-      );
-      mesas = [...mesas, ...nuevas];
-      return nuevas.map((m) => ({ ...m }));
+      return altas.atender(unaVez, fallo, () => {
+        const activas = mesas.filter((m) => m.activa).length;
+        if (activas + datos.cantidad > 500) {
+          const mensaje = 'Cada restaurante puede tener hasta 500 mesas activas.';
+          throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, {
+            errores: [{ campo: 'body.cantidad', mensaje, tipo: 'limite_de_mesas' }],
+          });
+        }
+        const ultimo = Math.max(0, ...mesas.map((m) => m.numero));
+        const nuevas = Array.from({ length: datos.cantidad }, (_, i) =>
+          mesaDe(ultimo + i + 1, { capacidad: datos.capacidad }),
+        );
+        mesas = [...mesas, ...nuevas];
+        return nuevas.map((m) => m.id);
+      });
     },
     async regenerar(id) {
       registrar('regenerar', id);
@@ -111,6 +121,10 @@ export function crearServicioMesasSimulado(opciones: OpcionesMesasSimulado = {})
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       pendientes = { ...pendientes, [metodo]: [...(pendientes[metodo] ?? []), error] };
     },
+    /** Las próximas quedan, pero su respuesta no llega. */
+    perderRespuesta: altas.perderRespuesta,
+    /** La `Idempotency-Key` de cada `crear`. */
+    claves,
     veces: (metodo: Metodo) => llamadas.filter((l) => l.metodo === metodo).length,
   };
 }
