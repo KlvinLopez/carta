@@ -70,6 +70,7 @@ from app.schemas.ciclo import CuentaComensal
 from app.services import ciclo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
+from app.services.como_se_agregaron import lugar_en_la_lista
 from app.services.entrada import AutorPersonal
 from app.services.estado_mesa import evaluar_mesa
 from app.services.marcas import nueva_marca
@@ -104,10 +105,11 @@ def _item_no_encontrado() -> ErrorCarta:
 async def _en_comandas(sesion: AsyncSession, miembro_id: UUID) -> dict[str, list[UUID]]:
     """Los ítems vigentes de los que responde en alguna comanda, por estado de la comanda. Lee
     las comandas con `FOR SHARE` (como `entrada._lo_que_impide_salir`): si alguien la está
-    atendiendo, esto espera y decide con el estado final."""
+    atendiendo, esto espera y decide con el estado final. Los candados van por `id`; lo que
+    devuelve, como se agregó (T-4.132)."""
     filas = (
         await sesion.execute(
-            select(ItemOrden.id, Comanda.estado)
+            select(ItemOrden.id, ItemOrden.agregado_en, Comanda.estado)
             .join(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
             .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
             .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
@@ -118,7 +120,7 @@ async def _en_comandas(sesion: AsyncSession, miembro_id: UUID) -> dict[str, list
         )
     ).all()
     por_estado: dict[str, list[UUID]] = defaultdict(list)
-    for item_id, estado in filas:
+    for item_id, _, estado in sorted(filas, key=lambda f: lugar_en_la_lista(f[1], f[0])):
         por_estado[str(getattr(estado, "value", estado))].append(item_id)
     return por_estado
 

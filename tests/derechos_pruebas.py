@@ -8,6 +8,7 @@ En `app/` la puerta la abre sólo `app/services/derechos.py`; lo vigila
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import os
 import re
@@ -139,9 +140,11 @@ async def sentar(
     llego: datetime | None = None,
     confirmada: datetime | None = None,
     estado: str = "enviada",
+    agregados: tuple[datetime, ...] = (),
 ) -> Visita:
     """Alguien que pide un platillo por cada nota y confirma. La orden nace armándose: un ítem no
-    entra en una confirmada (INV-3)."""
+    entra en una confirmada (INV-3). `agregados`: a qué hora agregó cada uno; sin decirla quedan
+    sin hora, como los de antes de T-4.132."""
     llego = llego or datetime.now(UTC)
     m = await uno(
         sesion,
@@ -162,7 +165,8 @@ async def sentar(
         await uno(
             sesion,
             "WITH i AS (INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
-            "notas, pedido_por_miembro_id) VALUES (:o, :p, 385, 385, :n, :m) RETURNING id) "
+            "notas, pedido_por_miembro_id, agregado_en) VALUES (:o, :p, 385, 385, :n, :m, :a) "
+            "RETURNING id) "
             "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id) SELECT i.id, :s, :m FROM i "
             "RETURNING item_id",
             o=o,
@@ -170,8 +174,9 @@ async def sentar(
             n=nota,
             m=m,
             s=sesion_id,
+            a=hora,
         )
-        for nota in notas
+        for nota, hora in itertools.zip_longest(notas, agregados)
     ]
     if estado != "armando":
         await ejecutar(

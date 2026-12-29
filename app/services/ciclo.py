@@ -91,6 +91,7 @@ from app.schemas.ciclo import EL_ENCARGADO, CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
 from app.services import permisos
 from app.services import sesion as servicio_sesion
+from app.services.como_se_agregaron import como_se_agregaron
 from app.services.entrada import AutorPersonal, autor_activo
 from app.services.estado_mesa import evaluar_mesa
 from app.services.marcas import nueva_marca
@@ -377,7 +378,7 @@ async def cuentas_en_la_mesa(sesion: AsyncSession, sesion_id: UUID) -> list[Cuen
                     select(RepartoCargo.item_id).where(RepartoCargo.miembro_id.in_(ids))
                 ),
             )
-            .order_by(ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id)
+            .order_by(*como_se_agregaron(), RepartoCargo.posicion, RepartoCargo.id)
         )
     ).all()
     por_item: dict[UUID, list[Any]] = defaultdict(list)
@@ -1318,7 +1319,7 @@ async def _cuentas(
                         select(RepartoCargo.item_id).where(RepartoCargo.miembro_id.in_(ids))
                     ),
                 )
-                .order_by(ItemOrden.id)
+                .order_by(*como_se_agregaron())
             )
         ).all()
         if ids

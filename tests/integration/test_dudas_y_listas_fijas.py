@@ -30,7 +30,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.errores import ErrorCarta
 from app.db import models
-from app.services import comanda, entrada, llaves
+from app.services import ciclo, comanda, entrada, llaves, orden
 from app.services import sesion as servicio_sesion
 from tests.bd_pruebas import alembic, base_desechable
 from tests.planes_pruebas import explicar, preparar
@@ -298,6 +298,68 @@ async def test_el_arnes_si_ve_el_indice_perdido_de_la_forma_de_antes(
 
     assert "uq_sesion_viva_por_mesa" not in plan["indices"], plan
     assert plan["filas"] > 1, plan  # las sesiones de otras noches de esa mesa
+
+
+# ---------------------------------------------------------------------------
+# Los platillos como se agregaron (T-4.132): el mismo camino que por `id`
+# ---------------------------------------------------------------------------
+
+COMO_SE_AGREGARON = "item_orden.agregado_en ASC NULLS FIRST, item_orden.id ASC"
+
+
+async def _leer_la_mesa(s: AsyncSession, m: Mesa) -> None:
+    """Todo lo que enseña platillos de esa mesa: el teléfono, la cuenta, la cocina y el detalle."""
+    assert m.sesion_id is not None
+    servicio_sesion.cache_estados.vaciar()  # que lea la base
+    await servicio_sesion.foto_de_sesion(s, m.sesion_id)
+    await ciclo.cuentas_de_la_sesion(s, m.sesion_id, restaurante_id=m.restaurante_id)
+    await comanda.comandas_pendientes(s, m.restaurante_id)
+    quien = select(models.OrdenPersonal).where(
+        models.OrdenPersonal.sesion_id == m.sesion_id, models.OrdenPersonal.estado == "armando"
+    )
+    suya = (await s.scalars(quien.order_by(models.OrdenPersonal.id).limit(1))).one()
+    await orden._orden_de_miembro(s, suya)
+    await orden._items_que_ya_no_se_piden(s, suya)
+    await s.execute(
+        text("UPDATE miembro_sesion SET estado = 'flotante' WHERE sesion_id = :s"),
+        {"s": m.sesion_id},
+    )
+    await ciclo.cuentas_en_la_mesa(s, m.sesion_id)
+
+
+@pytest.mark.parametrize("modo", ["force_generic_plan", "force_custom_plan"])
+async def test_ordenar_como_se_agregaron_no_cambia_el_camino(
+    base_con_historial: AsyncEngine, modo: str
+) -> None:
+    """Ningún índice trae ese orden: se acomoda lo que ya se leyó. Cada lectura usa los índices que usaba
+    ordenando por `id`, y no lee ni una fila más."""
+    async with base_con_historial.connect() as conexion:
+        # Una mesa donde alguien arma y alguien ya tiene platillos en la cocina.
+        fila = await conexion.execute(
+            text(
+                "SELECT g.restaurante_id, g.mesa_id, o.usuario_id, g.id FROM sesion_grupal g "
+                "JOIN operador_restaurante o ON o.restaurante_id = g.restaurante_id "
+                "WHERE g.estado = 'activa' AND EXISTS (SELECT FROM orden_personal p "
+                "WHERE p.sesion_id = g.id AND p.estado = 'armando') AND EXISTS (SELECT FROM comanda c "
+                "WHERE c.sesion_id = g.id AND c.estado = 'abierta') ORDER BY g.id LIMIT 1"
+            )
+        )
+        m = Mesa(*fila.one())
+    mandadas = await _mandadas(base_con_historial, lambda s: _leer_la_mesa(s, m))
+    lecturas = [x for x in mandadas if COMO_SE_AGREGARON in x[0]]
+    # La orden que se arma, la huella de la cuenta, las cuentas, la cocina, mi orden, lo que ya no hay y
+    # lo que quedó en la mesa.
+    assert len(lecturas) == 7, [" ".join(sql.split())[:90] for sql, _ in lecturas]
+
+    async with base_con_historial.connect() as conexion, conexion.begin():
+        await conexion.execute(text("SELECT 1"))
+        cruda: Any = (await conexion.get_raw_connection()).driver_connection
+        for sql, parametros in lecturas:
+            ahora = await explicar(cruda, sql, parametros, modo)
+            por_id = sql.replace(COMO_SE_AGREGARON, "item_orden.id")
+            antes = await explicar(cruda, por_id, parametros, modo)
+            for que in ("indices", "enteras", "filas"):
+                assert ahora[que] == antes[que], (que, sql, ahora, antes)
 
 
 # ---------------------------------------------------------------------------

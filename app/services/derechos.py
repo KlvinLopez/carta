@@ -91,6 +91,7 @@ from app.services import aparatos as servicio_aparatos
 from app.services import avisos, orden, permisos
 from app.services import sesion as servicio_sesion
 from app.services.analitica import ZONA_POR_OMISION, zona_de
+from app.services.como_se_agregaron import como_se_agregaron
 from app.services.metricas import limites
 
 log = logging.getLogger("carta.derechos")
@@ -365,6 +366,7 @@ class LoQuePidio:
     subtotal_centavos: int
     nota: str | None
     cancelado: bool
+    agregado_en: datetime | None  # `None`: de antes de T-4.132, no se guardaba
 
 
 @dataclass(frozen=True, repr=False)
@@ -489,6 +491,7 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
         return None
     miembro, estado, fin, mesa, restaurante = fila
     abierta = estado in servicio_sesion.ESTADOS_VIVOS
+    agregado_en, item_id = como_se_agregaron()
     pidio = (
         await sesion.execute(
             select(
@@ -498,15 +501,18 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
                 ItemOrden.subtotal,
                 ItemOrden.notas,
                 ItemOrden.estado,
+                ItemOrden.agregado_en,
             )
             .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
             .join(Platillo, Platillo.id == ItemOrden.platillo_id)
             .where(OrdenPersonal.sesion_id == miembro.sesion_id, _lo_que_pidio(miembro_id))
             .order_by(
                 OrdenPersonal.confirmada_en.nulls_last(),
+                agregado_en,
+                # Los que no tienen hora, por su nombre; dos iguales, siempre en el mismo orden.
                 Platillo.nombre,
-                ItemOrden.notas.nulls_last(),  # dos iguales salen siempre en el mismo orden
-                ItemOrden.id,
+                ItemOrden.notas.nulls_last(),
+                item_id,
             )
         )
     ).all()
@@ -561,6 +567,7 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
                 round(p.subtotal * 100),
                 p.notas,
                 p.estado != "vigente",
+                p.agregado_en,
             )
             for p in pidio
         ),  # fmt: skip

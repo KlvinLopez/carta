@@ -181,9 +181,11 @@ def _comensal(f: FichaComensal) -> list[str]:
         *_renglon("Pidió", "" if f.pidio else "nada"),
     ]
     for p in f.pidio:
-        hora = f"{p.cuando.astimezone(zona_de(f.zona_horaria)):%H:%M}" if p.cuando else "sin mandar"
+        zona = zona_de(f.zona_horaria)
+        hora = f"{p.cuando.astimezone(zona):%H:%M}" if p.cuando else "sin mandar"
         lineas += _partido(
             f"{p.cantidad} × {p.platillo}, {_pesos(p.subtotal_centavos)}"
+            + (f", agregado a las {p.agregado_en.astimezone(zona):%H:%M}" if p.agregado_en else "")
             + (", cancelado" if p.cancelado else "")
             + (f". Nota: «{p.nota}»" if p.nota else ""),
             inicio=f"    {hora}  ",
