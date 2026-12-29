@@ -40,7 +40,7 @@ from app.schemas.avisos_dueno import (
     SuscripcionNavegador,
     TelefonoRespuesta,
 )
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.services import telefonos_dueno
 from app.services.correo_comprobado import Mandador, obtener_mandador
 from app.services.telefonos_dueno import DatosDelNavegador, Prueba, Telefono, obtener_mensajero
@@ -56,7 +56,9 @@ async def avisos_encendidos(
     return mensajero
 
 
-router = APIRouter(prefix="/avisos", responses=errores(503))
+APAGADOS = error_503("`AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono.")
+
+router = APIRouter(prefix="/avisos")
 T = "/{rid}/telefonos"
 
 
@@ -101,7 +103,7 @@ async def ver_avisos(
     T,
     response_model=PruebaRespuesta,
     status_code=status.HTTP_201_CREATED,
-    responses=errores(409),
+    responses={**errores(409), **APAGADOS},
 )
 async def activar(
     datos: SuscripcionNavegador,
@@ -123,7 +125,7 @@ async def activar(
     )
 
 
-@router.post(f"{T}/codigo", response_model=PruebaRespuesta, responses=errores(409))
+@router.post(f"{T}/codigo", response_model=PruebaRespuesta, responses={**errores(409), **APAGADOS})
 async def escribir_codigo(
     datos: CodigoEscrito,
     dueno: DuenoActual = Depends(dueno_del_restaurante),
@@ -144,7 +146,9 @@ async def escribir_codigo(
 
 
 @router.post(
-    f"{T}/{{telefono_id}}/numero", response_model=TelefonoRespuesta, responses=errores(409)
+    f"{T}/{{telefono_id}}/numero",
+    response_model=TelefonoRespuesta,
+    responses={**errores(409), **APAGADOS},
 )
 async def escribir_numero(
     telefono_id: UUID,
@@ -193,7 +197,7 @@ def _avisar_que_se_conecto(
     )
 
 
-@router.post(f"{T}/{{telefono_id}}/prueba", response_model=PruebaRespuesta)
+@router.post(f"{T}/{{telefono_id}}/prueba", response_model=PruebaRespuesta, responses=APAGADOS)
 async def mandar_prueba(
     telefono_id: UUID,
     dueno: DuenoActual = Depends(dueno_del_restaurante),
@@ -233,7 +237,7 @@ async def quitar(
         )
 
 
-@router.post("/este", response_model=EsteTelefono)
+@router.post("/este", response_model=EsteTelefono, responses=APAGADOS)
 async def este_telefono(
     datos: DestinoNavegador,
     usuario: Usuario = Depends(operador_actual),
@@ -261,7 +265,7 @@ async def salir(datos: DestinoNavegador, sesion: AsyncSession = Depends(get_db_s
 router_sin_sesion = APIRouter(
     prefix="/avisos",
     tags=["avisos"],
-    responses=errores(400, 403, 408, 413, 422, 429, 503),
+    responses={**errores(400, 403, 408, 413, 422, 429), **APAGADOS},
     dependencies=[Depends(comprobar_origen_del_panel), Depends(avisos_encendidos)],
 )
 

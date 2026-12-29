@@ -57,6 +57,16 @@ todas las comprobaciones de la 4.36.2 listadas en `COMPROBACIONES`, menos
   Se pierde la señal «el esquema publicado es más estrecho que la validación» (04 §11, fila de
   T-4.9, dice dónde avisa `schemathesis` y qué no se ve).
 
+**Los 503 que piden esperar** (T-4.98). Cualquier ruta puede contestarlo si la base va lenta
+(`app.api.esperas`), y en una máquina de la CI pasa. Uno con la envoltura, `Retry-After` en
+segundos y un código de la base (`SERVICIO_OCUPADO`; en una lectura, también
+`BASE_NO_DISPONIBLE`) **se repite una vez**, tras esperar lo que pide, y las comprobaciones ven la
+segunda respuesta. Todo lo demás es rojo como cualquier 5xx: el segundo 503, uno sin `Retry-After`
+o con otro código, un 500 (aunque el contrato lo declare), un 502 y un 504. La corrida entera
+espera como mucho `ESPERA_TOTAL_S`: agotado, ya no se repite. Al final dice cuántos hubo y en qué
+rutas, y es roja si pasan de `PARTE_MAXIMA` de las peticiones o si una operación sólo contestó 503
+(`revisar_las_esperas`). No cubre las peticiones con las que el guion prepara la corrida.
+
 **Mínimos.** Cada pasada falla si prueba menos operaciones de `MINIMO_*`: un `/openapi.json` que
 pierde rutas no puede pasar en verde.
 
@@ -79,12 +89,14 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
 import schemathesis
+from schemathesis.transport.requests import RequestsTransport
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -115,6 +127,13 @@ IP_DE_LOS_COMENSALES = "192.0.2.74"  # bloque reservado para ejemplos (RFC 5737)
 # sin credencial (sus 429 llegarían antes y taparían otras respuestas).
 IP_DE_LA_PREPARACION = "192.0.2.73"
 MODULO_DE_HOOKS = "scripts.probar_contrato"
+# Los 503 que piden esperar: el proceso de `schemathesis` anota cada petición en `ARCHIVO_ESPERAS`,
+# junto al contrato, así que las cuatro pasadas comparten la cuenta y el tope.
+ARCHIVO_ESPERAS = "esperas.jsonl"
+VARIABLE_ESPERAS = "CARTA_ESPERAS_DEL_CONTRATO"
+LECTURAS = ("GET", "HEAD")
+PARTE_MAXIMA = 0.01  # de las peticiones de la corrida [supuesto]
+ESPERA_TOTAL_S = 60  # lo que se espera como mucho en toda la corrida [supuesto]
 # Operaciones que quedan fuera de las pasadas, por método y ruta (lista cerrada: un patrón sobre
 # la ruta atrapaba también `POST /p/eventos`, la analítica, y `DELETE …/foto`, que no son lo que
 # se quería sacar). `tests/unit/test_probar_contrato.py` la compara con `app.openapi()`: una ruta
@@ -363,6 +382,97 @@ if os.environ.get(VARIABLE_COMENSALES):  # dentro del proceso de `schemathesis`
     )
 
 
+def segundos_que_pide(
+    metodo: str | None, estado: int, cabeceras: Mapping[str, list[str]], cuerpo: bytes
+) -> int | None:
+    """Lo que un 503 de la base pide esperar antes de repetir, o `None` si no se repite: no es un
+    503, no trae la envoltura o `Retry-After` en segundos, o su código no es de la base."""
+    if estado != 503:
+        return None
+    try:
+        error = json.loads(cuerpo)["error"]
+        codigo, _ = error["codigo"], error["mensaje"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    # Una escritura sin conexión contesta 500: un 503 con ese código no se repite (02 §10.4).
+    if codigo != "SERVICIO_OCUPADO" and not (codigo == "BASE_NO_DISPONIBLE" and metodo in LECTURAS):
+        return None
+    pide = cabeceras.get("retry-after", [""])[0]
+    return int(pide) if pide.isdecimal() else None
+
+
+def _anotadas(registro: Path) -> list[dict[str, Any]]:
+    if not registro.exists():
+        return []
+    return [json.loads(linea) for linea in registro.read_text(encoding="utf-8").splitlines()]
+
+
+def repetir_las_esperas(enviar: Callable[..., Any], registro: Path) -> Callable[..., Any]:
+    """Envuelve `RequestsTransport.send`, por donde sale cada petición de `schemathesis`, también
+    las que mandan sus comprobaciones. Repite una vez el 503 que pide esperar y anota en `registro`
+    los códigos de cada intento."""
+    gastado = sum(a["espera"] for a in _anotadas(registro))
+
+    def send(transporte: Any, case: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal gastado
+        respuesta = enviar(transporte, case, *args, **kwargs)
+        metodo = respuesta.request.method
+        estados = [respuesta.status_code]
+        espera = segundos_que_pide(
+            metodo, respuesta.status_code, respuesta.headers, respuesta.content
+        )
+        if espera is not None and gastado + espera <= ESPERA_TOTAL_S:
+            time.sleep(espera)
+            gastado += espera
+            respuesta = enviar(transporte, case, *args, **kwargs)
+            estados.append(respuesta.status_code)
+        else:
+            espera = 0
+        # Con el método que salió: un sondeo con otro método (405) no es esa operación.
+        anotada = {"op": f"{metodo} {case.operation.path}", "estados": estados, "espera": espera}
+        with registro.open("a", encoding="utf-8") as archivo:
+            archivo.write(json.dumps(anotada) + "\n")
+        return respuesta
+
+    return send
+
+
+if os.environ.get(VARIABLE_ESPERAS):  # dentro del proceso de `schemathesis`
+    RequestsTransport.send = repetir_las_esperas(  # type: ignore[method-assign]
+        RequestsTransport.send, Path(os.environ[VARIABLE_ESPERAS])
+    )
+
+
+def revisar_las_esperas(registro: Path) -> bool:
+    """Los 503 de toda la corrida: dice cuántos y en qué rutas. Falla si pasan de `PARTE_MAXIMA`
+    de las peticiones, si una operación sólo contestó 503 o si no se anotó nada."""
+    anotadas = _anotadas(registro)
+    if not anotadas:
+        print(
+            "FALLA: no se anotó ninguna petición: el reintento de los 503 no está puesto en "
+            "`schemathesis`.",
+            file=sys.stderr,
+        )
+        return False
+    peticiones = sum(len(a["estados"]) for a in anotadas)
+    por_ruta = Counter(a["op"] for a in anotadas for estado in a["estados"] if estado == 503)
+    total = sum(por_ruta.values())
+    rutas = "".join(f" · {op} ×{n}" for op, n in sorted(por_ruta.items()))
+    print(f"503: {total} de {peticiones} peticiones{rutas}")
+    contestaron = {a["op"] for a in anotadas if any(estado != 503 for estado in a["estados"])}
+    mudas = sorted(set(por_ruta) - contestaron)
+    if mudas:
+        print(f"FALLA: sólo contestó 503: {', '.join(mudas)}.", file=sys.stderr)
+    de_mas = total > PARTE_MAXIMA * peticiones
+    if de_mas:
+        print(
+            f"FALLA: hubo 503 en más del {PARTE_MAXIMA * 100:g} % de las peticiones "
+            f"({total} de {peticiones}).",
+            file=sys.stderr,
+        )
+    return not mudas and not de_mas
+
+
 def faltan_respuestas(informe: Path) -> list[str]:
     """Las de `EXIGIDAS_CON_SESION` que la pasada no vio."""
     entradas = json.loads(informe.read_text(encoding="utf-8"))["log"]["entries"]
@@ -449,13 +559,13 @@ def correr(
         *extra,
     ]
     salida: list[str] = []
-    entorno = None
+    entorno = {
+        **os.environ,
+        "SCHEMATHESIS_HOOKS": MODULO_DE_HOOKS,
+        VARIABLE_ESPERAS: str(contrato.with_name(ARCHIVO_ESPERAS)),
+    }
     if comensales:
-        entorno = {
-            **os.environ,
-            "SCHEMATHESIS_HOOKS": MODULO_DE_HOOKS,
-            VARIABLE_COMENSALES: json.dumps(comensales),
-        }
+        entorno[VARIABLE_COMENSALES] = json.dumps(comensales)
     with subprocess.Popen(
         orden,
         cwd=RAIZ,  # `schemathesis` importa sus *hooks* desde la carpeta en que corre
@@ -592,6 +702,7 @@ def main() -> int:
                 minimo=MINIMO_SALIR,
             ),
         }
+        pasadas["los 503"] = revisar_las_esperas(contrato.with_name(ARCHIVO_ESPERAS))
     print("\n" + " · ".join(f"{n}: {'ok' if bien else 'FALLA'}" for n, bien in pasadas.items()))
     return 0 if all(pasadas.values()) else 1
 

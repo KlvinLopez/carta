@@ -103,7 +103,7 @@ ClaveDeUnirse = Annotated[
 @router_entrar.post(
     "/sesion/entrar",
     response_model=EntrarRespuesta,
-    responses=errores(403, 404, 409, 410, 503),
+    responses=errores(403, 404, 409, 410),
 )
 async def entrar(
     cuerpo: EntrarCuerpo,
@@ -329,7 +329,7 @@ async def cambiar_alias(
         "lo saca, si no responde por nada (AC-42.16, AC-42.17)"
     ),
     # 503: el plazo del candado de la mesa (`ciclo._del_comensal`, T-4.4).
-    responses=errores(401, 403, 404, 409, 410, 503),
+    responses=errores(401, 403, 404, 409, 410),
 )
 async def no_lo_conozco(
     miembro_id: UUID,

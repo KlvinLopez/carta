@@ -226,6 +226,7 @@ def test_main_da_a_la_pasada_de_p_los_ocho_comensales_su_ip_y_el_ritmo(
     monkeypatch.setattr(pc, "sentar_comensales", lambda url, llaves: OCHO)
     monkeypatch.setattr(pc.httpx, "get", lambda *a, **k: Contrato())
     monkeypatch.setattr(pc, "correr", correr)
+    monkeypatch.setattr(pc, "revisar_las_esperas", lambda registro: True)
     monkeypatch.setattr("sys.argv", ["probar_contrato"])
 
     assert pc.main() == 0

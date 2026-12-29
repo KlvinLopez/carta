@@ -40,7 +40,7 @@ router = APIRouter(route_class=RutaComensal)
         "`DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`."
     ),
     responses={
-        **errores(401, 403, 410, 503),
+        **errores(401, 403, 410),
         429: {
             "model": ErrorRespuesta,
             "description": (

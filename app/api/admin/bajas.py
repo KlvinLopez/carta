@@ -73,9 +73,7 @@ def _archivo(contenido: bytes, slug: str) -> Response:
     )
 
 
-@router.post(
-    "/restaurantes/{rid}/baja", response_model=BajaRespuesta, responses=errores(403, 409, 503)
-)
+@router.post("/restaurantes/{rid}/baja", response_model=BajaRespuesta, responses=errores(403, 409))
 async def dar_de_baja(
     datos: DarDeBaja,
     rid: UUID = Depends(restaurante_abierto_o_no_del_propietario),
@@ -111,7 +109,7 @@ async def listar_bajas(
     )
 
 
-@router.post("/bajas/{baja_id}/reabrir", response_model=BajaRespuesta, responses=errores(503))
+@router.post("/bajas/{baja_id}/reabrir", response_model=BajaRespuesta)
 async def reabrir(
     baja: bajas.Baja = Depends(baja_del_propietario),
     usuario: Usuario = Depends(operador_actual),

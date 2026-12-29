@@ -48,6 +48,8 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 | 500 | Error interno | `ERROR_INTERNO`; `BASE_NO_DISPONIBLE` en una **escritura**: se perdió la conexión con la base y no se sabe si se hizo. Va sin `Retry-After`, y no es un 503 porque el panel lee un 503 como «no se aplicó nada» (T-4.94) |
 | 503 | Una dependencia no responde (base, almacén de fotos, API de extracción); el cliente reintenta más tarde. `Retry-After` es opcional y el cliente no depende de ella | `BASE_NO_DISPONIBLE` (en `/ready` y en cualquier lectura que pierda la conexión con la base; en una escritura es un 500, T-4.94), `ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO` (cola de procesado llena), `PROCESADOR_DETENIDO` (en `/ready`: el procesador de importaciones no completa ciclos), `ESCUCHA_DETENIDA` (en `/ready`: la escucha de avisos de la base de ese worker lleva caída más de 15 s, T-3.20), `SIN_CORREO` y `CORREO_NO_SALIO` (Carta no tiene cómo mandar correos, o no salió; T-4.58), `AVISOS_NO_DISPONIBLES` (sin `AVISOS_LLAVE`: la misma en todas las rutas de `/admin/avisos`, salvo ver los propios, quitar uno y salir, que siguen; T-4.59) |
 
+**En `/openapi.json`** (T-4.98), toda operación de `/p`, `/op` y `/admin` que usa la base declara el 503, y las escrituras además el 500 `BASE_NO_DISPONIBLE`, desde un solo sitio (`app/api/esperas.py`): no se escribe ruta por ruta, y una ruta declara sólo el 503 que tenga de suyo (`error_503`). No los llevan `GET /admin/avisos/llave` (no toca la base), `POST /p/eventos` (no falla por ella) ni las tres líneas de avisos.
+
 **Regla de fuga de información:** cualquier recurso de otro restaurante devuelve **404**, jamás 403 (AC-15.3).
 
 ### 1.3 Idempotencia

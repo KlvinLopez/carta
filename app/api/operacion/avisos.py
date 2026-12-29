@@ -24,7 +24,7 @@ from app.core.webpush import Mensajero
 from app.db import get_db_session
 from app.schemas.avisos_dueno import AcuseEntrada, SuscripcionNavegador
 from app.schemas.avisos_personal import AvisosDelAparato, EsteAparato, PruebaDelAparato
-from app.schemas.comun import errores
+from app.schemas.comun import error_503, errores
 from app.services import telefonos_personal
 from app.services.comanda import PersonaActual
 from app.services.telefonos_comun import DatosDelNavegador
@@ -41,10 +41,17 @@ async def avisos_encendidos(
     return mensajero
 
 
-router = APIRouter(prefix="/avisos", route_class=RutaOp, responses=errores(401, 403, 503))
+APAGADOS = error_503("`AVISOS_NO_DISPONIBLES`: Carta no está mandando avisos al teléfono.")
+
+router = APIRouter(prefix="/avisos", route_class=RutaOp, responses=errores(401, 403))
 
 
-@router.post("/este", response_model=AvisosDelAparato, summary="¿Este aparato recibe avisos?")
+@router.post(
+    "/este",
+    response_model=AvisosDelAparato,
+    responses=APAGADOS,
+    summary="¿Este aparato recibe avisos?",
+)
 async def este_aparato(
     datos: EsteAparato,
     persona: PersonaActual = Depends(personal_actual),
@@ -67,7 +74,7 @@ async def este_aparato(
 @router.post(
     "/activar",
     response_model=AvisosDelAparato,
-    responses=errores(409),
+    responses={**errores(409), **APAGADOS},
     summary="Activar los avisos en este aparato",
 )
 async def activar(
@@ -91,7 +98,7 @@ async def activar(
 @router.post(
     "/prueba",
     response_model=PruebaDelAparato,
-    responses=errores(409),
+    responses={**errores(409), **APAGADOS},
     summary="Mandar un aviso de prueba a este aparato",
 )
 async def mandar_prueba(
@@ -129,7 +136,7 @@ async def quitar(
 router_sin_sesion = APIRouter(
     prefix="/avisos",
     route_class=RutaOp,
-    responses=errores(503),
+    responses=APAGADOS,
     dependencies=[Depends(avisos_encendidos)],
 )
 

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
+from app.api import esperas
 from app.api import router as router_api_v1
 from app.api.admin.limites import MiddlewareLimitesAdmin
 from app.api.metricas import router as router_metricas
@@ -148,6 +149,7 @@ def create_app() -> FastAPI:
     app.include_router(router_salud)
     app.include_router(router_metricas)
     app.include_router(router_api_v1, prefix="/api/v1")
+    esperas.instalar(app)
     # Sólo en desarrollo con el almacén local: sus fotos (`AlmacenLocal`, URL `/almacen/…`)
     # se ven en el navegador. Fuera de desarrollo las sirve R2 y esta ruta no existe (404).
     if settings.ENTORNO == "desarrollo" and not settings.almacen_en_nube:
