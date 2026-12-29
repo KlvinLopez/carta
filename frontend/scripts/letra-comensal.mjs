@@ -458,7 +458,7 @@ export function escenariosDelComensal(servidor, textos) {
     const pantalla = medir(g);
     const { menu } = carta(g, 8);
     const enlaces = pagina.getByRole('navigation', { name: 'Textos legales' });
-    const interruptor = pagina.getByRole('switch', { name: 'Contar cómo uso el menú' });
+    const interruptor = pagina.getByRole('switch', { name: 'Contar cómo uso el menú y si entro con el wifi' });
     /** Vuelve a ponerlos: `retenidos` no los deja llegar hasta que se llama a lo que devuelve. */
     const poner = async (retenidos = false) => {
       await pagina.unrouteAll({ behavior: 'ignoreErrors' });
