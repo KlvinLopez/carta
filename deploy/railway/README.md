@@ -691,7 +691,7 @@ Cada dato lleva de 5 a 300 letras y ningún hueco sin llenar (`[…]`, `<…>` o
 
 **Si algo no vale, Carta sigue funcionando y no publica ninguno.** El log de **api** dice al arrancar qué falta, por su nombre: `textos legales: sin publicar; falta LEGAL_DOMICILIO`. `uv run python scripts/railway.py estado` (desde una sesión) dice si están encendidos y qué variable no existe, sin leer ningún valor.
 
-En `staging` se admite un texto sin versión congelada y sale marcado «en revisión». En `produccion`, no.
+En `staging` se admite un texto sin versión congelada y sale marcado «en revisión»; uno congelado para más adelante sale desde ya, con su fecha. En `produccion`, ninguno de los dos.
 
 **Después de publicar en producción, no los apagues.** Apagar quita los avisos pero no la obligación de darlos. Para corregir algo se saca otra versión. (En `staging` sí se pueden apagar: borra `LEGAL_PUBLICAR` o ponle `no`, y **Deploy**.)
 

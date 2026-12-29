@@ -46,7 +46,7 @@ El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De
 
 **Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó. Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
 
-Fuera de producción se admite un texto sin fecha y sale con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
+Fuera de producción, un texto sin ninguna versión en vigor enseña la primera que va a empezar, con su número y su fecha: quien la acepta ahí queda con la huella de una que existe. Si no tiene ninguna congelada, sale la copia de trabajo con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
 
 ### 4. Los avisos cortos llegan por la API, cada audiencia por su puerta
 

@@ -349,6 +349,29 @@ def test_la_anunciada_se_lee_entera_y_no_sale_como_la_vigente(
     assert "Lo nuevo." in anunciada and NOMBRE in anunciada and LUGAR in anunciada
 
 
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.ac("AC-49.23")
+def test_fuera_de_produccion_la_que_va_a_empezar_sale_una_sola_vez(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nueva_version(carpeta, "terminos", SEGUNDA)
+    ponte_en(monkeypatch, PRIMERA - timedelta(days=1))
+    for ruta in PAGINAS:
+        pagina = abrir(ruta, ajustes())
+        texto = leer(pagina)
+        assert "en revisión" not in texto and "empieza a valer" not in texto, ruta
+        assert not [h for h in pagina.xpath("//a/@href") if h.endswith("/1")], ruta
+        if ruta not in ("/acerca", "/derechos-de-autor"):
+            assert "Versión 1. Última actualización: 8 de febrero de 2027." in texto, ruta
+        assert paginas_legales.pagina(ruta, de_produccion()) is None  # allí todavía no hay nada
+    # Su número abre la misma, y la que viene después sí se ofrece.
+    assert crudo("/privacidad/1", ajustes()) == crudo("/privacidad", ajustes())
+    por_numero = abrir("/terminos/restaurantes/1", ajustes())
+    assert por_numero.xpath("//link[@rel='canonical']/@href")[0].endswith("/terminos")
+    assert "/terminos/restaurantes/2" in abrir("/terminos", ajustes()).xpath("//a/@href")
+    assert "Esta versión empieza a valer" in leer(abrir("/terminos/restaurantes/2", ajustes()))
+
+
 @pytest.mark.ac("AC-49.23")
 def test_el_numero_anunciado_sigue_abriendo_cuando_ya_vale(
     carpeta: Path, monkeypatch: pytest.MonkeyPatch

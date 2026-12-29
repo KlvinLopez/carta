@@ -277,12 +277,15 @@ def _lista_de_enlaces(enlaces: Sequence[tuple[str, str]]) -> str:
     return f"<ul>{puntos}</ul>"
 
 
-def _otras_versiones(sitio: Sitio, dia: date, nivel: int) -> tuple[str, str]:
-    """`(lo que va bajo la fecha, la lista del final)` de un texto vigente."""
+def _otras_versiones(sitio: Sitio, dia: date, nivel: int, numero: int) -> tuple[str, str]:
+    """`(lo que va bajo la fecha, la lista del final)` de un texto vigente, que es la `numero`. Fuera
+    de producción puede ser una anunciada: no se ofrece a sí misma."""
     if sitio.versiones is None:
         return "", ""
     arriba, abajo = [], ""
     for version in _anunciadas(sitio.texto, dia):
+        if version.version == numero:
+            continue
         destino = f"{sitio.versiones}/{version.version}"
         rotulo = f"Versión {version.version}, desde el {fecha_larga(version.desde)}"
         arriba.append((destino, rotulo))
@@ -323,7 +326,7 @@ def _articulo(
     corte = min(ids, default=len(elementos))
     de_que_dia = ("", "")
     if edicion.es_la_vigente and not edicion.documento.en_revision:
-        de_que_dia = _otras_versiones(sitio, dia, 2 + bajar)
+        de_que_dia = _otras_versiones(sitio, dia, 2 + bajar, edicion.documento.version)
     indice = ""
     if sitio.indice:
         secciones = [

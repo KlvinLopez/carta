@@ -157,6 +157,43 @@ def test_fuera_de_produccion_sale_la_copia_de_trabajo_en_revision(carpeta: Path)
     assert all(d.desde is None and d.version == 1 for d in publicacion.documentos.values())
 
 
+@pytest.mark.ac("AC-49.6")
+def test_fuera_de_produccion_sale_la_primera_que_va_a_empezar(carpeta: Path) -> None:
+    """Quien la acepta en staging queda con la huella de una versión que existe, no con la de una
+    «versión 2» que nadie congeló."""
+    empieza = HOY + timedelta(days=20)
+    congelar_todo(carpeta, empieza, menos=("acerca",))
+    for desde, que in ((empieza, "Una corrección"), (empieza + timedelta(days=60), "Otra cosa")):
+        siguiente = len(versiones_legales.de(indice(carpeta), "terminos")) + 1
+        poner_numero(carpeta, "terminos", siguiente)
+        congelar(
+            carpeta,
+            texto="terminos",
+            desde=desde,
+            motivo="cambio",
+            anunciada_el=HOY - timedelta(days=40),
+            que_cambia=que,
+        )
+    # Lo que se esté escribiendo encima no sale mientras haya algo congelado.
+    (carpeta / "aviso-de-privacidad.md").write_text("# Otro\n\nVersión 2.\n", encoding="utf-8")
+    textos_legales.olvidar()
+    fuera = textos_legales.publicacion(ajustes(), HOY, carpeta=carpeta)
+    assert fuera.publicados
+
+    congeladas = {(v.texto, v.version): v for v in indice(carpeta)}
+    for texto, documento in fuera.documentos.items():
+        if texto == "acerca":  # nada congelado: la copia de trabajo, que será la 1
+            assert (documento.version, documento.desde) == (1, None)
+            continue
+        # En los términos, la 2 corrigió a la 1 para el mismo día: la 1 no llegará a valer.
+        assert documento.version == (2 if texto == "terminos" else 1), texto
+        assert documento.desde == empieza
+        la_congelada = congeladas[texto, documento.version]
+        assert versiones_legales.huella(documento.markdown.encode("utf-8")) == la_congelada.huella
+    # En producción todavía no vale ninguna.
+    assert not estado(carpeta).publicados
+
+
 @pytest.mark.ac("AC-49.23")
 def test_una_version_con_fecha_de_manana_no_se_sirve_hoy(carpeta: Path) -> None:
     congelar_todo(carpeta, HOY)

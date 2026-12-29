@@ -181,6 +181,13 @@ def por_venir(versiones: Sequence[Version], texto: str, dia: date) -> list[Versi
     )
 
 
+def primera_en_empezar(versiones: Sequence[Version], texto: str, dia: date) -> Version | None:
+    """De las que todavía no valen, la que valdrá primero: si otra la corrigió para el mismo día, la
+    corregida."""
+    futuras = por_venir(versiones, texto, dia)
+    return vigente(versiones, texto, futuras[0].desde) if futuras else None
+
+
 def version_mal_escrita(texto: str, numero: int, contenido: str) -> str | None:
     """Qué renglón corregir si el texto no dice que es la versión `numero`; `None` si está bien.
     Quien lo lee ve ese número, y con él la busca después."""

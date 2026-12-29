@@ -5,8 +5,9 @@ decide si están **publicados** y se leen con los datos en su lugar. No importa 
 rutas de los textos (`GET /p/textos`, `GET /admin/textos`) y las páginas.
 
 **Publicados** = interruptor encendido, los tres datos válidos y todos los textos con una versión
-que ya llegó a su fecha y se puede leer. Fuera de producción se admite un texto sin fecha: sale la
-copia de trabajo, `en_revision`. Nada de esto impide arrancar; si el interruptor está puesto y
+que ya llegó a su fecha y se puede leer. Fuera de producción basta con que esté congelada: sale la
+primera que va a empezar, con su número y su fecha, que es la que alguien puede aceptar ahí. Sin
+ninguna congelada sale la copia de trabajo, `en_revision`. Nada de esto impide arrancar; si el interruptor está puesto y
 falta algo, sale una línea con su nombre, nunca con un valor: al arrancar (`registrar_estado`) y la
 primera vez de cada día que se mira y no salen, porque una versión que empieza hoy los puede apagar
 sin que nada reinicie.
@@ -134,13 +135,15 @@ class Biblioteca:
         return Documento(version.texto, version.version, version.desde, self.leer(version.archivo))
 
     def documento(self, texto: str, dia: date, *, produccion: bool) -> Documento | None:
-        """La versión que vale ese día. Fuera de producción, sin ninguna, la copia de trabajo."""
+        """La versión que vale ese día. Sin ninguna, en producción no hay; fuera de ella sale la
+        primera que va a empezar y, si nada está congelado, la copia de trabajo."""
         if version := versiones_.vigente(self.versiones, texto, dia):
             return self.congelado(version)
         if produccion:
             return None
-        siguiente = len(versiones_.de(self.versiones, texto)) + 1
-        return Documento(texto, siguiente, None, self.leer(f"{texto}.md"))
+        if version := versiones_.primera_en_empezar(self.versiones, texto, dia):
+            return self.congelado(version)
+        return Documento(texto, 1, None, self.leer(f"{texto}.md"))
 
 
 @lru_cache(maxsize=4)
