@@ -234,7 +234,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
   if (paso.tipo === 'sin_confirmar') {
     return (
       <Pantalla>
-        <div className={e.centrado}>
+        <div className={`${e.centrado} ${estilos.caja}`}>
           <div className={e.ilustracion} aria-hidden="true">
             …
           </div>
@@ -252,7 +252,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
   if (paso.tipo === 'sin_saber') {
     return (
       <Pantalla>
-        <div className={e.centrado}>
+        <div className={`${e.centrado} ${estilos.caja}`}>
           <div className={e.ilustracion} aria-hidden="true">
             ?
           </div>
@@ -281,7 +281,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     const conOtroCodigo = onOtroCodigo && (PIDEN_OTRO_CODIGO as readonly string[]).includes(paso.motivo);
     return (
       <Pantalla>
-        <div className={e.centrado}>
+        <div className={`${e.centrado} ${estilos.caja}`}>
           <div className={e.ilustracion} aria-hidden="true">
             ↩
           </div>
@@ -313,7 +313,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
 
   return (
     <Pantalla>
-      <div className={e.centrado}>
+      <div className={`${e.centrado} ${estilos.caja}`}>
         <div className={e.ilustracion} aria-hidden="true">
           ↩
         </div>
