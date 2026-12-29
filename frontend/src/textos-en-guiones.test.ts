@@ -19,7 +19,7 @@ describe('los textos legales en los guiones', () => {
     const antes = { ...process.env };
     Object.assign(process.env, DATOS_LEGALES_DE_PRUEBA, { LEGAL_PUBLICAR: 'si' });
     try {
-      const env = entornoDelServidor(new URL('postgresql://u:p@localhost:5432/x'), '/tmp/x', 't', 1) as Record<string, string>;
+      const env = entornoDelServidor(new URL('postgresql://u:p@localhost:5432/x'), '/tmp/x', 't', 1);
       for (const clave of ['LEGAL_PUBLICAR', 'LEGAL_NOMBRE', 'LEGAL_DOMICILIO', 'LEGAL_LUGAR']) expect(env[clave]).toBe('');
     } finally {
       process.env = antes;
