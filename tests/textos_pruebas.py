@@ -3,6 +3,7 @@ versiones que la prueba congele. Los tres datos son inventados y evidentes."""
 
 from __future__ import annotations
 
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -35,13 +36,23 @@ def de_produccion(**cambios: Any) -> Settings:
 
 
 def carpeta_legal(destino: Path) -> Path:
-    """Una copia de los textos publicables, sin ninguna versión."""
+    """Una copia de los textos publicables, sin ninguna versión. Dicen que son la 1 aunque los del
+    repositorio ya vayan en otra."""
     for texto in TEXTOS:
         shutil.copy(textos_legales.RAIZ_LEGAL / f"{texto}.md", destino / f"{texto}.md")
+        poner_numero(destino, texto, 1)
     versiones = destino / versiones_legales.CARPETA_DE_VERSIONES
     versiones.mkdir()
     (versiones / versiones_legales.INDICE).write_text('{"versiones": []}\n', encoding="utf-8")
     return destino
+
+
+def poner_numero(carpeta: Path, texto: str, numero: int) -> None:
+    """Lo que hace quien edita un texto antes de congelarlo; si no lo hace, `congelar` se niega."""
+    archivo = carpeta / f"{texto}.md"
+    escrito = archivo.read_bytes().decode("utf-8")
+    escrito = re.sub(r"^Versión \d+\.", f"Versión {numero}.", escrito, count=1, flags=re.M)
+    archivo.write_bytes(escrito.encode("utf-8"))
 
 
 def congelar_todo(carpeta: Path, desde: date, *, menos: tuple[str, ...] = ()) -> None:

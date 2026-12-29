@@ -54,6 +54,25 @@ describe('rutas de la SPA que el worker responde con index.html', () => {
   });
 });
 
+// Una copia guardada en el teléfono enseñaría un aviso de privacidad que ya cambió (ADR-027 §1).
+describe('las páginas de los textos legales van siempre a la red', () => {
+  const py = readFileSync(resolve(process.cwd(), '../app/core/sitios.py'), 'utf8');
+  const lista = /^PAGINAS_LEGALES = tuple\([\s\S]*?for ruta in \(([^)]*)\)/m.exec(py)?.[1] ?? '';
+  const paginas = [...lista.matchAll(/"(\/[a-z-]+)"/g)].map((m) => m[1]);
+
+  // @ac AC-49.2
+  it('el worker de la carta no responde ninguna, ni sus versiones ni su hoja de estilo', () => {
+    expect(paginas).toEqual(['/privacidad', '/terminos', '/acerca', '/derechos-de-autor']);
+    for (const pagina of paginas) {
+      for (const resto of ['', '/', '/1', '/personal', '/personal/2', '/restaurantes/1', '/estilo-0123456789abcdef.css', '?x=1', '#privacidad-4']) {
+        const url = new URL(pagina + resto, ORIGEN);
+        expect(RUTAS_SPA.test(url.pathname + url.search), pagina + resto).toBe(false);
+        expect(esPeticionDeMenu({ method: 'GET' }, url, ORIGEN)).toBe(false);
+      }
+    }
+  });
+});
+
 describe('lo único de la API que el worker puede guardar', () => {
   const url = (ruta: string, origen = ORIGEN) => new URL(ruta, origen);
   it('GET /api/v1/p/menu/{slug} del propio origen', () => {

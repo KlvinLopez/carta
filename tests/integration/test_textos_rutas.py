@@ -15,7 +15,7 @@ from app.api.publico import limites
 from app.core import textos_legales
 from app.core.config import settings
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
-from tests.textos_pruebas import DATOS
+from tests.textos_pruebas import DATOS, carpeta_legal
 
 P = "/api/v1/p/textos"
 ADMIN = "/api/v1/admin/textos"
@@ -79,8 +79,9 @@ async def test_encendidos_con_un_dato_vacio_siguen_apagados(
 
 @pytest.mark.ac("AC-49.3")
 async def test_encendidos_el_comensal_recibe_su_aviso_y_sus_dos_frases(
-    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", carpeta_legal(tmp_path))
     _poner(monkeypatch, "si")
     respuesta = await cliente.get(P)
     assert respuesta.status_code == 200, respuesta.text

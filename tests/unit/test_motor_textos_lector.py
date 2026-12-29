@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import re
+from datetime import date
+from pathlib import Path
 
 import pytest
 
 from app.core import textos_legales
+from app.core.datos_legales import VARIABLES_DE_LOS_DATOS
 from app.core.markdown_legal import (
     Armador,
     Enlace,
@@ -21,28 +24,13 @@ from app.core.markdown_legal import (
     visible,
 )
 from app.core.versiones_legales import TEXTOS
-from app.schemas.textos import bloques_de
-from tests.textos_pruebas import ajustes
+from tests.textos_pruebas import ajustes, carpeta_legal, plano
 
 RESTAURANTE = {
     "NOMBRE DEL RESTAURANTE": "La Ceiba",
     "DOMICILIO DEL RESTAURANTE": "Avenida Dos 2",
     "CORREO DEL RESTAURANTE": "hola@ceiba.example",
 }
-
-
-def plano(elementos: object) -> str:
-    """Todo lo que se lee, en orden."""
-    partes: list[str] = []
-    for bloque in bloques_de(elementos):  # type: ignore[arg-type]
-        volcado = bloque.model_dump()
-        grupos = (
-            volcado.get("elementos")
-            or [*volcado.get("encabezado", []), *[c for f in volcado.get("filas", []) for c in f]]
-            or [volcado["trozos"]]
-        )
-        partes += ["".join(t["texto"] for t in trozos) for trozos in grupos]
-    return "\n".join(partes)
 
 
 def leer(markdown: str, **datos: str) -> tuple:
@@ -209,9 +197,9 @@ def _llanos(markdown: str, nombre: str, datos: dict[str, str]) -> str:
 @pytest.mark.parametrize(
     "texto", [t for t in TEXTOS if t != textos_legales.FRASES_DE_LAS_PANTALLAS]
 )
-def test_cada_texto_llega_palabra_por_palabra_con_sus_datos(texto: str) -> None:
-    los_ajustes = ajustes()
-    publicacion = textos_legales.publicacion(los_ajustes)
+def test_cada_texto_llega_palabra_por_palabra_con_sus_datos(tmp_path: Path, texto: str) -> None:
+    # La copia de trabajo en su propia carpeta: en la del repositorio puede haber ya una congelada.
+    publicacion = textos_legales.publicacion(ajustes(), carpeta=carpeta_legal(tmp_path))
     assert publicacion.publicados, publicacion.motivos
     documento = publicacion.documentos[texto]
 
@@ -229,7 +217,9 @@ def test_las_frases_del_archivo_son_las_del_catalogo_y_todas_se_leen() -> None:
     assert set(secciones) == set(textos_legales.FRASES.values())
     assert len(textos_legales.FRASES) == len(set(textos_legales.FRASES.values()))
     documento = textos_legales.Documento("frases-de-las-pantallas", 1, None, markdown)
-    textos_legales.comprobar_texto(documento, {"NOMBRE DEL RESPONSABLE": "-", "DOMICILIO": "-"})
+    datos = dict.fromkeys(VARIABLES_DE_LOS_DATOS, "-")
+    los_textos = textos_legales.Biblioteca(textos_legales.RAIZ_LEGAL)
+    textos_legales.comprobar_ese_dia(los_textos, documento, date(2027, 2, 8), datos)
 
 
 @pytest.mark.ac("AC-49.3")
@@ -248,7 +238,7 @@ def test_ninguna_pantalla_ni_el_servidor_escriben_un_texto_legal_por_su_cuenta()
                     if len(oracion) >= 45:
                         frases.add(oracion)
     assert len(frases) > 100  # la lista no puede quedarse vacía
-    raiz = textos_legales.RAIZ_LEGAL.parents[1]
+    raiz = Path(__file__).resolve().parents[2]
     codigo = [
         *raiz.glob("app/**/*.py"),
         *raiz.glob("frontend/src/**/*.ts*"),

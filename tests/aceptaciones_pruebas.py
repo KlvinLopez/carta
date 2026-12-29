@@ -22,7 +22,7 @@ from pydantic import SecretStr
 from app.core import textos_legales, versiones_legales
 from app.core.config import settings
 from scripts.congelar_texto import congelar
-from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, indice
+from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, indice, poner_numero
 
 PRIMER_DIA = date(2027, 2, 8)
 
@@ -65,8 +65,10 @@ class TextosDePrueba:
     ) -> int:
         """La siguiente versión de un texto, con un renglón de más. Se anuncia 30 días antes, o el mismo día si
         es urgente."""
+        numero = len(versiones_legales.de(indice(self.carpeta), texto)) + 1
         archivo = self.carpeta / f"{texto}.md"
-        archivo.write_text(archivo.read_text("utf-8") + "\nRenglón de prueba.\n", "utf-8")
+        archivo.write_text(archivo.read_text("utf-8") + f"\nRenglón de prueba {numero}.\n", "utf-8")
+        poner_numero(self.carpeta, texto, numero)
         dias = 0 if urgente else versiones_legales.DIAS_DE_AVISO
         nueva = congelar(
             self.carpeta,
