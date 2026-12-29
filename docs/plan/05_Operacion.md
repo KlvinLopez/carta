@@ -457,19 +457,19 @@ La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción
 
 ### Antes de borrar la base de antes: guarda quién aceptó los términos
 
-Sólo si recuperaste producción con una copia y te mandó aquí el final de [`deploy/README.md`](../../deploy/README.md) §8.10. Lo que alguien aceptó después de la hora de la copia está nada más en la base de antes. Es la prueba del contrato, y Carta promete guardarla 10 años. A la base nueva no se puede pasar: le pondría la hora de hoy. **¿La base de antes no abre?** No hay nada que guardar; cada panel se los vuelve a pedir a su dueño.
+Sólo si recuperaste producción con una copia y te mandó aquí el final de [`deploy/README.md`](../../deploy/README.md) §8.10. Los §8 que se nombran aquí son de esa guía. Lo que alguien aceptó después de la hora de la copia está nada más en la base de antes. Es la prueba del contrato, y Carta promete guardarla 10 años. A la base nueva no se puede pasar: le pondría la hora de hoy. **¿La base de antes no abre?** No se pueden leer. Si todavía tiene su disco, pregúntale a la maestra antes de borrarla; si no, regresa a §8.10. Cada panel se los vuelve a pedir a su dueño.
 
 1. **Copia la consulta.** En GitHub abre [`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql) → **Copy raw file**. Sólo lee, y no hay nada que cambiarle.
 2. **Córrela en la base de antes:** Railway → selector en **produccion** → la tarjeta de antes, la que apuntaste en papel, **nunca la que hoy nombra `DATABASE_URL`** → **Data** → **Query** → pega → **Run**.
-   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: hazlo con la terminal (abajo). Si no termina así, esa base es de antes de que se guardara esto: no hay nada que guardar. Regresa a §8.10.
-   - **¿No sale ningún renglón?** Si la lista de §8.8 nombraba aceptaciones, estás en la base nueva: repite en la otra tarjeta. Si no las nombraba, nadie había aceptado: regresa a §8.10.
+   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: hazlo con la terminal (abajo). Si no termina así, **lee otra vez el nombre de la tarjeta: la nueva da este mismo error**. ¿La lista de §8.8 nombraba aceptaciones? Estás en otra tarjeta: búscala. ¿Es la de antes, y la lista no las nombraba, no la corriste o no te acuerdas? Esa base es de antes de que se guardara esto: no hay nada que guardar. Regresa a §8.10.
+   - **¿No sale ningún renglón?** Si la lista de §8.8 nombraba aceptaciones, estás en la base nueva: repite en la otra tarjeta. Si no las nombraba, nadie había aceptado: regresa a §8.10. ¿No la corriste, o no te acuerdas? Lee otra vez el nombre de la tarjeta: si es la de antes, nadie había aceptado.
 3. **Revísalos y cópialos todos.** Cada uno dice su número y cuántos son («3 de 17»), el restaurante, el número de la cuenta, la versión, su huella (64 letras y números) y la hora en UTC. No lleva nombres ni correos de personas.
-   - **¿La lista de §8.8 nombraba aceptaciones?** Entonces el último renglón es de **después** de la hora de la copia. Si es de antes, estás en la base nueva: repite el 2 en la otra tarjeta. Los que la copia ya tenía también salen, y no estorban.
+   - **Mira la hora del último renglón** (réstale 6: está en UTC). ¿Es de después de que encendiste la base nueva? Estás en la nueva: repite el 2 en la otra tarjeta. ¿Es de antes de la hora de la copia, y la lista de §8.8 nombraba aceptaciones? También. ¿No la corriste, o no te acuerdas? Lee otra vez el nombre de la tarjeta. Los que la copia ya tenía también salen, y no estorban.
    - **¿No los enseña todos, o corta la huella?** Con la terminal **[ensayo]**.
 4. **Mándate un correo a hola@carta.cooking** con esos renglones y el asunto «Quién aceptó los términos, base de antes», y guárdalo en la carpeta «Avisos». Ésa no se borra a los 12 meses: esto se guarda 10 años.
 5. **Abre ese correo y compruébalo:** está el último («17 de 17») y ninguno viene cortado. Sólo entonces regresa a §8.10 y apaga la base.
 
-**Con la terminal** (en lugar de los pasos 1 y 2). Haz §8.6, pasos 1, 3 y 4, con dos diferencias: todo es en la tarjeta **de antes**, y la llave y los `.env` no hacen falta. Después, en la misma ventana:
+**Con la terminal** (en lugar de los pasos 1 y 2). Haz §8.6, pasos 1, 3 y 4, con dos diferencias: todo es en la tarjeta **de antes**, y la llave y los `.env` no hacen falta (¿es la primera vez en esta computadora? De §7, sólo los pasos 1 y 2). Después, en la misma ventana:
 
 - Escribe a qué base entras: `$BASE = "railway"`, o el nombre `carta_restauracion_…` si el valor que guardaste termina así. (Mac o Linux: `BASE=railway`.)
 - Pega la orden, que sólo lee:
@@ -478,7 +478,12 @@ Sólo si recuperaste producción con una copia y te mandó aquí el final de [`d
   docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -At -f aceptaciones.sql
   ```
 
-- Sigue con el paso 3 y, ya copiados los renglones, **cierra la puerta**: en esa tarjeta, **Settings** → **Networking** → quita **Public Access**, y cierra la ventana.
+- **¿No sale nada?** Si la lista de §8.8 nombraba aceptaciones, estás en la tarjeta nueva. Si no, lee otra vez el nombre de la tarjeta: si es la de antes, nadie había aceptado.
+- **¿`relation … does not exist`?** Lee otra vez el nombre de la tarjeta y el de `$BASE`: si son los de antes, esa base es de antes de que se guardara esto y no hay nada que guardar.
+- **¿`database … does not exist`?** El nombre o la tarjeta no son los de antes: revísalos.
+- **¿Salen renglones?** Haz el paso 3. Si te dice que estás en la nueva, **no repitas el 2**: sigue con el renglón de abajo.
+- **¿Estabas en otra tarjeta? Cierra primero la puerta de ésa: es la que usan los restaurantes** (**Settings** → **Networking** → quita **Public Access**). Después repite §8.6, pasos 3 y 4, en la de antes, y pega la orden otra vez.
+- **Salga lo que salga, cierra la puerta** antes de irte: en esa tarjeta, **Settings** → **Networking** → quita **Public Access**, y cierra la ventana. Después, con renglones, los pasos 4 y 5; sin ellos, regresa a §8.10.
 
 ---
 

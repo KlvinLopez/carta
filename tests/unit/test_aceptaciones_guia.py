@@ -91,6 +91,10 @@ def test_no_se_borra_la_base_de_antes_sin_guardar_quien_acepto() -> None:
     (la_de_siempre,) = re.findall(r"^ +(docker run .+que_se_perdio\.sql)$", recuperar, re.M)
     antes, psql = la_de_siempre.split(" -v corte=", 1)[0], " -At -f aceptaciones.sql"
     assert orden == antes + psql
-    assert "**cierra la puerta**" in guarda and "**Public Access**" in guarda
-    # En la base nueva la consulta también contesta, sin lo que se perdió.
-    assert "el último renglón es de **después** de la hora de la copia" in guarda
+    assert "**Salga lo que salga, cierra la puerta**" in guarda and "**Public Access**" in guarda
+    # En la base nueva la consulta también contesta, sin lo que se perdió, y a los días ya trae otras: no
+    # basta con que la última sea posterior a la copia. Recién restaurada da el error de una base vieja.
+    assert "¿Es de después de que encendiste la base nueva? Estás en la nueva" in guarda
+    assert "**lee otra vez el nombre de la tarjeta: la nueva da este mismo error**" in guarda
+    # Quien corre la lista con Carta ya encendida sobre la base nueva no la apaga.
+    assert "**si ya la encendiste sobre la base nueva, no la apagues**" in recuperar
