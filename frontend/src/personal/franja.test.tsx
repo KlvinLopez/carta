@@ -258,6 +258,17 @@ describe('la franja de una mesa sin movimiento', () => {
   });
 
   // @ac AC-14.3
+  it('con los minutos cambia lo que dice y no se vuelve a anunciar', async () => {
+    const { op } = await montarMesa(3, conZonas);
+    await pasar(op, 3);
+    const nodo = screen.getByTestId('anuncio-franja').firstChild;
+    expect(anuncio()).toBe('La mesa 2 lleva 2 min sin moverse'); // los que llevaba al sonar
+    await pasar(op, 2);
+    expect(dice()).toBe('La mesa 2 lleva 5 min sin moverse · Ver');
+    expect(screen.getByTestId('anuncio-franja').firstChild).toBe(nodo);
+  });
+
+  // @ac AC-14.3
   it('se va cuando la mesa se mueve', async () => {
     const { op } = await montarMesa(3, conZonas);
     await pasar(op, 3);
