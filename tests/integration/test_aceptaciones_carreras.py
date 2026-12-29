@@ -19,6 +19,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.core.errores import ErrorCarta
 from app.db.models import (
     AceptacionTerminos,
     OperadorRestaurante,
@@ -28,7 +29,7 @@ from app.db.models import (
 )
 from app.services import aceptaciones, bajas, derechos, operadores
 from app.services.aceptaciones import Aceptacion, Terminos
-from app.services.derechos import Clase, Numero
+from app.services.derechos import Clase, Numero, Rechazo
 from tests.borrado_pruebas import borrado_fisico
 from tests.carreras_pruebas import conexion, corre, espera_a, sin_confirmar, terminan
 
@@ -208,6 +209,42 @@ async def test_si_se_cierra_o_se_va_primero_ya_no_acepta(
             primero.seguir.set()
             _, negada = await terminan(primero, acepta)
     assert negada is None and await escena.filas() == []
+
+
+@pytest.mark.ac("AC-49.17", "AC-49.22")
+async def test_quien_crea_mientras_se_quitan_sus_datos_ya_no_tiene_cuenta(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El alta espera a que terminen de quitar. Quedaría abierto un restaurante cuya única dueña es una
+    cuenta sin nadie detrás, con una aceptación que el comando no anunció."""
+    async with sin_confirmar(escena, monkeypatch, _quitar(escena)) as quita:
+        async with corre(escena, escena.crea()) as alta:
+            await espera_a(escena, alta.c, quita.c)
+            quita.seguir.set()
+            _, negada = await terminan(quita, alta)
+            suelta = not alta.c.s.in_transaction()
+    assert isinstance(negada, ErrorCarta)
+    assert (negada.http, negada.codigo) == (401, "SIN_CREDENCIAL")
+    assert suelta  # no se queda con la fila tomada
+    assert (await escena.suyos(), await escena.filas()) == ({escena.rid}, [])
+
+
+@pytest.mark.ac("AC-49.17", "AC-49.22")
+async def test_si_el_restaurante_se_crea_primero_no_se_quita_nada_y_se_dice(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with sin_confirmar(escena, monkeypatch, escena.crea()) as alta:
+        async with corre(escena, _quitar(escena)) as quita:
+            await espera_a(escena, quita.c, alta.c)
+            alta.seguir.set()
+            with pytest.raises(Rechazo, match="sus restaurantes cambiaron"):
+                await quita.tarea
+            nuevo = await alta.tarea
+    assert await escena.suyos() == {escena.rid, nuevo}
+    assert [(rid, quien) for rid, quien, _ in await escena.filas()] == [(nuevo, escena.lupe)]
+    async with escena.fabrica() as s:
+        lupe = await s.get(Usuario, escena.lupe)
+    assert lupe is not None and lupe.firebase_uid.startswith("aceptaciones-")
 
 
 async def test_aceptar_no_detiene_a_quien_abre_una_mesa(

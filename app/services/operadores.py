@@ -70,6 +70,10 @@ def slug_desde(nombre: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _sin_cuenta() -> ErrorCarta:
+    return ErrorCarta("SIN_CREDENCIAL", "Necesitas iniciar sesión para hacer esto.", 401)
+
+
 async def usuario_de_identidad(
     sesion: AsyncSession, uid: str, proveedor: str, nombre: str | None = None
 ) -> Usuario:
@@ -84,7 +88,7 @@ async def usuario_de_identidad(
         await sesion.commit()
         usuario = await sesion.scalar(select(Usuario).where(Usuario.firebase_uid == uid))
         if usuario is None:  # pragma: no cover - sólo si alguien lo borra entre medias
-            raise ErrorCarta("SIN_CREDENCIAL", "Necesitas iniciar sesión para hacer esto.", 401)
+            raise _sin_cuenta()
         return usuario
     if usuario.ultimo_login < datetime.now(UTC) - INTERVALO_ULTIMO_LOGIN:
         usuario.ultimo_login = datetime.now(UTC)
@@ -195,15 +199,23 @@ def cuenta_del_restaurante(restaurante_id: UUID) -> Select[str | None]:
     )
 
 
-async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> None:
+async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario: Usuario) -> None:
     """Bloquea la fila del `usuario` (`FOR UPDATE`, hasta el `commit` del alta) y da 409
-    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`."""
-    await sesion.execute(select(Usuario.id).where(Usuario.id == usuario_id).with_for_update())
+    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`.
+
+    401 si mientras se esperaba le quitaron los datos (`derechos.quitar`): la fila sigue, con otro
+    `firebase_uid`, y el restaurante nuevo quedaría con una dueña que nadie es."""
+    uid = await sesion.scalar(
+        select(Usuario.firebase_uid).where(Usuario.id == usuario.id).with_for_update()
+    )
+    if uid != usuario.firebase_uid:
+        await sesion.rollback()
+        raise _sin_cuenta()
     creados = await sesion.scalar(
         select(func.count())
         .select_from(OperadorRestaurante)
         .where(
-            OperadorRestaurante.usuario_id == usuario_id,
+            OperadorRestaurante.usuario_id == usuario.id,
             OperadorRestaurante.rol == RolOperador.propietario,
         )
     )
@@ -221,9 +233,10 @@ async def crear_restaurante(
     acepta: Terminos | None = None,
 ) -> Restaurante:
     """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe;
-    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`. Con `acepta`, además
-    la aceptación de esos términos: quedan las tres filas o ninguna (AC-49.17)."""
-    await exigir_cupo_de_restaurantes(sesion, usuario.id)
+    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`; 401 si ya no es la
+    cuenta de quien lo pide. Con `acepta`, además la aceptación de esos términos: quedan las tres filas
+    o ninguna (AC-49.17)."""
+    await exigir_cupo_de_restaurantes(sesion, usuario)
     pedido: str | None = datos.pop("slug", None)
     for intento in range(INTENTOS_SLUG):
         if pedido is not None:
