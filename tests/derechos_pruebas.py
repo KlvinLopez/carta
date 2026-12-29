@@ -144,7 +144,7 @@ async def sentar(
     """Alguien que pide un platillo por cada nota y confirma. La orden nace armándose: un ítem no
     entra en una confirmada (INV-3). `agregados`: a qué hora agregó cada uno; sin decirla quedan
     sin hora, como los de antes de T-4.132, y su texto no depende del reloj. `None` no nombra la
-    columna: en una base de antes de la `0029` no existe."""
+    columna: en una base de antes de la `0030` no existe."""
     llego = llego or datetime.now(UTC)
     m = await uno(
         sesion,

@@ -1,4 +1,4 @@
-"""T-4.132 · la hora de cada platillo cuando la base y el código no van a la par (`0029`).
+"""T-4.132 · la hora de cada platillo cuando la base y el código no van a la par (`0030`).
 
 Un Rollback de Railway deja la base como está: el código de antes agrega platillos sin saber de
 `agregado_en`, y sus altas tienen que llevar hora para salir en su lugar al volver a avanzar. Aquí corre
@@ -25,7 +25,7 @@ from tests.llave_pruebas import llaves_de_prueba
 from tests.orden_pruebas import comensal
 from tests.rollback_pruebas import V020, Telefono, codigo_de, servidor
 
-ANTERIOR, ESTA = "0027_vaciar_notas", "0029_hora_de_cada_platillo"
+ANTERIOR, ESTA = "0027_vaciar_notas", "0030_hora_de_cada_platillo"
 ANTERIORES = (V020,)
 
 
@@ -55,7 +55,7 @@ async def _item(conexion: AsyncConnection, donde: Local) -> Any:
     )
 
 
-async def test_0029_no_reescribe_la_tabla_ni_le_inventa_hora_a_lo_de_antes(url_bd: str) -> None:
+async def test_0030_no_reescribe_la_tabla_ni_le_inventa_hora_a_lo_de_antes(url_bd: str) -> None:
     en_disco = "SELECT pg_relation_filenode('item_orden')"
     fila = "SELECT xmin::text FROM item_orden WHERE id = :i"
     hora = "SELECT agregado_en FROM item_orden WHERE id = :i"

@@ -565,7 +565,7 @@ async def test_quien_tenia_el_orden_de_antes_se_entera_y_no_vuelve_a_leer(
 async def test_sin_horas_la_version_es_la_de_antes(
     ceiba: Ceiba, carta: dict[str, UUID], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Lo de antes de la `0029` sale igual, así que nadie vuelve a leer por el despliegue."""
+    """Lo de antes de la `0030` sale igual, así que nadie vuelve a leer por el despliegue."""
     (ana,) = await ceiba.comensales(1)
     ids = await pide(ceiba, ana, carta, *PEDIDOS)
     await _sin_hora(ceiba, ids)

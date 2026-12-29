@@ -21,7 +21,7 @@ pondría a todo lo de antes la hora del despliegue.
 
 `downgrade()` quita la columna: se pierden las horas y todo vuelve a salir por `id`.
 
-Revision ID: 0029_hora_de_cada_platillo
+Revision ID: 0030_hora_de_cada_platillo
 Revises: 0027_vaciar_notas
 Create Date: 2026-12-29
 """
@@ -31,7 +31,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0029_hora_de_cada_platillo"
+revision = "0030_hora_de_cada_platillo"
 down_revision: str | None = "0027_vaciar_notas"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None

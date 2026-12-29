@@ -15,7 +15,7 @@
 | | `sesion_grupal` | Fase 1 | estados `activa` · `lista_para_enviar` · `cerrada` · `cancelada`; + `ultima_actividad_en`; + `cerrada_por_personal_id UUID NULL`. **Fase 3 (T-3.0):** + estados **vivos** «cuenta cerrada» y «pagada» (INV-1 y `uq_sesion_viva_por_mesa` los cubren); + entrada cerrada; + marca «liberada sin pago verificado»; sin cierre automático desde T-3.18 (§2.4). **T-3.12 (`0006`):** + `ultima_accion_en` (la última acción de comensales o personal, para el estatus: la copia de `ultima_actividad_en` la hace un trigger salvo al reanudar `entrar`, y avisa) |
 | | `miembro_sesion` | Fase 1 | + `alias VARCHAR(24)`, + `color_avatar VARCHAR(7)`; `usuario_id` siempre nulo en v1. **Fase 3 (T-3.0):** estado del miembro y de su cuenta (`activo` · `cuenta_cerrada` · `pagada` · `flotante` · `retirado`), propina declarada, quién validó el pago y cuándo (§2.4) |
 | Orden | `orden_personal` | Fase 1 | + `bloqueada BOOLEAN NOT NULL DEFAULT false`, + `confirmada_en` |
-| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5). **Fase 4 (T-4.108, `0027`):** la nota se puede vaciar, nunca escribir (§5.2), y un índice de los que tienen nota (§7). **T-4.132 (`0029`):** + `agregado_en`, a qué hora se agregó; ordena toda lista que se enseña (§3) |
+| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5). **Fase 4 (T-4.108, `0027`):** la nota se puede vaciar, nunca escribir (§5.2), y un índice de los que tienen nota (§7). **T-4.132 (`0030`):** + `agregado_en`, a qué hora se agregó; ordena toda lista que se enseña (§3) |
 | | `comanda` | Agosto | estados `abierta` · `atendida` · `servida` · `cancelada`; + `servida_en`; `atendida_por` pasa a `atendida_por_personal_id UUID NULL REFERENCES personal_restaurante` |
 | | `comanda_orden` | Agosto | sin cambios |
 | | `llamada_mesero` | Agosto | + `atendida_por_personal_id UUID NULL` |
@@ -613,7 +613,7 @@ ALTER TABLE orden_personal ADD CONSTRAINT ck_orden_bloqueada_coherente CHECK (bl
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_notas CHECK (notas IS NULL OR length(notas) <= 140);  -- AC-10.1
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_precio CHECK (precio_unitario >= 0);
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_subtotal CHECK (subtotal >= 0);
--- 0029 (T-4.132): a qué hora se agregó. La pone la base y nadie la manda ni la cambia: INV-3 compara la fila entera.
+-- 0030 (T-4.132): a qué hora se agregó. La pone la base y nadie la manda ni la cambia: INV-3 compara la fila entera.
 -- Nula en lo de antes. Toda lista que alguien lee va por (agregado_en NULLS FIRST, id), con
 -- `app/services/como_se_agregaron.py`; los candados y las sumas, por id. En dos sentencias: con el valor en el
 -- ADD COLUMN se reescribiría la tabla y lo de antes llevaría la hora del despliegue. Sin índice.
