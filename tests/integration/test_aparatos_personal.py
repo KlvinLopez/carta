@@ -279,8 +279,8 @@ async def _cookie_de_aparato(sesion: AsyncSession, e: Escenario, estado: str) ->
 
 def _url_y_cuerpo(e: Escenario, metodo: str, ruta: str) -> tuple[str, Any]:
     url = OP + re.sub(r"\{[^}]+\}", str(uuid4()), ruta)
-    if ruta == "/personal/{slug}":
-        return f"{OP}/personal/{e.restaurante.slug}", None
+    if ruta.startswith("/personal/{slug}"):
+        return OP + ruta.replace("{slug}", e.restaurante.slug), None
     if ruta == "/entrar":
         # El PIN **bueno** de la persona: aun así no entra.
         return url, {"slug": e.restaurante.slug, "personal_id": str(e.persona.id), "pin": PIN}

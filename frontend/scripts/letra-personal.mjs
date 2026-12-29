@@ -46,6 +46,11 @@ export function escenariosDelPersonal(servidor) {
       await pagina.getByRole('button', { name: '1', exact: true }).waitFor();
     };
     await medir('el PIN', pin);
+    await medir('el aviso completo del personal', async () => {
+      await quien();
+      await boton('Aviso de privacidad').click();
+      await hoja.getByRole('heading', { name: '1. Quién es responsable' }).waitFor();
+    });
     await pin();
     for (const d of PIN_DESARROLLO) await pagina.getByRole('button', { name: d, exact: true }).click();
     await boton('Entrar').click();
