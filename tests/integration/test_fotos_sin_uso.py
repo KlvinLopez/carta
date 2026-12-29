@@ -341,18 +341,43 @@ async def test_dar_de_baja_el_platillo_no_deja_nada_pendiente(local: Local) -> N
     assert await local.pendientes() == {}
 
 
-async def test_una_subida_que_falla_a_medias_queda_anotada(local: Local) -> None:
-    """R2 guarda dos piezas y rechaza la tercera: ninguna la nombra nadie."""
+@pytest.mark.parametrize("llega", ["al final", "primero"])
+async def test_una_subida_que_falla_a_medias_queda_anotada(local: Local, llega: str) -> None:
+    """R2 guarda dos piezas y rechaza la tercera: ninguna la nombra nadie. Las tres salen a la vez y
+    el rechazo no detiene a las otras dos: si llega primero, se guardan cuando la subida ya falló."""
+    guardada, siguen = asyncio.Semaphore(0), asyncio.Event()
 
-    async def rechaza(paso: str, archivo: Archivo) -> None:
-        if paso == "guardar" and archivo.bucket == "privado":
+    async def las_dos() -> None:
+        async with asyncio.timeout(ESPERA):
+            await guardada.acquire()
+            await guardada.acquire()
+
+    async def antes(paso: str, archivo: Archivo) -> None:
+        if paso != "guardar":
+            return
+        if archivo.bucket == "privado":
+            if llega == "al final":
+                await las_dos()
             raise ErrorAlmacen("ConnectTimeout")
+        if llega == "primero":
+            await siguen.wait()
+
+    async def despues(paso: str, _: Archivo) -> None:
+        if paso == "guardar":
+            guardada.release()
 
     with pytest.raises(ErrorCarta) as error:
-        await local.subir(local.platillos[0], almacen=_Almacen(local.almacen, antes=rechaza))
+        await local.subir(
+            local.platillos[0], almacen=_Almacen(local.almacen, antes=antes, despues=despues)
+        )
     assert error.value.codigo == "ALMACEN_NO_DISPONIBLE"
     pendientes = await local.pendientes()
     assert len(pendientes) == 3 and await local.archivos(local.platillos[0]) == set()
+    if llega == "primero":
+        assert not any(local.hay(a) for a in pendientes)
+        siguen.set()
+        await las_dos()
+    assert sum(local.hay(a) for a in pendientes) == 2
     await local.envejecer()
     await local.vuelta()
     assert await local.pendientes() == {} and not any(local.hay(a) for a in pendientes)

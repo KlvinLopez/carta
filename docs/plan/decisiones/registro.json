@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, quien ya pidió seguirá viendo qué pidió y sabrá cómo pagar (B59), y la app del mesero dirá cuándo tocar «Servida» (B60). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
+  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, quien ya pidió seguirá viendo qué pidió y sabrá cómo pagar (B59), y la app del mesero dirá cuándo tocar «Servida» (B60). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -2669,10 +2669,10 @@
       "titulo": "La película de los planos, terminada antes del piloto",
       "tu_respuesta": "Antes del piloto.",
       "decision": "Terminar la película antes del piloto.",
-      "quien": "Tú oyes el ritmo y la música de la versión 20. Desde el 21 de diciembre a las 14:27 UTC, cuando renueva ElevenLabs, una sesión regraba las frases pendientes; antes de cualquier uso comercial, todo con plan de pago.",
-      "tu_parte": "Oír la versión 20 (5:14) y decir si el ritmo y la música van.",
-      "cuando": "Antes del piloto; regrabar desde el 21 de diciembre",
-      "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; 04 §11, fila del 23 de noviembre"
+      "quien": "Las frases ya están regrabadas (25 y 29 de diciembre). Falta que la oigas. Antes de cualquier uso comercial se vuelven a grabar todas con un plan de pago.",
+      "tu_parte": "Oír la película (5:36) y decir si las voces, el ritmo y la música van: paso {P24}.",
+      "cuando": "Antes del piloto",
+      "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; 04 §11, fila del 25 de diciembre de T-4.75"
     },
     {
       "id": "E1", "seccion": "por_hacer",
@@ -3308,6 +3308,21 @@
         "Abre [la comparación del movimiento](https://claude.ai/artifact/QoUCjpVqznFsZThnDk4CGR): siete pares de videos, el prototipo a la izquierda y Carta a la derecha. **Cámara lenta** los hace cuatro veces más despacio.",
         "En cada par toca **Se parece** o **Le cambiaría algo**, y escribe qué.",
         "Al final de la página toca **Copiar para el chat** y pégalo aquí. Si quieres recorrer el prototipo completo, está en [su propia página](https://claude.ai/artifact/RXAMQFXDqNhdWfSTNGnpxm)."
+      ]
+    },
+    {
+      "id": "P24",
+      "tanda": "laptop",
+      "corto": "oír la película de Carta",
+      "titulo": "Oír la película de Carta con las voces nuevas",
+      "tiempo": "8 min",
+      "con": "Laptop con sonido o audífonos",
+      "por_que": "La película quedó completa, con 23 frases regrabadas, y nadie la ha oído. Si una voz suena rara o la música estorba, sólo se nota oyéndola.",
+      "sirve": "Con tu visto bueno, la película queda lista para enseñarla antes del piloto.",
+      "pasos": [
+        "Abre [la página de los planos](https://claude.ai/artifact/9totXBNjt4uNLtc6NnDuis), sube el volumen y toca **Ver con sonido**. Dura 5 minutos y 36 segundos.",
+        "Fíjate en tres momentos: 0:50, donde una frase podría sonar a susurro; 1:36, cuando el mesero ofrece la carta; y 1:45, cuando Ana escanea. Las de estos dos últimos se grabaron hoy, 29 de diciembre.",
+        "Si todo va bien, escribe en el chat: «película lista». Si algo no te gusta, escribe el minuto y qué cambiarías."
       ]
     },
     {
