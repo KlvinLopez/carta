@@ -598,6 +598,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/textos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Textos Del Comensal
+         * @description El aviso corto para quien come, lo que va junto al botón para unirse y bajo la nota.
+         */
+        get: operations["textos_del_comensal_api_v1_p_textos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/op/aparatos/codigo": {
         parameters: {
             query?: never;
@@ -2938,6 +2958,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/textos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Textos Del Dueno
+         * @description El aviso corto del dueño, la frase de «Acepto y sigo» y la versión de los términos.
+         */
+        get: operations["textos_del_dueno_api_v1_admin_textos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3083,6 +3123,17 @@ export interface components {
             nombre?: string | null;
         };
         /**
+         * AvisoCorto
+         * @description Un aviso corto con los datos puestos. `version` es la que la pantalla dice haber enseñado
+         *     (`X-Carta-Conteo: aviso/<version>`).
+         */
+        AvisoCorto: {
+            /** Version */
+            version: number;
+            /** Bloques */
+            bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
+        };
+        /**
          * AvisosDelAparato
          * @description Si a este aparato le va a sonar una comanda sin atender.
          */
@@ -3157,6 +3208,62 @@ export interface components {
         BajasRespuesta: {
             /** Bajas */
             bajas: components["schemas"]["BajaRespuesta"][];
+        };
+        /** BloqueCita */
+        BloqueCita: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "cita";
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
+        };
+        /** BloqueLista */
+        BloqueLista: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "lista";
+            /** Ordenada */
+            ordenada: boolean;
+            /** Elementos */
+            elementos: components["schemas"]["TrozoTexto"][][];
+        };
+        /** BloqueParrafo */
+        BloqueParrafo: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "parrafo";
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
+        };
+        /** BloqueTabla */
+        BloqueTabla: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "tabla";
+            /** Encabezado */
+            encabezado: components["schemas"]["TrozoTexto"][][];
+            /** Filas */
+            filas: components["schemas"]["TrozoTexto"][][][];
+        };
+        /** BloqueTitulo */
+        BloqueTitulo: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tipo: "titulo";
+            /** Nivel */
+            nivel: number;
+            /** Trozos */
+            trozos: components["schemas"]["TrozoTexto"][];
         };
         /** Cambio */
         Cambio: {
@@ -6251,6 +6358,51 @@ export interface components {
             confirmado_en: string | null;
         };
         /**
+         * TextosComensal
+         * @description Lo que la carta enseña a quien come.
+         */
+        TextosComensal: {
+            /** Publicados */
+            publicados: boolean;
+            /**
+             * En Revision
+             * @description Algún texto es una copia sin fecha (nunca en producción): la pantalla dice «Texto en revisión: todavía no vale».
+             */
+            en_revision: boolean;
+            aviso: components["schemas"]["AvisoCorto"] | null;
+            /**
+             * Al Unirse
+             * @description Junto al botón para unirse.
+             */
+            al_unirse: components["schemas"]["TrozoTexto"][] | null;
+            /**
+             * Bajo La Nota
+             * @description Bajo la nota para la cocina.
+             */
+            bajo_la_nota: components["schemas"]["TrozoTexto"][] | null;
+        };
+        /**
+         * TextosDueno
+         * @description Lo que el panel enseña antes de que haya sesión y al crear un restaurante.
+         */
+        TextosDueno: {
+            /** Publicados */
+            publicados: boolean;
+            /** En Revision */
+            en_revision: boolean;
+            aviso: components["schemas"]["AvisoCorto"] | null;
+            /**
+             * Acepto Al Crear
+             * @description Junto a «Acepto y sigo».
+             */
+            acepto_al_crear: components["schemas"]["TrozoTexto"][] | null;
+            /**
+             * Version Terminos
+             * @description La versión de los términos que se acepta con ese botón.
+             */
+            version_terminos: number | null;
+        };
+        /**
          * TipoImagen
          * @enum {string}
          */
@@ -6306,6 +6458,19 @@ export interface components {
              * @example 02:00
              */
             cierra: string;
+        };
+        /**
+         * TrozoTexto
+         * @description Un tramo de texto con un mismo formato. `enlace` es una ruta de Carta (`/privacidad`) o una
+         *     dirección `https://`; la pantalla lo abre en otra pestaña.
+         */
+        TrozoTexto: {
+            /** Texto */
+            texto: string;
+            /** Negrita */
+            negrita: boolean;
+            /** Enlace */
+            enlace: string | null;
         };
         /**
          * ValidarPago
@@ -8852,6 +9017,87 @@ export interface operations {
             };
             /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    textos_del_comensal_api_v1_p_textos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextosComensal"];
+                };
+            };
+            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20156,6 +20402,42 @@ export interface operations {
             };
             /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    textos_del_dueno_api_v1_admin_textos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextosDueno"];
+                };
+            };
+            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
