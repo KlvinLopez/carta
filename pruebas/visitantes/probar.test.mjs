@@ -20,7 +20,7 @@ import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 import { abrirApiDeMentira } from './api-de-mentira.mjs';
 import { redactar } from './informe.mjs';
 import { abrirMcp } from './mcp.mjs';
-import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
+import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, lectorDePeticiones, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
 import { instrucciones, PERSONAJES } from './personajes.mjs';
 import { cliente } from './robot.mjs';
 import { herramientas, Telefono } from './telefono.mjs';
@@ -118,9 +118,9 @@ const unaVuelta = (n) => (n === 1 ? [MIRAR] : [{ type: 'text', text: 'Listo.' }]
 const telefonoFalso = () => abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA }) });
 
 /** El visitante (el CLI de verdad, con sus protecciones) contra la API de mentira, lanzado desde la carpeta sembrada. */
-async function lanzar({ entorno = () => ({}), casa = casaConSenuelos() } = {}) {
-  const api = await abrirApiDeMentira(unaVuelta);
-  const mcp = await telefonoFalso();
+async function lanzar({ entorno = () => ({}), casa = casaConSenuelos(), guion = unaVuelta, telefono = telefonoFalso } = {}) {
+  const api = await abrirApiDeMentira(guion);
+  const mcp = await telefono();
   const antes = process.cwd();
   process.chdir(casa.lanza);
   try {
@@ -181,20 +181,86 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
   assert.deepEqual(casa.LLEGAN.filter((senuelo) => todo.includes(senuelo)), []);
 });
 
+/** Para que el CLI crea que habla con Anthropic (por HTTP, con la API de mentira de intermediario): así enciende lo suyo. */
+const comoConAnthropic = (mentira) => ({
+  ANTHROPIC_BASE_URL: 'http://api.anthropic.com',
+  ANTHROPIC_API_KEY: ['de', 'mentira'].join('-'),
+  CLAUDE_CODE_OAUTH_TOKEN: undefined,
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: undefined,
+  HTTP_PROXY: mentira,
+  HTTPS_PROXY: mentira,
+  NO_PROXY: '127.0.0.1,localhost',
+});
+
+// ── Un visitante callado: lo que el CLI mete solo cuando pasan varias respuestas sin texto ───────────────────────
+
+/** Un píxel: la «captura» que contesta el teléfono. */
+const CAPTURA = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const CALLADAS = 9;
+/** Sólo herramientas, ni una palabra, y al final «Listo». Si dijera algo entre medias, la cuenta del CLI volvería a cero. */
+const callado = (n) => (n <= CALLADAS ? [{ ...MIRAR, id: `toolu_${n}` }] : [{ type: 'text', text: 'Listo.' }]);
+const telefonoConCapturas = () => abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA, imagen: CAPTURA }) });
+const conTexto = (cuerpos) => cuerpos.flatMap((c) => c.messages.filter((m) => m.role === 'system' && m.content.length > 0));
+
+/** El CLI de verdad con el entorno del visitante **menos** `sin`: el control de que la protección hace falta. */
+async function sinProteccion(sin, { entorno = () => ({}), config = temporal() } = {}) {
+  const casa = casaConSenuelos();
+  const api = await abrirApiDeMentira(callado);
+  const mcp = await telefonoConCapturas();
+  try {
+    const env = entornoAislado({ ...entornoDeMentira(casa, api.url), ...entorno(api.url) }, { config, crudos: temporal() });
+    if (sin) delete env[sin];
+    const lista = argumentosDelCli({ sistema: 'Eres Lupita.', primero: 'Empieza.', mcpUrl: mcp.url });
+    const codigo = await hastaQueSalga(spawn('claude', lista, { cwd: temporal(), env, stdio: 'ignore' }), 60_000);
+    return { codigo, cuerpos: api.cuerpos };
+  } finally {
+    mcp.cerrar();
+    api.cerrar();
+  }
+}
+
+// @ac AC-46.6
+test('un visitante callado nueve vueltas no recibe nada más, y las capturas le llegan', { timeout: 120_000 }, async () => {
+  const { corrida, cuerpos } = await lanzar({ guion: callado, telefono: telefonoConCapturas });
+  assert.equal(corrida.corte, null);
+  assert.deepEqual(corrida.revision.ajeno, []);
+  assert.equal(cuerpos.length, CALLADAS + 1);
+  assert.deepEqual(conTexto(cuerpos), []);
+  const ultima = cuerpos.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).flatMap((b) => (Array.isArray(b.content) ? b.content : []));
+  assert.equal(ultima.filter((b) => b.type === 'image').length, CALLADAS);
+});
+
+// @ac AC-46.6
+test('el control: sin apagar los adjuntos, al visitante callado sí le llega un recordatorio', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion('CLAUDE_CODE_DISABLE_ATTACHMENTS');
+  assert.equal(codigo, 0);
+  assert.ok(conTexto(cuerpos).length > 0, 'ya no llega: la prueba del visitante callado no prueba nada');
+});
+
+/** Una marca remota **inventada**, como la dejaría guardada el CLI: con ella leída, este CLI no pasa de la primera vuelta. */
+function conMarca() {
+  const config = temporal();
+  writeFileSync(join(config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, cachedGrowthBookFeatures: { tengu_classifier_disabled_surfaces: { inventada: true } } }));
+  return config;
+}
+
+// @ac AC-46.6
+test('una marca remota guardada no le cambia nada al visitante', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion(null, { entorno: comoConAnthropic, config: conMarca() });
+  assert.equal(codigo, 0);
+  assert.equal(cuerpos.length, CALLADAS + 1);
+});
+
+// @ac AC-46.6
+test('el control: sin apagar las marcas remotas, la misma marca sí cambia la corrida', { timeout: 120_000 }, async () => {
+  const { codigo, cuerpos } = await sinProteccion('DISABLE_GROWTHBOOK', { entorno: comoConAnthropic, config: conMarca() });
+  assert.ok(codigo !== 0 || cuerpos.length !== CALLADAS + 1, 'la marca ya no hace nada: la prueba de arriba no prueba nada');
+});
+
 // @ac AC-46.6
 test('hablando como con la API de verdad, cada petición sigue llevando la conversación entera', { timeout: 120_000 }, async () => {
   // El CLI cree que habla con Anthropic (por HTTP, y el intermediario es la API de mentira) y trae los hilos encendidos.
-  const { corrida, cuerpos } = await lanzar({
-    entorno: (mentira) => ({
-      ANTHROPIC_BASE_URL: 'http://api.anthropic.com',
-      ANTHROPIC_API_KEY: ['de', 'mentira'].join('-'),
-      CLAUDE_CODE_OAUTH_TOKEN: undefined,
-      HTTP_PROXY: mentira,
-      HTTPS_PROXY: mentira,
-      NO_PROXY: '127.0.0.1,localhost',
-      CLAUDE_CODE_TETHER_LIVE: '1',
-    }),
-  });
+  const { corrida, cuerpos } = await lanzar({ entorno: (mentira) => ({ ...comoConAnthropic(mentira), CLAUDE_CODE_TETHER_LIVE: '1' }) });
   assert.equal(corrida.corte, null);
   assert.equal(cuerpos.length, 2);
   assert.equal(corrida.revision.peticiones, 2);
@@ -214,14 +280,20 @@ test('si al visitante le llegara algo de fuera, la corrida se corta y lo dice', 
   assert.ok(con({ messages: [...limpia.messages, { role: 'system', content: 'USD budget' }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: 'ok <system-reminder>x</system-reminder>' }] }] }] }).length);
   // El primer mensaje es la primera frase **exacta**, y sólo ella.
-  assert.deepEqual(con({ messages: [{ role: 'user', content: 'P y además el correo es…' }] }), ['el primer mensaje no es sólo la primera frase']);
-  assert.deepEqual(con({ messages: [{ role: 'assistant', content: 'P' }] }), ['el primer mensaje no es sólo la primera frase']);
+  const otra = 'P y además el correo es…';
+  assert.deepEqual(con({ messages: [{ role: 'user', content: otra }] }), [`el primer mensaje no es sólo la primera frase (mensaje 1, ${otra.length} letras)`]);
+  assert.deepEqual(con({ messages: [{ role: 'assistant', content: 'P' }] }), ['el primer mensaje no es sólo la primera frase (mensaje 1, 1 letras)']);
   // Por un mensaje posterior es por donde entraría un recordatorio: texto suelto, o junto a lo que contestó el teléfono.
   const resultado = { type: 'tool_result', content: [{ type: 'text', text: 'ok' }] };
   assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content: [resultado] }] }), []);
   for (const content of [[{ type: 'text', text: 'Recuerda que…' }], [resultado, { type: 'text', text: 'Recuerda que…' }], 'Recuerda que…']) {
-    assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content }] }), ['texto que no vino del teléfono']);
+    assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content }] }), ['texto que no vino del teléfono (mensaje 2, 13 letras)']);
   }
+  // Dice dónde está y cuánto mide, nunca qué dice.
+  const metido = [...limpia.messages, { role: 'assistant', content: [] }, { role: 'system', content: [{ type: 'text', text: 'SECRETO-AJENO' }] }];
+  assert.deepEqual(con({ messages: metido }), ['un mensaje «system» que no es del teléfono (mensaje 3, 13 letras)']);
+  assert.deepEqual(con({ system: [...limpia.system, { type: 'text', text: 'SECRETO-AJENO' }] }), ['texto de más en el encargo (bloque 2, 13 letras)']);
+  assert.deepEqual(revisar([limpia, { ...limpia, messages: metido }, { ...limpia, messages: metido }], esperado).ajeno, ['petición 2: un mensaje «system» que no es del teléfono (mensaje 3, 13 letras)']);
 });
 
 // @ac AC-46.6
@@ -255,6 +327,8 @@ const pide = (peticion = LIMPIA) => ({ peticion });
 const contesta = (id) => ({ di: { type: 'assistant', message: { id, model: 'un-modelo', usage: { input_tokens: 1, output_tokens: 1 }, content: [] } } });
 const fin = (cambio = {}) => ({ di: { type: 'result', subtype: 'success', is_error: false, num_turns: 1, ...cambio } });
 const NORMAL = [inicio(), pide(), contesta('m1')];
+/** Para que quien lanza haya leído la respuesta antes de la siguiente petición. */
+const SIN_PRISA = { espera: 500 };
 
 /** `correrModelo` con el CLI falso, con su carpeta temporal aparte para ver que no quede nada. */
 async function correrFalso(pasos, opciones = {}) {
@@ -297,7 +371,10 @@ const CORTES = [
   { caso: 'un servidor de más', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'connected' }, { name: 'otro', status: 'connected' }] })], corte: /los servidores no son sólo el teléfono/ },
   { caso: 'el teléfono sin conectar', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'failed' }] })], corte: /los servidores no son sólo el teléfono/ },
   { caso: 'contesta sin haber anunciado con qué arrancaba', antes: [pide(), contesta('m1')], corte: /no anunció con qué arrancaba/ },
-  { caso: 'la primera petición lleva algo de fuera', antes: [inicio(), pide(AJENA), contesta('m1')], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'la primera petición lleva algo de fuera', antes: [inicio(), pide(AJENA), contesta('m1')], corte: /algo de fuera en la petición 1: texto de más en el encargo \(bloque 2, 27 letras\)$/ },
+  { caso: 'algo de fuera aparece en la segunda petición', antes: [...NORMAL, pide(AJENA), contesta('m2')], corte: /algo de fuera en la petición 2: texto de más en el encargo/ },
+  { caso: 'una petición que no es del visitante', antes: [...NORMAL, pide({ messages: [] }), contesta('m2')], corte: /la petición 2 no se puede revisar/ },
+  { caso: 'una petición a medio escribir que al completarse trae algo de fuera', antes: [...NORMAL, pide('{"a":'), contesta('m2'), { espera: 500 }, { peticion: AJENA, como: 2 }, contesta('m2')], corte: /algo de fuera en la petición 2/ },
   { caso: 'vuelven los hilos: sólo lo nuevo', antes: [...NORMAL, pide({ ...LIMPIA, thread: { type: 'continue' } }), contesta('m2')], corte: /sólo lo nuevo/ },
   { caso: 'más respuestas que el tope', antes: [...NORMAL, pide(), contesta('m2'), pide(), contesta('m3')], opciones: { respuestasMax: 2 }, corte: /pasó de 2 respuestas/ },
   { caso: 'pasa el plazo', antes: NORMAL, opciones: { plazoMs: 1500 }, corte: /pasó de 0\.025 min/ },
@@ -316,12 +393,12 @@ for (const { caso, antes, opciones, corte } of CORTES) {
 
 /** Lo que sólo se puede saber al acabar. */
 const AL_FINAL = [
-  { caso: 'algo de fuera en la segunda petición', pasos: [...NORMAL, pide(AJENA), contesta('m2'), fin()], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'algo de fuera en una petición a la que ya no sigue respuesta', pasos: [...NORMAL, SIN_PRISA, pide(AJENA), fin()], corte: /algo de fuera: petición 2: texto de más en el encargo/ },
   { caso: 'el CLI sale con error', pasos: [...NORMAL, { salir: 3, error: 'se rompió' }], corte: /salió con 3: se rompió/ },
   { caso: 'el resultado dice que fue un error', pasos: [...NORMAL, fin({ is_error: true, result: 'sin cupo' })], corte: /salió con 0: sin cupo/ },
   { caso: 'no dejó ninguna petición', pasos: [inicio(), fin()], corte: /no dejó las peticiones/ },
   { caso: 'una petición que no se puede leer', pasos: [...NORMAL, pide('{"a":'), fin()], corte: /1 peticiones no se pudieron revisar/ },
-  { caso: 'una petición que no es del visitante', pasos: [...NORMAL, pide({ messages: [] }), fin()], corte: /1 peticiones no se pudieron revisar/ },
+  { caso: 'una petición que no es del visitante y a la que no sigue respuesta', pasos: [...NORMAL, SIN_PRISA, pide({ messages: [] }), fin()], corte: /1 peticiones no se pudieron revisar/ },
   { caso: 'menos peticiones que respuestas', pasos: [...NORMAL, contesta('m2'), contesta('m3'), fin()], corte: /hubo 3 respuestas y sólo 1 peticiones revisadas/ },
 ];
 
@@ -333,6 +410,26 @@ for (const { caso, pasos, corte } of AL_FINAL) {
     assert.deepEqual(quedaron, []);
   });
 }
+
+// @ac AC-46.6
+test('una petición a medio escribir no corta: se vuelve a leer cuando está entera', { timeout: 30_000 }, async () => {
+  const { corrida } = await correrFalso([...NORMAL, pide('{"a":'), contesta('m2'), { espera: 500 }, { peticion: LIMPIA, como: 2 }, fin()]);
+  assert.equal(corrida.corte, null);
+  assert.equal(corrida.revision.peticiones, 2);
+});
+
+test('mientras corre, cada petición se lee una sola vez', () => {
+  const carpeta = temporal();
+  const escribe = (n, texto) => writeFileSync(join(carpeta, `${n}.request.json`), texto);
+  const nuevas = lectorDePeticiones(carpeta);
+  escribe(1, '{"a":1}');
+  assert.deepEqual(nuevas(), [{ numero: 1, cuerpo: { a: 1 } }]);
+  escribe(2, '{"a":');
+  assert.deepEqual(nuevas(), []);
+  escribe(2, '{"a":2}');
+  assert.deepEqual(nuevas().map((p) => p.cuerpo), [{ a: 2 }]);
+  assert.deepEqual(nuevas(), []);
+});
 
 test('el CLI recibe su propio tope de respuestas, uno más que el corte que lo explica', () => {
   const lista = argumentosDelCli({ sistema: 'S', primero: 'P', mcpUrl: 'http://127.0.0.1:9/x', respuestasMax: 7 });

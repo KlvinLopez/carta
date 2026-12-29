@@ -3,7 +3,8 @@
  * Un CLI de mentira para las pruebas de `correrModelo` (T-4.68): hace, en orden, lo que diga `CLI_FALSO`. No sabe nada
  * de modelos ni de red. Cada paso es uno de:
  *
- *   { "peticion": {…} | "texto" }   deja una petición donde el CLI de verdad las deja (un texto sale tal cual)
+ *   { "peticion": {…} | "texto" }   deja una petición donde el CLI de verdad las deja (un texto sale tal cual);
+ *                                   con "como": n reescribe la número n
  *   { "di": {…} }                   una línea de `stream-json`
  *   { "espera": ms }
  *   { "marca": "ruta" }             escribe un archivo: la prueba sabe que llegó hasta aquí
@@ -19,9 +20,9 @@ let cuantas = 0;
 
 for (const paso of JSON.parse(process.env.CLI_FALSO ?? '[]')) {
   if ('peticion' in paso) {
-    cuantas += 1;
+    const numero = paso.como ?? (cuantas += 1);
     mkdirSync(crudos, { recursive: true });
-    writeFileSync(join(crudos, `${cuantas}.request.json`), typeof paso.peticion === 'string' ? paso.peticion : JSON.stringify(paso.peticion));
+    writeFileSync(join(crudos, `${numero}.request.json`), typeof paso.peticion === 'string' ? paso.peticion : JSON.stringify(paso.peticion));
   } else if (paso.di) {
     process.stdout.write(`${JSON.stringify(paso.di)}\n`);
   } else if (paso.espera) {

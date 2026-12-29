@@ -60,6 +60,18 @@ La prueba siembra señuelos y antes comprueba que un CLI **sin** protecciones s�
 (y por eso la prueba no dice nada de ellos) el `CLAUDE.md` de una carpeta adicional ni la variable
 `CLAUDE_CODE_USER_EMAIL`, aunque la herramienta las quita igual.
 
+**Lo que el CLI mete solo a media corrida.** Tras cinco respuestas seguidas sin texto añade un mensaje «system» («The
+user hasn't heard from you in a while…») que el visitante lee. Con la API de mentira no se veía en corridas de dos
+vueltas; lo encontró la primera corrida de la dueña. Se apagan los adjuntos (`CLAUDE_CODE_DISABLE_ATTACHMENTS=1`; las
+capturas que contesta el teléfono siguen llegando) y las marcas remotas (`DISABLE_GROWTHBOOK=1`): con ellas lo que
+recibe un visitante puede cambiar de un día a otro sin cambiar la versión (la sesión maestra vio aparecer así una
+herramienta `advisor`; con una marca inventada no se ha reproducido, y la prueba usa otra marca que este CLI sí nota).
+**El mesero del 28 de diciembre pudo recibir ese recordatorio:** 26 de sus 27 peticiones quedaron sin revisar, así que
+no se sabe.
+
+Cada petición se revisa **al escribirse**: algo de fuera, o algo que no se puede revisar, corta ahí mismo, para no pagar
+entera una corrida que se va a tirar. El corte dice en qué petición, en qué mensaje y cuántas letras, no qué decía.
+
 **Lo que no se manda entero no se puede revisar.** Hablando con la API de verdad, el CLI usa «Message Threads»: tras la
 primera petición sólo manda lo nuevo. En la corrida del 28 de diciembre quedaron así 26 de 27 sin mirar. Ahora se apaga
 (`CLAUDE_CODE_TETHER_LIVE=0`), la corrida se corta en la segunda si volviera y una corrida con peticiones sin revisar no

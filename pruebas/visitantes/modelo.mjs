@@ -65,6 +65,10 @@ export function entornoAislado(base, { config, crudos }) {
     // Sin «Message Threads»: hablando con la API de verdad, el CLI manda tras la primera petición sólo lo nuevo, y lo que
     // no se manda entero no se puede revisar (en la primera corrida quedaron 26 de 27 sin mirar).
     CLAUDE_CODE_TETHER_LIVE: '0',
+    // Sin los «adjuntos» que el CLI mete solo: tras cinco respuestas sin texto añadía un «system» que el visitante lee.
+    CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+    // Sin marcas remotas: con ellas lo que recibe un visitante puede cambiar de un día a otro sin cambiar la versión.
+    DISABLE_GROWTHBOOK: '1',
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_LOG_RAW_API_BODIES: `file:${crudos}`,
     OTEL_LOGS_EXPORTER: 'none',
@@ -133,37 +137,41 @@ const DEL_CLI = [
 const RELLENO = 'DeferredToolPlaceholder';
 
 const textos = (contenido) => (typeof contenido === 'string' ? [contenido] : (contenido ?? []).filter((b) => b.type === 'text').map((b) => b.text));
+const letras = (contenido) => textos(contenido).reduce((n, t) => n + String(t ?? '').length, 0);
 
 /**
  * Lo que una petición lleva **además** de lo que el visitante debe saber, como lista de frases (vacía si nada). Lo suyo
  * es: el encargo (`sistema`), la primera frase (`primero`), las acciones del teléfono, lo que él dijo e hizo y lo que el
- * teléfono le contestó. Nunca devuelve el contenido ajeno: sólo dónde estaba.
+ * teléfono le contestó. Nunca devuelve el contenido ajeno: sólo dónde estaba (bloque o mensaje) y cuántas letras tenía.
  */
 export function ajenoEnPeticion(cuerpo, { sistema, primero, esperadas }) {
   const ajeno = [];
   const system = typeof cuerpo.system === 'string' ? [cuerpo.system] : (cuerpo.system ?? []).map((b) => b.text);
   if (!system.includes(sistema)) ajeno.push('el encargo no es el del personaje');
-  if (system.some((t) => t !== sistema && !DEL_CLI.some((forma) => forma.test(t)))) ajeno.push('texto de más en el encargo');
+  system.forEach((t, i) => {
+    if (t !== sistema && !DEL_CLI.some((forma) => forma.test(t))) ajeno.push(`texto de más en el encargo (bloque ${i + 1}, ${letras(t)} letras)`);
+  });
 
   const nombres = (cuerpo.tools ?? []).map((t) => t.name).filter((n) => n !== RELLENO);
   if (JSON.stringify([...nombres].sort()) !== JSON.stringify([...esperadas].sort())) ajeno.push(`herramientas de más o de menos: ${nombres.join(', ')}`);
 
   const [inicial, ...resto] = cuerpo.messages ?? [];
   const delPrimero = textos(inicial?.content);
-  if (inicial?.role !== 'user' || delPrimero.length !== 1 || delPrimero[0] !== primero) ajeno.push('el primer mensaje no es sólo la primera frase');
-  for (const mensaje of resto) {
-    if (mensaje.role === 'assistant') continue;
+  if (inicial?.role !== 'user' || delPrimero.length !== 1 || delPrimero[0] !== primero) ajeno.push(`el primer mensaje no es sólo la primera frase (mensaje 1, ${letras(inicial?.content)} letras)`);
+  resto.forEach((mensaje, i) => {
+    const donde = (contenido) => `(mensaje ${i + 2}, ${letras(contenido)} letras)`;
+    if (mensaje.role === 'assistant') return;
     // El CLI repite el esfuerzo en un mensaje «system» sin contenido: el modelo no lee nada en él.
-    if (mensaje.role === 'system' && (mensaje.content ?? []).length === 0) continue;
+    if (mensaje.role === 'system' && (mensaje.content ?? []).length === 0) return;
     if (mensaje.role !== 'user') {
-      ajeno.push(`un mensaje «${mensaje.role}» que no es del teléfono`);
-      continue;
+      ajeno.push(`un mensaje «${mensaje.role}» que no es del teléfono ${donde(mensaje.content)}`);
+      return;
     }
-    for (const bloque of Array.isArray(mensaje.content) ? mensaje.content : [{ type: 'text' }]) {
-      if (bloque.type !== 'tool_result') ajeno.push('texto que no vino del teléfono');
-      else if (textos(bloque.content).some((t) => t.includes('<system-reminder>'))) ajeno.push('un recordatorio metido en lo que contestó el teléfono');
+    for (const bloque of Array.isArray(mensaje.content) ? mensaje.content : [{ type: 'text', text: mensaje.content }]) {
+      if (bloque.type !== 'tool_result') ajeno.push(`texto que no vino del teléfono ${donde([bloque])}`);
+      else if (textos(bloque.content).some((t) => t.includes('<system-reminder>'))) ajeno.push(`un recordatorio metido en lo que contestó el teléfono ${donde(bloque.content)}`);
     }
-  }
+  });
   return [...new Set(ajeno)];
 }
 
@@ -185,37 +193,67 @@ export function formaDe(cuerpo) {
   return { claves: Object.keys(cuerpo).sort(), herramientas: cuerpo.tools?.length ?? null, mensajes: cuerpo.messages?.length ?? null, bloques: cuenta };
 }
 
-/** `{ peticiones, sinRevisar, ajeno }` de todo lo que el CLI dejó escrito. */
+/** `{ peticiones, sinRevisar, ajeno }` de todo lo que el CLI dejó escrito. Cada cosa ajena, con la primera petición que la trajo. */
 export function revisar(todas, esperado) {
-  const revisables = todas.filter(esDelVisitante);
+  const desde = new Map();
+  let peticiones = 0;
+  todas.forEach((cuerpo, i) => {
+    if (!esDelVisitante(cuerpo)) return;
+    peticiones += 1;
+    for (const frase of ajenoEnPeticion(cuerpo, esperado)) if (!desde.has(frase)) desde.set(frase, i + 1);
+  });
   return {
-    peticiones: revisables.length,
+    peticiones,
     sinRevisar: todas.filter((p) => !esDelVisitante(p)).map(formaDe),
-    ajeno: [...new Set(revisables.flatMap((p) => ajenoEnPeticion(p, esperado)))],
+    ajeno: [...desde].map(([frase, numero]) => `petición ${numero}: ${frase}`),
   };
 }
 
-/**
- * Las peticiones que el CLI dejó en `carpeta`, de la más vieja a la más nueva. La que no se puede leer (a medio
- * escribir, o rota) sale como `{ ilegible: true }`: no desaparece de la cuenta.
- */
-export function peticionesDe(carpeta) {
+/** Qué obliga a cortar en cuanto se escribe una petición, o `null`: seguir sería pagar una corrida que se va a tirar. */
+function malaEnVivo(cuerpo, numero, esperado) {
+  if (esIncremento(cuerpo)) return 'el CLI mandó sólo lo nuevo de la conversación: no se puede revisar';
+  if (!esDelVisitante(cuerpo)) return `la petición ${numero} no se puede revisar`;
+  const de = ajenoEnPeticion(cuerpo, esperado);
+  return de.length ? `llegó al visitante algo de fuera en la petición ${numero}: ${de.join('; ')}` : null;
+}
+
+/** Los archivos de petición que el CLI dejó en `carpeta`, del más viejo al más nuevo. */
+function archivosDe(carpeta) {
   let nombres = [];
   try {
     nombres = readdirSync(carpeta, { recursive: true }).filter((n) => String(n).endsWith('.request.json'));
   } catch {
     return [];
   }
-  return nombres
-    .map((n) => join(carpeta, String(n)))
-    .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
-    .map((ruta) => {
-      try {
-        const cuerpo = JSON.parse(readFileSync(ruta, 'utf8'));
-        return cuerpo && typeof cuerpo === 'object' ? cuerpo : { ilegible: true };
-      } catch {
-        return { ilegible: true };
-      }
+  return nombres.map((n) => join(carpeta, String(n))).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
+}
+
+/** El cuerpo de una petición, o `{ ilegible: true }` si está a medio escribir o rota: no desaparece de la cuenta. */
+function leer(ruta) {
+  try {
+    const cuerpo = JSON.parse(readFileSync(ruta, 'utf8'));
+    return cuerpo && typeof cuerpo === 'object' ? cuerpo : { ilegible: true };
+  } catch {
+    return { ilegible: true };
+  }
+}
+
+/** Todas las peticiones de `carpeta`, de la más vieja a la más nueva. */
+export const peticionesDe = (carpeta) => archivosDe(carpeta).map(leer);
+
+/**
+ * Para mirarlas mientras el visitante corre: cada llamada devuelve sólo las nuevas, `{ numero, cuerpo }`. Cada una se lee
+ * **una vez** (con las capturas crecen); la que está a medio escribir no cuenta como vista y se vuelve a intentar.
+ */
+export function lectorDePeticiones(carpeta) {
+  const vistas = new Set();
+  return () =>
+    archivosDe(carpeta).flatMap((ruta, i) => {
+      if (vistas.has(ruta)) return [];
+      const cuerpo = leer(ruta);
+      if (cuerpo.ilegible) return [];
+      vistas.add(ruta);
+      return [{ numero: i + 1, cuerpo }];
     });
 }
 
@@ -262,7 +300,7 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
   const reloj = setTimeout(() => cortar(`pasó de ${plazoMs / 60_000} min`), plazoMs);
 
   const dicho = [];
-  let primeraRevisada = false;
+  const nuevas = lectorDePeticiones(crudos);
   let resultado = null;
   let arranco = false;
   const porMensaje = new Map();
@@ -284,16 +322,11 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       if (usage) porMensaje.set(id, usage);
       if (model !== '<synthetic>') respuestas.add(id);
       if (!arranco) cortar('el CLI no anunció con qué arrancaba');
-      if (!primeraRevisada) {
-        const primera = peticionesDe(crudos).find(esDelVisitante);
-        if (primera) {
-          primeraRevisada = true;
-          const de = ajenoEnPeticion(primera, esperado);
-          if (de.length) cortar(`llegó al visitante algo de fuera: ${de.join('; ')}`);
-        }
+      // Cada petición se mira al escribirse: algo de fuera, o algo que no se puede revisar, corta ahí mismo.
+      for (const { numero, cuerpo } of nuevas()) {
+        const mala = malaEnVivo(cuerpo, numero, esperado);
+        if (mala) cortar(mala);
       }
-      // Si los hilos volvieran, se corta en la segunda petición: no se paga una corrida que no se podrá comprobar.
-      if (peticionesDe(crudos).some(esIncremento)) cortar('el CLI mandó sólo lo nuevo de la conversación: no se puede revisar');
       if (respuestas.size > respuestasMax) cortar(`pasó de ${respuestasMax} respuestas`);
       for (const bloque of content ?? []) if (bloque.type === 'text' && bloque.text.trim()) dicho.push(bloque.text.trim());
     } else if (evento.type === 'result') {
