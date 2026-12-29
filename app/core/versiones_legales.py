@@ -146,6 +146,23 @@ def vigente(versiones: Sequence[Version], texto: str, dia: date) -> Version | No
     return max(llegadas, key=lambda v: (v.desde, v.version), default=None)
 
 
+def anteriores(versiones: Sequence[Version], texto: str, dia: date) -> list[tuple[Version, date]]:
+    """Las que ya dejaron de valer, cada una con su último día, de la más reciente a la más vieja
+    («Valió del … al …»)."""
+    actual = vigente(versiones, texto, dia)
+    if actual is None:
+        return []
+    llegadas = sorted(
+        (v for v in versiones if v.texto == texto and v.desde <= dia),
+        key=lambda v: (v.desde, v.version),
+    )
+    return [
+        (antes, despues.desde - timedelta(days=1))
+        for antes, despues in zip(llegadas, llegadas[1:], strict=False)
+        if antes.desde < despues.desde  # la que se corrigió el mismo día no llegó a valer
+    ][::-1]
+
+
 def por_venir(versiones: Sequence[Version], texto: str, dia: date) -> list[Version]:
     """Las ya anunciadas que todavía no valen, de la más próxima a la más lejana."""
     return sorted(

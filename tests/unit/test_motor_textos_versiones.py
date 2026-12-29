@@ -1,0 +1,357 @@
+"""Cuándo están publicados los textos, qué versión vale y las reglas de las versiones
+(ADR-027 §3 y §5, T-4.112)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import subprocess
+import sys
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from app.core import textos_legales, versiones_legales
+from app.core.markdown_legal import ErrorTexto
+from app.core.versiones_legales import TEXTOS, Version, anteriores, por_venir, vigente
+from scripts.congelar_texto import congelar
+from scripts.congelar_texto import main as congelar_por_consola
+from tests.textos_pruebas import (
+    DATOS,
+    ajustes,
+    carpeta_legal,
+    congelar_todo,
+    de_produccion,
+    indice,
+)
+
+HOY = date(2027, 3, 1)
+RAIZ = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def carpeta(tmp_path: Path) -> Path:
+    return carpeta_legal(tmp_path)
+
+
+def estado(carpeta: Path, dia: date = HOY, **cambios: object) -> textos_legales.Publicacion:
+    textos_legales.olvidar()
+    return textos_legales.publicacion(de_produccion(**cambios), dia, carpeta=carpeta)
+
+
+# ── El interruptor y los datos ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.ac("AC-49.5")
+@pytest.mark.parametrize("interruptor", [None, "", "no", "SI", "sí", "true", "1"])
+def test_apagados_no_se_lee_ningun_archivo(interruptor: str | None, tmp_path: Path) -> None:
+    textos_legales.olvidar()
+    # La carpeta no existe: si algo la leyera, saldría en los motivos.
+    publicacion = textos_legales.publicacion(
+        ajustes(LEGAL_PUBLICAR=interruptor), HOY, carpeta=tmp_path / "no-hay"
+    )
+    assert not publicacion.publicados
+    assert publicacion.motivos == () and publicacion.documentos == {}
+    assert textos_legales.biblioteca.cache_info().currsize == 0
+
+
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.parametrize("falta", sorted(DATOS))
+def test_con_dos_de_los_tres_datos_no_se_publica(carpeta: Path, falta: str) -> None:
+    congelar_todo(carpeta, HOY)
+    assert estado(carpeta).publicados
+
+    for vacio in (None, "", "   \n  ", ",,,"):
+        publicacion = estado(carpeta, **{falta: vacio})
+        assert not publicacion.publicados
+        assert publicacion.motivos == (f"falta {falta}",)
+        assert publicacion.datos == {} and publicacion.documentos == {}
+
+
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.parametrize(
+    "valor", ["x" * 10_000, "x" * 301, "[DOMICILIO]", "[NOMBRE DEL RESPONSABLE]", "{lugar}"]
+)
+def test_un_dato_que_no_vale_no_se_publica_y_se_dice_cual(carpeta: Path, valor: str) -> None:
+    congelar_todo(carpeta, HOY)
+    publicacion = estado(carpeta, LEGAL_DOMICILIO=valor)
+    assert not publicacion.publicados
+    assert publicacion.motivos == ("no vale LEGAL_DOMICILIO",)
+    assert valor not in " ".join(publicacion.motivos)
+
+
+@pytest.mark.ac("AC-49.6")
+def test_al_arrancar_dice_que_falta_por_su_nombre_y_nada_mas(
+    caplog: pytest.LogCaptureFixture, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", carpeta)
+    congelar_todo(carpeta, versiones_legales.hoy())
+    textos_legales.olvidar()
+    with caplog.at_level(logging.DEBUG, logger="carta.textos"):
+        textos_legales.registrar_estado(de_produccion(LEGAL_DOMICILIO=None))
+    assert [r.getMessage() for r in caplog.records] == [
+        "textos legales: sin publicar; falta LEGAL_DOMICILIO"
+    ]
+
+
+@pytest.mark.ac("AC-49.5")
+def test_sin_el_interruptor_el_arranque_no_escribe_nada(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG):
+        textos_legales.registrar_estado(ajustes(LEGAL_PUBLICAR=None))
+    assert caplog.records == []
+
+
+@pytest.mark.ac("AC-49.7")
+def test_un_interruptor_mal_escrito_se_dice_sin_su_valor(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG, logger="carta.textos"):
+        textos_legales.registrar_estado(ajustes(LEGAL_PUBLICAR="Calle de Ejemplo 404"))
+    (registro,) = caplog.records
+    assert registro.getMessage() == "textos legales: sin publicar; LEGAL_PUBLICAR sólo vale «si»"
+
+
+# ── Qué versión vale ────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.ac("AC-49.6")
+def test_en_produccion_un_texto_sin_version_no_publica_ninguno(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY, menos=("acerca",))
+    publicacion = estado(carpeta)
+    assert not publicacion.publicados
+    assert publicacion.motivos == ("falta una versión en vigor de acerca",)
+
+
+@pytest.mark.ac("AC-49.6")
+def test_fuera_de_produccion_sale_la_copia_de_trabajo_en_revision(carpeta: Path) -> None:
+    textos_legales.olvidar()
+    publicacion = textos_legales.publicacion(ajustes(), HOY, carpeta=carpeta)
+    assert publicacion.publicados and publicacion.en_revision
+    assert all(d.desde is None and d.version == 1 for d in publicacion.documentos.values())
+
+
+@pytest.mark.ac("AC-49.23")
+def test_una_version_con_fecha_de_manana_no_se_sirve_hoy(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    (carpeta / "acerca.md").write_text("# Acerca de Carta\n\nLo nuevo.\n", encoding="utf-8")
+    congelar(
+        carpeta,
+        texto="acerca",
+        desde=HOY + timedelta(days=1),
+        motivo="cambio",
+        anunciada_el=HOY,
+        que_cambia="Todo",
+    )
+    hoy = estado(carpeta, HOY)
+    assert hoy.publicados and not hoy.en_revision
+    assert hoy.documentos["acerca"].version == 1
+    assert "Lo nuevo." not in hoy.documentos["acerca"].markdown
+    manana = estado(carpeta, HOY + timedelta(days=1))
+    assert manana.documentos["acerca"].version == 2
+    assert [v.version for v in por_venir(indice(carpeta), "acerca", HOY)] == [2]
+    assert anteriores(indice(carpeta), "acerca", HOY) == []
+    ((anterior, ultimo_dia),) = anteriores(indice(carpeta), "acerca", HOY + timedelta(days=1))
+    assert (anterior.version, anterior.desde, ultimo_dia) == (1, HOY, HOY)
+
+
+@pytest.mark.ac("AC-49.23")
+@pytest.mark.parametrize(
+    ("ahora", "dia"),
+    [
+        # A las 05:59 UTC en la Ciudad de México todavía es el día anterior.
+        (datetime(2027, 3, 2, 5, 59, tzinfo=UTC), date(2027, 3, 1)),
+        (datetime(2027, 3, 2, 6, 0, tzinfo=UTC), date(2027, 3, 2)),
+        (datetime(2027, 3, 1, 23, 59, tzinfo=UTC), date(2027, 3, 1)),
+        (datetime(2027, 3, 2, 0, 1, tzinfo=UTC), date(2027, 3, 1)),
+    ],
+)
+def test_el_dia_es_el_del_centro_de_mexico(ahora: datetime, dia: date) -> None:
+    assert versiones_legales.hoy(ahora) == dia
+
+
+@pytest.mark.ac("AC-49.23")
+def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    congelar_todo(carpeta, HOY)
+    congelar(
+        carpeta,
+        texto="acerca",
+        desde=HOY + timedelta(days=1),
+        motivo="cambio",
+        anunciada_el=HOY,
+        que_cambia="Nada",
+    )
+    textos_legales.olvidar()
+    reloj = [HOY]
+    monkeypatch.setattr(versiones_legales, "hoy", lambda ahora=None: reloj[0])
+    los_ajustes = de_produccion()
+    antes = textos_legales.publicacion(los_ajustes, carpeta=carpeta)
+    reloj[0] = HOY + timedelta(days=1)
+    despues = textos_legales.publicacion(los_ajustes, carpeta=carpeta)
+    assert (antes.documentos["acerca"].version, despues.documentos["acerca"].version) == (1, 2)
+
+
+# ── Las reglas de las versiones ─────────────────────────────────────────────────────────────────
+
+
+def _nueva(carpeta: Path, texto: str, dias: int, motivo: str = "cambio", **mas: object) -> Version:
+    return congelar(
+        carpeta,
+        texto=texto,
+        desde=HOY + timedelta(days=dias),
+        motivo=motivo,
+        anunciada_el=HOY,
+        que_cambia="Un punto",
+        **mas,  # type: ignore[arg-type]
+    )
+
+
+def _foto(carpeta: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(carpeta).as_posix(): p.read_bytes() for p in carpeta.rglob("*") if p.is_file()
+    }
+
+
+@pytest.mark.ac("AC-49.24")
+@pytest.mark.parametrize(
+    ("texto", "motivo"),
+    [("terminos", "cambio"), ("terminos", "proveedor"), ("aviso-del-personal", "proveedor")],
+)
+def test_a_29_dias_no_se_congela_y_a_30_si(carpeta: Path, texto: str, motivo: str) -> None:
+    congelar_todo(carpeta, HOY)
+    antes = _foto(carpeta)
+    with pytest.raises(ErrorTexto, match="menos de 30 días"):
+        _nueva(carpeta, texto, 29, motivo)
+    assert _foto(carpeta) == antes  # nada escrito
+    assert _nueva(carpeta, texto, 30, motivo).version == 2
+
+
+@pytest.mark.ac("AC-49.27")
+def test_un_proveedor_urgente_vale_el_mismo_dia_y_los_terminos_nunca(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    version = _nueva(carpeta, "aviso-de-privacidad", 0, "proveedor", urgente="Falló el de antes")
+    assert version.urgente == "Falló el de antes" and not version.pide_30_dias
+    with pytest.raises(ErrorTexto, match="urgente"):
+        _nueva(carpeta, "terminos", 0, "proveedor", urgente="Porque sí")
+    with pytest.raises(ErrorTexto, match="urgente"):
+        _nueva(carpeta, "acerca", 0, "cambio", urgente="Porque sí")
+
+
+@pytest.mark.ac("AC-49.23")
+def test_una_version_congelada_que_cambia_una_letra_se_nota(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    assert versiones_legales.problemas(indice(carpeta), carpeta) == []
+    archivo = carpeta / "versiones" / "terminos" / "1.md"
+    archivo.write_bytes(archivo.read_bytes().replace(b"Carta", b"Carte", 1))
+    assert versiones_legales.problemas(indice(carpeta), carpeta) == [
+        "terminos 1: el texto congelado cambió (no coincide su huella)"
+    ]
+
+
+@pytest.mark.ac("AC-49.23")
+def test_las_reglas_del_indice(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    base = indice(carpeta)
+    (terminos,) = [v for v in base if v.texto == "terminos"]
+    assert terminos.pide_aceptar and terminos.motivo == "primera"
+
+    def mal(*cambiadas: Version) -> str:
+        resto = [v for v in base if v.texto != "terminos"]
+        return " | ".join(versiones_legales.problemas([*resto, *cambiadas], carpeta))
+
+    assert mal(terminos) == ""
+    assert "pide aceptarse" in mal(replace(terminos, pide_aceptar=False))
+    assert "seguidos" in mal(replace(terminos, version=2, motivo="cambio", que_cambia="x"))
+    assert "después de empezar" in mal(replace(terminos, anunciada_el=HOY + timedelta(days=1)))
+    assert "«primera»" in mal(replace(terminos, motivo="cambio"))
+    assert mal() == "versiones/terminos/1.md: está congelado pero no anotado en indice.json"
+
+
+@pytest.mark.parametrize(
+    "contenido",
+    [
+        "",
+        "[]",
+        "{}",
+        '{"versiones": {}}',
+        '{"versiones": [{}]}',
+        '{"versiones": [], "otra": 1}',
+    ],
+)
+def test_un_indice_mal_formado_no_publica(carpeta: Path, contenido: str) -> None:
+    (carpeta / "versiones" / "indice.json").write_text(contenido, encoding="utf-8")
+    publicacion = estado(carpeta)
+    assert not publicacion.publicados
+    assert publicacion.motivos[0].startswith("no se pudo leer docs/legal")
+
+
+def test_congelar_no_reescribe_una_version(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    ruta = carpeta / "versiones" / "indice.json"
+    datos = json.loads(ruta.read_text("utf-8"))
+    datos["versiones"] = [v for v in datos["versiones"] if v["texto"] != "acerca"]
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    antes = _foto(carpeta)
+    with pytest.raises(ErrorTexto, match="ya existe"):
+        congelar(carpeta, texto="acerca", desde=HOY, motivo="primera", anunciada_el=HOY)
+    assert _foto(carpeta) == antes
+
+
+def test_congelar_no_congela_lo_que_no_se_puede_leer(carpeta: Path) -> None:
+    (carpeta / "acerca.md").write_text("# Acerca\n\nVer [NOMBRE NUEVO].\n", encoding="utf-8")
+    antes = _foto(carpeta)
+    with pytest.raises(ErrorTexto, match="NOMBRE NUEVO"):
+        congelar(carpeta, texto="acerca", desde=HOY, motivo="primera", anunciada_el=HOY)
+    assert _foto(carpeta) == antes
+
+
+def test_el_comando_de_congelar(carpeta: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    argumentos = ["--texto", "acerca", "--desde", "2027-03-01", "--motivo", "primera"]
+    assert congelar_por_consola(argumentos, carpeta=carpeta) == 0
+    assert "Congelada acerca 1" in capsys.readouterr().out
+    assert congelar_por_consola(argumentos, carpeta=carpeta) == 2
+    assert "No se congeló" in capsys.readouterr().err
+
+
+def test_el_comando_de_congelar_corre_como_se_documenta() -> None:
+    ayuda = subprocess.run(
+        [sys.executable, str(RAIZ / "scripts" / "congelar_texto.py"), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=RAIZ,
+    )
+    assert ayuda.returncode == 0 and "--desde" in ayuda.stdout
+
+
+# ── Lo que está en el repositorio ───────────────────────────────────────────────────────────────
+
+
+@pytest.mark.ac("AC-49.23")
+def test_las_versiones_del_repositorio_cumplen_las_reglas() -> None:
+    biblioteca = textos_legales.Biblioteca(textos_legales.RAIZ_LEGAL)
+    assert versiones_legales.problemas(biblioteca.versiones, textos_legales.RAIZ_LEGAL) == []
+
+
+@pytest.mark.ac("AC-49.6")
+def test_en_el_repositorio_o_todos_los_textos_tienen_version_en_vigor_o_ninguno() -> None:
+    """Un texto nuevo que el código pida y nadie congele apagaría todos en producción."""
+    versiones = textos_legales.Biblioteca(textos_legales.RAIZ_LEGAL).versiones
+    dia = versiones_legales.hoy()
+    con_version = [t for t in TEXTOS if vigente(versiones, t, dia)]
+    assert con_version in ([], list(TEXTOS)), (
+        f"sin versión en vigor: {set(TEXTOS) - set(con_version)}"
+    )
+
+
+@pytest.mark.ac("AC-49.6")
+def test_un_texto_nuevo_sin_version_apaga_los_demas_en_produccion(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo que vigila la prueba de arriba: esto es lo que pasaría."""
+    congelar_todo(carpeta, HOY)
+    shutil.copy(carpeta / "acerca.md", carpeta / "nuevo.md")
+    monkeypatch.setattr(textos_legales, "TEXTOS", (*TEXTOS, "nuevo"))
+    assert estado(carpeta).motivos == ("falta una versión en vigor de nuevo",)

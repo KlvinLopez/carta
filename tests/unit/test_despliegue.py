@@ -491,7 +491,8 @@ def test_deploy_trabajos_permisos_y_secretos_minimos() -> None:
     assert trabajos["verificar"]["permissions"] == {"contents": "read", "actions": "read"}
     assert trabajos["humo"]["permissions"] == {"contents": "read"}
     assert trabajos["publicar"]["permissions"] == {"contents": "read", "packages": "write"}
-    assert "permissions" not in trabajos["produccion"], "hereda contents: read"
+    # `deployments: read` es para la guarda de los 30 días (B54, T-4.112); nada más.
+    assert trabajos["produccion"]["permissions"] == {"contents": "read", "deployments": "read"}
     # RAILWAY_TOKEN es secreto del Environment `produccion` de GitHub, no del repositorio.
     assert trabajos["produccion"]["environment"] == {
         "name": "produccion",

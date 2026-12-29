@@ -210,11 +210,24 @@ class Publicacion:
         )
 
 
-_NO_SE_PUDO_ARMAR = "no se pudo armar"
-
-
 def _sin_publicar(*motivos: str) -> Publicacion:
     return Publicacion(False, motivos, {}, {})
+
+
+def comprobar_texto(documento: Documento, datos: Mapping[str, str]) -> None:
+    """Lanza `ErrorTexto` si ese texto no se puede leer entero. Los datos del restaurante y lo que va
+    entre llaves se prueban con un guion. El mensaje lleva archivos y marcadores, ningún dato."""
+    todos = {**datos, **_DATOS_DE_PRUEBA}
+    if documento.texto != FRASES_DE_LAS_PANTALLAS:
+        armar(documento, todos)
+        return
+    for clave in FRASES:
+        elementos = armar_frase(documento, clave, todos, _RELLENOS_DE_PRUEBA)
+        if clave in FRASES_DE_UN_PARRAFO:
+            un_parrafo(elementos)
+
+
+_NO_SE_PUDO_ARMAR = "no se pudo armar"
 
 
 def _comprobar(publicacion: Publicacion) -> list[str]:
@@ -222,14 +235,8 @@ def _comprobar(publicacion: Publicacion) -> list[str]:
     ilegibles = []
     for nombre in TEXTOS:
         try:
-            if nombre != FRASES_DE_LAS_PANTALLAS:
-                publicacion.texto(nombre, _DATOS_DE_PRUEBA)
-                continue
-            for clave in FRASES:
-                elementos = publicacion.frase(clave, _DATOS_DE_PRUEBA, _RELLENOS_DE_PRUEBA)
-                if clave in FRASES_DE_UN_PARRAFO:
-                    un_parrafo(elementos)
-        except ErrorTexto as error:  # el mensaje lleva archivos y marcadores, ningún dato
+            comprobar_texto(publicacion.documentos[nombre], publicacion.datos)
+        except ErrorTexto as error:
             ilegibles.append(f"{_NO_SE_PUDO_ARMAR} {nombre} ({error})")
     return ilegibles
 
