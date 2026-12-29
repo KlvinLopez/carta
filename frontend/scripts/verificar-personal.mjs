@@ -67,7 +67,10 @@
  *      (AC-13.7, AC-14.2);
  *   X. con la página bajada, otra persona atiende y la franja se va: el toque que iba a ella no cae en el botón que
  *      tapaba, aunque nada se haya corrido (AC-14.2);
- *   Y. atender con el teclado deja el foco en «Servida», aunque la comanda baje debajo del otro pedido (AC-13.7).
+ *   Y. atender con el teclado deja el foco en «Servida», aunque la comanda baje debajo del otro pedido (AC-13.7);
+ *   Z. con esa mesa abierta en un teléfono de 390×844, «Atender» del otro pedido sigue a la vista y «Servida» dice cuándo
+ *      se toca (AC-13.7, AC-13.8); «Turno» lleva al turno, recargar ahí da la app y no un 404, «atrás» vuelve a la mesa y
+ *      «← Mesas» lleva a la lista, y dos toques seguidos en «Mesas» no pasan de ella (T-4.129).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -83,7 +86,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 25;
+const PASOS = 26;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -1063,6 +1066,44 @@ async function main() {
       const conFoco = await primera.getByRole('button', { name: 'Servida' }).evaluate((el) => el === document.activeElement);
       const debajoDelOtro = await primera.evaluate((el) => el.getBoundingClientRect().top > document.querySelector('[aria-label="Comanda 6"]').getBoundingClientRect().top);
       anotar('Y. atender con el teclado deja el foco en «Servida», ya debajo del otro pedido', conFoco && debajoDelOtro, `con foco ${conFoco}, debajo ${debajoDelOtro}`);
+
+      // Z. La sección sale de la dirección: el servidor tiene que dar la app también en la del turno.
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(mesaU.numero).click();
+      const titulo = pagina.getByRole('heading', { name: `Mesa ${mesaU.numero}`, exact: true });
+      await titulo.waitFor();
+      const elAtender = pagina.getByLabel('Comanda 6').getByRole('button', { name: 'Atender' });
+      await elAtender.waitFor();
+      const caja = await elAtender.boundingBox();
+      const cabeAtender = Boolean(caja) && caja.y >= 0 && caja.y + caja.height <= 844;
+      const descripcion = await primera
+        .getByRole('button', { name: 'Servida', exact: true })
+        .evaluate((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent ?? '');
+      const enTurno = () => pagina.getByRole('heading', { name: 'Turno de hoy' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+      await pagina.getByRole('button', { name: 'Turno', exact: true }).click();
+      const llego = (await enTurno()) && new URL(pagina.url()).pathname === `/staff/${SLUG}/turno`;
+      const recarga = await pagina.reload();
+      const recargo = recarga?.status() === 200 && (await enTurno());
+      await pagina.goBack();
+      const volvio = await titulo.waitFor({ timeout: 8000 }).then(() => true, () => false);
+      await pagina.getByRole('button', { name: '← Mesas' }).click();
+      const enLista = () => pagina.getByRole('heading', { name: 'Mesas', exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+      const lista = await enLista();
+      // Volver del turno es «atrás», que no llega al instante: dos toques seguidos no retroceden dos pasos, hasta la mesa.
+      await pagina.getByRole('button', { name: 'Turno', exact: true }).click();
+      await enTurno();
+      await pagina.getByRole('button', { name: 'Mesas', exact: true }).evaluate((el) => {
+        el.click();
+        el.click();
+      });
+      await espera(700);
+      const doble = (await enLista()) && new URL(pagina.url()).pathname === `/staff/${SLUG}`;
+      anotar(
+        'Z. «Atender» a la vista junto a un pedido en cocina que dice cuándo tocar «Servida»; «Turno», recargar, «atrás» y «← Mesas»',
+        cabeAtender && descripcion === 'Tócalo cuando la lleves a la mesa.' && llego && recargo && volvio && lista && doble,
+        `a la vista ${cabeAtender}, descripción «${descripcion}», turno ${llego}, recarga ${recarga?.status()} ${recargo}, atrás ${volvio}, lista ${lista}, doble toque ${doble}`,
+      );
       await pagina.setViewportSize({ width: 820, height: 1180 });
     }
   } catch (error) {

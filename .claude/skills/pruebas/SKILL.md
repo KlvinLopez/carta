@@ -644,3 +644,8 @@ async with async_session() as s:
 - **Quien use la base de una forma nueva entra en las tablas de 02 §10.4:** `tests/unit/test_plazos_de_la_base.py` falla si falta. Vale para otro `connect` y para un `SET LOCAL …_timeout`.
 - **Un guion de medida crea su base con `base_desechable`** (`tests/bd_pruebas.py`). Uno interrumpido dejó filas en `carta_test` y dio 18 rojos falsos en otras pruebas.
 - **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): sale como `deselected`, y se corre con `PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red`; sin la variable se salta, porque cambia el cortafuegos de quien la corre.
+
+## Cambiar a dónde lleva un toque (T-4.129)
+
+- **La CI sólo importa los guiones de `pruebas/visitantes/`, no los corre:** si cambias qué pantalla deja un toque, corre el `repetir-*.mjs` que lo toca. `repetir-cuatro.mjs` seguía importando bien y se habría quedado esperando «← Mesas» con otra pantalla puesta.
+- **Una sección que es una ruta se prueba con el historial:** «atrás», recargar, el enlace directo, quien no tiene permiso y la entrada con PIN (`montar({ ruta: [antes, ahora] })` deja un paso detrás).

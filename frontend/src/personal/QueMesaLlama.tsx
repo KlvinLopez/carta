@@ -182,8 +182,6 @@ interface Props {
   sonaron: ReadonlyMap<string, ZonaSonada>;
   /** Sin mesa abierta se ve la lista de mesas, que ya dice todo esto. */
   enLista: boolean;
-  /** Antes de ir a otra mesa (el capitán sale de «Turno»). */
-  alIr?: () => void;
   className?: string;
 }
 
@@ -192,7 +190,7 @@ interface Props {
  * AC-14.3). Sale sólo de lo que `usePiso` ya tiene: se va cuando se atiende, la atienda quien la atienda, y con la
  * lectura fallando se queda como la lista.
  */
-export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }: Props) {
+export function QueMesaLlama({ piso, ahora, sonaron, enLista, className }: Props) {
   const rutas = useRutasPiso();
   const navegar = useNavigate();
   const abierta = useMatch(rutas.mesa(':mesaId'))?.params.mesaId ?? null;
@@ -269,7 +267,6 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, alIr, className }:
       return;
     }
     pendiente.current = { mesaId: e.mesaId, ancla: e.ancla };
-    alIr?.();
     navegar(rutas.mesa(e.mesaId));
     window.scrollTo?.(0, 0);
   };

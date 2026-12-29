@@ -185,7 +185,7 @@ try {
   }
   Object.assign(medido, { agregado, fases, cuentaCerrada: cuenta, letra: letras });
 
-  // ── «Entraron N de M» junto a «N comensales», en la lista de mesas ──────────────────────────────────────────
+  // ── «Entraron N de M» junto a «N comensales», en la lista de mesas (desde T-4.129 la lista ya no lo dice) ──────────────────────────────────────────
   const contexto = await abrirContexto();
   const pagina = await contexto.newPage();
   await autorizarAparato(servidor, pagina, 'Teléfono de Marisol');
@@ -246,8 +246,14 @@ try {
   await pagina.locator('section[aria-label="Mesa 1"]').waitFor();
   await secciones.getByText('Mesas', { exact: true }).tap();
   await anotar('con una mesa abierta, «Mesas»');
+  // Desde T-4.129 (B60) eso lleva a la lista: se vuelve a abrir la mesa antes de tocar «Turno».
+  await boton(pagina, /^Mesa 1, /).tap();
+  await pagina.locator('section[aria-label="Mesa 1"]').waitFor();
   await secciones.getByText('Turno', { exact: true }).tap();
   await anotar('con una mesa abierta, «Turno»');
+  // Y eso lleva al turno: se vuelve a la mesa con «atrás» y desde ella «← Mesas».
+  await pagina.goBack();
+  await anotar('y «atrás»');
   await boton(pagina, '← Mesas').tap();
   await anotar('y después «← Mesas»');
   medido.pestana = pestana;

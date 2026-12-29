@@ -852,6 +852,13 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       permisosVigentes = permisos;
       version += 1;
     },
+    /** El dueño cambia el rol de quien tiene la sesión: como en el servidor (AC-26.3), la sesión deja de valer. */
+    cambiarRol(nuevo: 'mesero' | 'capitan') {
+      roles[persona.id] = nuevo;
+      rol = nuevo;
+      autenticado = false;
+      servidor.terminar('sesion_revocada');
+    },
     /** El aparato (T-3.29): lo que hace el dueño desde su panel y el tiempo, desde el punto de vista del teléfono. */
     aparato: {
       /** El dueño aprueba el código que pidió el aparato: la siguiente pregunta lo recoge. */

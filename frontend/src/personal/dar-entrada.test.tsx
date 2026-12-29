@@ -112,7 +112,7 @@ describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
   });
 
   // @ac AC-42.4
-  it('la tarjeta de la mesa en el piso dice «Entraron N de M» mientras la llave vive', async () => {
+  it('la tarjeta de la mesa en el piso no dice cuántos entraron con la llave: eso se ve en la pantalla de la llave (B60)', async () => {
     const { op, u } = await montarMesa(1, () => {});
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     await screen.findByText('Entraron 0 de 4');
@@ -120,10 +120,10 @@ describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
     await screen.findByText('Entraron 1 de 4');
     await u.click(screen.getByRole('button', { name: 'Listo' }));
     await u.click(screen.getByRole('button', { name: '← Mesas' }));
-    expect(await within(tarjeta(1)).findByText('Entraron 1 de 4')).toBeInTheDocument();
-    // A los 3 min la llave ya no vale: deja de aparecer (el reloj de la lista da la hora cada 30 s) aunque nada más haya cambiado.
-    await avanzar(215_000);
-    expect(within(tarjeta(1)).queryByText(/Entraron/)).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(op.mesas[0]!.llave_en_curso).not.toBeNull(); // la llave sigue viva: no es que haya vencido
+    expect(tarjeta(1)).not.toHaveTextContent('Entraron');
+    expect(screen.queryByText(/Entraron/)).not.toBeInTheDocument();
   });
 
   // @ac AC-42.4
