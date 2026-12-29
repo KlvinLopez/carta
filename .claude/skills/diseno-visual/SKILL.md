@@ -121,6 +121,7 @@ Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41
 - **Sin estilos en línea ni azar:** el confeti varía por `data-*` y clases (6 colores × 5 salidas), de modo que dos corridas se ven igual.
 - **`capturas-movimiento.mjs` es la prueba de verdad** (jsdom no anima): corre con la CPU a 1/4 y cuenta una tarea larga sólo si se traslapa con la animación ya en marcha. Una animación nueva entra a su lista y a `PROPIEDADES_OK` sólo si mueve `transform` u `opacity`. `movimiento.test.ts` vigila los `.css` (layout en `@keyframes`, > 300 ms, bucles).
 - **Lo que se recrea al cambiar no recibe el clic:** lleva `pointer-events: none` (`Rebota`, `Rotulo`). Con ratón, si el nodo apretado se recrea antes de soltar, el navegador no manda el `click` y el botón no responde; con el dedo sí llega (medido en Chromium el 25 de diciembre). Lo vigila el paso N de `verificar-personal.mjs`.
+- **Un adorno con `transform` se pinta encima del botón que cubre y se traga el toque** (T-4.83, la flecha de «Agotado»): lleva `pointer-events: none`, y va en el renglón del texto, no a un lado, donde le quita ancho.
 - **Dentro de un control se anima el control o nada:** un bucle en un hijo decorativo (`::after` del anillo, el punto de la onda) está bien; en el control mismo, no (regla 22).
 
 ### Catálogo

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ServicioOp } from './servicio';
 
+import { ErrorApi } from '../compartido/http';
 import { validador } from '../admin/gestion/utilesContrato';
 import { crearServicioOpSimulado, idMesa, PIN_SIMULADO, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { crearServicioOp, esMesasOp } from './servicio';
@@ -33,7 +34,7 @@ describe('el mock del personal cumple el contrato (Ajv contra mocks/openapi.json
       ok('LlamadaOp', await op.servicio.atenderLlamada(comandas.datos.llamadas[0]!.id));
     }
     ok('MesaDetalleOp', await op.servicio.mesa(idMesa(3)));
-    ok('PlatilloOp', (await op.servicio.platillos(''))[0]);
+    for (const p of await op.servicio.platillos('')) ok('PlatilloOp', p);
     ok('ResumenTurno', await op.servicio.resumen());
   });
 
@@ -140,6 +141,14 @@ describe('cliente de /api/v1/op', () => {
     await servicio.platillos('poz ole').catch(() => undefined);
     const urls = buscar.mock.calls.map((c) => (c as unknown as [string])[0]);
     expect(urls).toEqual(['/api/v1/op/mesas/..%2Fx%3Fy%3D1', '/api/v1/op/comandas/a%2Fb/atender', '/api/v1/op/platillos?q=poz%20ole']);
+  });
+
+  // @ac AC-47.19
+  it('los alérgenos y qué lleva pueden no venir (servidor de antes); con otra forma la respuesta no se cree', async () => {
+    const base = { id: 'p', nombre: 'Mole', disponible: true };
+    const con = (extra: object) => crearServicioOp((async () => json([{ ...base, ...extra }])) as unknown as typeof fetch).platillos('');
+    for (const bien of [{}, { alergenos: null, que_lleva: null }, { alergenos: [], que_lleva: 'chile' }, { alergenos: ['gluten'] }]) await expect(con(bien)).resolves.toHaveLength(1);
+    for (const mal of [{ alergenos: 'gluten' }, { alergenos: [1] }, { alergenos: { gluten: true } }, { que_lleva: ['chile'] }]) await expect(con(mal)).rejects.toBeInstanceOf(ErrorApi);
   });
 
   it('salir acepta el 204 sin cuerpo y propaga los demás errores', async () => {

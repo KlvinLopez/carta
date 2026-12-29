@@ -733,8 +733,12 @@ async function main() {
     await mesero.getByRole('button', { name: 'Agotado', exact: true }).click();
     await mesero.getByLabel('Buscar platillo').fill('Mole <img');
     const agotar = mesero.getByRole('switch', { name: /^Mole </ });
+    await mesero.waitForFunction(() => document.querySelectorAll('[role=dialog] [role=switch]').length === 1);
+    await esperar(700); // otros resultados mueven las filas, y la lista ignora los toques 600 ms
     await agotar.click();
-    await mirar('agotado', mesero, ['platillo', 'categoria', 'persona']);
+    await mesero.getByRole('button', { name: /^Mole </ }).click(); // su ficha: qué alérgenos y qué lleva (T-4.83)
+    await mirar('agotado', mesero, ['platillo', 'categoria', 'persona', 'queLleva', 'alergeno']);
+    await esperar(700); // abrir la ficha también
     await agotar.click();
 
     console.log('3. El dueño');

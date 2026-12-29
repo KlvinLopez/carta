@@ -324,6 +324,9 @@ async def quitar_local(fabrica: async_sessionmaker[AsyncSession], donde: Local) 
         )
         async with borrado_fisico(s):
             await ejecutar(s, "DELETE FROM sesion_grupal WHERE restaurante_id = :r", r=donde.id)
+            await ejecutar(
+                s, "DELETE FROM aceptacion_terminos WHERE restaurante_id = :r", r=donde.id
+            )
             await ejecutar(s, "DELETE FROM restaurante WHERE id = :r", r=donde.id)
             for usuario in (donde.dueno_id, *donde.otros_usuarios):
                 await ejecutar(s, "DELETE FROM usuario WHERE id = :u", u=usuario)

@@ -708,7 +708,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
      ```
 
      Aquí **no** sirve `${{Postgres-k3x9.DATABASE_URL}}`: apunta a otra base, `railway`, vacía.
-3. **Copia primero el valor que hay hoy** en **api** → **Variables** → `DATABASE_URL` (algo como `${{Postgres.DATABASE_URL}}`) y guárdalo en el Bloc de notas: es tu camino de regreso. Si ya nombra la tarjeta nueva, te interrumpieron aquí: el regreso es el que guardaste entonces, no éste. Después, en esa variable, **⋮** → **Edit** → borra, pega el valor nuevo y guarda. Haz **exactamente lo mismo** en **respaldo** → **Variables**.
+3. **Copia primero el valor que hay hoy** en **api** → **Variables** → `DATABASE_URL` (algo como `${{Postgres.DATABASE_URL}}`) y guárdalo en el Bloc de notas **y en papel**: es tu camino de regreso. Si ya nombra la tarjeta nueva, te interrumpieron aquí: el regreso es el que guardaste entonces, no éste. Después, en esa variable, **⋮** → **Edit** → borra, pega el valor nuevo y guarda. Haz **exactamente lo mismo** en **respaldo** → **Variables**.
    - Pulsa el ojo de `DATABASE_URL`: cada `${{…}}` debe salir cambiado por su valor **[ensayo]**. Si uno sale tal cual o vacío, el nombre de la tarjeta está mal escrito.
    - **¿Lo tratas como un ataque?** Cambia aquí también `SECRET_KEY` en **api** (se hace como en [`railway/README.md`](railway/README.md), «Antes de empezar») y las dos llaves de R2 en **api** y **respaldo** (un token nuevo en Cloudflare con permiso **Object Read & Write**, sólo para los dos buckets de producción; borra el viejo). Con A o B, además, la contraseña de la tarjeta nueva: **Config** → **Regenerate** **[ensayo]**; con C ya es otra. Las llaves que faltan, en 8.10.
 4. **Aplica.** En la franja, **Details**: deben salir **dos** cambios, uno en `api` y otro en `respaldo` (más, si cambiaste llaves; uno, si te interrumpieron y el otro ya se aplicó). Pulsa **Deploy con la tecla Alt apretada** (en Mac, Option): [aplica sin encender nada](https://docs.railway.com/deployments/staged-changes) **[ensayo]**. Después, **respaldo** → **Deployments** → **⋮** → **Redeploy**, para que tome el valor nuevo **[ensayo]**. ¿`api` empieza a encender de todos modos? Espera a que termine y sigue: el paso 5 la reemplaza.
@@ -735,13 +735,14 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Dio de baja a una persona o un teléfono | **Pueden volver a entrar** | El dueño los da de baja otra vez. **Es lo primero** |
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
-| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Ese mismo día, y lo haces tú. Los datos: 8.10, con tu hoja de solicitudes. El restaurante: busca en el correo de Carta el aviso de su baja, que trae su id y la hora, y apágalo como en **Suspender un restaurante**, antes de la sección 8 |
+| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Ese mismo día, y lo haces tú. Los datos: 8.10. El restaurante: busca en el correo de Carta el aviso de su baja, que trae su id y la hora, y apágalo como en **Suspender un restaurante**, antes de la sección 8 |
 | Cambió un precio, alérgenos, etiquetas, «¿Qué lleva?», un platillo o una categoría | Todo como antes, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
-| Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
-| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
+| Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita esas ventas? Pídeselas a la maestra **antes de borrar esa base** |
+| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal, «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
 | Dio de alta a una persona o un aparato | No existe | Se da de alta otra vez; el aparato pide un código nuevo |
-| Regeneró el QR de una mesa | El QR nuevo no abre; **el viejo sí** | Se regenera otra vez y se imprime. Tirar los dos impresos |
+| Regeneró el QR de una mesa | El QR nuevo no abre; **el viejo sí** | Se regenera otra vez y se imprime. Tira los dos impresos |
 | Agregó mesas | No existen, y su QR da «No encontramos esta mesa» | Se agregan otra vez; el QR es otro: se imprime |
+| Aceptó los términos | No consta | Nada ese día: su panel se los vuelve a pedir |
 | Creó su restaurante | No existe | Llámalo: que no toque «Crear mi restaurante» hasta hablar contigo |
 
 **El mensaje de vuelta**, con la hora de la copia **en hora de Ciudad de México**. El punto 1 no puede esperar: si no te contestan, llama.
@@ -755,13 +756,13 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 >
 > Los pedidos que tomaron en papel se quedan en papel. Si necesitan sus ventas desde esa hora, díganme. Perdón por la molestia.
 
-**La lista de lo que se perdió** (sólo si la base de antes abre y conserva a tus restaurantes). [`que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia; arriba salen los «LLAMA PRIMERO». Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
+**La lista de lo que se perdió** (si la base de antes abre y conserva a tus restaurantes). [`que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia. Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
 
-En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**. ¿`does not exist`? 8.12. No cuenta las mesas nuevas ni los cambios en las categorías o en Ajustes: pregúntaselos al dueño.
+En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**. ¿`does not exist`? Si es la de antes, 8.12. No cuenta las mesas nuevas ni los cambios en las categorías o en Ajustes: pregúntaselos al dueño.
 
 ### 8.9 Qué le pasa a quien tiene la aplicación abierta
 
-**Mientras está apagada** (cómo se comprobó: [`restauraciones.md` §2](../docs/plan/perf/restauraciones.md)). Railway puede contestar con un error 404 o con un 502, y no se ve lo mismo **[ensayo: cuál de los dos]**.
+**Mientras está apagada.** Railway puede contestar con un error 404 o con un 502, y no se ve lo mismo **[ensayo: cuál de los dos]**.
 
 | Quién | Qué ve |
 |---|---|
@@ -789,7 +790,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 - [ ] **Cada** restaurante confirmó que su menú abre desde el QR, con sus precios.
 - [ ] En un restaurante, de principio a fin: un comensal entra con las 6 cifras que le da el mesero, pide, el mesero lo atiende, y la cuenta se cierra.
 - [ ] Cada dueño contestó y repitió sus bajas (personas y aparatos) y sus cambios de PIN y de puesto.
-- [ ] Repetiste lo que **quitaste o corregiste** desde el día anterior al de la copia, según tu hoja de solicitudes: «Después de restaurar una copia», justo antes de la sección 8. ¿No hay nada? Márcala.
+- [ ] Repetiste lo que **quitaste o corregiste** desde el día anterior al de la copia, según tu hoja de solicitudes: «Después de restaurar una copia», antes de la sección 8. ¿No hay nada? Márcala.
 - [ ] La puerta está cerrada: ninguna base tiene **Public Access** en **Settings → Networking**. Y en tu carpeta personal ya no están la llave ni los `.env` (8.6, paso 8).
 - [ ] `api` y `respaldo` tienen **el mismo** `DATABASE_URL`.
 - [ ] Si la base de antes tenía copias en **Backups**, la nueva también. Si no, enciéndelas con el mismo horario: puede nacer sin ellas **[ensayo]**.
@@ -803,14 +804,15 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 **Cuándo borrar la base de antes.** Con todo lo de arriba marcado, pasados **7 días** **[supuesto]** y cuando **tú** lo digas.
 
-1. **Primero sólo apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
-2. **Espera a la mañana siguiente.** Si Carta funciona y siguen llegando a R2 los archivos de cada hora, ya nada la usa.
-3. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. Si su disco se queda suelto en el lienzo **[ensayo]**, bórralo también: se sigue cobrando.
-4. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, dentro de la nueva quedó una base que no usas: pídele a la maestra la orden para quitarla.
+1. **Guarda quién aceptó los términos:** [05 §12](../docs/plan/05_Operacion.md), al final. Apagada ya no se puede.
+2. **Apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
+3. **Espera a la mañana siguiente.** Si Carta funciona y a R2 llegan los archivos de cada hora, ya nada la usa.
+4. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. ¿Queda su disco suelto en el lienzo **[ensayo]**? Bórralo también: se sigue cobrando.
+5. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, en la nueva quedó una base que no usas: pídele a la maestra cómo quitarla.
 
 ---
 
-**Hasta aquí la emergencia.** Lo que sigue es para un día tranquilo, menos 8.12: ahí entras sólo si un paso te mandó.
+**Hasta aquí la emergencia.** Lo que sigue es para un día tranquilo; a 8.12, sólo si un paso te manda.
 
 ### 8.11 Cuánto tarda
 
@@ -832,11 +834,13 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 1. **La pestaña Data sale vacía** en su tarjeta y en cualquier copia suya (A o B): enseña otra base, `railway`. No faltan datos. Los de una copia se miran con la terminal: 8.6, pasos 1, 3 y 4 **en la tarjeta de la copia, nunca en la que está en uso** (la carta de hoy se ve en el panel del dueño), `$BASE = "carta_restauracion_…"` con ese mismo nombre, y la orden del paso 7. Aunque te detengas a la mitad, cierra la puerta (paso 8).
 2. **En 8.7, paso 2, con A o B** usa la línea larga y termínala con ese mismo nombre.
-3. **La lista de lo que se perdió** (8.8) se corre igual, con la terminal, en la tarjeta **de antes** y con la aplicación ya apagada (8.7, paso 1). En una sola línea y con tu hora:
+3. **La lista de lo que se perdió** (8.8) se corre igual, con la terminal, en la tarjeta **de antes**: 8.6, pasos 1, 3 y 4 ahí (la llave y los `.env` no hacen falta), y `$BASE = "carta_restauracion_…"` con el nombre **de antes** (el del valor que guardaste en 8.7, paso 3; si aún no lo cambias, el de `DATABASE_URL`). Se hace con la aplicación apagada (8.7, paso 1); **si ya la encendiste sobre la base nueva, no la apagues**: sale lo mismo. En una sola línea y con tu hora:
 
    ```text
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -v corte=2026-12-22T04:00:15Z -f que_se_perdio.sql
    ```
+
+   Apunta lo que salió, cierra la puerta (8.6, paso 8, sin seguir con el 9) y vuelve al paso que te mandó aquí.
 
 **`PGHOST` de la tarjeta nueva lleva el nombre de la de antes** (8.5, «Comprueba»): en 8.7, paso 2, usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Sin eso la aplicación volvería a la base de antes.
 

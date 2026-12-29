@@ -151,9 +151,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return opciones.servidorDeAntes ? de_siempre : { ...de_siempre, revisar_min, sonidos };
   }
   const platillos: PlatilloOp[] = [
-    { id: idPlatillo(1), nombre: 'Cochinita pibil', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
-    { id: idPlatillo(2), nombre: 'Pozole rojo', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
-    { id: idPlatillo(3), nombre: 'Flan de cajeta', categoria: 'Postres', disponible: true, no_disponible_desde: null, no_disponible_por: null },
+    { id: idPlatillo(1), nombre: 'Cochinita pibil', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: ['frutos_secos', 'cacahuate', 'hoja_santa'], que_lleva: 'achiote, naranja agria\ncebolla morada,' },
+    { id: idPlatillo(2), nombre: 'Pozole rojo', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: [], que_lleva: null },
+    { id: idPlatillo(3), nombre: 'Flan de cajeta', categoria: 'Postres', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: ['lacteos', 'huevo'], que_lleva: null },
   ];
 
   const servidor = crearServidorDeLineas(() => etagMesas(), opciones.linea);

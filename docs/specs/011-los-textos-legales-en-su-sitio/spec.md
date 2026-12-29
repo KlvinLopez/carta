@@ -260,7 +260,7 @@ Lo que dependía de una respuesta quedó escrito con la que dio Calvin: los reng
 ## Impacto en el plan
 
 - **[ADR-027](../../mvp/adr/ADR-027-los-textos-legales.md)** (aceptado): de dónde sale el texto, dónde viven los datos, las versiones y la aceptación. Enmienda la lista de rutas sin token de `/admin` (ADR-023 y ADR-025). No cambia ninguna regla dura.
-- **03:** una tabla nueva, con candado de §5.1, en la migración `0028`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
+- **03:** una tabla nueva, con candado de §5.1, en la migración `0032`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
 - **Tareas en 04 §8:** T-4.112 a T-4.119. T-4.5 queda como publicar.
 
 | Tarea | Qué | Carril | Criterios |
