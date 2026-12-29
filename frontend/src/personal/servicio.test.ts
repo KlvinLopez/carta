@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ServicioOp } from './servicio';
 
 import { validador } from '../admin/gestion/utilesContrato';
+import { BLOQUES_ROTOS } from '../compartido/textos/bloquesDePrueba';
+import { ErrorApi } from '../compartido/http';
 import { crearServicioOpSimulado, idMesa, PIN_SIMULADO, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { crearServicioOp, esMesasOp } from './servicio';
 
@@ -67,7 +69,13 @@ describe('el aviso de privacidad del personal (T-4.115)', () => {
   });
 
   // @ac AC-49.13
-  it.each([{ version: 1 }, { version: 1, en_revision: false, bloques: 'no' }, 'texto', 7])(
+  it.each([
+    { version: 1 },
+    { version: 1, en_revision: false, bloques: 'no' },
+    'texto',
+    7,
+    ...BLOQUES_ROTOS.map(([, bloques]) => ({ version: 1, en_revision: false, bloques })),
+  ])(
     'un aviso que no se entiende (%o) se quita y la lista de nombres sale igual',
     async (aviso) => {
       const personas = [{ id: '1', nombre: 'Marisol' }];
@@ -76,6 +84,12 @@ describe('el aviso de privacidad del personal (T-4.115)', () => {
       expect(lista).toEqual({ restaurante_nombre: 'La Ceiba', personas });
     },
   );
+
+  // @ac AC-49.13
+  it('un completo con un bloque roto es un fallo de lectura, no algo que se pinta', async () => {
+    const buscar = vi.fn(async () => json({ version: 1, en_revision: false, bloques: [{ tipo: 'parrafo' }] }));
+    await expect(crearServicioOp(buscar as unknown as typeof fetch).avisoPersonal('la-ceiba')).rejects.toBeInstanceOf(ErrorApi);
+  });
 });
 
 describe('cliente de /api/v1/op', () => {

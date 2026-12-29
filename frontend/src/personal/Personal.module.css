@@ -605,6 +605,12 @@
   font-weight: 600;
   color: var(--aviso);
 }
+.avisoEnHoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4); /* «Texto en revisión» no se pega al título del aviso */
+  padding-top: var(--esp-2);
+}
 .ayuda {
   color: var(--carbon-suave);
   font-size: 0.875rem;

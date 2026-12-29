@@ -67,6 +67,12 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
     );
   }
 
+  /** Los nombres y el teclado empiezan arriba: con muchos nombres, el desplazamiento de uno dejaba fuera al otro. */
+  const elegir = (quien: PersonaParaEntrar | null) => {
+    setPersona(quien);
+    window.scrollTo?.(0, 0);
+  };
+
   if (persona) {
     return (
       <TecladoPin
@@ -75,7 +81,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
         persona={persona}
         restaurante={lista.datos.restaurante_nombre}
         aviso={lista.datos.aviso}
-        onVolver={() => setPersona(null)}
+        onVolver={() => elegir(null)}
         onEntrar={onEntrar}
       />
     );
@@ -99,7 +105,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
       ) : (
         <div className={e.lista}>
           {lista.datos.personas.map((p) => (
-            <Tarjeta key={p.id} accion={{ nombre: `Entrar como ${p.nombre}`, alTocar: () => setPersona(p) }}>
+            <Tarjeta key={p.id} accion={{ nombre: `Entrar como ${p.nombre}`, alTocar: () => elegir(p) }}>
               <div className={e.fila}>
                 <Avatar nombre={p.nombre} />
                 <h3>{p.nombre}</h3>
@@ -180,8 +186,9 @@ function TecladoPin({ servicio, slug, persona, restaurante, aviso, onVolver, onE
   useEffect(() => {
     const alTeclear = (ev: globalThis.KeyboardEvent) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      // Con una hoja abierta (el aviso de privacidad), lo que se teclea no es el PIN.
-      if (ev.target instanceof Element && ev.target.closest('[role="dialog"]')) return;
+      // Con una hoja abierta (el aviso de privacidad) lo que se teclea no es el PIN, venga de donde venga la tecla: si el
+      // botón que tenía el foco desaparece, la siguiente llega desde `body`.
+      if (document.querySelector('[role="dialog"]')) return;
       const sobreBoton = ev.target instanceof HTMLButtonElement;
       if (/^[0-9]$/.test(ev.key)) teclas.current.agregar(ev.key);
       else if (ev.key === 'Backspace') teclas.current.borrar();

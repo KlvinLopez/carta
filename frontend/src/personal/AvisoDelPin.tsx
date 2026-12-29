@@ -12,6 +12,7 @@ function Completo({ servicio, slug }: { servicio: ServicioOp; slug: string }) {
   const [aviso, setAviso] = useState<AvisoPersonal | null>(null);
   const [fallo, anotar] = useRepetirLectura((signal) => leer(signal));
   const control = useRef<AbortController | null>(null);
+  const texto = useRef<HTMLDivElement>(null);
 
   async function leer(signal: AbortSignal) {
     try {
@@ -31,12 +32,18 @@ function Completo({ servicio, slug }: { servicio: ServicioOp; slug: string }) {
     return () => suyo.abort();
   }, [servicio, slug]);
 
+  // «Volver a intentar» se va al llegar el texto: si tenía el foco, se queda dentro de la hoja.
+  useEffect(() => {
+    const hoja = texto.current?.closest('[role="dialog"]');
+    if (hoja && !hoja.contains(document.activeElement)) texto.current?.focus({ preventScroll: true });
+  }, [aviso]);
+
   if (aviso) {
     return (
-      <>
+      <div ref={texto} tabIndex={-1} className={estilos.avisoEnHoja}>
         {aviso.en_revision && <p className={estilos.enRevision}>{EN_REVISION}</p>}
         <TextoLegal bloques={aviso.bloques} nivel={3} />
-      </>
+      </div>
     );
   }
   if (fallo === null) {

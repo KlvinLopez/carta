@@ -50,6 +50,9 @@ describe('con los textos publicados', () => {
     expect(enlace()).toBeInTheDocument();
     expect(op.cuantas('personal')).toBe(1);
     expect(op.cuantas('avisoPersonal')).toBe(0);
+    // Va después de los nombres: no los empuja.
+    const ultimo = screen.getAllByRole('button', { name: /^Entrar como / }).at(-1)!;
+    expect(ultimo.compareDocumentPosition(screen.getByText(DEL_CORTO)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await u.click(screen.getByRole('button', { name: 'Entrar como Luis Ortega' }));
     expect(screen.getByText(DEL_CORTO)).toBeInTheDocument();
@@ -101,6 +104,52 @@ describe('con los textos publicados', () => {
     await u.keyboard('{Enter}');
     expect(puntos()).toHaveAccessibleName('2 dígitos tecleados');
     expect(op.cuantas('entrar')).toBe(0);
+  });
+
+  // @ac AC-49.13
+  it('si el botón que tenía el foco se va, el foco se queda en la hoja y el teclado sigue sin ser el PIN', async () => {
+    const { op, u } = await montar(conAviso);
+    await u.click(await screen.findByRole('button', { name: 'Entrar como Luis Ortega' }));
+    await u.keyboard('123');
+    op.fallarSiguiente('avisoPersonal', new ErrorApi(500, 'ERROR_INTERNO', 'Algo falló.'));
+    await u.click(enlace()!);
+    await u.click(await within(hoja()!).findByRole('button', { name: 'Volver a intentar' }));
+    await within(hoja()!).findByRole('heading', { name: '1. Primera sección inventada' });
+    expect(hoja()!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    await u.keyboard('4{Enter}');
+    expect(puntos()).toHaveAccessibleName('3 dígitos tecleados');
+    expect(op.cuantas('entrar')).toBe(0);
+  });
+
+  // @ac AC-49.13
+  it('con la hoja abierta tampoco cuenta una tecla que llega desde fuera de ella', async () => {
+    const { op, u } = await montar(conAviso);
+    await u.click(await screen.findByRole('button', { name: 'Entrar como Luis Ortega' }));
+    await u.keyboard('1234');
+    await u.click(enlace()!);
+    await within(hoja()!).findByRole('heading', { name: '1. Primera sección inventada' });
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    await u.keyboard('5{Backspace}{Enter}');
+    expect(puntos()).toHaveAccessibleName('4 dígitos tecleados');
+    expect(op.cuantas('entrar')).toBe(0);
+  });
+
+  // @ac AC-49.13
+  it('el teclado empieza arriba, y los nombres también al volver', async () => {
+    const arriba = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      const { u } = await montar(conAviso);
+      await nombres();
+      await u.click(screen.getByRole('button', { name: 'Entrar como Luis Ortega' }));
+      expect(arriba).toHaveBeenLastCalledWith(0, 0);
+      arriba.mockClear();
+      await u.click(screen.getByRole('button', { name: 'Atrás' }));
+      expect(arriba).toHaveBeenLastCalledWith(0, 0);
+    } finally {
+      arriba.mockRestore();
+    }
   });
 
   // @ac AC-49.13

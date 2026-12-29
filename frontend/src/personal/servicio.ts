@@ -1,6 +1,7 @@
 import type { components } from '../compartido/api';
 import type { FuenteEventos } from '../compartido/eventos/canal';
 import { CABECERA_VERSION, ErrorApi, type LecturaConVersion } from '../compartido/http';
+import { sonBloquesDeTexto } from '../compartido/textos/sonBloquesDeTexto';
 import { crearPeticion, esObjetoJson, esTextoJson } from '../comensal/entrada/servicio';
 
 export type PersonalDelRestaurante = components['schemas']['PersonalDelRestaurante'];
@@ -135,7 +136,7 @@ export function esPersonalDelRestaurante(v: unknown): v is PersonalDelRestaurant
 }
 
 export function esAvisoPersonal(v: unknown): v is AvisoPersonal {
-  return esObjetoJson(v) && typeof v.version === 'number' && typeof v.en_revision === 'boolean' && esLista(v.bloques);
+  return esObjetoJson(v) && typeof v.version === 'number' && typeof v.en_revision === 'boolean' && sonBloquesDeTexto(v.bloques);
 }
 
 /** El aviso nunca detiene la lista de nombres (ADR-027 §4): si no se entiende, se entra sin él. */

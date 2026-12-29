@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { components } from '../../compartido/api';
 import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { sonBloquesDeTexto } from '../../compartido/textos/sonBloquesDeTexto';
 import { useRepetirLectura } from '../../personal/useRepetirLectura';
 
 export type AvisoDelEquipo = components['schemas']['AvisoDelEquipo'];
@@ -14,7 +15,7 @@ export interface ServicioAvisoEquipo {
 function esAvisoDelEquipo(v: unknown): v is AvisoDelEquipo {
   if (typeof v !== 'object' || v === null) return false;
   const { publicados, corto, completo, falta } = v as Record<string, unknown>;
-  const bloques = (x: unknown) => x === null || Array.isArray(x);
+  const bloques = (x: unknown) => x === null || sonBloquesDeTexto(x);
   return typeof publicados === 'boolean' && bloques(corto) && bloques(completo) && Array.isArray(falta);
 }
 
