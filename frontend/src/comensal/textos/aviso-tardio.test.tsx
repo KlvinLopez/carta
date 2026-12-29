@@ -53,7 +53,7 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
     expect(hoja).toHaveTextContent('Primer párrafo de prueba.');
     expect(hoja).toHaveTextContent('Último párrafo de prueba.');
     expect(within(hoja).getAllByText('Aviso de prueba')).toHaveLength(1);
-    expect(within(hoja).getByRole('switch', { name: 'Contar cómo uso el menú' })).toBeInTheDocument();
+    expect(within(hoja).getByRole('switch', { name: 'Contar cómo uso el menú y si entro con el wifi' })).toBeInTheDocument();
     expect(m.guardado()).toBeNull(); // tenerlo delante no es haber dicho que sí (AC-49.11)
     const entendido = within(hoja).getByRole('button', { name: 'Entendido' });
     await m.u.click(entendido);

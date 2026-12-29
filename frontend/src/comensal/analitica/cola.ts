@@ -22,6 +22,7 @@
  * los textos apagados nada se retrasa ni se pierde). Cuando ya se sabe que sí y no lo ha visto, aquí se queda. A quien ya
  * estaba en la mesa cuando lo aceptó se le tira lo de antes; a quien se le enseñó junto al botón de unirse, no: al tocarlo
  * aceptó el conteo de lo que miró (ADR-027 §4).
+ * Con el interruptor apagado la cabecera tampoco va: así no se le cuenta al llegar desde la red del local (AC-49.32).
  */
 import { textosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenConteo, type AlmacenConteo } from './preferencia';
@@ -47,7 +48,10 @@ export interface Analitica {
   contar(si: boolean): void;
   /** De los minutos que miró el menú (AC-42.24), los que pueden salir al unirse; `undefined`, ninguno. */
   minutos(vistos: number): number | undefined;
-  /** `X-Carta-Conteo`: qué versión del aviso se le enseñó; `undefined`, ninguna (y el servidor, publicados, no la cuenta). */
+  /**
+   * `X-Carta-Conteo`: qué versión del aviso se le enseñó; `undefined`, ninguna o con el conteo apagado (y el servidor,
+   * publicados, no la cuenta).
+   */
   conteo(): string | undefined;
 }
 
@@ -242,7 +246,7 @@ export function crearColaAnalitica({
       // Vuelto a encender: cuenta desde ese momento, nunca lo de antes.
       return desde === null ? vistosEnElMenu : Math.min(vistosEnElMenu, Math.max(0, Math.round((ahora().getTime() - desde) / 60_000)));
     },
-    conteo: queVio,
+    conteo: () => (conteo.leer().contar ? queVio() : undefined),
     detener() {
       soltarAviso();
       clearTimeout(temporizador);
