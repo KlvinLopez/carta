@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio } from '../entrada/errores';
 import type { SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
+import { useLecturaDeLasRondas } from './useLecturaDeLasRondas';
 
 export type AvisoCuenta = 'sin_conexion' | 'limite' | 'credencial' | 'generico';
 
@@ -77,6 +78,8 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   const [cargando, setCargando] = useState(false);
   /** `deLectura`: es de una lectura que falló. Si no, es de algo que la persona quiso hacer, y `vista` es la cuenta que veía. */
   const [visto, setAviso] = useState<{ aviso: AvisoCuenta; deLectura: boolean; vista?: string } | null>(null);
+  /** La última lectura que terminó contestó bien: sin eso, lo que se pidió en cada ronda puede ser de antes. */
+  const [leida, setLeida] = useState(true);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
   /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
@@ -171,12 +174,14 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
       pendiente.current = false;
       noAntes.current = 0;
       setFallida(false);
+      setLeida(true);
       if (!r.sinCambios) {
         etag.current = r.etag;
         setCuenta(r.cuenta);
       }
     } catch (error) {
       if (!vivo.current || turno !== pedidas.current) return;
+      setLeida(false);
       const a = alFallar(error);
       // Ni la sustituye una que falla: la siguiente que contestara se la llevaría.
       if (a) setAviso((v) => (v && !v.deLectura ? v : { aviso: a, deLectura: true }));
@@ -201,11 +206,10 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
 
-  // AC-12.7: con las rondas a la vista, cada estado nuevo de la mesa vuelve a preguntar. Va aparte de `leer` para que abrir
-  // la cuenta desde «Mi orden» la siga leyendo, y después del efecto de reapertura, que descarta lo leído antes.
-  useEffect(() => {
-    if (rondasALaVista && !leer && estado) void refrescar();
-  }, [rondasALaVista, leer, estado, refrescar]);
+  // AC-12.7: con las rondas a la vista se vuelve a preguntar. Va aparte de `leer` para que abrir la cuenta desde «Mi orden»
+  // la siga leyendo, y después del efecto de reapertura, que descarta lo leído antes.
+  const rondas = rondasALaVista && !leer && estado ? JSON.stringify(estado.comandas?.map((c) => [c.id, c.estado])) : null;
+  useLecturaDeLasRondas(rondas, estado, refrescar);
 
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
@@ -364,7 +368,10 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
     [accion, servicio, refrescar],
   );
 
-  return { cuenta, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
+  /** Lo que se pinta debajo de cada ronda: sólo si la última lectura contestó (200 o 304). */
+  const partidasAlDia = leida ? cuenta?.partidas : undefined;
+
+  return { cuenta, partidasAlDia, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

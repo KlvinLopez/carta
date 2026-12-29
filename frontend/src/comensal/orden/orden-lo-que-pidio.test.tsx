@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS } from '../cuenta/useLecturaDeLasRondas';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -154,8 +155,17 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
       mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
       mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
     });
-    await avanzar(0);
+    await avanzar(5_000); // en 5 s o menos, a mano
     expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', '2 × Tostadas de atún (cancelado por el personal)no se cobra', 'Lo tuyo$145.00']);
+  });
+
+  // @ac AC-12.7
+  it('lo cancelado se ve como en «Mi cuenta», y lo que sí se cobra no', async () => {
+    await conRondas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
+    const [vigente, cancelado] = within(loPedido(1)!).getAllByRole('listitem');
+    expect(cancelado).toHaveClass('cancelada');
+    expect(within(cancelado!).getByText('(cancelado por el personal)')).toHaveClass('nota');
+    expect(vigente).not.toHaveClass('cancelada');
   });
 
   // @ac AC-12.7
@@ -220,7 +230,8 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
       mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
       mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
     });
-    await avanzar(0);
+    await avanzar(ENTRE_LECTURAS_DE_LAS_RONDAS_MS);
+    expect(lecturas(mesa)).toBe(2);
     await act(async () => soltarLaNueva());
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
     await act(async () => soltarLaVieja());
@@ -228,9 +239,239 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
   });
 });
 
-describe('las peticiones que añade (T-4.131)', () => {
+describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
+  const avisosAlMesero = (mesa: { orden: { llamadas: { metodo: string }[] } }) => mesa.orden.llamadas.filter((l) => l.metodo === 'llamarMesero').length;
+  const enLaHoja = (nombre: string) => within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: nombre });
+  const llamar = () => enLaHoja('Llamar al mesero');
+
+  /**
+   * El reloj del enfriamiento, parado: el de las pruebas avanza también con el tiempo real, y con la máquina cargada los
+   * toques de un mismo caso pasaban de los 600 ms. Devuelve cómo adelantarlo.
+   */
+  function pararElReloj() {
+    let ahora = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => ahora);
+    return (ms: number) => void (ahora += ms);
+  }
+
+  /** «Mi orden» abierta hace rato, con la ronda enviada y la cuenta todavía en camino. */
+  async function esperandoLosRenglones() {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE, TOSTADAS] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    const soltar = mesa.cuenta.retener('obtener');
+    await abrirMiOrden(mesa.u);
+    await avanzar(2_000);
+    expect(loPedido(1)).toBeNull();
+    return { ...mesa, llegan: () => act(async () => soltar()) };
+  }
+
   // @ac AC-12.7
-  it('una al abrir «Mi orden» con una ronda enviada y una por cada cambio de la mesa; sin sondeo y sin la hoja, ninguna', async () => {
+  it('al llegar, el toque de los primeros 600 ms no llama, no cierra y no abre nada; pasados, sí', async () => {
+    const mesa = await esperandoLosRenglones();
+    const pasan = pararElReloj();
+    await mesa.llegan();
+    expect(loPedido(1)).not.toBeNull();
+    for (const nombre of ['Llamar al mesero', 'Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(0);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Mi orden' })).toBeInTheDocument();
+
+    // Las cifras a mano: comparar con la constante no la vigilaría.
+    pasan(599);
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(0);
+    pasan(1);
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('sin renglones nuevos el toque pasa a la primera: el control de que sólo los detiene lo que acaba de crecer', async () => {
+    const mesa = await esperandoLosRenglones();
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('también cuando sale otra ronda con la hoja abierta', async () => {
+    const mesa = await conRondas([GUACAMOLE]);
+    await avanzar(2_000);
+    pararElReloj();
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(0);
+  });
+
+  // @ac AC-12.7
+  it('y cuando aparece el contador, que empuja todo lo demás', async () => {
+    const mesa = await montarMesa(RUTA, { entrada: { ocupados: 1 } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await abrirMiOrden(mesa.u);
+    await avanzar(2_000);
+    expect(contador()).toBeNull();
+    pararElReloj();
+    await act(async () => mesa.entrada.fijarMiembro(mesa.entrada.miembros()[0]!.id, { items: [{ platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Flan', cantidad: 1, notas: null }] }));
+    expect(contador()).not.toBeNull();
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(0);
+  });
+
+  // @ac AC-12.7
+  it('lo que no cambia el alto no detiene el toque', async () => {
+    const mesa = await conRondas([GUACAMOLE], [comanda(1, 'abierta')], {});
+    await avanzar(2_000);
+    pararElReloj(); // así, un enfriamiento de más no se escaparía con el tiempo real
+    await act(async () => mesa.cuenta.cambiarPartidas([{ ...GUACAMOLE }]));
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('cerrar la hoja quita la espera: al reabrirla el primer toque pasa', async () => {
+    const mesa = await esperandoLosRenglones();
+    pararElReloj();
+    await mesa.llegan();
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await abrirMiOrden(mesa.u);
+    await mesa.u.click(llamar());
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('el teclado y la «×» de la hoja pasan', async () => {
+    const mesa = await esperandoLosRenglones();
+    pararElReloj();
+    await mesa.llegan();
+    llamar().focus();
+    await mesa.u.keyboard('{Enter}');
+    await avanzar(0);
+    expect(avisosAlMesero(mesa)).toBe(1);
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    expect(screen.queryByRole('dialog', { name: 'Mi orden' })).toBeNull();
+  });
+});
+
+describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () => {
+  const CADUCA: [string, () => ReturnType<typeof errorSimulado>][] = [
+    ['429', () => errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Espera.', 30)],
+    ['503', () => errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 30)],
+    ['sin red', () => errorSimulado(0, 'SIN_RED', 'Sin red.')],
+  ];
+
+  // @ac AC-12.7
+  it.each(CADUCA)('con %s se quitan, y vuelven al contestar', async (_nombre, fallo) => {
+    const mesa = await conRondas([GUACAMOLE, TOSTADAS]);
+    expect(renglones(1).at(-1)).toBe('Lo tuyo$515.00');
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    mesa.cuenta.fallarUnaVez('obtener', fallo());
+    await abrirMiOrden(mesa.u);
+    await avanzar(0);
+    expect(loPedido(1)).toBeNull();
+    expect(rondas()).not.toHaveTextContent('$');
+    await avanzar(40_000);
+    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+  });
+
+  // @ac AC-12.7
+  it('mientras una lectura nueva va en camino, los que había se quedan', async () => {
+    const mesa = await conRondas([GUACAMOLE]);
+    const soltar = mesa.cuenta.retener('obtener');
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2);
+    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    await act(async () => soltar());
+  });
+});
+
+describe('las peticiones que añade (T-4.131)', () => {
+  const PLAZO = ENTRE_LECTURAS_DE_LAS_RONDAS_MS;
+  /** Otro agrega, se une o confirma: llega un estado nuevo de la mesa con las mismas rondas. */
+  const cambioDeOtro = (mesa: { entrada: { fijarComandas: (c: ReturnType<typeof comanda>[]) => void } }) => act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+  /** La hoja abierta y la primera lectura hecha hace más de un plazo. */
+  async function conOtro() {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE, TOSTADAS] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await abrirMiOrden(mesa.u);
+    await avanzar(PLAZO + 1_000);
+    expect(lecturas(mesa)).toBe(1);
+    return mesa;
+  }
+
+  // @ac AC-12.7
+  it('65 cambios de otros en 42 s dan 10 lecturas o menos, y la última trae lo último', async () => {
+    const mesa = await conOtro();
+    for (let i = 1; i <= 65; i += 1) {
+      if (i === 65) mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
+      await cambioDeOtro(mesa);
+      await avanzar(42_000 / 65);
+    }
+    await avanzar(PLAZO);
+    expect(lecturas(mesa) - 1).toBeLessThanOrEqual(10);
+    expect(lecturas(mesa) - 1).toBeGreaterThanOrEqual(8); // no es que dejara de leer
+    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+  });
+
+  // @ac AC-12.7
+  it('una ronda que cambia se lee al instante, sin esperar el plazo', async () => {
+    const mesa = await conOtro();
+    await cambioDeOtro(mesa);
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2);
+    await cambioDeOtro(mesa);
+    await avanzar(1_000);
+    expect(lecturas(mesa)).toBe(2); // dentro del plazo, queda pendiente
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(3);
+    await avanzar(PLAZO);
+    expect(lecturas(mesa)).toBe(3); // la pendiente iba en ésa
+  });
+
+  // @ac AC-12.7
+  it('al cerrar la hoja se cancela la lectura pendiente', async () => {
+    const mesa = await conOtro();
+    await cambioDeOtro(mesa);
+    await cambioDeOtro(mesa);
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2);
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await avanzar(PLAZO * 3);
+    expect(lecturas(mesa)).toBe(2);
+  });
+
+  // @ac AC-12.7
+  it('la que quedó pendiente con la página oculta sale al volver, aunque la mesa no haya cambiado', async () => {
+    const mesa = await conOtro();
+    await cambioDeOtro(mesa);
+    await cambioDeOtro(mesa);
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2);
+    const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await avanzar(PLAZO * 3);
+    expect(lecturas(mesa)).toBe(2);
+    visibilidad.mockReturnValue('visible');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(3);
+  });
+
+  // @ac AC-12.7
+  it('una al abrir «Mi orden» con una ronda enviada y una por cada cambio de las rondas; sin sondeo y sin la hoja, ninguna', async () => {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await avanzar(120_000);

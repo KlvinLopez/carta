@@ -81,8 +81,9 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   /** Acciones que el servidor aplica y cuya respuesta no llega. */
   const perdidas: Partial<Record<Metodo, number>> = {};
 
-  const armarPartidas = (dadas: PartidaSimulada[]): Partida[] => dadas.map((p) => ({
-    item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
+  const armarPartidas = (dadas: PartidaSimulada[], previas: Partida[] = []): Partida[] => dadas.map((p, i) => ({
+    // Como el servidor, un platillo que ya estaba conserva su id.
+    item_id: previas[i]?.item_id ?? `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
     platillo_id: `00000000-0000-4000-8000-0000000f${String(n).padStart(4, '0')}`,
     nombre: p.nombre,
     cantidad: p.cantidad,
@@ -304,7 +305,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     enLaMesa: () => structuredClone(enLaMesa),
     /** Cambia lo que trae la cuenta (le cancelaron o le agregaron algo); el aviso de la mesa lo da quien llama. */
     cambiarPartidas(dadas: PartidaSimulada[]) {
-      const nuevas = armarPartidas(dadas);
+      const nuevas = armarPartidas(dadas, cuenta.partidas);
       cuenta = { ...cuenta, partidas: nuevas, consumo_centavos: sumar(nuevas), total_a_cobrar_centavos: sumar(nuevas) + (cuenta.propina_centavos ?? 0) };
       version += 1;
       comprobarCuenta ??= validador('CuentaComensal');

@@ -250,6 +250,7 @@ describe('rondas y estado de la mesa', () => {
     expect(await within(hoja).findByText('En preparación')).toBeInTheDocument();
     entrada.fijarComandas([fila('servida')]);
     expect(await within(hoja).findByText('Servida')).toBeInTheDocument();
+    await avanzar(600); // T-4.131: la ronda acaba de cambiar de alto, y la hoja ignora los toques ese rato
     await u.click(within(hoja).getByRole('button', { name: 'Pedir otra vez' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

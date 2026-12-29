@@ -8,7 +8,8 @@
  *
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
  * 390 px con la letra al 100 % y a 320 px al 200 %, de la hoja entera. Además dice cuántas lecturas de la cuenta hizo el
- * teléfono en cada paso y cuánto se mueve «Pedir otra vez» cuando llegan los renglones.
+ * teléfono en cada paso, cuánto se mueve «Pedir otra vez» cuando llegan los renglones y, a 320×568, comprueba contra la base
+ * que un toque apuntado antes de que lleguen no llama al mesero.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -209,6 +210,42 @@ try {
   await delPersonal(`/miembros/${d4.miembros[0].id}/cuenta/cerrar`, { sesion_id: d4.mesa.sesion_id });
   await retratar(solo, '14-mi-cuenta-cerrada-por-el-personal', { hay: ['Marisol cerró tu cuenta.', FRASE] });
   await solo.contexto.close();
+
+  // ── La mesa 5: un toque apuntado antes de que lleguen los renglones, en un teléfono chico ──────────────────
+  const chico = await telefono(5);
+  await chico.agregar('Guacamole de la casa');
+  await miOrden(chico);
+  await chico.boton('Confirmar mi orden').click();
+  await chico.hoja.getByText('Lo tuyo').waitFor();
+  await chico.pagina.setViewportSize({ width: 320, height: 568 });
+  await chico.menu();
+  await chico.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await ruta.continue();
+  });
+  await miOrden(chico);
+  const apuntado = chico.hoja.getByRole('button', { name: 'Agregar a alguien', exact: true });
+  await apuntado.waitFor();
+  await chico.pagina.waitForTimeout(600); // la hoja ya se asentó y los renglones siguen en camino
+  const caja = await apuntado.boundingBox();
+  const punto = { x: Math.round(caja.x + caja.width / 2), y: Math.round(caja.y + caja.height / 2) };
+  if (punto.y >= 568) throw new Error(`«Agregar a alguien» no está a la vista (y=${punto.y}): el caso no se reproduce`);
+  const debajo = () => chico.pagina.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent.trim() ?? '', punto);
+  const llamadas = () => String(servidor.sql('select count(*) from llamada_mesero')).trim();
+  await chico.hoja.getByText('Lo tuyo').waitFor();
+  const ahora = await debajo();
+  if (ahora !== 'Llamar al mesero') throw new Error(`En ${punto.x},${punto.y} hay «${ahora}» y no «Llamar al mesero»: el caso no se reproduce`);
+  await chico.pagina.mouse.click(punto.x, punto.y);
+  await chico.pagina.waitForTimeout(1000);
+  if (llamadas() !== '0' || (await chico.hoja.count()) !== 1) throw new Error(`El toque apuntado a «Agregar a alguien» hizo algo: ${llamadas()} llamadas`);
+  decir(`  320×568: el toque en ${punto.x},${punto.y}, apuntado a «Agregar a alguien» y con «Llamar al mesero» ya debajo: 0 llamadas`);
+  // El control: pasado el rato, el mismo punto sí llama.
+  await chico.pagina.mouse.click(punto.x, punto.y);
+  await chico.hoja.getByRole('button', { name: /Llamar al mesero|Mesero avisado|en camino/ }).first().waitFor();
+  await chico.pagina.waitForTimeout(1500);
+  if (llamadas() !== '1') throw new Error(`El control: un segundo después, el mismo toque debía llamar (${llamadas()})`);
+  decir('  y un segundo después, el mismo toque: 1 llamada (el control)');
+  await chico.contexto.close();
 
   decir(`${capturas} capturas en ${salida}`);
 } finally {

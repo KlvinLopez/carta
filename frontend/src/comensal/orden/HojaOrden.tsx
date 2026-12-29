@@ -23,6 +23,12 @@ import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada, textoDeN
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada", "flotante"];
 
+/**
+ * Cuánto se ignora un toque después de que la hoja creció sola (T-4.131): los renglones llegan con su lectura y empujan los
+ * botones, y quien apuntaba a uno tocaba otro. Es la regla del repo para filas que se mueven solas.
+ */
+const ESPERA_TRAS_CRECER_MS = 600;
+
 export interface PropsHojaOrden {
   abierta: boolean;
   onCerrar: () => void;
@@ -75,6 +81,15 @@ export function HojaOrden({
   const confirmada = orden?.estado === "confirmada";
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
+  const mias = partidas?.filter((p) => p.pidio === estado?.yo) ?? [];
+  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones y el contador. `undefined` es
+  // «cerrada» o «la mesa aún sin leer»: ni lo que ya traiga al abrirse ni lo primero que llega de la mesa cuenta.
+  const alto =
+    abierta && estado
+      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado])])
+      : undefined;
+  // Sin clave la espera es de 0: cerrar la hoja la quita, y al reabrirla no queda ninguna.
+  const recienCrecida = useEnfriamientoTrasCambio(alto, alto === undefined ? 0 : ESPERA_TRAS_CRECER_MS);
   // AC-11.5: «No voy a pedir» sólo en la ronda 1 (la mesa aún no mandó ninguna comanda) y con la orden vacía.
   const ordenVacia = !orden || (armando && orden.items.length === 0);
   // Con el estado de la mesa aún sin llegar no se sabe si ya hay comanda: no se ofrece (una recarga en la ronda 2).
@@ -146,7 +161,15 @@ export function HojaOrden({
       titulo="Mi orden"
       etiquetaCerrar="Cerrar mi orden"
     >
-      <div className={estilos.hoja}>
+      <div
+        className={estilos.hoja}
+        onClickCapture={(e) => {
+          // Con el teclado `detail` es 0: quien navega así no apunta a un sitio de la pantalla.
+          if (e.detail === 0 || !recienCrecida()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         {aviso && (
           <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>
             {textoDeAviso(aviso)}
@@ -254,7 +277,7 @@ export function HojaOrden({
           </section>
         )}
 
-        {ultima && <EstadoRonda comandas={comandas} mias={partidas?.filter((p) => p.pidio === estado?.yo) ?? []} />}
+        {ultima && <EstadoRonda comandas={comandas} mias={mias} />}
 
         {!previa && !enLaMesa?.conMesero && <LlamarMesero controlador={controlador} />}
 
@@ -393,18 +416,20 @@ function FilaItem({
   );
 }
 
+/** AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0. */
+const hayQueContar = (estado: SesionEstado): boolean =>
+  (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
+
 /** Avatares apilados, «3 de 4 listos» y, al tocar uno, su orden platillo por platillo sin controles de edición (AC-09.1, F3-1). */
 export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado; onAbrirPlatillo?: (platilloId: string) => void }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const idLista = useId();
   // El servidor ya no manda a los retirados en `miembros` (T-3.2); este filtro es sólo defensa ante un estado desconocido.
   const visibles = estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
-  // AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0.
-  const contar = (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>
-      {contar && (
+      {hayQueContar(estado) && (
         <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
           {estado.listos} de {estado.total_miembros} listos
         </Rebota>
@@ -522,10 +547,16 @@ function LoPedido({ ronda, partidas }: { ronda: number; partidas: Partida[] }) {
   return (
     <ul className={estilos.pedido} aria-label={`Lo que pediste en la ronda ${ronda}`}>
       {partidas.map((p) => (
-        <li key={p.item_id} className={estilos.itemFila}>
+        // Lo cancelado, tachado y en gris como en «Mi cuenta».
+        <li key={p.item_id} className={p.estado === "vigente" ? estilos.itemFila : `${estilos.itemFila} ${estilos.cancelada}`}>
           <span className={estilos.pedidoNombre}>
             {p.cantidad} × {p.nombre}
-            {p.estado !== "vigente" && " (cancelado por el personal)"}
+            {p.estado !== "vigente" && (
+              <>
+                {" "}
+                <span className={estilos.nota}>(cancelado por el personal)</span>
+              </>
+            )}
           </span>
           <span className={estilos.pedidoImporte}>{p.estado === "vigente" ? pesos(p.subtotal_centavos / 100) : "no se cobra"}</span>
         </li>

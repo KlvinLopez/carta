@@ -551,7 +551,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         onCerrar={cerrarHojaOrden}
         controlador={orden}
         estado={vista.estado}
-        partidas={cuenta.cuenta?.partidas}
+        partidas={cuenta.partidasAlDia}
         enfocarNota={enfocarNota}
         enLaMesa={enLaMesaDeLaOrden}
         onAbrirPlatillo={(id) => {
