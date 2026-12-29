@@ -54,7 +54,8 @@ from app.schemas.personal_op import (
 from app.services import aparatos, avisos, comanda
 from app.services import sesion as servicio_sesion
 from app.services.aparatos import AparatoVigente
-from app.services.aviso_del_personal import AvisoDelPersonal, aviso_del_personal
+from app.services.aviso_del_equipo import AvisoDelEquipo as AvisoArmado
+from app.services.aviso_del_equipo import aviso_del_restaurante
 from app.services.comanda import PersonaActual
 
 SIN_CACHE = "private, no-store"
@@ -114,8 +115,8 @@ async def entrar(
 router.include_router(router_entrar)
 
 
-def _aviso_de(restaurante: Restaurante) -> AvisoDelPersonal | None:
-    return aviso_del_personal(
+def _aviso_de(restaurante: Restaurante) -> AvisoArmado | None:
+    return aviso_del_restaurante(
         settings,
         restaurante_id=restaurante.id,
         nombre=restaurante.nombre,

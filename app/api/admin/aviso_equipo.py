@@ -11,7 +11,7 @@ from app.core import textos_legales
 from app.core.config import settings
 from app.db import Restaurante
 from app.schemas.personal_op import AvisoDelEquipo
-from app.services.aviso_del_personal import aviso_del_personal, datos_que_faltan
+from app.services.aviso_del_equipo import aviso_del_restaurante, datos_que_faltan
 
 router = APIRouter()
 
@@ -27,7 +27,7 @@ async def aviso_del_equipo(
 ) -> AvisoDelEquipo:
     response.headers["Cache-Control"] = "private, no-store"
     publicados = textos_legales.publicacion(settings).publicados
-    aviso = aviso_del_personal(
+    aviso = aviso_del_restaurante(
         settings,
         restaurante_id=restaurante.id,
         nombre=restaurante.nombre,

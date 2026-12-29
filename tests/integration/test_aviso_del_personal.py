@@ -15,10 +15,10 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import textos_legales
+from app.core import aviso_del_personal, textos_legales
 from app.core.config import settings
 from app.db.models import Restaurante, RolOperador, Usuario
-from app.services import aviso_del_personal
+from app.services import aviso_del_equipo
 from tests import fabricas
 from tests.aparato_pruebas import SIN_APARATO, autorizar, con_cookie_aparato
 from tests.auth_pruebas import cabecera_de as cabecera_del_token
@@ -312,19 +312,40 @@ async def test_si_el_aviso_no_se_puede_armar_salen_los_nombres_como_hoy(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     r = await ceiba(sesion)
-    monkeypatch.setattr(aviso_del_personal, "armar_aviso", _falla)
+    monkeypatch.setattr(aviso_del_equipo, "armar_aviso", _falla)
     with caplog.at_level(logging.ERROR):
         respuesta = await lista(cliente, r)
     assert set(respuesta.json()) == {"restaurante_nombre", "personas"}
     assert [p["nombre"] for p in respuesta.json()["personas"]] == ["Marisol"]
 
-    registros = [x for x in caplog.records if x.name == aviso_del_personal.__name__]
+    registros = [x for x in caplog.records if x.name == aviso_del_equipo.__name__]
     assert len(registros) == 1 and "ValueError" in registros[0].getMessage()
     dicho = caplog.text
     assert DATOS["LEGAL_NOMBRE"] not in dicho and DOMICILIO not in dicho
 
     completo = await cliente.get(f"{OP}/{r.slug}/aviso")
     assert completo.status_code == 404 and DOMICILIO not in completo.text
+
+
+@pytest.mark.ac("AC-49.13")
+async def test_si_al_texto_le_falta_una_parte_salen_los_nombres_y_queda_una_linea(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    encendidos: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    r = await ceiba(sesion)
+    monkeypatch.setattr(aviso_del_personal, "COMPLETO", "## Un título que el texto no tiene")
+    with caplog.at_level(logging.ERROR):
+        respuesta = await lista(cliente, r)
+    assert set(respuesta.json()) == {"restaurante_nombre", "personas"}
+
+    registros = [x for x in caplog.records if x.name == aviso_del_equipo.__name__]
+    assert len(registros) == 1 and "ErrorTexto" in registros[0].getMessage()
+    dicho = caplog.text
+    for dato in (*DATOS.values(), DOMICILIO, CORREO):
+        assert dato not in dicho
 
 
 # ── Sólo un aparato autorizado ────────────────────────────────────────────────────────────────
