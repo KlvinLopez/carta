@@ -121,9 +121,11 @@ jobs:
     needs: verificar
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # La dirección lleva el commit que se sube: la guarda de los textos legales lo lee del historial de
+    # despliegues (su `sha` es el de la corrida, que a mano es la punta de `master`).
     environment:
       name: produccion
-      url: https://carta.cooking
+      url: https://carta.cooking/?version=${{ needs.verificar.outputs.sha }}
     # `deployments: read` es para la guarda de los 30 días (B54, ADR-027 §5).
     permissions:
       contents: read

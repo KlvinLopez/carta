@@ -6,6 +6,11 @@ esos días cuentan desde el **primer despliegue a producción que llevaba esa ve
 se escribió en el índice: se mira en la lista de despliegues del Environment `produccion` de
 GitHub. Volver a un commit que ya estuvo en producción pasa siempre.
 
+Qué commit llevó cada despliegue lo dice su `environment_url` (`…/?version=<commit>`, que escribe
+`deploy.yml`), no su `sha`: ése es el de la corrida, y con «Run workflow» o con `publicar.yml` es la
+punta de `master`. Para los de antes, que no lo traen, vale el `sha` sólo si es el de una etiqueta
+`v*`. Si no se sabe, ese despliegue no cuenta como publicado y se dice.
+
 Sólo biblioteca estándar. Con `GH_TOKEN`, `GITHUB_REPOSITORY` y `SHA`. Sale con 0 si se puede
 desplegar y con 1 si no, también cuando GitHub no contesta: entonces no se sabe.
 """
@@ -14,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -33,6 +39,10 @@ API = "https://api.github.com"
 # [supuesto] Más páginas de 100 despliegues que las que habrá en años; si se acaban, no se adivina.
 MAX_PAGINAS = 50
 PLAZO_S = 20.0
+_CON_COMMIT = re.compile(r"https://carta\.cooking/\?version=([0-9a-f]{40})")
+# Lo que decía `environment_url` antes de llevar el commit. Con cualquier otra cosa, no se sabe.
+_SIN_COMMIT = (None, "", "https://carta.cooking", "https://carta.cooking/")
+_ETIQUETA = re.compile(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?")
 
 # `(ruta, crudo) -> cuerpo`, o `None` con un 404.
 Pedir = Callable[[str, bool], "bytes | None"]
@@ -86,19 +96,45 @@ def _lista(pedir: Pedir, ruta: str) -> list[dict[str, Any]]:
     raise NoSePudoMirar(f"demasiadas páginas en {ruta}")
 
 
+def _commits_con_etiqueta(pedir: Pedir, repositorio: str) -> set[str]:
+    return {
+        str(etiqueta["commit"]["sha"])
+        for etiqueta in _lista(pedir, f"/repos/{repositorio}/tags")
+        if _ETIQUETA.fullmatch(str(etiqueta["name"]))
+    }
+
+
 def despliegues_logrados(pedir: Pedir, repositorio: str) -> list[tuple[str, date]]:
-    """`(commit, día en el centro de México)` de cada despliegue a producción que salió bien,
-    del más viejo al más nuevo. Uno rechazado, fallido o sin aprobar no cuenta."""
+    """`(commit que llevó, día en el centro de México)` de cada despliegue a producción que salió
+    bien, del más viejo al más nuevo. Uno rechazado, fallido o sin aprobar no cuenta; tampoco uno
+    del que no se sabe qué commit llevó, y lo dice."""
     logrados = []
+    con_etiqueta: set[str] | None = None
     for despliegue in _lista(pedir, f"/repos/{repositorio}/deployments?environment=produccion"):
         estados = _lista(
             pedir, f"/repos/{repositorio}/deployments/{int(despliegue['id'])}/statuses"
         )
-        exitos = [e["created_at"] for e in estados if e.get("state") == "success"]
-        if exitos:
-            cuando = datetime.fromisoformat(min(exitos).replace("Z", "+00:00"))
-            logrados.append((cuando, str(despliegue["sha"])))
-    return [(sha, v.hoy(cuando)) for cuando, sha in sorted(logrados)]
+        exitos = [e for e in estados if e.get("state") == "success"]
+        if not exitos:
+            continue
+        cuando = min(datetime.fromisoformat(e["created_at"].replace("Z", "+00:00")) for e in exitos)
+        direcciones = [e.get("environment_url") for e in exitos]
+        commit = next(
+            (m[1] for d in direcciones if (m := _CON_COMMIT.fullmatch(str(d or "")))), None
+        )
+        if commit is None and all(d in _SIN_COMMIT for d in direcciones):
+            if con_etiqueta is None:
+                con_etiqueta = _commits_con_etiqueta(pedir, repositorio)
+            sha = str(despliegue["sha"])
+            commit = sha if sha in con_etiqueta else None
+        if commit is None:
+            print(
+                f"::warning::Del despliegue a producción del {v.hoy(cuando).isoformat()} no se sabe "
+                "qué commit llevó: no cuenta como publicado."
+            )
+            continue
+        logrados.append((cuando, commit))
+    return [(commit, v.hoy(cuando)) for cuando, commit in sorted(logrados)]
 
 
 def _indice_de(pedir: Pedir, repositorio: str, sha: str) -> tuple[v.Version, ...]:
@@ -149,16 +185,16 @@ def main(entorno: Mapping[str, str] | None = None, *, pedir: Pedir | None = None
         if pedir is None:
             pedir = pedir_a_github(entorno["GH_TOKEN"])
         mal = revisar(versiones, entorno["SHA"], pedir, entorno["GITHUB_REPOSITORY"], v.hoy())
-    except (NoSePudoMirar, ErrorTexto, OSError, KeyError, TypeError, ValueError) as error:
-        print(f"::error::No se pudieron comprobar los plazos legales: {error!r}. No se despliega.")
+    except Exception as error:  # pase lo que pase, termina con su mensaje y sin desplegar
+        print(
+            f"::error::No se pudieron comprobar los plazos legales: {repr(error)[:300]}. "
+            "No se despliega."
+        )
         return 1
     for problema in mal:
         print(f"::error::{problema}")
     if mal:
-        print(
-            "Mueve el `desde` de esas versiones en docs/legal/versiones/indice.json a 30 días o "
-            "más después de hoy (ADR-027 §5) y vuelve a desplegar."
-        )
+        print("No se despliega (ADR-027 §5).")
         return 1
     print("Plazos legales: nada que se avise con menos de 30 días.")
     return 0

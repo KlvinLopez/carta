@@ -129,6 +129,42 @@ def test_tachar_reconoce_las_formas_en_que_un_dato_se_escribe() -> None:
     assert tachar_datos("nada que tachar") == "nada que tachar"
 
 
+@pytest.mark.ac("AC-49.7")
+def test_una_ciudad_dentro_del_domicilio_no_deja_el_resto_a_la_vista(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Se tacha de la forma más larga a la más corta: al revés saldría la calle."""
+    completo = f"Calle Zzyzx 22, {LUGAR}"
+    monkeypatch.setattr(settings, "LEGAL_DOMICILIO", SecretStr(completo))
+    assert tachar_datos(f"antes {completo} después") == "antes <dato> después"
+
+
+@pytest.mark.ac("AC-49.7")
+def test_un_dato_con_acentos_escrito_en_json_tambien_se_tacha(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    nombre = "Peñón Ñandú Ficticio"
+    monkeypatch.setattr(settings, "LEGAL_NOMBRE", SecretStr(nombre))
+    escrito = json.dumps({"n": nombre})  # con `\u00f1`, como lo escribe quien no pide otra cosa
+    assert "\\u00f1" in escrito
+    assert tachar_datos(escrito) == '{"n": "<dato>"}'
+
+
+@pytest.mark.ac("AC-49.7")
+def test_la_linea_de_un_registro_que_no_se_puede_escribir_tampoco_lleva_datos() -> None:
+    class Rota(dict[str, int]):
+        def items(self) -> Any:
+            raise RuntimeError(f"no se pudo con {NOMBRE}")
+
+    hondo: Any = Rota(a=1)
+    for _ in range(5):  # más abajo de donde llega el tachado de un `extra`
+        hondo = [hondo]
+    registro = logging.LogRecord("carta", logging.ERROR, __file__, 1, "fallo", (), None)
+    registro.detalle = hondo
+    escrito = json.loads(FormateadorJson().format(registro))
+    assert escrito["error_formato"] == "RuntimeError: no se pudo con <dato>"
+
+
 def test_sin_datos_puestos_no_se_tacha_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     for variable in ("LEGAL_NOMBRE", "LEGAL_DOMICILIO", "LEGAL_LUGAR"):
         monkeypatch.setattr(settings, variable, None)

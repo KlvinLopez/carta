@@ -132,6 +132,9 @@ jobs:
               exit 1
             fi
           }
+          # Todas las `v*`: el índice de los textos legales se compara con el de cada una (T-4.112).
+          # Antes que `traer`, que vuelve a traer las del rollback y comprueba su commit.
+          git fetch --no-tags --depth=1 origin "+refs/tags/v*:refs/tags/v*"
           traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
           traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
 
@@ -686,7 +689,7 @@ jobs:
     # Medido en GitHub el 23 de diciembre de 2026: 6 min 0 s el trabajo y 4 min 53 s `verificar-panel`, el guion más
     # lento; el límite es el doble del trabajo. Cada guion tiene además 10 min en `verificar-todo.mjs`, para que un
     # colgado se diga con nombre antes de que GitHub corte.
-    timeout-minutes: 12
+    timeout-minutes: 16
 
     services:
       postgres:

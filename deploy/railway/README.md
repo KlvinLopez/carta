@@ -675,9 +675,11 @@ Cuatro variables del servicio `api`, en `staging` primero y después en `producc
 | Variable | Qué es | ¿Se sella? |
 |---|---|---|
 | `LEGAL_NOMBRE` | Tu nombre completo, como responsable de los datos | **Sí** |
-| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas. Hasta 300 letras | **Sí** |
+| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas | **Sí** |
 | `LEGAL_LUGAR` | La ciudad y el estado de los juzgados que nombran los términos | **Sí** |
 | `LEGAL_PUBLICAR` | `si` enciende los textos. Cualquier otro valor, o sin la variable, los deja apagados | No |
+
+Cada dato lleva de 5 a 300 letras y ningún hueco sin llenar (`[…]`, `<…>` o `{…}`): si no, no se publica. Una ciudad de menos de 5 letras se escribe entera y con su estado.
 
 **En este orden:**
 
@@ -695,4 +697,4 @@ En `staging` se admite un texto sin versión congelada y sale marcado «en revis
 
 **Guarda los PDF, fuera del repositorio,** cada vez que cambie un texto o un dato: las páginas y las pantallas con aviso corto, como se ven con tu nombre y tu domicilio (en el navegador, **Imprimir → Guardar como PDF**). El repositorio sólo guarda el texto con sus huecos: esos PDF son la prueba de lo que se vio.
 
-**Un despliegue a producción puede detenerse por los textos** («Plazos de los textos legales» en rojo, antes de subir nada): un cambio de los términos, o de un proveedor que no es urgente, lleva menos de 30 días avisado, contando desde el primer despliegue a producción que lo llevó. El mensaje dice cuál; una sesión mueve su fecha en `docs/legal/versiones/indice.json` y se vuelve a desplegar.
+**Un despliegue a producción puede detenerse por los textos** («Plazos de los textos legales» en rojo, antes de subir nada): un cambio de los términos, o de un proveedor que no es urgente, lleva menos de 30 días avisado, contando desde el primer despliegue a producción que lo llevó. El mensaje dice cuál y qué hacer: si todavía no empieza, una sesión mueve su fecha en `docs/legal/versiones/indice.json` y se vuelve a desplegar; **si ya empezó, su fecha no se toca**: una sesión mira primero el historial de despliegues.
