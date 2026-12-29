@@ -1049,3 +1049,20 @@ def test_el_contrato_de_la_spec_004_para_t_4_23_esta_lleno(openapi: dict[str, An
         assert set(esquemas[nombre]["properties"]) == campos, nombre
     # Ni las cifras ni el QR de la llave salen en el piso (AC-42.11).
     assert not {"cifras", "token", "enlace"} & set(esquemas["LlaveEnCursoOp"]["properties"])
+
+
+# Lo que un aparato autorizado recibe antes del PIN (T-4.115): lista cerrada. El domicilio y el
+# correo del restaurante salen sólo dentro del texto del aviso, nunca como campo.
+ANTES_DEL_PIN = {
+    "PersonalDelRestaurante": {"restaurante_nombre", "personas", "aviso"},
+    "PersonaParaEntrar": {"id", "nombre"},
+    "AvisoPersonal": {"version", "en_revision", "bloques"},
+}
+
+
+@pytest.mark.ac("AC-49.13")
+@pytest.mark.parametrize("esquema", list(ANTES_DEL_PIN))
+def test_lo_que_sale_antes_del_pin_es_una_lista_cerrada(
+    openapi: dict[str, Any], esquema: str
+) -> None:
+    assert set(_esquemas(openapi)[esquema]["properties"]) == ANTES_DEL_PIN[esquema]
