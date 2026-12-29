@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core import cabeceras, estaticos
+from app.core import cabeceras, estaticos, paginas_legales
 from app.core.config import Settings, settings
 from scripts import comprobar_cabeceras as guion
 
@@ -83,6 +83,7 @@ def test_lo_que_no_sale_de_cabeceras_seguridad_tambien_coincide() -> None:
     assert guion.INMUTABLE == estaticos.CACHE_INMUTABLE
     assert guion.REVALIDAR == estaticos.CACHE_REVALIDAR
     assert guion.HSTS == cabeceras.HSTS
+    assert guion.REVALIDAR_TAL_CUAL == paginas_legales.CACHE_DE_UNA_PAGINA
 
 
 def test_el_guion_solo_usa_la_biblioteca_estandar_y_nada_de_app() -> None:
@@ -290,7 +291,9 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
     for sitio in ("carta", "panel"):
         suyas = [f for f in tabla if f.sitio == sitio]
         caches = {f.cache for f in suyas if not f.borde}
-        assert caches == {guion.SIN_GUARDAR, guion.REVALIDAR, guion.INMUTABLE}
+        assert caches == {
+            *(guion.SIN_GUARDAR, guion.REVALIDAR, guion.REVALIDAR_TAL_CUAL, guion.INMUTABLE)
+        }
         assert {f.estado for f in suyas} >= {200, 302, 401 if sitio == "panel" else 403, 404}
         assert "/sw.js" in {f.ruta for f in suyas}
     rutas = {(f.sitio, f.ruta.split("?")[0]) for f in tabla}
@@ -323,6 +326,10 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("panel", "/staff/comprobacion-de-cabeceras"),
         ("panel", "/admin/avisos/"),
         ("panel", "/admin/avisos/sw.js"),
+        # Los textos legales: en las dos direcciones, y la del correo ya escrito.
+        ("carta", "/privacidad"),
+        ("carta", "/derechos-de-autor"),
+        ("panel", "/derechos-de-autor"),
     } <= rutas
     del_borde = [f for f in tabla if f.borde]
     assert bool(del_borde) is not local

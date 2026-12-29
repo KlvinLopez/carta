@@ -32,6 +32,10 @@ de empezar, porque justo al desplegar todavía puede contestar la versión anter
   `no-cache` (visto el 12 de noviembre de 2026): no se piden. `/sw.js` sí, porque tiene su regla.
 - Guarda un año lo inmutable con las cabeceras de entonces: se pide con una consulta nueva.
 
+**Las páginas de los textos legales** (T-4.113) valen publicadas o apagadas (`LEGAL_PUBLICAR`),
+con las mismas cabeceras de seguridad, y todas igual: unas sí y otras no es un rojo. Llevan el nombre
+y el domicilio de una persona, así que de ellas nunca se imprime lo que llegó.
+
 `--local` es para la API de esta máquina (CI y desarrollo): por HTTP, sin HSTS, y la API del
 comensal en el panel contesta nuestro 404. Sin él (staging y producción) se exige HTTPS y HSTS, y
 ahí contesta el 403 del borde (regla `la-carta-no-en-el-panel`, `deploy/railway/README.md`).
@@ -124,6 +128,9 @@ NUNCA = ("Access-Control-Allow-Origin",)
 
 SIN_GUARDAR = "no-store"
 REVALIDAR = "no-cache"
+# Sin `no-transform`, Cloudflare cambia los correos de la página por un script suyo (ADR-027 §1).
+REVALIDAR_TAL_CUAL = "no-cache, no-transform"
+SIN_BUSCADORES = "noindex, noarchive"
 INMUTABLE = "public, max-age=31536000, immutable"
 
 SIGNIFICA = {
@@ -139,6 +146,7 @@ SIGNIFICA = {
     "Strict-Transport-Security": "el navegador podría volver a entrar sin HTTPS",
     "Access-Control-Allow-Origin": "otro sitio podría leer respuestas de Carta",
     "Cache-Control": "el borde o el navegador guardarían lo que no deben (o dejarían de guardar)",
+    "X-Robots-Tag": "un buscador guardaría el nombre y el domicilio de quien opera Carta",
     "Location": "la mudanza manda a otro sitio o pierde la ruta",
     "Content-Type": "no es la respuesta que se pidió, o el navegador no sabe cuál creer",
 }
@@ -331,6 +339,18 @@ def con_texto(*trozos: str, sin: str = "") -> Cuerpo:
     return mirar
 
 
+def texto_legal(titulo: str, trozo: str = "") -> Cuerpo:
+    def mirar(respuesta: Respuesta) -> str | None:
+        texto = respuesta.cuerpo.decode("utf-8", "replace")
+        if "/cdn-cgi/" in texto:
+            return "el borde cambió la página: metió un script suyo donde había un correo"
+        if f"<title>{titulo} · Carta</title>" in texto and trozo in texto:
+            return None
+        return f"no es «{titulo}»: {len(respuesta.cuerpo)} bytes (no se imprimen)"
+
+    return mirar
+
+
 def archivo(comienzo: bytes = b"") -> Cuerpo:
     def mirar(respuesta: Respuesta) -> str | None:
         cuerpo = respuesta.cuerpo
@@ -371,6 +391,8 @@ class Fila:
     destino: str = ""  # `Location`; `{panel}` es la dirección del panel
     borde: bool = False  # lo contesta el 403 del borde: no se miran cabeceras
     hallar: tuple[tuple[str, str], ...] = ()  # (nombre, patrón) a sacar del cuerpo
+    robots: str = ""  # `X-Robots-Tag`
+    apagada: Fila | None = None  # lo que también vale, con los textos legales sin publicar
 
 
 def filas(local: bool) -> list[Fila]:
@@ -397,11 +419,27 @@ def filas(local: bool) -> list[Fila]:
     def estatico(sitio: str, ruta: str, tipo: str, cuerpo: Cuerpo) -> Fila:
         return Fila(sitio, ruta, tipo=tipo, cache=INMUTABLE, cuerpo=cuerpo)
 
+    def legal(sitio: str, ruta: str, cuerpo: Cuerpo) -> Fila:
+        return Fila(
+            sitio,
+            ruta,
+            tipo=html,
+            cache=REVALIDAR_TAL_CUAL,
+            cuerpo=cuerpo,
+            robots=SIN_BUSCADORES,
+            apagada=error(sitio, ruta, 404, "RECURSO_NO_ENCONTRADO"),
+        )
+
     def de_la_carta_en_el_panel(ruta: str) -> Fila:
         if local:
             return Fila(PANEL, ruta, 404, tipo=json_, cuerpo=no_existe)
         return Fila(PANEL, ruta, 403, borde=True)
 
+    reclamos = "/derechos-de-autor"
+    # El botón que abre el correo ya escrito: es lo que el borde rompería.
+    un_reclamo = texto_legal(
+        "Reclamar una foto o un texto", 'href="mailto:hola@carta.cooking?subject='
+    )
     menu = "/api/v1/p/menu/comprobacion-de-cabeceras"
     personal = "/staff/comprobacion-de-cabeceras"
     return [
@@ -432,6 +470,8 @@ def filas(local: bool) -> list[Fila]:
             302,
             destino="{panel}/admin/personal?comprobacion=1",
         ),
+        legal(CARTA, "/privacidad", texto_legal("Aviso de privacidad")),
+        legal(CARTA, reclamos, un_reclamo),
         salud(PANEL),
         Fila(PANEL, "/", 302, destino="/admin"),
         documento(PANEL, "/admin", panel, documento=True, hallar=del_panel),
@@ -455,6 +495,7 @@ def filas(local: bool) -> list[Fila]:
             cache=REVALIDAR,
             cuerpo=con_texto("notificationclick"),
         ),
+        legal(PANEL, reclamos, un_reclamo),
         de_la_carta_en_el_panel("/m/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel("/staff/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel(menu),
@@ -692,6 +733,8 @@ def comparar(
     for nombre in NUNCA:
         mirada.igual(nombre, None)
     mirada.igual("Cache-Control", fila.cache)
+    if fila.robots:
+        mirada.igual("X-Robots-Tag", fila.robots)
     if fila.destino:
         mirada.igual("Location", fila.destino.format(panel=panel.base))
     return mirada.diferencias
@@ -718,6 +761,8 @@ class Informe:
     comprobadas: int = 0
     diferencias: list[Diferencia] = field(default_factory=list)
     sin_comprobar: list[str] = field(default_factory=list)
+    # De cada página de los textos legales, su dirección y su ruta, y si está publicada.
+    textos: list[tuple[str, str, bool]] = field(default_factory=list)
 
     @property
     def salida(self) -> int:
@@ -727,6 +772,25 @@ class Informe:
         if self.sin_comprobar or not self.pedidas or self.comprobadas != self.pedidas:
             return NO_SE_PUDO
         return TODO_COINCIDE
+
+
+def _textos_a_medias(textos: Sequence[tuple[str, str, bool]]) -> list[Diferencia]:
+    """Las que no van con las demás: si faltan en una dirección, quien está en ella no las lee."""
+    publicadas = sum(publicada for _, _, publicada in textos)
+    casi_todas = publicadas * 2 > len(textos)
+    como = {True: "publicada", False: "sin publicar"}
+    return [
+        Diferencia(
+            direccion,
+            ruta,
+            "estado",
+            f"{como[casi_todas]}, como las demás páginas de los textos legales",
+            como[publicada],
+            "un enlace a los textos legales da 404",
+        )
+        for direccion, ruta, publicada in textos
+        if publicada is not casi_todas
+    ]
 
 
 def dominio_comun(carta: str, panel: str) -> str:
@@ -796,6 +860,10 @@ def comprobar(
             informe.sin_comprobar.append(f"{direccion.base}{ruta}: {motivo}")
             continue
         informe.comprobadas += 1
+        if fila.apagada is not None:
+            publicada = respuesta.estado != fila.apagada.estado
+            informe.textos.append((direccion.base, ruta, publicada))
+            fila = fila if publicada else fila.apagada
         nuevas = comparar(
             fila,
             direccion,
@@ -815,6 +883,7 @@ def comprobar(
                 )
         informe.diferencias += nuevas
         decir(f"  {'ROJO' if nuevas else 'bien'}  {direccion.base}{ruta}")
+    informe.diferencias += _textos_a_medias(informe.textos)
     return informe
 
 
@@ -834,6 +903,8 @@ def informar(informe: Informe, decir: Callable[[str], None] = print) -> None:
         f"{len(informe.diferencias)} diferencias · {len(informe.sin_comprobar)} sin comprobar"
     )
     if informe.salida == TODO_COINCIDE:
+        publicados = informe.textos and informe.textos[0][2]
+        decir(f"Textos legales: {'publicados' if publicados else 'sin publicar'}.")
         decir("Las cabeceras y el reparto de las dos direcciones coinciden.")
         return
     decir(
