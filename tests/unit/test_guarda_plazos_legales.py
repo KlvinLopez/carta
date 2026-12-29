@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -40,30 +41,60 @@ def version(texto: str = "terminos", numero: int = 2, **mas: Any) -> v.Version:
     )
 
 
-class GitHub:
-    """`{commit: (índice, estados del despliegue)}` como lo contesta la API."""
+NUEVA = "con ?version="  # como lo escribe hoy `deploy.yml`
 
-    def __init__(self, *despliegues: tuple[str, tuple[v.Version, ...], list[tuple[str, str]]]):
-        self.despliegues = despliegues
+
+@dataclass
+class Despliegue:
+    llevo: str  # el commit que se subió
+    indice: tuple[v.Version, ...]
+    estados: list[tuple[str, str]]
+    sha: str | None = None  # el de la corrida; si no se dice, el mismo
+    url: str | None = NUEVA
+
+    def direccion(self) -> str | None:
+        return f"https://carta.cooking/?version={self.llevo}" if self.url == NUEVA else self.url
+
+
+class GitHub:
+    """Despliegues, etiquetas e índice por commit como los contesta la API."""
+
+    def __init__(
+        self,
+        *despliegues: tuple[str, tuple[v.Version, ...], list[tuple[str, str]]] | Despliegue,
+        etiquetas: dict[str, str] | None = None,
+        indices: dict[str, tuple[v.Version, ...]] | None = None,
+    ):
+        self.despliegues = [d if isinstance(d, Despliegue) else Despliegue(*d) for d in despliegues]
+        self.etiquetas = etiquetas or {}
+        self.indices = {d.llevo: d.indice for d in self.despliegues} | (indices or {})
         self.peticiones: list[str] = []
 
     def __call__(self, ruta: str, crudo: bool) -> bytes | None:
         self.peticiones.append(ruta)
         if ruta.startswith(f"/repos/{REPO}/deployments?environment=produccion&"):
             return json.dumps(
-                [{"id": i, "sha": sha} for i, (sha, _, _) in enumerate(self.despliegues)]
+                [{"id": i, "sha": d.sha or d.llevo} for i, d in enumerate(self.despliegues)]
             ).encode()
         if estados := re.match(rf"/repos/{REPO}/deployments/(\d+)/statuses\?", ruta):
+            despliegue = self.despliegues[int(estados[1])]
             return json.dumps(
                 [
-                    {"state": estado, "created_at": cuando}
-                    for estado, cuando in self.despliegues[int(estados[1])][2]
+                    {
+                        "state": estado,
+                        "created_at": cuando,
+                        "environment_url": despliegue.direccion(),
+                    }
+                    for estado, cuando in despliegue.estados
                 ]
+            ).encode()
+        if ruta.startswith(f"/repos/{REPO}/tags?"):
+            return json.dumps(
+                [{"name": n, "commit": {"sha": sha}} for n, sha in self.etiquetas.items()]
             ).encode()
         contenido = re.match(rf"/repos/{REPO}/contents/{guarda.INDICE}\?ref=(\w+)$", ruta)
         assert contenido and crudo, ruta
-        indices = {sha: indice for sha, indice, _ in self.despliegues}
-        indice = indices[contenido[1]]
+        indice = self.indices[contenido[1]]
         return v.escribir_indice(indice).encode() if indice else None
 
 
@@ -126,6 +157,17 @@ def test_adelantar_la_fecha_o_cambiar_el_texto_vuelve_a_empezar_la_cuenta() -> N
 
 
 @pytest.mark.ac("AC-49.24")
+def test_anunciada_para_mayo_y_adelantada_a_abril_con_22_dias_no_pasa() -> None:
+    """Se vio el 1 de febrero que valdría el 1 de mayo. El 10 de marzo se adelanta al 1 de abril:
+    quien lo vio no sabía esa fecha, así que la cuenta empieza de nuevo y faltan días."""
+    vista = version(desde=date(2027, 5, 1))
+    github = GitHub((VIEJO, (vista,), exito("2027-02-01")))
+    adelantada = version(desde=date(2027, 4, 1))
+    (problema,) = revisar((adelantada,), github, date(2027, 3, 10))
+    assert "se avisa desde el 2027-03-10" in problema
+
+
+@pytest.mark.ac("AC-49.24")
 def test_una_fecha_ya_pasada_que_nadie_vio_no_sale() -> None:
     assert revisar((version(desde=HOY - timedelta(days=1)),), GitHub())
 
@@ -143,6 +185,75 @@ def test_sin_nada_que_pida_30_dias_no_pregunta_a_github() -> None:
     github = GitHub()
     versiones = (version(numero=1, motivo="primera"), version("acerca", desde=HOY))
     assert revisar(versiones, github) == [] and github.peticiones == []
+
+
+CORRIDA = "d" * 40  # la punta de master cuando se lanzó a mano
+
+
+@pytest.mark.ac("AC-49.24")
+def test_un_commit_que_solo_era_la_punta_de_master_no_estuvo_en_produccion() -> None:
+    """Se volvió a una etiqueta vieja con «Run workflow»: el `sha` del despliegue es el de NUEVO,
+    pero lo que salió fue VIEJO. Nadie vio los términos nuevos."""
+    github = GitHub(
+        Despliegue(VIEJO, (), exito("2027-02-01"), sha=NUEVO), indices={NUEVO: (version(),)}
+    )
+    assert revisar((version(),), github, HOY + timedelta(days=7))
+
+
+@pytest.mark.ac("AC-49.24")
+def test_volver_a_una_etiqueta_que_salio_con_run_workflow_pasa() -> None:
+    github = GitHub(Despliegue(VIEJO, (), exito("2027-02-01"), sha=CORRIDA))
+    cerca = (version(desde=HOY + timedelta(days=1)),)
+    assert guarda.revisar(cerca, VIEJO, github, REPO, HOY) == []
+
+
+@pytest.mark.ac("AC-49.24")
+@pytest.mark.parametrize("url", [None, "", "https://carta.cooking", "https://carta.cooking/"])
+def test_un_despliegue_de_antes_cuenta_si_su_sha_es_de_una_etiqueta(
+    url: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    antes = Despliegue(VIEJO, (version(),), exito("2027-02-20"), url=url)
+    con = GitHub(antes, etiquetas={"v0.2.0": VIEJO})
+    assert revisar((version(),), con, HOY + timedelta(days=20)) == []
+    assert "::warning::" not in capsys.readouterr().out
+    # La punta de master sin etiqueta, o una etiqueta que no es de versión: no se sabe qué salió.
+    for etiquetas in ({}, {"v0.2.0": CORRIDA}, {"antes-v0.2.0": VIEJO}):
+        sin = GitHub(antes, etiquetas=etiquetas)
+        assert revisar((version(),), sin, HOY + timedelta(days=20))
+        assert "no se sabe qué commit llevó" in capsys.readouterr().out
+
+
+@pytest.mark.ac("AC-49.24")
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://otro.example/?version={VIEJO}",
+        f"http://carta.cooking/?version={VIEJO}",
+        "https://carta.cooking/?version=master",
+        f"https://carta.cooking/?version={VIEJO[:12]}",
+        f"https://carta.cooking/?version={VIEJO}0",
+        f"https://carta.cooking/?version={VIEJO}&x=1",
+        "https://carta.cooking/?version=",
+    ],
+)
+def test_una_direccion_rara_no_cuenta_aunque_el_sha_sea_de_una_etiqueta(
+    url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = GitHub(
+        Despliegue(VIEJO, (version(),), exito("2027-02-20"), url=url), etiquetas={"v0.2.0": VIEJO}
+    )
+    assert revisar((version(),), github, HOY + timedelta(days=20))
+    assert "no se sabe qué commit llevó" in capsys.readouterr().out
+
+
+@pytest.mark.ac("AC-49.24")
+def test_con_una_que_ya_empezo_no_aconseja_mover_su_fecha() -> None:
+    (futura,) = revisar((version(desde=HOY + timedelta(days=1)),), GitHub())
+    assert "Mueve su `desde`" in futura and "2027-03-22 o después" in futura
+    for desde in (HOY, HOY - timedelta(days=40)):
+        (empezada,) = revisar((version(desde=desde),), GitHub())
+        assert "no muevas su `desde`" in empezada and "que lo mire una sesión" in empezada
+        assert "o después" not in empezada
 
 
 def test_lee_todas_las_paginas() -> None:
@@ -235,7 +346,32 @@ def test_main_sale_con_1_y_dice_que_version(
     entorno = {"SHA": NUEVO, "GITHUB_REPOSITORY": REPO}
     assert guarda.main(entorno, pedir=GitHub()) == 1
     salida = capsys.readouterr().out
-    assert "::error::terminos 2" in salida and "desde" in salida
+    assert "::error::terminos 2" in salida and "no muevas su `desde`" in salida
+    assert "No se despliega" in salida
+
+
+@pytest.mark.parametrize(
+    "respuesta",
+    [
+        b"[" * 100_000 + b"]" * 100_000,
+        b"[null]",
+        b'[{"id": null}]',
+        b'[{"id": 1, "state": null}]',
+        b'[{"id": 1, "state": "success", "created_at": null}]',
+    ],
+    ids=["muy anidado", "null", "id null", "estado null", "fecha null"],
+)
+def test_la_guarda_siempre_termina_con_su_mensaje(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    respuesta: bytes,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(guarda, "RAIZ", _copia(tmp_path, (version(desde=date(2000, 1, 1)),)))
+    entorno = {"SHA": NUEVO, "GITHUB_REPOSITORY": REPO}
+    assert guarda.main(entorno, pedir=lambda ruta, crudo: respuesta) == 1
+    salida = capsys.readouterr().out
+    assert "No se despliega" in salida and salida.count("\n") < 5
 
 
 def test_main_falla_sin_sus_variables(capsys: pytest.CaptureFixture[str]) -> None:
@@ -250,6 +386,10 @@ def test_el_despliegue_la_corre_en_produccion_despues_de_aprobar_y_antes_de_subi
     trabajos = yaml.safe_load(DEPLOY.read_text(encoding="utf-8"))["jobs"]
     produccion = trabajos["produccion"]
     assert produccion["environment"]["name"] == "produccion"  # espera la aprobación
+    # Lo que la guarda leerá de este despliegue la próxima vez: la misma forma que entiende.
+    url = produccion["environment"]["url"]
+    escrita = url.replace("${{ needs.verificar.outputs.sha }}", NUEVO)
+    assert guarda._CON_COMMIT.fullmatch(escrita)
     assert produccion["permissions"] == {"contents": "read", "deployments": "read"}
     nombres = [p.get("run", "") for p in produccion["steps"]]
     (la_guarda,) = [i for i, run in enumerate(nombres) if "guarda_plazos_legales.py" in run]
