@@ -187,6 +187,7 @@ Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local
 | Resumen de comandas sin atender (G1) en varios restaurantes | A cada uno ya le llegó su aviso: no se les llama. Revisar Sentry y `/health`: puede ser un fallo de Carta | Revisar logs de `/op/mesas` y las líneas `G1:` (llevan el `restaurante_id`) |
 | Disco de la base lleno | `deploy/README.md` §8.2, paso 4 (**Live Resize**) | Alerta más temprana |
 | Sospecha de fuga de datos o abuso | Revocar: rotar `SECRET_KEY` (invalida cookies), desactivar al personal afectado, bloquear IP en Cloudflare | Procedimiento de `08_Security_Compliance.md` §8; notificar en ≤ 72 h si hubo datos personales |
+| Alguien reclama una foto o un texto como suyo | `deploy/README.md`, «Quitar una foto o un texto que alguien reclama como suyo»: se quita del menú, de R2 y de la copia de Cloudflare | Avisar al restaurante; entre 10 y 15 días hábiles para regresarla si contesta |
 | La API de Claude falla | Las importaciones quedan `pendiente` y se reintentan; el resto del sistema no depende de ella | — |
 | Cloudflare caído | La aplicación sigue viva en Railway pero no se alcanza; esperar (histórico: minutos) | — |
 

@@ -66,7 +66,7 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
 4. Tras la aprobación, `deploy.yml` corre:
    1. `verificar`: la etiqueta tiene forma `vX.Y.Z`, su commit está en `master` y `ci.yml` pasó en ese commit.
    2. `produccion`: instala la CLI de Railway fijada y verificada por SHA-256 y corre `railway up --environment produccion --service api`, que espera a que el despliegue quede activo.
-   3. `humo`: la prueba de humo contra `https://carta.cooking` (`/health`, `/ready`, la PWA, CSP y HSTS) y, desde `v0.3.0`, las cabeceras de seguridad y el reparto de las dos direcciones (`scripts/comprobar_cabeceras.py`).
+   3. `humo`: la prueba de humo contra `https://carta.cooking` (`/health`, `/ready`, la PWA, CSP y HSTS) y, desde `v0.3.0`, las cabeceras de seguridad, el reparto de las dos direcciones y los textos legales, publicados o no (`scripts/comprobar_cabeceras.py`).
    4. `publicar`: la imagen en `ghcr.io/klvinlopez/carta:<etiqueta>` y `:latest` (y `carta-respaldo`), para la variante de VM.
 5. Si `produccion` sale en rojo, la versión anterior sigue sirviendo (Railway no cambia el tráfico sin `/health`): lee el log del paso que falló. Si sólo `humo` sale en rojo, la versión nueva ya está sirviendo. Abre `https://carta.cooking/health` y `https://panel.carta.cooking/health`:
    - **No responde:** suele ser DNS o certificado.
@@ -143,6 +143,10 @@ Desde GitHub (redespliega el código de una etiqueta anterior; no toca variables
 - **Algo puede quedar sembrado**, si falta la regla de Cloudflare `la-carta-no-en-el-panel` ([guía de Railway](railway/README.md), «Para la maestra: Cloudflare»). Sin ella, un script de la carta puede guardar cosas en el navegador del dueño, en la dirección del panel. Los archivos del panel nuevo van en `/panel-assets/`, que el *service worker* de la versión anterior no toca, así que con la red normal no llegan a correr. **Quedaría abierto:** con la página a más de 3 s, sin red o con un error 5xx del servidor, ese worker (mientras siga ahí) contesta con la copia de la página que guardó, y esa copia el script sí la pudo cambiar (ADR-023). Una tipografía sembrada sí se usa en la primera carga, aunque no ejecuta código. **Con la regla no hay desde dónde sembrar:** la carta no abre en esa dirección. No cubre `carta.cooking/admin`, que durante el *Rollback* comparte dirección con la carta, como hoy.
 - **Al volver a avanzar, que el dueño cierre las pestañas de `panel.carta.cooking`** que tenga abiertas.
 - **Una pestaña que ya traía la versión nueva** vacía la sesión de `carta.cooking/admin` al volver a ella: ese dueño entra una vez más.
+
+**Los textos legales, si vuelves a una versión anterior a T-4.113.** Esa versión no los trae: `/privacidad`, `/terminos`, `/acerca` y `/derechos-de-autor` dan 404 en las dos direcciones. Si ya estaban publicados, la obligación de tenerlos sigue: **vuelve a avanzar el mismo día.**
+- **Antes de volver,** pausa en HetrixTools el monitor `Carta privacidad` ([sección L](railway/README.md)): si no, avisa cada vez.
+- **Al avanzar,** mira que las cuatro variables `LEGAL_…` sigan en **api** → **Variables**, porque el botón **Rollback** pudo quitarlas; abre `https://carta.cooking/privacidad` y quita la pausa.
 
 **Si sospechas que alguien leyó la sesión de un dueño.** Deshabilitar o revocar en Firebase no basta al momento: el permiso que ya salió (el *ID token*) vale una hora y Carta comprueba su firma y su fecha, no le pregunta a Firebase si se revocó. El SQL se corrió contra la base de desarrollo, sin guardar (23 de diciembre de 2026); el recorrido completo no está ensayado **[sin probar]**.
 Fuente, consultada el 23 de diciembre de 2026: [Manage user sessions, en la documentación de Firebase](https://firebase.google.com/docs/auth/admin/manage-sessions).
@@ -448,6 +452,115 @@ UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM des
 
 El menú tarda hasta 1 minuto en dejar de verse, o en volver.
 
+## Quitar una foto o un texto que alguien reclama como suyo (T-4.113)
+
+El reclamo llega a hola@carta.cooking con el asunto «Derechos de autor». **Se quita cuanto antes** (el mismo día [supuesto]): lo promete el [Anexo 2 de los términos](../docs/legal/terminos.md) y lo piden los artículos 37 Quáter a 37 Nonies del [Reglamento de la Ley Federal del Derecho de Autor](https://dof.gob.mx/nota_detalle.php?codigo=5799437&fecha=24/09/2026) (leído el 29 de diciembre de 2026). **Quitarla del platillo no basta:** quien tenga su dirección la sigue abriendo hasta que la borras de R2 y de la copia de Cloudflare, y dar de baja el platillo no la quita nunca.
+
+**[ensayo]** Las sentencias y lo del panel están probados en local. Las pantallas de R2 y de la copia de Cloudflare salen de su documentación ([descargar](https://developers.cloudflare.com/r2/objects/download-objects/), [borrar](https://developers.cloudflare.com/r2/objects/delete-objects/), [limpiar la copia](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/), leída el 29 de diciembre de 2026) y nadie las ha recorrido con una foto de Carta. Recórrela una vez en staging antes de publicar los textos: ahí el environment es `staging`, los buckets terminan en `-staging` y las fotos están en `https://img-staging.carta.cooking/`.
+
+**Tu hoja de reclamos.** Una hoja de cálculo privada, **fuera del repositorio**, con un renglón por reclamo: número, día en que llegó, restaurante, platillo, las tres direcciones (paso 2), día en que la quitaste, si fue válido, día en que contestó el restaurante y qué pasó. El nombre y el domicilio de quien reclama no van ahí: se quedan en su correo. A los 12 meses de cerrado el asunto, borra el renglón, la copia de la foto y los correos (aviso de privacidad, §4).
+
+### Paso 1. ¿Es válido?
+
+Es válido si trae las cinco cosas del Anexo 2. No tienes que decidir quién tiene la razón.
+
+- Su nombre completo y si reclama algo suyo o de otra persona; si es de otra, también el nombre de ella.
+- Su domicilio, y un correo o teléfono.
+- Qué foto, texto o dibujo es, y la dirección de la página donde está.
+- Qué derecho tiene sobre eso y qué pasó, en pocas palabras.
+- La frase «Declaro bajo protesta de decir verdad…» completa, con lo de la sanción del artículo 232 Quinquies.
+
+**Nunca le pidas títulos ni registros:** la ley lo prohíbe (artículo 37 Quinquies). ¿Falta algo? Pídele sólo eso, sin quitar nada todavía [supuesto], y anótalo como «incompleto».
+
+### Paso 2. Encuéntrala y apunta sus direcciones
+
+1. Abre en tu teléfono la dirección que mandó: ahí se lee de qué restaurante y de qué platillo es. ¿Ya no abre? Usa los nombres de su correo.
+2. Abre el editor de SQL: Railway → `carta` → environment **produccion** → la tarjeta que nombra `DATABASE_URL` en **api** → **Variables** → **Data** → **Query**. (¿Termina en `/carta_restauracion_…`? Entra como dice «Suspender un restaurante», aquí arriba.) **Nunca pegues ahí algo que venga del correo.**
+3. Pega esto, escribe el restaurante donde dice `la-ceiba` y pulsa **Run**. Sólo lee. Es lo que va después de `/staff/` en el enlace de su personal; `SELECT nombre, slug FROM restaurante ORDER BY nombre;` los enseña todos.
+
+```sql
+WITH elegido AS (SELECT id, nombre, logo_url FROM restaurante WHERE slug = 'la-ceiba')
+SELECT 'platillo' AS que, p.nombre, p.foto_detalle_url AS grande, p.foto_thumb_url AS chica,
+       p.foto_original_url AS original, p.id::text AS id
+  FROM platillo p JOIN elegido e ON e.id = p.restaurante_id
+UNION ALL
+SELECT 'logo', nombre, logo_url, NULL, NULL, id::text FROM elegido
+UNION ALL
+SELECT 'ya no se usa', to_char(f.desde, 'YYYY-MM-DD'),
+       CASE f.bucket WHEN 'publico' THEN f.clave END, NULL,
+       CASE f.bucket WHEN 'privado' THEN f.clave END, NULL
+  FROM foto_por_borrar f JOIN elegido e ON e.id = f.restaurante_id
+ORDER BY 1, 2;
+```
+
+4. Busca el renglón del platillo y abre su dirección `grande` en el navegador. ¿Es la foto que reclaman? **Apunta en tu hoja `grande`, `chica`, `original` e `id`.** Después del paso 4 ya no salen aquí. ¿Otro renglón tiene la misma `grande`? Apunta también su `original`.
+   - **¿El restaurante ya la quitó?** Está en los renglones «ya no se usa», con el día en que la dejó: dos públicas en `grande` y la original. Ponles delante `https://img.carta.cooking/` a las dos públicas, y ábrelas. Apunta las tres y sáltate el paso 4. Se borran solas a los 35 días, pero no esperes.
+   - **¿Es el logo, o el logo tiene esa misma dirección?** Apúntala, guarda la imagen desde el navegador en vez del paso 3, y en el paso 4 haz lo del logo. Si no empieza con `https://img.carta.cooking/`, está en otro sitio: sáltate el paso 5.
+   - **¿Es un texto?** Cópialo de la pantalla del menú a tu hoja y sáltate los pasos 3 y 5.
+
+### Paso 3. Guarda una copia
+
+Si el restaurante contesta y procede, hay que regresarla, y al borrarla no queda otra. Cloudflare → **R2 object storage** → bucket `carta-privado-produccion` → marca **View prefixes as directories** → sigue las carpetas de `original` (`originales`, el restaurante, el platillo) → en el archivo, **...** → **Download**. Guárdala en una carpeta privada con el número del reclamo, fuera del repositorio. Ábrela: tiene que ser esa foto. **En ese bucket están también los respaldos de la base: no toques otra carpeta.**
+
+### Paso 4. Quítala del menú
+
+En el mismo editor. El `id` es el que apuntaste, no uno del correo.
+
+**Una foto.** Quita la foto de ese platillo y de los demás del mismo restaurante que usen la misma, y contesta sus nombres. Repetirla no hace daño: la segunda vez no contesta ninguno.
+
+```sql
+UPDATE platillo p
+   SET imagen_tipo = 'ilustracion_categoria', foto_url = NULL, foto_thumb_url = NULL,
+       foto_detalle_url = NULL, foto_original_url = NULL
+  FROM platillo reclamado
+ WHERE reclamado.id = '<id del platillo>'
+   AND p.restaurante_id = reclamado.restaurante_id
+   AND p.foto_detalle_url = reclamado.foto_detalle_url
+RETURNING p.nombre;
+```
+
+**El logo:** `UPDATE restaurante SET logo_url = NULL WHERE id = '<id del restaurante>' RETURNING nombre;`
+
+**La descripción de un platillo:** `UPDATE platillo SET descripcion = NULL WHERE id = '<id del platillo>' RETURNING nombre;`. Un nombre no se puede vaciar: pídele al restaurante que lo cambie en su panel.
+
+En 1 minuto el menú enseña un dibujo en vez de la foto. Compruébalo en tu teléfono.
+
+### Paso 5. Bórrala de R2 y de la copia de Cloudflare
+
+En este orden: si limpias la copia antes de borrar, Cloudflare la vuelve a guardar.
+
+1. **Las dos públicas.** R2 → `carta-publico-produccion` → **View prefixes as directories** → `platillos` → la carpeta del restaurante. El nombre de cada archivo es el final de `grande` y de `chica`. Selecciona **sólo esos dos** → **Delete** → confirma.
+2. **La original.** R2 → `carta-privado-produccion`, como en el paso 3, y borra **sólo ese archivo**. ¿El paso 4 contestó dos platillos? Cada uno tiene la suya.
+3. **La copia de Cloudflare**, que las guarda hasta un año. Cloudflare → `carta.cooking` → **Caching** → **Configuration** → **Purge Cache** → **Custom Purge** → **URL** → pega `grande` y `chica`, enteras → **Purge**.
+4. **Comprueba** abriendo las dos en una ventana privada: no deben abrir. ¿Alguna abre? Mira que su archivo ya no esté en R2 y repite el punto 3.
+
+Quien ya la vio puede tenerla guardada en su teléfono hasta un año. Eso no se puede quitar desde aquí, y su menú ya no la enseña.
+
+### Paso 6. Avisa a los dos, el mismo día
+
+**Al restaurante** (al correo que su dueño te dio en el acuerdo). Antes, cuenta en tu hoja sus reclamos válidos de los últimos 12 meses, con éste (paso 8). No le reenvíes el reclamo: lleva el domicilio de quien reclama.
+
+> Hola. Quitamos de tu menú la foto de [platillo] porque alguien nos escribió diciendo que es suya y que no dio permiso. Por favor, no la vuelvas a subir. Si puedes usarla, contesta desde https://carta.cooking/derechos-de-autor con lo que ahí se pide y te decimos cuándo vuelve. Es el reclamo válido número [n] de los últimos 12 meses; con tres cerramos la cuenta, como dice el Anexo 2 de los términos.
+
+**A quien reclamó:**
+
+> Hola. Hoy, [fecha], quitamos la foto que reclamaste y le avisamos al restaurante. Si él contesta, te mandamos una copia de su respuesta.
+
+**Una semana después,** mira ese platillo en el menú. ¿Está otra vez la foto? La volvieron a subir, con otra dirección: repite desde el paso 2 y escríbele al restaurante.
+
+### Paso 7. Si el restaurante contesta
+
+1. Revisa que traiga su nombre completo, domicilio y correo o teléfono; el documento que muestra que puede usarla, o la razón por la que la ley lo permite; y la frase «Declaro bajo protesta de decir verdad…». ¿Falta algo? Pídeselo: el plazo empieza cuando está completa. No tienes que comprobar si el documento es bueno (artículo 37 Septies).
+2. **Ese mismo día** mándale una copia a quien reclamó y apunta la fecha:
+
+   > Hola. El restaurante contestó tu reclamo; va su respuesta completa. Volveremos a publicar la foto el [día 14 hábil]. Si inicias un juicio, una denuncia, un procedimiento administrativo o una mediación por esto, mándanos el documento que lo muestra a más tardar el [15 días hábiles desde hoy]: no la publicamos, o la quitamos otra vez.
+3. **La foto vuelve entre el día 10 y el 15 hábil** desde que llegó la respuesta (artículo 37 Nonies). Hábiles son de lunes a viernes, sin festivos. Hazlo el 14, que deja un día por si algo falla: mándale al dueño el archivo que guardaste y pídele que lo suba ese día (en su panel: **Menú** → el platillo → **Agregar foto**). Comprueba en tu teléfono que se ve. **El plazo es de Carta, no suyo:** si no la ha subido, llámale. Un texto se regresa igual: le mandas lo que guardaste y lo escribe en su panel.
+4. **¿Quien reclamó mandó ese documento?** No vuelve, y se lo dices al restaurante. Si llega con la foto ya de regreso, dentro de los 15 días hábiles desde que le mandaste la copia, quítala otra vez desde el paso 2.
+
+### Paso 8. Tres en 12 meses
+
+Cuentan los reclamos válidos que llegaron en los últimos 12 meses por cosas de ese restaurante. Uno cuya foto regresó no cuenta [supuesto]. **Con tres se cierra su cuenta.** ¿Contestó alguno y todavía no se resuelve (paso 7)? Espera a que se resuelva [supuesto]. Si no, escríbeselo al dueño, espera a que no tenga mesas abiertas y suspéndelo como en [«Suspender un restaurante»](#suspender-un-restaurante-o-volver-a-abrirlo-a-mano-t-447).
+
 ## Después de restaurar una copia: volver a quitar lo ya quitado (T-4.108)
 
 Una copia de antes trae de vuelta los datos de quien ya había pedido que se quitaran: su apodo y sus notas vuelven a estar en la base. La ley obliga a quitarlos otra vez. Se hace **el mismo día, con la aplicación ya encendida sobre la base nueva** (§8.7) y los restaurantes atendidos. Con una restauración de prueba en tu computadora (§7) no hace falta: esa base se borra al terminar.
@@ -458,6 +571,8 @@ Una copia de antes trae de vuelta los datos de quien ya había pedido que se qui
 4. **¿Dice que es la única dueña o el único dueño de un restaurante que sigue abierto?** Lo dio de baja después de la copia, y la copia lo trajo abierto. Suspéndelo primero («Suspender un restaurante», aquí arriba) y repite la constancia.
 
 5. **¿Corregiste el apodo de alguien desde el día anterior al de la copia?** En tu hoja el renglón empieza con `corregido` y no dice el apodo: búscalo en su solicitud y corrígelo otra vez, como en 05 §11. ¿Dice que la mesa sigue abierta? Es la de la copia, ya sin nadie: que la liberen (8.8) y repite. ¿Dice que ese número no es de nadie? Llegó después de la copia: no hay nada que corregir.
+
+6. **¿Quitaste algo por un reclamo desde el día anterior al de la copia?** Míralo en tu hoja de reclamos y repite el paso 4 de [«Quitar una foto o un texto que alguien reclama como suyo»](#quitar-una-foto-o-un-texto-que-alguien-reclama-como-suyo-t-4113). La foto no se ve, porque su archivo ya no existe, pero un texto sí vuelve.
 
 Las notas para la cocina de hace más de 30 días se vacían solas en cuanto la aplicación arranca: de ésas no hay que hacer nada.
 
