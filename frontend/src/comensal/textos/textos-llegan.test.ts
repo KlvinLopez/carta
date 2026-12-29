@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
 import { ErrorApi } from '../../compartido/http';
+import { BLOQUES_ROTOS } from '../../compartido/textos/bloquesDePrueba';
 import { crearTextosSimulados, SIN_TEXTOS, TEXTOS_PUBLICADOS } from '../../mocks/textosSimulados';
 import { crearPedirTextos } from './servicioTextos';
 import { CLAVE_AVISO, crearAlmacenAviso, type PedirTextos } from './textosDelComensal';
@@ -194,5 +195,19 @@ describe('`GET /p/textos`', () => {
     ['publicados sin la frase de la nota', { ...TEXTOS_PUBLICADOS, bajo_la_nota: null }],
   ])('un 200 con %s no se toma por respuesta', async (_nombre, cuerpo) => {
     await expect(pedirCon(cuerpo).r).rejects.toThrow();
+  });
+
+  // @ac AC-49.11
+  it.each(BLOQUES_ROTOS)('un aviso roto (%s) no llega a pintarse: tumbaría la hoja para unirse', async (_nombre, rotos) => {
+    const bloques = Array.isArray(rotos) ? [...TEXTOS_PUBLICADOS.aviso!.bloques, ...rotos] : rotos;
+    await expect(pedirCon({ ...TEXTOS_PUBLICADOS, aviso: { version: 3, bloques } }).r).rejects.toThrow();
+  });
+
+  // @ac AC-49.11
+  it.each(['al_unirse', 'bajo_la_nota'])('un tramo roto en `%s` tampoco', async (campo) => {
+    const [bueno] = TEXTOS_PUBLICADOS.al_unirse!;
+    for (const roto of [null, {}, { ...bueno, texto: {} }, { ...bueno, enlace: 4 }]) {
+      await expect(pedirCon({ ...TEXTOS_PUBLICADOS, [campo]: [bueno, roto] }).r).rejects.toThrow();
+    }
   });
 });

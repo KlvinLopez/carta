@@ -1,18 +1,21 @@
 import { useEffect } from 'react';
 
-import type { TrozoTexto } from '../../compartido/textos/TextoLegal';
-import { crearPeticion, esObjetoJson, esTextoJson } from '../entrada/servicio';
+import { sonBloquesDeTexto } from '../../compartido/textos/sonBloquesDeTexto';
+import { crearPeticion, esObjetoJson } from '../entrada/servicio';
 import { useTextosDelComensal, type PedirTextos, type RespuestaTextos } from './textosDelComensal';
 
-const esTrozos = (v: unknown): v is TrozoTexto[] =>
-  Array.isArray(v) && v.length > 0 && v.every((t) => esObjetoJson(t) && esTextoJson(t.texto) && (t.enlace === null || esTextoJson(t.enlace)));
+/** Una frase suelta se mira como un párrafo, con la misma regla que el aviso. */
+const esFrase = (trozos: unknown) => Array.isArray(trozos) && trozos.length > 0 && sonBloquesDeTexto([{ tipo: 'parrafo', trozos }]);
 
-/** Un 200 que no es de Carta (el portal del wifi) o publicado a medias no dice nada: se vuelve a pedir. */
+/**
+ * Un 200 que no es de Carta (el portal del wifi), publicado a medias o con un bloque roto no dice nada: se vuelve a pedir. Uno
+ * roto tumbaría la hoja para unirse, y ningún aviso puede dejar a alguien fuera de su mesa.
+ */
 export function esTextosComensal(v: unknown): v is RespuestaTextos {
   if (!esObjetoJson(v) || typeof v.publicados !== 'boolean') return false;
   if (!v.publicados) return true;
   const { aviso } = v;
-  return esObjetoJson(aviso) && Number.isInteger(aviso.version) && Array.isArray(aviso.bloques) && aviso.bloques.some((b) => esObjetoJson(b) && b.tipo !== 'titulo') && esTrozos(v.al_unirse) && esTrozos(v.bajo_la_nota);
+  return esObjetoJson(aviso) && Number.isInteger(aviso.version) && sonBloquesDeTexto(aviso.bloques) && aviso.bloques.some((b) => b.tipo !== 'titulo') && esFrase(v.al_unirse) && esFrase(v.bajo_la_nota);
 }
 
 /** `GET /p/textos`: pública, sin nada de quien la pide. */

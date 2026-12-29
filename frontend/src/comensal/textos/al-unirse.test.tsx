@@ -13,7 +13,8 @@ import { PantallaLlave } from '../llave/PantallaLlave';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, montarVisita, SECRETO } from '../llave/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
 import { ESPERA_TRAS_LLEGAR_MS } from './AlUnirse';
-import { ContextoTextos } from './textosDelComensal';
+import { crearPedirTextos } from './servicioTextos';
+import { ContextoTextos, crearTextosDelComensal } from './textosDelComensal';
 
 const RENGLONES = 'Renglones de prueba con sus condiciones y quién lo ve.';
 
@@ -235,6 +236,25 @@ describe('unirse nunca espera a los textos (AC-49.11)', () => {
     await screen.findByRole('button', { name: /^Mi orden/ });
     expect(s.guardado()).toBeNull();
     expect(await screen.findByRole('button', { name: 'Leer el aviso' })).toBeInTheDocument();
+  });
+
+  // @ac AC-49.11
+  it('un aviso mal formado no detiene a nadie: la hoja sigue ahí, une como hoy y se vuelve a pedir', async () => {
+    const roto = { ...TEXTOS_PUBLICADOS, aviso: { version: 3, bloques: [null, ...TEXTOS_PUBLICADOS.aviso!.bloques] } };
+    const buscar = vi.fn(async () => new Response(JSON.stringify(roto), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const textos = crearTextosDelComensal({ pedir: crearPedirTextos(buscar as unknown as typeof fetch) });
+    const m = await montarVisita({ textos });
+    m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
+    await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1));
+    await m.u.click(await botonUnirme());
+    await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
+    expect(renglones()).toBeNull();
+    await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
+    await screen.findByRole('button', { name: /^Mi orden/ });
+    expect(textos.leer().aviso.estado).toBe('no_se_sabe');
+    await avanzar(60_000);
+    expect(buscar.mock.calls.length).toBeGreaterThan(1);
+    textos.detener();
   });
 
   // @ac AC-49.11
