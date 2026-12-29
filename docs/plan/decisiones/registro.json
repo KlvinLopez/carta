@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-26",
-  "actualizado_texto": "27 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
-  "edicion": "2026-12-25-7",
+  "actualizado": "2026-12-27",
+  "actualizado_texto": "27 de diciembre de 2026: ya no hay preguntas, contestaste las siete. De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
+  "edicion": "2026-12-27-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -382,7 +382,7 @@
             ],
             [
               "Poder decir que no a que se cuente el uso",
-              "Un interruptor en «Mis ajustes». Y el conteo de quién entra desde el wifi del local se quita al cerrar el piloto",
+              "Un interruptor en «Mis ajustes», que apaga los dos conteos (B53). Y el conteo de quién entra desde el wifi del local se quita al cerrar el piloto",
               "Ese conteo no hace falta para atender, y la persona debe poder negarse antes, no después por correo"
             ],
             [
@@ -402,13 +402,14 @@
       "tu_respuesta": "Sí a los cuatro, desde ahora.",
       "decision": "Se construyen mientras legal revisa: quitar los datos de una persona, vaciar solas las notas a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Entran después de la v0.3.0 y antes del primer restaurante real.",
       "quien": "La maestra, con tres tareas en paralelo: T-4.108 (quitar datos y vaciar notas), T-4.109 (decir que no al conteo) y T-4.110 (domicilio y teléfono).",
-      "tu_parte": "Nada por ahora. Cuando estén, te digo cómo se corre el comando si alguien te escribe."
+      "tu_parte": "Nada por ahora. Cuando estén, te digo cómo se corre el comando si alguien te escribe.",
+      "relacion": ["B53", "B55"]
     },
     {
-      "id": "B49", "seccion": "decidir", "grupo": "mesa",
+      "id": "B49", "seccion": "se_queda", "grupo": "mesa",
       "corto": "Los teléfonos simulados y 20 minutos tuyos",
-      "titulo": "Para la v0.3.0, ¿bastan los teléfonos simulados y 20 minutos con tu iPhone?",
-      "cuando": "Decide cuándo sale la v0.3.0",
+      "titulo": "Para la v0.3.0 bastan los teléfonos simulados y 20 minutos con tu iPhone",
+      "cuando": "Vale desde la v0.3.0",
       "escena": {
         "titulo": "La prueba de una mesa completa, antes de publicar",
         "pasos": [
@@ -445,7 +446,7 @@
             ],
             [
               "El complemento que mandaste (D14)",
-              "45 minutos tuyos (P10)",
+              "45 minutos tuyos",
               "Ya no hace falta: no toca un Safari de verdad, y los simulados sí"
             ],
             [
@@ -459,36 +460,17 @@
       "problema": [
         "Ya sirvieron. Encontraron cuatro fallas que ninguna otra prueba veía: el teclado que tapaba las seis cifras, el menú que se movía detrás de una hoja, la carta que no se volvía a pedir, y el menú que queda más abajo después de escribir una nota. Las cuatro ya están arregladas.",
         "Un simulador no es un teléfono: no saca sonido en iPhone, no recibe avisos en iPhone y no conoce los cambios de Samsung ni de Xiaomi.",
-        "El complemento de D14 salió el 9 de diciembre, pide permiso para correr órdenes en tu computadora y su autor dice que no sustituye a un iPhone. Elegiste usarlo: por eso te pregunto antes de quitarlo."
+        "El complemento de D14 salió el 9 de diciembre, pide permiso para correr órdenes en tu computadora y su autor dice que no sustituye a un iPhone. Por eso lo quitaste."
       ],
-      "opciones": [
-        {
-          "t": "Sí, así, y sin el complemento",
-          "rec": true,
-          "efectos": [
-            "Para la v0.3.0 te quedan P11 y P1, en la versión corta que ya está en tus pasos.",
-            "Quito P10. Los simulados corren solos antes de cada versión."
-          ]
-        },
-        {
-          "t": "Sí, pero también quiero correr el complemento",
-          "efectos": ["Igual que la primera, y P10 se queda: 45 minutos tuyos."]
-        },
-        {
-          "t": "No: junto los cuatro aparatos",
-          "efectos": [
-            "Regresa la prueba larga, de 2 horas y cuarto, con dos personas que te ayuden.",
-            "La v0.3.0 espera a ese día."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §1 a §7 y §9, 26 de diciembre de 2026; .github/workflows/telefonos.yml; docs/plan/04_Fases_y_Tareas.md §8 (T-4.100)"
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §1 a §7 y §9, 26 de diciembre de 2026; .github/workflows/telefonos.yml; docs/plan/04_Fases_y_Tareas.md §8 (T-4.100)",
+      "tu_respuesta": "Sí, así, y sin el complemento.",
+      "decision": "Los teléfonos simulados corren solos antes de cada versión, y tú haces P11 y P1 con tu iPhone. El complemento de D14 no se corre: su paso ya salió de tu lista.",
+      "fecha": "2026-12-27"
     },
     {
-      "id": "B50", "seccion": "decidir", "grupo": "mesa",
+      "id": "B50", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Un Android dormido tarda en sonar",
-      "titulo": "Un aviso a un Android en la bolsa puede tardar un cuarto de hora: ¿Carta pide el ajuste que lo mejora?",
+      "titulo": "Al activar los avisos en un Android, Carta pide el ajuste de batería que los hace llegar antes",
       "cuando": "Antes de encender los avisos al personal",
       "escena": {
         "titulo": "Sábado a las 9 de la noche, una comanda olvidada",
@@ -537,30 +519,16 @@
         "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
         "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
       ],
-      "opciones": [
-        {
-          "t": "Que Carta lo pida al activar los avisos",
-          "rec": true,
-          "efectos": [
-            "Sólo en Android: dos renglones con el camino del ajuste, y qué pasa si no se hace. También dice que enchufado no se duerme.",
-            "Es una tarea chica y entra antes de encender los avisos."
-          ]
-        },
-        {
-          "t": "Dejarlo así",
-          "efectos": [
-            "Nadie toca sus ajustes.",
-            "A un mesero con el teléfono en la bolsa el aviso le puede llegar tarde. La comanda sigue en la pantalla de los demás, y a los 25 minutos se le avisa al dueño."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100); T-4.126 y docs/specs/007-avisos-al-dueno/spec.md §15 (AC-45.38)",
+      "tu_respuesta": "Que Carta lo pida al activar los avisos.",
+      "decision": "Sólo en Android salen dos renglones: dónde poner Chrome en «Sin restricciones», qué pasa si no se hace y que conectado al cargador no se duerme. No detienen la activación, y se quedan a la vista para quien los busque después.",
+      "quien": "Una sesión hija, con T-4.126, después de la v0.3.0.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B51", "seccion": "decidir", "grupo": "datos",
+      "id": "B51", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Dónde va el aviso al unirse a la mesa",
-      "titulo": "Cuando alguien se une a la mesa, ¿el aviso de privacidad va junto al botón o antes de las cifras?",
+      "titulo": "Al unirse a la mesa, el aviso de privacidad va junto al botón",
       "cuando": "Antes de construir los textos en sus pantallas",
       "escena": {
         "titulo": "Viernes, 21:00: Ana escanea la mesa 7",
@@ -609,31 +577,17 @@
         "Si el aviso no llegó por mala señal, la persona entra igual, lo ve en la mesa y mientras tanto no se cuenta su uso.",
         "La pregunta también va para quien revise lo legal. Si pide el otro, cambia sólo esa hoja."
       ],
-      "opciones": [
-        {
-          "t": "Junto al botón",
-          "rec": true,
-          "efectos": [
-            "Unos renglones entre las cifras y el botón, y el aviso corto entero debajo.",
-            "Entrar a la mesa cuesta lo mismo que hoy."
-          ]
-        },
-        {
-          "t": "Antes de las cifras",
-          "efectos": ["Nadie puede decir que no lo vio.", "Un toque más para cada persona, con el mesero esperando."]
-        },
-        {
-          "t": "Antes la primera vez, junto al botón después",
-          "efectos": ["Un toque más sólo la primera vez en cada teléfono.", "En modo privado se olvida y vuelve a salir."]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/research/2026-12-26-marco-legal-de-carta.md, §2 (Ley de datos, arts. 16 y 58); prototipo/js/ (ninguna pantalla del comensal tiene aviso)"
+      "fuente": "docs/specs/011-los-textos-legales-en-su-sitio/spec.md, aprobada el 27 de diciembre de 2026; docs/research/2026-12-26-marco-legal-de-carta.md, §2 (Ley de datos, arts. 16 y 58); prototipo/js/ (ninguna pantalla del comensal tiene aviso)",
+      "tu_respuesta": "Junto al botón.",
+      "decision": "Entre las cifras y el botón van unos renglones: qué acepta quien se une y quién ve lo suyo. El aviso corto entero va debajo del botón. Entrar a la mesa cuesta los mismos toques que hoy.",
+      "quien": "Una sesión hija, con T-4.114, después de la v0.3.0.",
+      "tu_parte": "Nada. Quien revise lo legal también lo ve en su hoja.",
+      "relacion": ["B54"]
     },
     {
-      "id": "B52", "seccion": "decidir", "grupo": "datos",
+      "id": "B52", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Cómo se avisa un cambio de los términos",
-      "titulo": "Si cambias los términos, ¿cómo se entera cada restaurante?",
+      "titulo": "Un cambio de los términos se avisa en el panel, y además tú les escribes",
       "cuando": "Antes de publicar los textos",
       "escena": {
         "titulo": "El 19 de febrero decides cambiar los términos",
@@ -669,37 +623,17 @@
         "Los términos también dicen que nada cambia antes de 30 días. Carta no dejaría publicar un cambio con menos.",
         "Con uno a tres restaurantes son uno a tres correos cada vez que cambien los términos."
       ],
-      "opciones": [
-        {
-          "t": "En su panel, y además les escribo yo",
-          "rec": true,
-          "efectos": [
-            "Una franja en el panel con la fecha y qué cambia.",
-            "Tú escribes desde hola@carta.cooking con la lista que te da el comando."
-          ]
-        },
-        {
-          "t": "Encender los correos automáticos",
-          "efectos": [
-            "Abres la cuenta de Resend, y su nombre se suma a los proveedores del aviso.",
-            "Sirve cuando haya muchos restaurantes."
-          ]
-        },
-        {
-          "t": "Sólo en su panel",
-          "efectos": [
-            "Cambia la sección 14 de los términos, y quien revise lo legal tiene que verlo.",
-            "Quien no abra su panel no se entera."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/terminos.md, sección 14; docs/plan/decisiones/registro.json (B31)"
+      "fuente": "docs/specs/011-los-textos-legales-en-su-sitio/spec.md, aprobada el 27 de diciembre de 2026; docs/legal/terminos.md, sección 14; docs/plan/decisiones/registro.json (B31)",
+      "tu_respuesta": "En su panel, y además les escribo yo.",
+      "decision": "El panel enseña una franja con la fecha y qué cambia. Tú le escribes a cada restaurante desde hola@carta.cooking, con la lista que te da un comando, 30 días antes. Los correos automáticos siguen apagados.",
+      "quien": "Una sesión hija, con T-4.116 y T-4.117, después de la v0.3.0.",
+      "tu_parte": "Escribir esos correos el día que cambies los términos. Hoy, nada.",
+      "relacion": ["B54"]
     },
     {
-      "id": "B53", "seccion": "decidir", "grupo": "datos",
+      "id": "B53", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Un solo interruptor para decir que no",
-      "titulo": "Si alguien apaga «Contar cómo uso el menú», ¿tampoco se cuenta que entró desde el wifi del local?",
+      "titulo": "Un solo interruptor apaga los dos conteos",
       "cuando": "Antes de publicar los textos",
       "escena": {
         "titulo": "Ana dijo que no la cuenten",
@@ -731,36 +665,19 @@
       ],
       "problema": [
         "En B48 dijiste que el conteo de la red se quita al cerrar el piloto. Al escribir los textos salió que la ley pide poder negarse antes y por el mismo medio, no por correo.",
-        "Quien lo apague deja de contar desde ese momento. No cambia quién puede entrar."
+        "El número del piloto va a salir un poco más bajo."
       ],
-      "opciones": [
-        {
-          "t": "Sí, un interruptor para los dos",
-          "rec": true,
-          "efectos": [
-            "Es una tarea chica. Cambian el nombre del interruptor y dos textos.",
-            "El número del piloto sale un poco más bajo."
-          ]
-        },
-        {
-          "t": "No, se queda hasta cerrar el piloto",
-          "efectos": ["Es lo que decidiste en B48.", "Hay que corregir la hoja para legal, que propone lo contrario."]
-        },
-        {
-          "t": "Quitar ya el conteo de la red",
-          "efectos": [
-            "Nada que explicar en los textos.",
-            "Se pierde el dato para decidir si la red del local ayuda a cuidar la entrada (A1)."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/hoja-para-revisar.md, punto 4; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.8 y AC-48.9)"
+      "fuente": "docs/specs/011-los-textos-legales-en-su-sitio/spec.md, aprobada el 27 de diciembre de 2026; docs/legal/hoja-para-revisar.md, punto 4; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.8 y AC-48.9)",
+      "tu_respuesta": "Sí, un interruptor para los dos.",
+      "decision": "Quien apague el conteo de uso tampoco suma al conteo de quién entra desde la red del local, desde ese momento. No cambia quién puede entrar a una mesa. El conteo de la red se quita igual al cerrar el piloto (B48).",
+      "quien": "Una sesión hija, con T-4.119, después de la v0.3.0.",
+      "tu_parte": "Nada.",
+      "relacion": ["B48", "B54"]
     },
     {
-      "id": "B54", "seccion": "decidir", "grupo": "datos",
+      "id": "B54", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Los textos legales en sus pantallas",
-      "titulo": "¿Construyo ya el sitio de los textos legales, apagado hasta que tú lo enciendas?",
+      "titulo": "El sitio de los textos legales se construye ya, apagado hasta que tú lo enciendas",
       "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "El día que legal te contesta",
@@ -811,89 +728,71 @@
         "Todo cambio de los términos espera 30 días. Para que no se escape uno, el despliegue a producción lo revisa después de tu aprobación. Es un cambio en ese flujo y por eso te lo pido aquí.",
         "La página para reclamar una foto conviene que esté el 2 de febrero de 2027. Si legal no ha contestado para entonces, no estará; sin restaurantes reales no hay fotos de nadie más [supuesto, va como pregunta para legal]."
       ],
-      "opciones": [
-        {
-          "t": "Sí, constrúyelo así",
-          "rec": true,
-          "efectos": [
-            "Siete tareas después de la v0.3.0, y una más si en B53 dices que sí.",
-            "Te doy otro Word para legal, con las frases que piden las pantallas."
-          ]
-        },
-        {
-          "t": "Espera a que conteste legal",
-          "efectos": [
-            "No se construye nada hasta tener los textos corregidos.",
-            "El primer restaurante real espera las semanas de legal y después las tareas."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/LEEME.md, «Antes de publicar», filas 2, 3, 4, 6, 8 y 12; docs/legal/terminos.md, secciones 1 y 14; prototipo/js/login.jsx y admin-onboarding.jsx"
+      "fuente": "docs/specs/011-los-textos-legales-en-su-sitio/spec.md y docs/mvp/adr/ADR-027-los-textos-legales.md, aprobados el 27 de diciembre de 2026; docs/legal/LEEME.md, «Antes de publicar», filas 2, 3, 4, 6, 8 y 12; docs/legal/terminos.md, secciones 1 y 14; prototipo/js/login.jsx y admin-onboarding.jsx",
+      "tu_respuesta": "Sí, constrúyelo así.",
+      "decision": "Ocho tareas después de la v0.3.0: las páginas, los avisos, «Acepto y sigo» y la franja del panel. Todo queda apagado hasta que tú escribas tus datos en Railway y elijas la fecha. Autorizaste que el despliegue a producción revise los 30 días de un cambio de términos.",
+      "quien": "Sesiones hijas, con T-4.112 a T-4.119.",
+      "tu_parte": "Mandarle a quien revise el Word del 27 de diciembre, que trae las frases de las pantallas (P7). Encenderlo es para después de que conteste."
     },
     {
-      "id": "B55", "seccion": "decidir", "grupo": "datos",
-      "corto": "Quitar una nota que la cocina todavía necesita",
-      "titulo": "Alguien pide que quites sus datos y su platillo sigue en la cocina: ¿su nota se queda hasta que salga?",
+      "id": "B55", "seccion": "por_hacer", "grupo": "datos",
+      "corto": "Lo de quien comió se quita al cerrar su mesa",
+      "titulo": "Los datos de quien comió se quitan después de que el restaurante cierra su mesa",
       "cuando": "Antes del primer restaurante real, sin prisa para la v0.3.0",
       "escena": {
-        "titulo": "Viernes, 21:10: el mole de Ana está en la cocina",
+        "titulo": "Viernes, 21:10: Ana escribe desde la mesa",
         "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Pidió mole con la nota «soy alérgica al cacahuate»."},
-          {"a": "comensal", "como": "Ana", "t": "Desde la mesa te escribe: «quiten todo lo mío, ahora»."},
           {
-            "a": "calvin",
-            "como": "Tú",
-            "t": "Corres la orden que quita sus datos, e insistes porque la mesa sigue abierta."
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Pidió mole con la nota «soy alérgica al cacahuate». Desde la mesa escribe: «quiten todo lo mío, ahora»."
           },
           {
             "a": "carta",
             "como": "Carta",
-            "t": "Si obedece, la nota desaparece de la pantalla del mesero antes de que salga el plato.",
-            "tipo": "alerta"
+            "t": "No quita nada todavía: la cocina necesita la nota y su cuenta sigue abierta."
+          },
+          {"a": "mesero", "como": "Marisol, mesera", "t": "A las 22:30 cobra y libera la mesa."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Corres la orden, ves lo que encontró y se quita. Le contestas a Ana.",
+            "tipo": "ok"
           }
         ]
       },
       "visual": [
         {
           "tipo": "comparar",
-          "titulo": "Qué pasa si insistes",
-          "columnas": ["Se espera", "Se obedece"],
+          "titulo": "Qué cambia con tu respuesta",
+          "columnas": ["Lo que te propuse", "Lo que dijiste"],
           "filas": [
-            ["Mesa abierta o cuenta sin pagar", "Se puede insistir, como aprobaste", "Igual"],
             [
-              "Nota de un platillo que no ha salido",
-              "No se quita, aunque insistas. Te dice qué falta",
-              "Se quita, y la cocina deja de verla"
+              "Con la mesa abierta",
+              "Podías insistir, salvo en la nota de un platillo sin servir",
+              "No se quita nada, tampoco insistiendo"
             ],
-            ["Hasta cuándo", "Hasta que el platillo se sirve, se cancela o se libera la mesa", "—"]
+            ["Mesa ya cerrada, sin cobrar", "Se negaba, y podías insistir", "Se quita"],
+            [
+              "Borrar sólo su conteo de uso",
+              "Al momento",
+              "También espera a que cierre la mesa. Apagarlo en su teléfono sigue siendo al instante"
+            ],
+            ["Quien no esté de acuerdo", "No se decía", "No se une: menú físico, o que el mesero tome su pedido"]
           ]
         }
       ],
       "problema": [
-        "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
-        "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
-        "También se añadieron dos órdenes: una borra sólo el conteo de uso, que el aviso de privacidad de B47 ya ofrece, y otra corrige el apodo de quien lo pida después de irse."
+        "Cerrar la sesión se leyó como que el restaurante libera la mesa, no como que la persona se levanta: hasta entonces su cuenta todavía puede moverse. Si querías decir otra cosa, dímelo.",
+        "No había un plazo en horas para borrar datos. Lo acordado en B47 son 20 días hábiles para contestar y 15 más para hacerlo, los máximos de la ley. Puedes contestar antes.",
+        "La ley deja conservar lo que hace falta para cumplir con el pedido. A quien revise lo legal se le pregunta en la hoja."
       ],
-      "opciones": [
-        {
-          "t": "Sí, se espera a que salga",
-          "rec": true,
-          "efectos": [
-            "Nadie pierde el aviso de una alergia por una solicitud.",
-            "Está construido así en su rama, en la última revisión. Entra después de la v0.3.0."
-          ]
-        },
-        {
-          "t": "Que se pueda insistir también ahí",
-          "efectos": [
-            "Se cumple al momento lo que pide la persona.",
-            "La cocina puede quedarse sin una alergia. Hay que quitar la regla y sus pruebas."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "revisión de T-4.108, 26 de diciembre de 2026; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.3); docs/legal/como-contestar-una-solicitud.md (los plazos)"
+      "fuente": "respuesta de Calvin, 27 de diciembre de 2026; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.3); docs/legal/aviso-de-privacidad.md §8 y §9; docs/legal/como-contestar-una-solicitud.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.108, «Ajuste de B55»)",
+      "tu_respuesta": "Otra: las notas son para la comida. Quien quiera que se borren sus datos lo pide por correo y se hace después de cerrar su sesión en el restaurante. Quien no esté de acuerdo con los términos no usa la app: pide un menú físico o que el mesero gestione por esa persona.",
+      "decision": "Mientras la mesa siga abierta no se quita nada de esa persona, aunque insistas. En cuanto el restaurante la libera, se puede, aunque la cuenta haya quedado sin cobrar. El plazo es el de siempre: hasta 20 días hábiles para contestar y 15 más para hacerlo. Los avisos y las condiciones ya dicen qué puede hacer quien no esté de acuerdo.",
+      "quien": "Los textos ya están. La maestra ajusta T-4.108 antes de unirla, después de la v0.3.0.",
+      "tu_parte": "Nada por ahora. Si alguien te escribe con la mesa abierta, se le contesta que se hará al cerrarla.",
+      "relacion": ["B47", "B48"]
     },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
@@ -1447,18 +1346,14 @@
       "fecha": "2026-12-23"
     },
     {
-      "id": "D14", "seccion": "por_hacer",
-      "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
-      "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
-      "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
-      "quien": "Lo primero ya está hecho (T-4.51) y corre en cada cambio. Lo segundo lo corres tú.",
-      "tu_parte": "Nada hasta que contestes B49. Si lo quitas, P10 se va de tus pasos.",
-      "problema": [
-        "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo.",
-        "El 26 de diciembre pediste que esto corra solo, y ya corre: Safari en un iPhone simulado y Chrome en un Android simulado, en las máquinas de GitHub. Con lo que salió te propongo quitar el complemento (B49)."
-      ],
-      "cuando": "Lo decide B49",
-      "fuente": "github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026); docs/plan/04_Fases_y_Tareas.md §8 (T-4.51)"
+      "id": "D14", "seccion": "se_queda",
+      "titulo": "Teléfonos simulados antes de tu prueba, sin el complemento",
+      "tu_respuesta": "Primero las dos cosas: el motor de Safari y web-agent-testers en tu laptop. El 27 de diciembre, en B49: «sin el complemento».",
+      "decision": "Las pasadas de navegador corren también en el motor de Safari, en cada cambio. Un Safari de iPhone y un Chrome de Android simulados recorren una mesa completa antes de cada versión. Los agentes de web-agent-testers no se corren.",
+      "problema": ["Ninguno es un iPhone de verdad: la cámara, el sonido y los avisos sólo se ven en el tuyo (P1 y P22)."],
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.51 y T-4.100); docs/research/2026-12-26-pruebas-sin-telefono.md; github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026)",
+      "fecha": "2026-12-27",
+      "relacion": ["B49"]
     },
     {
       "id": "B19", "seccion": "por_hacer",
@@ -1950,30 +1845,12 @@
         {
           "tipo": "comparar",
           "titulo": "Quién prueba qué",
-          "columnas": ["Los guiones de hoy", "La noche", "Los visitantes", "El plugin en tu laptop (P10)"],
+          "columnas": ["Los guiones de hoy", "La noche", "Los visitantes"],
           "filas": [
-            [
-              "Quién actúa",
-              "De uno a tres teléfonos",
-              "16 a la vez",
-              "Cinco agentes con personaje",
-              "Siete agentes, sólo comensales"
-            ],
-            [
-              "Qué encuentra",
-              "Un flujo que se rompió",
-              "Lo que falla cuando todo pasa junto",
-              "Lo que no se entiende",
-              "Lo que no se entiende al ver el menú"
-            ],
-            ["Mesero, capitán y dueña", "Uno a la vez", "Sí", "Sí", "No"],
-            [
-              "Cuándo",
-              "En cada cambio",
-              "Antes de cada versión",
-              "Antes del primer restaurante",
-              "Cuando quieras, contra staging"
-            ]
+            ["Quién actúa", "De uno a tres teléfonos", "16 a la vez", "Cinco agentes con personaje"],
+            ["Qué encuentra", "Un flujo que se rompió", "Lo que falla cuando todo pasa junto", "Lo que no se entiende"],
+            ["Mesero, capitán y dueña", "Uno a la vez", "Sí", "Sí"],
+            ["Cuándo", "En cada cambio", "Antes de cada versión", "Antes del primer restaurante"]
           ]
         }
       ],
@@ -1984,7 +1861,7 @@
         "No sustituye tu prueba con teléfonos de verdad (P1): aquí no hay Safari, sonido ni pantalla bloqueada."
       ],
       "relacion": [],
-      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md («Usuarios simulados antes de la alfa»); pasos de P10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.67 y T-4.68)"
+      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md («Usuarios simulados antes de la alfa»); docs/plan/04_Fases_y_Tareas.md §8 (T-4.67 y T-4.68)"
     },
     {
       "id": "A3", "seccion": "por_hacer",
@@ -2928,7 +2805,7 @@
       "titulo": "Lo que sólo tu iPhone sabe, en staging",
       "tiempo": "15 min",
       "con": "Tu iPhone y tu computadora",
-      "por_que": "Unos teléfonos simulados ya se sentaron, pidieron, pagaron y liberaron la mesa. No tienen tu cámara, tu bocina ni tu bolsillo. Es la versión corta que te propongo en B49: si ahí prefieres juntar los cuatro aparatos, no hagas ésta y te pongo la larga.",
+      "por_que": "Unos teléfonos simulados ya se sentaron, pidieron, pagaron y liberaron la mesa. No tienen tu cámara, tu bocina ni tu bolsillo. Con esto y los simulados basta para la v0.3.0 (B49).",
       "sirve": "Va antes de {P5}.",
       "pasos": [
         "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → **Descargar QR (PDF)** y deja el PDF en pantalla. En otra pestaña del panel, abre **Pedidos**.",
@@ -2987,15 +2864,14 @@
         "Espera más de 5 minutos sin volver a entrar. La baja sólo se la acepta a quien entró hace poco, y eso es lo que vas a probar.",
         {"parte": "El primer restaurante, con Google"},
         "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez», sin sacarte del panel.",
-        "Toca **Entrar con Google** y elige una cuenta de Google que nunca haya entrado a Carta. Debe decir que ésa no es la cuenta de este panel.",
-        "Mira en [console.firebase.google.com](https://console.firebase.google.com) → **carta-staging** → **Authentication** → **Users** si esa cuenta apareció en la lista. Apúntalo.",
-        "Toca **Entrar con Google** otra vez, ahora con tu cuenta. Vuelves a la hoja y todavía no se ha dado de baja nada. Toca **Dar de baja**: la pantalla cambia a «… está de baja». Si te vuelve a pedir que entres, detente y dímelo.",
+        "Toca **Entrar con Google**. Si tu cuenta ya está abierta en ese navegador, Google te deja pasar sin preguntar cuál: es normal, porque Carta le dice con qué cuenta estás en el panel. Debe decir «Listo, ya entraste otra vez. Todavía no se ha dado de baja nada.»",
+        "Antes de 5 minutos, toca **Dar de baja**: la pantalla cambia a «… está de baja». Si pasaron más, te pide entrar otra vez y es normal. Si te lo pide cuando acabas de entrar, detente y dímelo.",
         "Toca **Volver a abrir**: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
         {"parte": "El segundo, con el enlace del correo"},
         "Arriba, en el nombre con la flecha ▾, elige el segundo restaurante. Espera otros 5 minutos y repite, pero toca **Enviarme un enlace al correo**.",
         "Abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
         "Regresa a la primera pestaña: también debe decir que está de baja. Toca **Volver a abrir**.",
-        "Escribe «baja probada», si la otra cuenta apareció en Firebase y lo que haya sido distinto."
+        "Escribe «baja probada» y lo que haya sido distinto."
       ]
     },
     {
@@ -3056,39 +2932,20 @@
       ]
     },
     {
-      "id": "P23",
-      "tanda": "legal",
-      "corto": "los dos acuerdos de datos",
-      "titulo": "Firmar los acuerdos de datos de Railway y de Sentry",
-      "tiempo": "10 min",
-      "con": "Navegador",
-      "por_que": "Los dos guardan datos de Carta. Su acuerdo dice qué pueden hacer con ellos, y ninguno aplica solo por tener la cuenta. No vi que cobren por firmarlo. Con Cloudflare no hay nada que firmar: es una pregunta que ya va en la hoja para legal.",
-      "sirve": "Hace falta antes del primer restaurante real.",
-      "pasos": [
-        {"parte": "Sentry"},
-        "[sentry.io](https://sentry.io) → tu organización → **Settings** → **Legal & Compliance**. Ahí está el «Data Processing Addendum». Ábrelo y acéptalo. Sólo puede hacerlo quien es Owner o Billing, y tú eres Owner.",
-        {"parte": "Railway"},
-        "Abre [railway.com/legal/dpa](https://railway.com/legal/dpa) y baja casi hasta el final, a «Execution of this DPA». Toca el enlace del formulario de DocuSign.",
-        "Llénalo con tus datos: en el lugar de la empresa («Customer») va tu nombre completo, si Carta es tuya como persona física. Pide también tu cargo («Title»: Owner), domicilio y correo. Fírmalo y envíalo. Queda completo cuando Railway firme de su lado.",
-        "Guarda las copias que te lleguen. No me las mandes: traen tu domicilio.",
-        "Escribe «acuerdos firmados» y lo que haya sido distinto."
-      ]
-    },
-    {
       "id": "P7",
       "tanda": "legal",
       "corto": "el abogado",
       "titulo": "Que alguien de legal revise el aviso de privacidad y los términos",
       "tiempo": "15 min tuyos; quien revise, semanas",
       "con": "Navegador y teléfono",
-      "por_que": "Si todavía no mandas el Word, contesta antes B51 a B54: te doy uno con las frases que faltan y quien revise lo lee una sola vez. Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
+      "por_que": "Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
         "Busca a alguien que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntar antes de contratar.",
-        "Abre «carta-paquete-legal.docx», el Word que te mandé en el chat. La primera página dice qué falta. Tú llenas tres, que van en amarillo: tu nombre completo, tu domicilio, y la ciudad y el estado. Con **Inicio** → **Reemplazar** cambias cada uno en todo el documento de una vez; búscalo con todo y sus corchetes.",
+        "Abre «carta-paquete-legal.docx», el Word del 27 de diciembre. Sustituye al anterior: si ya habías mandado ése, manda éste y di que es el bueno. La primera página dice qué falta. Tú llenas tres, que van en amarillo: tu nombre completo, tu domicilio, y la ciudad y el estado. Con **Inicio** → **Reemplazar** cambias cada uno en todo el documento de una vez; búscalo con todo y sus corchetes.",
         "El domicilio va a quedar público en el aviso, y tiene que ir completo: calle, número, colonia, código postal, ciudad y estado. No tiene que ser tu casa: puede ser otro donde recibas notificaciones. Si no quieres poner el tuyo, pregúntale a quien revise.",
         "Los demás son del restaurante o de la fecha de publicación. Déjalos así: se llenan al firmar el piloto.",
-        "Mándale el Word. Que empiece por la hoja, que son tres páginas: ahí contesta. No me mandes a mí los datos que llenaste.",
+        "Mándale el Word. Que empiece por la hoja, que son cuatro páginas: ahí contesta. No me mandes a mí los datos que llenaste.",
         "Cuando conteste, pégame sus respuestas, sin tus datos personales, y corrijo los textos."
       ]
     },
@@ -3199,45 +3056,6 @@
           "t": "Si el ensayo no lo borró ya, quita lo temporal con estas dos líneas. Después borra de tu carpeta de usuario llave-age.txt y restaurar.env, y vacía la papelera: viven en tu gestor de contraseñas.",
           "copia": "docker rm -f bd-restauracion\ndocker network rm carta-restauracion"
         }
-      ]
-    },
-    {
-      "id": "P10",
-      "tanda": "laptop",
-      "corto": "los agentes de prueba",
-      "titulo": "Los agentes que recorren la carta como comensales",
-      "tiempo": "45 min",
-      "con": "Laptop con Claude Code y tu teléfono",
-      "por_que": "Te propongo no hacerlo: contesta antes la tarjeta B49. Elegiste validar primero con este plugin y después revalidar tú. Siete agentes con distinto carácter recorren la página y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD. Es un programa de un tercero: si te pide algo raro, detente y pégame el mensaje.",
-      "sirve": "Sólo si en B49 eliges correrlo. No detiene ningún otro paso.",
-      "pasos": [
-        "En el panel de staging → **Mesas**, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una de producción.",
-        {
-          "t": "Abre PowerShell y mira qué Node tienes. Hace falta 22.18 o más nuevo; si es más viejo, instala el actual desde [nodejs.org](https://nodejs.org).",
-          "copia": "node --version"
-        },
-        {
-          "t": "Crea una carpeta aparte y abre ahí Claude Code.",
-          "copia": "mkdir \"$HOME\\pruebas-carta\" -Force | Out-Null; cd \"$HOME\\pruebas-carta\"; claude"
-        },
-        {
-          "t": "Si dice que no reconoce claude, instálalo con esta línea, cierra PowerShell, ábrelo otra vez y repite el paso anterior.",
-          "copia": "irm https://claude.ai/install.ps1 | iex"
-        },
-        {
-          "t": "Dentro de Claude Code, estos dos comandos, uno por uno.",
-          "copia": [
-            "/plugin marketplace add pierridotite/web-agent-testers",
-            "/plugin install web-agent-testers@web-agent-testers"
-          ]
-        },
-        {
-          "t": "Ahora éste, un espacio y la dirección de la mesa. La primera vez te ofrece instalar navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una. Si no reconoce el comando, cierra Claude Code y ábrelo otra vez.",
-          "copia": "/web-agent-testers:test-site"
-        },
-        "Pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir: para eso hace falta la llave de la mesa. Con eso basta.",
-        "Al terminar, abre el informe: carpeta pruebas-carta → **web-agent-testers** → **report** → **index.html**. Copia aquí lo que dice el archivo REPORT de la carpeta web-agent-testers, sin la dirección de la mesa si aparece.",
-        "Da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa."
       ]
     },
     {
