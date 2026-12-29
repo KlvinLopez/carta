@@ -34,7 +34,7 @@ describe('la política carta-avisos', () => {
 
     expect(fabrica.createPolicy).toHaveBeenCalledTimes(1);
     expect(fabrica.createPolicy.mock.calls[0]![0]).toBe('carta-avisos');
-    for (const otra of ['/sw.js', '/staff/avisos/sw.js', 'https://otro.test/admin/avisos/sw.js']) {
+    for (const otra of ['/sw.js', '/staff/_avisos/sw.js', 'https://otro.test/admin/avisos/sw.js']) {
       expect(() => reglas!.createScriptURL(otra)).toThrow(TypeError);
     }
   });

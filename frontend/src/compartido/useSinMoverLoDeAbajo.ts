@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
-import { ESPERA_TRAS_CAMBIO_MS } from '../menu/useToquePegado';
+/**
+ * Cuánto tarda en responder lo que acaba de aparecer, de moverse o de cambiar de efecto (AC-47.20): el segundo toque de un
+ * doble toque guardaría algo que nadie leyó. El mismo [supuesto] de 600 ms que al validar un pago (T-4.31).
+ */
+export const ESPERA_TRAS_CAMBIO_MS = 600;
 
 /**
  * Lo primero que ocupa sitio desde `desde`: a eso es a lo que la franja empuja. En Pedidos lo que la sigue es la envoltura
@@ -22,7 +26,9 @@ function loQueOcupaSitio(desde: Element | null | undefined): Element | null {
 
 /**
  * Lo que está debajo de la franja no se mueve bajo el dedo cuando ella llega, cambia o se va (AC-49.19). `clave` dice qué
- * enseña.
+ * enseña. La usan la de los textos legales, el aviso fijo de Pedidos y la tarjeta de los avisos del personal: las tres llegan
+ * solas, encima de algo que se iba a tocar. `franja` va siempre en la página, también sin nada que decir (sin ocupar sitio):
+ * sin ella no se sabría qué movió.
  *
  * - Si la franja queda fuera de la vista, por arriba, se desplaza la página lo mismo y nada se mueve (Safari no lo hace
  *   solo; donde el navegador ya lo hizo, la diferencia es cero).

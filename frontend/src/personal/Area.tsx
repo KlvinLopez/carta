@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip } from '../compartido/componentes';
@@ -9,6 +9,11 @@ import { Agotado } from './Agotado';
 import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
+import { enlazarManifiesto } from './avisos/manifiesto';
+import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avisos/servicio';
+import { TarjetaAvisos } from './avisos/TarjetaAvisos';
+import { useToqueDelAviso } from './avisos/toque';
+import { useAvisosDelAparato, type BajaPendiente } from './avisos/useAvisosDelAparato';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
@@ -16,6 +21,7 @@ import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEst
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
+import { FALTA_AVISAR_QUE_SALISTE, useSalidaPendiente } from './salidaPendiente';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
@@ -27,6 +33,9 @@ import { QueMesaLlama } from './QueMesaLlama';
 import { useRutasPiso } from './rutasPiso';
 
 const servicioPorOmision = crearServicioOp();
+const avisosPorOmision = crearServicioAvisosPersonal();
+/** Lo que dice la entrada cuando la tarjeta de avisos manda a escribir el PIN. */
+export const MOTIVO_PIN_PARA_AVISOS = 'Escribe tu PIN y vuelve a tocar «Activar avisos».';
 
 /**
  * Área del personal (`/staff/:slug`): entrada con PIN, lista de mesas y llamadas, detalle de mesa, «Agotado» y,
@@ -39,6 +48,7 @@ export default function AreaPersonal() {
 interface PropsApp {
   servicio: ServicioOp;
   alerta?: Alerta;
+  avisos?: ServicioAvisosPersonal;
 }
 
 /** La dirección de «Turno» (T-4.129). La raíz es «Mesas», y el detalle de una mesa también es de «Mesas». */
@@ -46,16 +56,23 @@ function useRutaDelTurno(): string {
   return `${useRutasPiso().mesas}/turno`;
 }
 
-export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: PropsApp) {
+export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, avisos = avisosPorOmision }: PropsApp) {
   const { slug = '' } = useParams<{ slug: string }>();
   const navegar = useNavigate();
   const rutas = useRutasPiso();
   const enTurno = useMatch(useRutaDelTurno()) !== null;
+  // Por encima de las pantallas: el aviso se toca también con la app en la entrada con PIN.
+  useToqueDelAviso(slug);
+  useEffect(() => {
+    enlazarManifiesto(`/staff/${slug}`);
+    return () => enlazarManifiesto('/');
+  }, [slug]);
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   // El panel se intenta primero sólo si alguien entró aquí hace menos de lo que dura su cookie; si no, pedir el piso y
   // la línea sería un 401 seguro (T-4.69). Un 401 manda a la entrada; un 403 `APARATO_NO_AUTORIZADO` (de cualquier ruta,
   // o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
+  // «Salir» olvida esa marca también sin red, así que la cookie que sigue viva no abre el piso (T-4.71).
   const [dentro, setDentro] = useState(() => hayEntradaVigente(slug));
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
@@ -103,6 +120,9 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
     [servicioCrudo],
   );
 
+  const salida = useSalidaPendiente(servicio);
+  const { alEntrar } = salida;
+  const servicioDeEntrada = useMemo<ServicioOp>(() => ({ ...servicio, entrar: (...de) => alEntrar(() => servicio.entrar(...de)) }), [servicio, alEntrar]);
   // Sin aparato, la entrada anterior ya no vale: una autorización nueva pide el PIN (AC-41.13).
   useEffect(() => {
     if (sinAparato) olvidarEntrada(slug);
@@ -114,6 +134,13 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
     setDentro(false);
   }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
+  const porRenovar = useRef(false);
+  const porQuitar = useRef<BajaPendiente>({ falta: false, enCamino: null });
+  // En el mismo toque: se apunta, se manda y se vuelve a la entrada. Nada de aquí espera a la red (AC-45.32).
+  const cerrarSesion = () => {
+    salida.salir();
+    salir(null);
+  };
 
   // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
   const alAutorizar = () => {
@@ -143,9 +170,10 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
   if (!dentro) {
     return (
       <Entrada
-        servicio={servicio}
+        servicio={servicioDeEntrada}
         slug={slug}
         motivo={motivo}
+        pendiente={salida.fallo ? FALTA_AVISAR_QUE_SALISTE : null}
         onEntrar={() => {
           // Con PIN se empieza en «Mesas»; el enlace a una mesa se respeta.
           if (enTurno) navegar(rutas.mesas, { replace: true });
@@ -157,15 +185,28 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onCerrarSesion={cerrarSesion} porRenovar={porRenovar} porQuitar={porQuitar} />;
 }
 
-function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void; onSinAparato: () => void }) {
+interface PropsPanel {
+  slug: string;
+  servicio: ServicioOp;
+  avisos: ServicioAvisosPersonal;
+  alerta: Alerta;
+  onSalir: (motivo: string | null) => void;
+  onSinAparato: () => void;
+  onCerrarSesion: () => void;
+  porRenovar: MutableRefObject<boolean>;
+  porQuitar: MutableRefObject<BajaPendiente>;
+}
+
+function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onCerrarSesion, porRenovar, porQuitar }: PropsPanel) {
   // La sección sale de la dirección, así que «atrás» y recargar la respetan.
   const rutas = useRutasPiso();
   const rutaDelTurno = useRutaDelTurno();
   const navegar = useNavigate();
-  const desdeLaLista = (useLocation().state as { desdeLaLista?: boolean } | null)?.desdeLaLista === true;
+  const { pathname, state } = useLocation();
+  const desdeLaLista = (state as { desdeLaLista?: boolean } | null)?.desdeLaLista === true;
   const enTurno = useMatch(rutaDelTurno) !== null;
   const enLista = useMatch(rutas.mesas) !== null;
   // «Atrás» no llega al instante: hasta que llegue, un segundo toque retrocedería dos pasos, a la mesa de antes.
@@ -185,6 +226,9 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   const sonaron = useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
+  const avisos = useAvisosDelAparato({ servicio: servicioAvisos, alNoAutorizado, onSinAparato, porRenovar, porQuitar });
+  // Al cambiar de pantalla (también por el toque de un aviso) no se queda abierta la hoja de «Agotado».
+  useEffect(() => setAgotado(false), [pathname]);
   const yo = piso.mesas?.yo;
   // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
   const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;
@@ -192,15 +236,6 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
     if (otroRestaurante) onSalir(null);
   }, [otroRestaurante, onSalir]);
   if (otroRestaurante) return <Cargando texto="Cargando…" />;
-
-  async function cerrarSesion() {
-    try {
-      await servicio.salir();
-    } catch {
-      // Sin red la cookie sigue viva: aun así se vuelve a la entrada; vence sola a las 12 h.
-    }
-    onSalir(null);
-  }
 
   if (!piso.mesas) {
     if (piso.aviso) {
@@ -257,7 +292,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
           <Boton compacto variante="fantasma" onClick={() => onSalir(null)}>
             Cambiar de persona
           </Boton>
-          <Boton compacto variante="fantasma" onClick={() => void cerrarSesion()}>
+          <Boton compacto variante="fantasma" onClick={onCerrarSesion}>
             Salir
           </Boton>
         </div>
@@ -278,7 +313,19 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
         )}
       </header>
       <Routes>
-        <Route index element={<Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route
+          index
+          element={
+            <Mesas
+              servicio={servicio}
+              piso={piso}
+              pagos={pagos}
+              ahora={ahora}
+              alNoAutorizado={alNoAutorizado}
+              antesDeLasMesas={<TarjetaAvisos avisos={avisos} onPedirPin={() => onSalir(MOTIVO_PIN_PARA_AVISOS)} />}
+            />
+          }
+        />
         <Route path="turno" element={esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Navigate replace to={rutas.mesas} />} />
         <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>

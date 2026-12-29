@@ -79,6 +79,8 @@ Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del prop
 
 En el teléfono del personal, además de sus cookies, queda `carta:personal:v1` (`localStorage`): el `slug` del restaurante y la hora en que se entró con PIN en ese aparato, para abrir el piso sin preguntar de más; nunca quién ni el PIN, y no autoriza nada. Deja de usarse a las 12 h y se borra al salir o cuando el servidor la contradice (`frontend/src/personal/entradaEnEsteTelefono.ts`, T-4.69).
 
+Si alguien toca «Salir» y Carta no contesta, queda además `carta:salida:v1` (`localStorage`): hasta qué hora hay que seguir avisándole, 12 h como mucho; nunca quién. Se borra en cuanto Carta contesta, cuando entra alguien o al pasar esa hora (`frontend/src/personal/salidaPendiente.ts`, T-4.71). Con los avisos activados, el navegador guarda su propia suscripción y deja puestos en la bandeja los que lleguen (restaurante, mesa y hora; nada del comensal) hasta que alguien los toca, los cierra o toca «Quitar»; «Salir» no se lleva ninguna de las dos cosas.
+
 ### 3.4 Lo que se guarda **sólo en el teléfono** del comensal
 
 | Dato | Clave | Contenido | Fuente |

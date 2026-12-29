@@ -40,6 +40,11 @@
   font-size: 0.9375rem;
 }
 
+/* El aviso fijo sin nada que decir: está en la página, sin su espacio. */
+.sinAviso {
+  position: absolute;
+}
+
 @media (min-width: 1024px) {
   .soloAngosto {
     display: none;

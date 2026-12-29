@@ -190,7 +190,7 @@ describe('lo que es de nuestro código o del motor sigue saliendo', () => {
       [...readFileSync(ruta, 'utf8').matchAll(/new (?:Type)?Error\(\s*'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]!),
     );
     expect(mensajes.length).toBeGreaterThanOrEqual(10);
-    expect(mensajes).toContain('La política «carta» sólo admite el worker de la carta.');
+    expect(mensajes).toContain('La política «carta» sólo admite el worker de la carta y el de avisos del personal.');
     for (const mensaje of mensajes) expect(textoSeguro(mensaje)).toBe(mensaje);
   });
 });

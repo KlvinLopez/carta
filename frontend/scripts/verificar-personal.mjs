@@ -82,22 +82,29 @@
  *   AC. con doce nombres en un teléfono de 390×664 y los textos publicados, al tocar el último nombre el teclado empieza
  *      arriba con sus diez cifras a la vista, «Atrás» deja los nombres arriba, y a 320×568 con la letra al doble el saludo
  *      queda a la vista (T-4.115).
+ *   AD. los avisos en un aparato del personal (T-4.71, AC-45.34 a AC-45.36): la app enlaza el manifiesto del personal y
+ *      la carta el suyo; el permiso sólo se pide al tocar «Activar avisos»; la de prueba se enseña, la de comandas
+ *      sustituye a la anterior, tocarla abre la mesa (con la ventana abierta y sin ella), «Salir» cierra la sesión del
+ *      aparato sin soltar su suscripción, otro toque pide el PIN y después enseña la mesa, y quien entra recibe sin
+ *      activar otra vez hasta que toca «Quitar». El servicio de push no se llama (`avisos-de-guion.mjs`). Sólo en
+ *      Chromium, y con el entero.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
   abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
-  esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
+  esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
   sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
+import { entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 29;
+const PASOS = 30;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -337,6 +344,147 @@ async function muchosNombres(navegador, srv) {
   if (saludo.y < 0 || saludo.y + saludo.height > 568) faltas.push(`a 320×568 con la letra al doble el saludo queda fuera: y=${saludo.y.toFixed(0)}`);
   await contexto.close();
   anotar('AC. con doce nombres el teclado empieza arriba, con sus diez cifras a la vista, y «Atrás» también', faltas.length === 0, faltas.join('; '));
+}
+
+/** La carpeta del worker de avisos del personal. */
+const ALCANCE = '/staff/_avisos/';
+
+/** AD. Los avisos en el aparato. Va con su propio navegador: el reducido de Playwright niega siempre las notificaciones. */
+async function avisosEnElAparato(mesa) {
+  const ORIGEN = servidor.origen;
+  const APP = `${ORIGEN}/staff/${SLUG}`;
+  const navegador = await abrirNavegador({ channel: 'chromium' });
+  try {
+    const contexto = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+    contexto.setDefaultTimeout(15_000);
+    const telefono = suscripcionDeGuion('https://fcm.googleapis.com/fcm/send/');
+    await contexto.addInitScript(pushSimulado, telefono);
+    const pagina = await contexto.newPage();
+    const envioA = enviosDe(servidor);
+    const se = (promesa) => promesa.then(() => true, () => false);
+    const mesas = pagina.getByRole('heading', { name: 'Mesas' });
+    const nombres = pagina.getByRole('heading', { name: '¿Quién eres?' });
+    const deLaMesa = pagina.getByRole('heading', { name: `Mesa ${mesa.numero}`, exact: true });
+    const activarBoton = pagina.getByRole('button', { name: 'Activar avisos' });
+    const teAvisa = pagina.getByText('Este aparato te avisa', { exact: true });
+    const conPin = async (persona) => {
+      await pagina.getByRole('button', { name: `Entrar como ${persona}` }).click();
+      for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
+      await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    };
+    const registrado = () => pagina.evaluate(async (alcance) => (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith(alcance)), ALCANCE);
+    const manifiesto = () => pagina.evaluate(() => document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? '');
+    const suscripciones = () => servidor.sql('select count(*) from suscripcion_personal');
+    // Con la sesión cerrada se vacía la hora de emisión, no quién fue el último.
+    const sesionAbierta = () =>
+      servidor.sql(`select coalesce((select p.nombre from aparato_personal a join personal_restaurante p on p.id = a.ultima_persona_id where a.nombre = 'Teléfono con avisos' and a.sesion_emitida_en is not null), 'nadie')`);
+    const enseñadas = () => pagina.evaluate(notificaciones, ALCANCE);
+
+    await pagina.goto(APP);
+    await aprobarEnElPanel(pagina, 'Teléfono con avisos');
+    await conPin('Marisol');
+    await activarBoton.waitFor();
+    await espera(1000);
+    const alCargar = (await pagina.evaluate(() => Notification.permission === 'default' && window.__pidioPermiso === 0)) && !(await registrado()) && suscripciones() === '0';
+    const delPersonal = await pagina.evaluate(async () => {
+      const ruta = document.querySelector('link[rel="manifest"]').getAttribute('href');
+      return [ruta, (await (await fetch(ruta)).json()).start_url];
+    });
+    const conSuManifiesto = delPersonal[0] === `/staff/${SLUG}/app.webmanifest` && delPersonal[1] === `/staff/${SLUG}`;
+    await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
+    await pagina.getByRole('heading').first().waitFor();
+    await espera(1000);
+    // La carta, en el mismo teléfono que ya usó el personal: su manifiesto y ningún permiso pedido (AC-45.35).
+    const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest' && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    await pagina.goto(APP);
+    await activarBoton.waitFor();
+
+    await contexto.grantPermissions(['notifications'], { origin: ORIGEN });
+    const entregar = await entregador(contexto, pagina, ORIGEN, ALCANCE);
+    await activarBoton.click();
+    const activado = (await se(teAvisa.waitFor())) && (await registrado()) && suscripciones() === '1';
+
+    await pagina.getByRole('button', { name: 'Mandar una de prueba' }).click();
+    const prueba = await envioA(telefono);
+    await entregar(prueba);
+    const abre = JSON.parse(prueba).notification.navigate;
+    const enseña =
+      new URL(abre).pathname === `/staff/${SLUG}` && (await esperarA(async () => (await enseñadas()).some((n) => n.titulo === 'Este aparato te avisa'), { plazo: 10_000 }));
+
+    // La de comandas la manda la revisión cada cinco minutos: aquí se entrega como la arma el servidor.
+    const mesaId = servidor.sql(`select m.id from mesa m join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero}`);
+    const RUTA_DE_LA_MESA = `/staff/${SLUG}/mesa/${mesaId}`;
+    const ETIQUETA = 'comandas-del-guion';
+    const deComandas = (cuerpo) => ({
+      web_push: 8030,
+      notification: { title: 'Comanda sin atender', body: cuerpo, navigate: `${abre}/mesa/${mesaId}`, tag: ETIQUETA, data: { tipo: 'comandas', acuse: null } },
+    });
+    const llega = async (cuerpo) => {
+      await entregar(deComandas(cuerpo));
+      const enseñada = await esperarA(async () => (await enseñadas()).some((n) => n.cuerpo === cuerpo), { plazo: 10_000 });
+      if (!enseñada) throw new Error(`La notificación «${cuerpo}» no llegó a enseñarse.`);
+    };
+    await llega('Mesa 1, hace 10 minutos');
+    await llega('Mesas 1 y 2');
+    const puestas = await enseñadas();
+    const sustituye = puestas.length === 2 && puestas.filter((n) => n.etiqueta === ETIQUETA).map((n) => n.cuerpo).join() === 'Mesas 1 y 2';
+
+    await mesas.waitFor();
+    await pagina.evaluate(() => (window.__sinRecargar = true));
+    await tocar(contexto, ALCANCE, ETIQUETA);
+    const conLaApp =
+      (await se(deLaMesa.waitFor())) && new URL(pagina.url()).pathname === RUTA_DE_LA_MESA && (await pagina.evaluate(() => window.__sinRecargar === true));
+
+    await llega('Sin ventana');
+    await pagina.goto(`${ORIGEN}/icono.svg`);
+    const abiertas = await tocar(contexto, ALCANCE, ETIQUETA);
+    const sinLaApp = abiertas.join() === RUTA_DE_LA_MESA;
+
+    await pagina.goto(APP);
+    await teAvisa.waitFor();
+    await llega('Con la sesión terminada');
+    const antesDeSalir = sesionAbierta() === 'Marisol';
+    await pagina.getByRole('button', { name: 'Salir', exact: true }).click();
+    await nombres.waitFor();
+    const salio = antesDeSalir && (await esperarA(() => sesionAbierta() === 'nadie', { plazo: 5000 })) && suscripciones() === '1' && (await pagina.evaluate(estaSuscrito));
+
+    await tocar(contexto, ALCANCE, ETIQUETA);
+    await pagina.waitForURL(`${ORIGEN}${RUTA_DE_LA_MESA}`).catch(() => {});
+    const pidePin = new URL(pagina.url()).pathname === RUTA_DE_LA_MESA && (await nombres.isVisible()) && (await deLaMesa.count()) === 0;
+    await conPin('Chema');
+    const despuesLaMesa = await se(deLaMesa.waitFor());
+
+    await pagina.goto(APP); // entra otra persona: la tarjeta ya dice que avisa, sin pedir nada
+    const sinActivar = (await se(teAvisa.waitFor())) && (await pagina.evaluate(() => window.__pidioPermiso === 0)) && sesionAbierta() === 'Chema';
+    await pagina.getByRole('button', { name: 'Mandar una de prueba' }).click();
+    const leLlega = await se(envioA(telefono));
+
+    // «Salir» sin red: Carta no se entera y la entrada lo dice; al volver la red se manda solo (AC-45.32).
+    const falta = pagina.getByText('Falta avisar a Carta que saliste.');
+    await contexto.setOffline(true);
+    await pagina.getByRole('button', { name: 'Salir', exact: true }).click();
+    const loDice = (await se(falta.waitFor())) && sesionAbierta() === 'Chema';
+    await contexto.setOffline(false);
+    const salioSolo =
+      loDice &&
+      (await esperarA(() => sesionAbierta() === 'nadie', { plazo: 10_000 })) &&
+      (await se(falta.waitFor({ state: 'detached' }))) &&
+      suscripciones() === '1' &&
+      (await pagina.evaluate(estaSuscrito));
+    await pagina.goto(APP);
+    await conPin('Marisol');
+    await teAvisa.waitFor();
+
+    await pagina.getByRole('button', { name: 'Quitar', exact: true }).click();
+    const quitado = (await se(activarBoton.waitFor())) && suscripciones() === '0' && !(await pagina.evaluate(estaSuscrito));
+    const sinVetos = (await pagina.evaluate(() => window.__vetado)).length === 0;
+
+    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
+    const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
+    anotar('AD. avisos en el aparato: permiso sólo al tocar, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
+  } finally {
+    await navegador.close();
+  }
 }
 
 async function main() {
@@ -1403,6 +1551,9 @@ async function main() {
     }
 
     await avisoDelPersonal(navegador);
+
+    if (WEBKIT) saltar('AD. avisos en un aparato del personal', 'el WebKit de Playwright no tiene push ni deja tocar una notificación; en un iPhone de verdad lo dice la Spec 007 §6-C.');
+    else await avisosEnElAparato(mesaA);
   } catch (error) {
     await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
