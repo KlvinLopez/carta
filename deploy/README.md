@@ -456,9 +456,9 @@ El menú tarda hasta 1 minuto en dejar de verse, o en volver.
 
 El reclamo llega a hola@carta.cooking con el asunto «Derechos de autor». **Se quita cuanto antes** (el mismo día [supuesto]): lo promete el [Anexo 2 de los términos](../docs/legal/terminos.md) y lo piden los artículos 37 Quáter a 37 Nonies del [Reglamento de la Ley Federal del Derecho de Autor](https://dof.gob.mx/nota_detalle.php?codigo=5799437&fecha=24/09/2026) (leído el 29 de diciembre de 2026). **Quitarla del platillo no basta:** quien tenga su dirección la sigue abriendo hasta que la borras de R2 y de la copia de Cloudflare, y dar de baja el platillo no la quita nunca.
 
-**[ensayo]** Las sentencias y lo del panel están probados en local. Las pantallas de R2 y de la copia de Cloudflare salen de su documentación ([descargar](https://developers.cloudflare.com/r2/objects/download-objects/), [borrar](https://developers.cloudflare.com/r2/objects/delete-objects/), [limpiar la copia](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/), leída el 29 de diciembre de 2026) y nadie las ha recorrido con una foto de Carta. Recórrela una vez en staging antes de publicar los textos: ahí el environment es `staging`, los buckets terminan en `-staging` y las fotos están en `https://img-staging.carta.cooking/`.
+**[ensayo]** Las sentencias y lo del panel están probados en local. Las pantallas de R2 y de la copia de Cloudflare salen de su documentación ([descargar](https://developers.cloudflare.com/r2/objects/download-objects/), [borrar](https://developers.cloudflare.com/r2/objects/delete-objects/), [limpiar la copia](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/), leída el 29 de diciembre de 2026) y nadie las ha recorrido con una foto de Carta. Recórrela una vez en staging antes de publicar los textos: ahí el environment es `staging`, los buckets terminan en `-staging` y las fotos están en `https://img-staging.carta.cooking/` (cámbialo también en la consulta del paso 2).
 
-**Tu hoja de reclamos.** Una hoja de cálculo privada, **fuera del repositorio**, con un renglón por reclamo: número, día en que llegó, restaurante, platillo, las tres direcciones (paso 2), día en que la quitaste, si fue válido, día en que contestó el restaurante y qué pasó. El nombre y el domicilio de quien reclama no van ahí: se quedan en su correo. A los 12 meses de cerrado el asunto, borra el renglón, la copia de la foto y los correos (aviso de privacidad, §4).
+**Tu hoja de reclamos.** Una hoja de cálculo privada, **fuera del repositorio**, con un renglón por reclamo: número, día en que llegó, restaurante, platillo, sus direcciones y su código (paso 2), qué archivos borraste (paso 4), día en que la quitaste, si fue válido, día en que contestó el restaurante y qué pasó. El nombre y el domicilio de quien reclama no van ahí: se quedan en su correo. A los 12 meses de cerrado el asunto, borra el renglón, la copia de la foto y los correos (aviso de privacidad, §4).
 
 ### Paso 1. ¿Es válido?
 
@@ -474,54 +474,90 @@ Es válido si trae las cinco cosas del Anexo 2. No tienes que decidir quién tie
 
 ### Paso 2. Encuéntrala y apunta sus direcciones
 
-1. Abre en tu teléfono la dirección que mandó: ahí se lee de qué restaurante y de qué platillo es. ¿Ya no abre? Usa los nombres de su correo.
+1. **Lee la dirección que mandó antes de abrirla,** y no le des clic en el correo: lo que se lee en un enlace puede no ser a donde lleva. Cópiala al Bloc de notas. Es de Carta sólo si empieza exactamente con `https://carta.cooking/` o con `https://img.carta.cooking/`, con todo y esa diagonal (`https://carta.cooking.otra-cosa.com/` no lo es). Si lo es, cópiala de ahí al navegador.
+   - **`https://carta.cooking/`** es el menú: ahí se lee de qué restaurante y de qué platillo es. ¿Ya no abre? Usa los nombres de su correo.
+   - **`https://img.carta.cooking/`** es la pura imagen, sin nombres. El código largo que sigue a `platillos/` es el `id` de su restaurante: búscalo con los ojos en la lista del punto 3. Y en la del punto 4, con Ctrl+F, los primeros 8 caracteres del nombre del archivo, que es lo último de la dirección.
+   - **¿Empieza con otra cosa?** No la abras. Busca con los nombres de su correo; si no los trae, pídele la dirección de la página de Carta y anótalo como «incompleto».
 2. Abre el editor de SQL: Railway → `carta` → environment **produccion** → la tarjeta que nombra `DATABASE_URL` en **api** → **Variables** → **Data** → **Query**. (¿Termina en `/carta_restauracion_…`? Entra como dice «Suspender un restaurante», aquí arriba.) **Nunca pegues ahí algo que venga del correo.**
-3. Pega esto, escribe el restaurante donde dice `la-ceiba` y pulsa **Run**. Sólo lee. Es lo que va después de `/staff/` en el enlace de su personal; `SELECT nombre, slug FROM restaurante ORDER BY nombre;` los enseña todos.
+3. Busca el nombre corto del restaurante, la columna `slug`: `SELECT nombre, slug, id::text FROM restaurante ORDER BY nombre;`
+4. Pega esto, escribe ese nombre corto donde dice `la-ceiba` y pulsa **Run**. Sólo lee. Si su logo es la foto de un platillo de otro restaurante, salen también las de ése.
 
 ```sql
-WITH elegido AS (SELECT id, nombre, logo_url FROM restaurante WHERE slug = 'la-ceiba')
-SELECT 'platillo' AS que, p.nombre, p.foto_detalle_url AS grande, p.foto_thumb_url AS chica,
-       p.foto_original_url AS original, p.id::text AS id
-  FROM platillo p JOIN elegido e ON e.id = p.restaurante_id
+WITH buscado AS (SELECT id, logo_url FROM restaurante WHERE slug = 'la-ceiba'),
+carpeta AS (
+  SELECT r.id, r.nombre FROM restaurante r
+    JOIN buscado b ON r.id = b.id OR strpos(b.logo_url, r.id::text) > 0)
+SELECT 'platillo' AS que, c.nombre AS restaurante, p.nombre, p.foto_detalle_url AS grande,
+       p.foto_thumb_url AS chica, p.foto_original_url AS original,
+       md5(p.id::text || p.descripcion) AS codigo
+  FROM platillo p JOIN carpeta c ON c.id = p.restaurante_id
 UNION ALL
-SELECT 'logo', nombre, logo_url, NULL, NULL, id::text FROM elegido
+SELECT DISTINCT 'logo', r.nombre, 'su logo', r.logo_url, NULL, NULL, md5(r.id::text || r.logo_url)
+  FROM restaurante r JOIN carpeta c ON r.id = c.id OR strpos(r.logo_url, c.id::text) > 0
+ WHERE r.logo_url IS NOT NULL
 UNION ALL
-SELECT 'ya no se usa', to_char(f.desde, 'YYYY-MM-DD'),
-       CASE f.bucket WHEN 'publico' THEN f.clave END, NULL,
+SELECT 'ya no se usa', c.nombre, to_char(f.desde, 'YYYY-MM-DD HH24:MI:SS'),
+       CASE f.bucket WHEN 'publico' THEN 'https://img.carta.cooking/' || f.clave END, NULL,
        CASE f.bucket WHEN 'privado' THEN f.clave END, NULL
-  FROM foto_por_borrar f JOIN elegido e ON e.id = f.restaurante_id
-ORDER BY 1, 2;
+  FROM foto_por_borrar f JOIN carpeta c ON c.id = f.restaurante_id
+ORDER BY 1, 2, 3;
 ```
 
-4. Busca el renglón del platillo y abre su dirección `grande` en el navegador. ¿Es la foto que reclaman? **Apunta en tu hoja `grande`, `chica`, `original` e `id`.** Después del paso 4 ya no salen aquí. ¿Otro renglón tiene la misma `grande`? Apunta también su `original`.
-   - **¿El restaurante ya la quitó?** Está en los renglones «ya no se usa», con el día en que la dejó: dos públicas en `grande` y la original. Ponles delante `https://img.carta.cooking/` a las dos públicas, y ábrelas. Apunta las tres y sáltate el paso 4. Se borran solas a los 35 días, pero no esperes.
-   - **¿Es el logo, o el logo tiene esa misma dirección?** Apúntala, guarda la imagen desde el navegador en vez del paso 3, y en el paso 4 haz lo del logo. Si no empieza con `https://img.carta.cooking/`, está en otro sitio: sáltate el paso 5.
-   - **¿Es un texto?** Cópialo de la pantalla del menú a tu hoja y sáltate los pasos 3 y 5.
+5. Busca el renglón del platillo y abre su dirección `grande` en el navegador. ¿Es la foto que reclaman? **Apunta en tu hoja `grande`, `chica` y `original`, enteras.**
+   - **¿El restaurante ya la quitó?** Está en los renglones «ya no se usa», con el día y la hora (UTC) en que la dejó: dos imágenes en `grande` y una original, casi a la misma hora. Abre las dos imágenes. La que tiene los números más grandes al final de su nombre es la `grande`, y la otra, la `chica`. ¿No abre ninguna? Ya se borró: sigue en el paso 6. Si abre, **haz todos los pasos**: se borran solas a los 35 días, pero no esperes, y alguien puede tenerla de logo.
+   - **¿Reclaman el logo?** Mira su dirección. Si empieza con `https://img.carta.cooking/platillos/`, es la foto de un platillo: busca el renglón que tiene esa misma dirección (hasta `.webp`) en `grande` o en `chica`, y sigue con ése. El paso 4 la quita también del logo. Si empieza con otra cosa, la imagen está en otro sitio: apunta su dirección y su `codigo`, guárdala desde el navegador y sáltate los pasos 3 y 5.
+   - **¿Es un texto?** Cópialo de la pantalla del menú a tu hoja, con su `codigo`, y sáltate los pasos 3 y 5.
 
 ### Paso 3. Guarda una copia
 
-Si el restaurante contesta y procede, hay que regresarla, y al borrarla no queda otra. Cloudflare → **R2 object storage** → bucket `carta-privado-produccion` → marca **View prefixes as directories** → sigue las carpetas de `original` (`originales`, el restaurante, el platillo) → en el archivo, **...** → **Download**. Guárdala en una carpeta privada con el número del reclamo, fuera del repositorio. Ábrela: tiene que ser esa foto. **En ese bucket están también los respaldos de la base: no toques otra carpeta.**
+Si el restaurante contesta y procede, hay que regresarla, y al borrarla no queda otra. Cloudflare → **R2 object storage** → bucket `carta-privado-produccion` → marca **View prefixes as directories** → sigue las carpetas de `original` (`originales`, el restaurante, el platillo) → en el archivo, **...** → **Download**. Guárdala en una carpeta privada con el número del reclamo, fuera del repositorio, y ábrela: tiene que ser esa foto. **En ese bucket están también los respaldos de la base: no toques otra carpeta.**
+
+**¿Termina en `.heic` y Windows no la abre?** Es una foto de iPhone, y no está dañada. No compres nada ni la conviertas: así, tal cual, el panel la recibe. Ábrela en un iPhone. ¿No tienes uno? Comprueba que la bajaste de la carpeta de ese platillo y que no pesa 0 KB, y guarda además la `grande` desde el navegador (clic derecho → **Guardar imagen como**).
 
 ### Paso 4. Quítala del menú
 
-En el mismo editor. El `id` es el que apuntaste, no uno del correo.
+En el mismo editor, con lo que apuntaste de la lista, **no lo del correo**. Las tres se pueden repetir: si el restaurante ya puso otra foto, otro logo u otro texto, no lo tocan.
 
-**Una foto.** Quita la foto de ese platillo y de los demás del mismo restaurante que usen la misma, y contesta sus nombres. Repetirla no hace daño: la segunda vez no contesta ninguno.
+**Una foto.** Escribe las dos direcciones enteras. La quita de los platillos que la usan y del logo de **cualquier** restaurante que la tenga, y anota sus archivos para que Carta los borre a los 35 días si no llegas al paso 5.
 
 ```sql
-UPDATE platillo p
-   SET imagen_tipo = 'ilustracion_categoria', foto_url = NULL, foto_thumb_url = NULL,
-       foto_detalle_url = NULL, foto_original_url = NULL
-  FROM platillo reclamado
- WHERE reclamado.id = '<id del platillo>'
-   AND p.restaurante_id = reclamado.restaurante_id
-   AND p.foto_detalle_url = reclamado.foto_detalle_url
-RETURNING p.nombre;
+WITH reclamada AS (SELECT '<grande>' AS grande, '<chica>' AS chica),
+platillos AS (
+  UPDATE platillo p
+     SET imagen_tipo = 'ilustracion_categoria', foto_url = NULL, foto_thumb_url = NULL,
+         foto_detalle_url = NULL, foto_original_url = NULL
+    FROM platillo antes, reclamada r
+   WHERE antes.id = p.id AND antes.foto_detalle_url = p.foto_detalle_url
+     AND p.foto_detalle_url IN (r.grande, r.chica)
+  RETURNING p.nombre, antes.foto_detalle_url AS grande, antes.foto_thumb_url AS chica,
+            antes.foto_original_url AS original),
+logos AS (
+  UPDATE restaurante e SET logo_url = NULL FROM reclamada r
+   WHERE strpos(e.logo_url, substring(r.grande FROM '[0-9a-f]{32}')) > 0
+      OR strpos(e.logo_url, substring(r.chica FROM '[0-9a-f]{32}')) > 0
+  RETURNING e.nombre),
+archivos AS (
+  SELECT 'publico' AS bucket, substring(d.url FROM 'platillos/.+') AS clave
+    FROM (SELECT grande FROM reclamada UNION SELECT chica FROM reclamada
+          UNION SELECT grande FROM platillos UNION SELECT chica FROM platillos) AS d(url)
+  UNION SELECT 'privado', original FROM platillos WHERE original IS NOT NULL),
+anotados AS (
+  INSERT INTO foto_por_borrar (bucket, clave, restaurante_id)
+  SELECT bucket, clave, split_part(clave, '/', 2)::uuid FROM archivos
+  ON CONFLICT DO NOTHING)
+SELECT 'la quité del platillo' AS que, nombre AS cual FROM platillos
+UNION ALL SELECT 'la quité del logo de', nombre FROM logos
+UNION ALL SELECT 'borra de carta-' || bucket, clave FROM archivos
+ORDER BY 1 DESC, 2;
 ```
 
-**El logo:** `UPDATE restaurante SET logo_url = NULL WHERE id = '<id del restaurante>' RETURNING nombre;`
+**Apunta lo que contestó:** de dónde la quitó y qué archivos borrar en el paso 5. ¿Hay más de dos de `carta-publico`? Juntaste las direcciones de dos fotos: no borres nada y repite desde el paso 2. ¿Dio un error? No quitó nada: revisa que las dos estén enteras. ¿Te interrumpieron y no lo apuntaste? Siguen en la lista del paso 2, en «ya no se usa», con la hora en que corriste esto.
 
-**La descripción de un platillo:** `UPDATE platillo SET descripcion = NULL WHERE id = '<id del platillo>' RETURNING nombre;`. Un nombre no se puede vaciar: pídele al restaurante que lo cambie en su panel.
+**Un logo que está en otro sitio:** `UPDATE restaurante SET logo_url = NULL WHERE md5(id::text || logo_url) = '<código>' RETURNING nombre;`
+
+**La descripción de un platillo:** `UPDATE platillo SET descripcion = NULL WHERE md5(id::text || descripcion) = '<código>' RETURNING nombre;`. Un nombre no se puede vaciar: pídele al restaurante que lo cambie en su panel.
+
+En esas dos, ¿no contestó ningún nombre? El restaurante cambió el logo o el texto después de que lo apuntaste: repite el paso 2.
 
 En 1 minuto el menú enseña un dibujo en vez de la foto. Compruébalo en tu teléfono.
 
@@ -529,9 +565,9 @@ En 1 minuto el menú enseña un dibujo en vez de la foto. Compruébalo en tu tel
 
 En este orden: si limpias la copia antes de borrar, Cloudflare la vuelve a guardar.
 
-1. **Las dos públicas.** R2 → `carta-publico-produccion` → **View prefixes as directories** → `platillos` → la carpeta del restaurante. El nombre de cada archivo es el final de `grande` y de `chica`. Selecciona **sólo esos dos** → **Delete** → confirma.
-2. **La original.** R2 → `carta-privado-produccion`, como en el paso 3, y borra **sólo ese archivo**. ¿El paso 4 contestó dos platillos? Cada uno tiene la suya.
-3. **La copia de Cloudflare**, que las guarda hasta un año. Cloudflare → `carta.cooking` → **Caching** → **Configuration** → **Purge Cache** → **Custom Purge** → **URL** → pega `grande` y `chica`, enteras → **Purge**.
+1. **Las dos públicas.** R2 → `carta-publico-produccion` → **View prefixes as directories** → `platillos` → la carpeta del restaurante. Selecciona **sólo los dos archivos** que el paso 4 contestó con `borra de carta-publico` → **Delete** → confirma.
+2. **La original.** R2 → `carta-privado-produccion`, como en el paso 3, y borra **sólo** los que contestó con `borra de carta-privado`, uno por platillo, y la `original` que apuntaste. ¿Alguno no está? Ya se borró.
+3. **La copia de Cloudflare**, que las guarda hasta un año. Cloudflare → `carta.cooking` → **Caching** → **Configuration** → **Purge Cache** → **Custom Purge** → **URL** → pega `grande` y `chica`, enteras → **Purge**. ¿La dirección que mandó quien reclama, o la del logo, trae algo más después de `.webp`? Pégala también.
 4. **Comprueba** abriendo las dos en una ventana privada: no deben abrir. ¿Alguna abre? Mira que su archivo ya no esté en R2 y repite el punto 3.
 
 Quien ya la vio puede tenerla guardada en su teléfono hasta un año. Eso no se puede quitar desde aquí, y su menú ya no la enseña.
@@ -542,11 +578,14 @@ Quien ya la vio puede tenerla guardada en su teléfono hasta un año. Eso no se 
 
 > Hola. Quitamos de tu menú la foto de [platillo] porque alguien nos escribió diciendo que es suya y que no dio permiso. Por favor, no la vuelvas a subir. Si puedes usarla, contesta desde https://carta.cooking/derechos-de-autor con lo que ahí se pide y te decimos cuándo vuelve. Es el reclamo válido número [n] de los últimos 12 meses; con tres cerramos la cuenta, como dice el Anexo 2 de los términos.
 
+- **Abre esa página antes de mandarlo.** ¿Sale un error? Los textos legales todavía no se publican. Cambia «contesta desde https://carta.cooking/derechos-de-autor con lo que ahí se pide» por «contesta este correo con lo que va aquí abajo», y pega abajo el texto de «Correo ya escrito para que el restaurante conteste un reclamo», de [las frases de las pantallas](../docs/legal/frases-de-las-pantallas.md). Quita la última frase, la del reclamo número [n]: todavía no acepta esos términos.
+- **¿El paso 4 quitó el logo de otro restaurante?** Escríbele también, con «tu logo» en vez de «la foto de [platillo]» y sin la última frase: el reclamo cuenta para quien subió la foto.
+
 **A quien reclamó:**
 
 > Hola. Hoy, [fecha], quitamos la foto que reclamaste y le avisamos al restaurante. Si él contesta, te mandamos una copia de su respuesta.
 
-**Una semana después,** mira ese platillo en el menú. ¿Está otra vez la foto? La volvieron a subir, con otra dirección: repite desde el paso 2 y escríbele al restaurante.
+**Una semana después,** mira ese platillo en el menú. ¿Está otra vez la foto? La volvieron a subir. Si es el mismo archivo, tiene la misma dirección de antes; si no, otra. En los dos casos repite desde el paso 2, con lo que salga hoy en la lista, y escríbele al restaurante.
 
 ### Paso 7. Si el restaurante contesta
 
@@ -554,12 +593,12 @@ Quien ya la vio puede tenerla guardada en su teléfono hasta un año. Eso no se 
 2. **Ese mismo día** mándale una copia a quien reclamó y apunta la fecha:
 
    > Hola. El restaurante contestó tu reclamo; va su respuesta completa. Volveremos a publicar la foto el [día 14 hábil]. Si inicias un juicio, una denuncia, un procedimiento administrativo o una mediación por esto, mándanos el documento que lo muestra a más tardar el [15 días hábiles desde hoy]: no la publicamos, o la quitamos otra vez.
-3. **La foto vuelve entre el día 10 y el 15 hábil** desde que llegó la respuesta (artículo 37 Nonies). Hábiles son de lunes a viernes, sin festivos. Hazlo el 14, que deja un día por si algo falla: mándale al dueño el archivo que guardaste y pídele que lo suba ese día (en su panel: **Menú** → el platillo → **Agregar foto**). Comprueba en tu teléfono que se ve. **El plazo es de Carta, no suyo:** si no la ha subido, llámale. Un texto se regresa igual: le mandas lo que guardaste y lo escribe en su panel.
+3. **La foto vuelve entre el día 10 y el 15 hábil** desde que llegó la respuesta (artículo 37 Nonies). Hábiles son de lunes a viernes, sin festivos. Hazlo el 14, que deja un día por si algo falla: mándale al dueño el archivo que guardaste, tal cual (también si es `.heic`: el panel lo recibe), y pídele que lo suba ese día (en su panel: **Menú** → el platillo → **Agregar foto**). Comprueba en tu teléfono que se ve. **El plazo es de Carta, no suyo:** si no la ha subido, llámale. Un texto se regresa igual: le mandas lo que guardaste y lo escribe en su panel. Un logo lo vuelve a poner en **Ajustes**.
 4. **¿Quien reclamó mandó ese documento?** No vuelve, y se lo dices al restaurante. Si llega con la foto ya de regreso, dentro de los 15 días hábiles desde que le mandaste la copia, quítala otra vez desde el paso 2.
 
 ### Paso 8. Tres en 12 meses
 
-Cuentan los reclamos válidos que llegaron en los últimos 12 meses por cosas de ese restaurante. Uno cuya foto regresó no cuenta [supuesto]. **Con tres se cierra su cuenta.** ¿Contestó alguno y todavía no se resuelve (paso 7)? Espera a que se resuelva [supuesto]. Si no, escríbeselo al dueño, espera a que no tenga mesas abiertas y suspéndelo como en [«Suspender un restaurante»](#suspender-un-restaurante-o-volver-a-abrirlo-a-mano-t-447).
+Cuentan los reclamos válidos que llegaron en los últimos 12 meses por cosas de ese restaurante. Uno cuya foto regresó no cuenta [supuesto]. **Con tres se cierra su cuenta,** si ya aceptó los términos. ¿Contestó alguno y todavía no se resuelve (paso 7)? Espera a que se resuelva [supuesto]. Si no, escríbeselo al dueño, espera a que no tenga mesas abiertas y suspéndelo como en [«Suspender un restaurante»](#suspender-un-restaurante-o-volver-a-abrirlo-a-mano-t-447).
 
 ## Después de restaurar una copia: volver a quitar lo ya quitado (T-4.108)
 
