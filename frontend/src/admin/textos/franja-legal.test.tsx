@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BAR_NORTE, bajaDe, crearServidorBajaSimulado, LA_CEIBA } from '../../mocks/servidorBajaSimulado';
 import { avisoLegal, crearServidorDeAvisosSimulado, crearTextosSimulados, SIN_TEXTOS, textosPublicados } from '../../mocks/textosDelPanelSimulados';
 import AreaOperador from '../Area';
+// Sus trozos perezosos, ya cargados: con la máquina ocupada tardan más que el segundo que espera `findBy`.
+import '../AreaConSesion';
+import '../ajustes/PantallaAjustes';
+import '../personal/PantallaPersonal';
 import type { AlCambiarSesion, ProveedorAcceso } from '../acceso/proveedor';
 import type { FabricaProveedor } from '../acceso/Sesion';
 import { CLAVE_LEIDOS } from '../almacen';
@@ -97,6 +101,21 @@ describe('aceptar desde la franja', () => {
   });
 
   // @ac AC-49.19
+  it('dos toques en el mismo instante mandan una sola aceptación', async () => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    await quieta();
+    const boton = acepto();
+    act(() => {
+      boton.click();
+      boton.click();
+    });
+    await screen.findByText(YA_CONSTA);
+    expect(servidor.aceptaciones()).toHaveLength(1);
+  });
+
+  // @ac AC-49.19
   it('aparece y se va sola cuando acepta el otro dueño', async () => {
     const servidor = conAceptar();
     await montar(servidor);
@@ -106,6 +125,25 @@ describe('aceptar desde la franja', () => {
     await volverALaPestana();
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull());
     expect(document.body).not.toHaveTextContent(YA_CONSTA); // no lo tocó aquí
+  });
+
+  // @ac AC-49.19
+  it.each([
+    ['el 404 de un proxy', () => new Response('<html>', { status: 404 }), true],
+    ['un 503', () => new Response('', { status: 503 }), true],
+    ['un 200 a medias', () => new Response('{}'), true],
+    // Carta dice que no está: ya no es suyo, o se dio de baja en otro teléfono.
+    ['el 404 de Carta', () => new Response(JSON.stringify({ error: { codigo: 'RECURSO_NO_ENCONTRADO', mensaje: 'x' } }), { status: 404 }), false],
+  ])('al releer, %s se lleva lo que faltaba aceptar sólo si lo dice Carta', async (_caso, fallo, sigue) => {
+    const servidor = conAceptar();
+    await montar(servidor);
+    await region('Términos por aceptar');
+    servidor.fallar('leer', fallo());
+    await pasar(1050);
+    await volverALaPestana();
+    await pasar(100);
+    expect(servidor.lecturas()).toBe(2);
+    expect(screen.queryAllByRole('region', { name: 'Términos por aceptar' })).toHaveLength(sigue ? 1 : 0);
   });
 
   // @ac AC-49.20
@@ -162,12 +200,12 @@ describe('aceptar desde la franja', () => {
   });
 
   // @ac AC-49.19
-  it('un 200 ilegible tampoco es «aceptado»', async () => {
+  it.each(['<html>', '{}', 'null', '{"version":1}'])('un 200 ilegible tampoco es «aceptado»: %s', async (cuerpo) => {
     const servidor = conAceptar();
     await montar(servidor);
     await region('Términos por aceptar');
     await quieta();
-    servidor.fallar('aceptar', new Response('<html>'));
+    servidor.fallar('aceptar', new Response(cuerpo));
     tocar(acepto());
     expect(await screen.findByText(/todavía no consta/)).toBeInTheDocument();
   });
@@ -188,13 +226,16 @@ describe('aceptar desde la franja', () => {
 describe('lo que se da por leído', () => {
   // @ac AC-49.24 AC-49.19
   it('la de aceptar no tapa la de un cambio, y aceptar no se la lleva', async () => {
-    await montar(conAceptar('antes_de_que_cambien'));
+    const servidor = conAceptar('antes_de_que_cambien');
+    await montar(servidor);
     await region('Términos por aceptar');
     await region('Los términos van a cambiar');
     await quieta();
+    servidor.fallar('leer', new Promise(() => {})); // ni un instante, aunque la relectura tarde
     tocar(acepto());
     await screen.findByText(YA_CONSTA);
     expect(screen.getByRole('region', { name: 'Los términos van a cambiar' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull();
   });
 
   // @ac AC-49.27 AC-49.26
@@ -211,6 +252,13 @@ describe('lo que se da por leído', () => {
     await montar(servidor);
     await region('Un uso nuevo de tus datos');
     expect(screen.queryByRole('region', { name: 'Cambió un servicio' })).toBeNull();
+  });
+
+  // @ac AC-49.19
+  it('la de aceptar sigue ahí aunque el aparato diga que ya se leyó', async () => {
+    window.localStorage.setItem(CLAVE_LEIDOS, '["terminos/1"]');
+    await montar(conAceptar());
+    await region('Términos por aceptar');
   });
 
   // @ac AC-49.26
@@ -258,7 +306,13 @@ describe('de quién es y qué no detiene', () => {
     await montar(servidor, { restaurantes: [LA_CEIBA, BAR_NORTE] as Restaurante[] });
     await region('Términos por aceptar');
     fireEvent.click(screen.getByRole('button', { name: 'La Ceiba' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Tus restaurantes' })).getByText('Bar Norte'));
+    const lista = await screen.findByRole('dialog', { name: 'Tus restaurantes' });
+    let soltar!: () => void;
+    servidor.fallar('leer', new Promise<void>((r) => (soltar = r)));
+    fireEvent.click(within(lista).getByText('Bar Norte'));
+    // Mientras llega la del nuevo, la del otro ya no está: «Acepto» aceptaría por el que no es.
+    expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull();
+    soltar();
     await region('Los términos van a cambiar');
     expect(screen.queryByRole('region', { name: 'Términos por aceptar' })).toBeNull();
   });

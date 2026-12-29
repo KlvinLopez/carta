@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { iniciarSondeo } from '../../compartido/eventos/sondeo';
-import { ErrorApi } from '../../compartido/http';
+import { ErrorApi, noEstaEnCarta } from '../../compartido/http';
 import { conPlazo } from '../../compartido/plazo';
 import { useSesion } from '../acceso/Sesion';
 import { anotarLeido, CLAVE_LEIDOS, leerLeidos } from '../almacen';
@@ -70,7 +70,7 @@ export function useAvisosLegales(restaurante: Restaurante, alCambiar: (restauran
           }
         } catch (error) {
           // Dado de baja, ya no es suyo o un servidor de antes: no hay nada que decirle.
-          if (!signal.aborted && error instanceof ErrorApi && error.estado === 404) {
+          if (!signal.aborted && noEstaEnCarta(error)) {
             setLectura(null);
             return { tipo: 'ok', etag: null };
           }

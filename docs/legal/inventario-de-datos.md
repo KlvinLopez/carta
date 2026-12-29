@@ -152,7 +152,7 @@ Fuente: `frontend/src/admin/almacen.ts` y `frontend/src/admin/acceso/proveedor.t
 | `sessionStorage` | `carta.acceso.correo` | **El correo del operador**, mientras completa el enlace por correo | Hasta 15 min (y al cerrar la pestaña) |
 | `localStorage` | `carta.admin.restaurante` | Restaurante elegido en el panel | Hasta cerrar sesión |
 | `sessionStorage` | `carta.alta.progreso` | Avance del asistente de alta (ids, paso y el nombre del restaurante; nunca el PIN, el correo de los avisos ni el borrador) | Hasta cerrar la pestaña o la sesión |
-| `localStorage` | la pone T-4.117 (**todavía no se guarda**) | Qué cambios de los textos legales ya leyó: el texto y su número de versión | Hasta borrar los datos del sitio |
+| `localStorage` | `carta.panel.leidos` | Qué cambios de los textos legales ya leyó: por cada uno, 16 letras y números que manda el servidor (una huella de la cuenta, el texto y su versión), que no dicen quién ni qué. Sólo los 50 últimos | Hasta borrar los datos del sitio: no se borra al cerrar sesión, porque la clave de una persona no le sirve a otra |
 | IndexedDB | (la de Firebase) | **Sesión de Firebase** del operador | La que fije Firebase |
 | `localStorage` | `carta.panel.entro` | Que en este navegador ya se entró al panel; nada de quién | Una versión: se retira en la siguiente a v0.3.0 |
 | `localStorage` | `carta.avisos.cuenta` | Si activó los avisos ahí: el SHA-256 del correo de la cuenta, nunca el correo, y si falta quitarlo | Hasta quitar el teléfono |

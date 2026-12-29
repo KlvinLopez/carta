@@ -2,15 +2,16 @@
  * Los textos legales que el panel enseña antes de que haya sesión y al crear un restaurante (T-4.117, ADR-027 §4): lo que
  * contestó `GET /admin/textos` se guarda aquí, por encima de las pantallas. Ninguna lo espera.
  *
- * - **Sin publicar** es `publicados: false` o un 404 (un servidor de antes): el panel se queda como estaba.
- * - **No se sabe** es que nadie contestó, que falló o que llegó mal formado: se repite en silencio.
+ * - **Sin publicar** es `publicados: false` o un 404 de Carta (un servidor de antes): el panel se queda como estaba.
+ * - **No se sabe** es que nadie contestó, que falló (también el 404 de un proxy) o que llegó mal formado: se repite en
+ *   silencio.
  * - Se pide sin el token: un 401 de un proxy no puede sacar a nadie de su sesión.
  */
 import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 
 import type { components } from '../../compartido/api';
 import { iniciarSondeo, type Sondeo } from '../../compartido/eventos/sondeo';
-import { crearCliente, ErrorApi } from '../../compartido/http';
+import { crearCliente, ErrorApi, noEstaEnCarta } from '../../compartido/http';
 import { conPlazo } from '../../compartido/plazo';
 import { sonBloquesDeTexto } from '../../compartido/textos/sonBloquesDeTexto';
 import type { BloqueTexto, TrozoTexto } from '../../compartido/textos/TextoLegal';
@@ -83,7 +84,7 @@ export function crearTextosDelPanel(pedir: PedirTextos = pedirAlServidor): Texto
     try {
       textos = leerRespuesta(await pedir(opciones));
     } catch (error) {
-      if (!(error instanceof ErrorApi && error.estado === 404)) throw error;
+      if (!noEstaEnCarta(error)) throw error;
       textos = null;
     }
     // La que se abandonó (otra más nueva ya contestó) no pisa a nadie.

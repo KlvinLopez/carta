@@ -121,6 +121,13 @@ function segundosDeEspera(respuesta: Response): number | null {
   return Number.isNaN(fecha) ? null : Math.max(0, Math.ceil((fecha - Date.now()) / 1000));
 }
 
+/** El código de una respuesta sin la envoltura del contrato: no la escribió Carta. */
+const SIN_ENVOLTURA = 'ERROR_INTERNO';
+
+/** Carta contestó que eso no está. El 404 de un proxy no lo dice: ahí no se sabe nada. */
+export const noEstaEnCarta = (error: unknown): boolean =>
+  error instanceof ErrorApi && error.estado === 404 && error.codigo !== SIN_ENVOLTURA;
+
 async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   let cuerpo: unknown = null;
   try {
@@ -142,7 +149,7 @@ async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   }
   return new ErrorApi(
     respuesta.status,
-    'ERROR_INTERNO',
+    SIN_ENVOLTURA,
     MENSAJE_POR_ESTADO[respuesta.status] ?? MENSAJE_GENERICO,
     {},
     respuesta.headers.get('X-Request-ID'),

@@ -86,6 +86,18 @@ describe('la fuente de los textos del panel', () => {
     expect(sim.textos.leer().tipo).toBe('publicados');
   });
 
+  it('el 404 de un proxy no dice que no estén publicados: se vuelve a pedir', async () => {
+    const pedir = vi.fn(async (_url: string | URL, _init?: RequestInit) => new Response('<html>404</html>', { status: 404 }));
+    vi.stubGlobal('fetch', pedir);
+    const textos = crearTextosDelPanel();
+    textos.pedir();
+    await avanzar(0);
+    expect(textos.leer().tipo).toBe('no_se_sabe');
+    pedir.mockImplementation(async () => new Response(JSON.stringify(textosPublicados())));
+    await avanzar(10_000);
+    expect(textos.leer().tipo).toBe('publicados');
+  });
+
   // @ac AC-49.20
   it('los de ahora se traen por encima de la copia del navegador, y una lectura vieja que venía no los pisa', async () => {
     const sim = crearTextosSimulados();

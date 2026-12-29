@@ -36,19 +36,27 @@
   gap: var(--esp-3);
 }
 
-/* 44 px de alto para el dedo sin separar los renglones. */
-.junto a,
-.aviso a,
-.franja p a {
-  position: relative;
-}
-
-.junto a::after,
-.aviso a::after,
-.franja p a::after {
+/* Un párrafo con un solo enlace ya le da 44 px (`TextoLegal`). Con dos (los términos y el aviso) crece el primero hacia
+   arriba y el último hacia abajo: así ninguno tapa al otro. */
+.junto a:first-of-type:not(:only-of-type)::after,
+.franja p a:first-of-type:not(:only-of-type)::after {
   content: '';
   position: absolute;
-  inset: -11px 0;
+  inset: -1.625rem 0 0;
+}
+
+.junto a:last-of-type:not(:only-of-type)::after,
+.franja p a:last-of-type:not(:only-of-type)::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1.625rem;
+}
+
+/* Y el botón queda por encima de esa área: su orilla es suya. */
+.alCrear > div,
+.franja section > button {
+  position: relative;
+  z-index: 1;
 }
 
 .enlaces {
