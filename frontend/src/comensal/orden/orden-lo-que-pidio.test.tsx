@@ -454,6 +454,21 @@ describe('las peticiones que añade (T-4.131)', () => {
   });
 
   // @ac AC-12.7
+  it('si entra otra persona en este teléfono, la pendiente se cambia por una ya', async () => {
+    const mesa = await conOtro();
+    await cambioDeOtro(mesa);
+    await cambioDeOtro(mesa);
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2); // la segunda quedó pendiente
+    await act(async () => {
+      mesa.entrada.expirarToken();
+      mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
+    });
+    await avanzar(500);
+    expect(lecturas(mesa)).toBe(3);
+  });
+
+  // @ac AC-12.7
   it('la que quedó pendiente con la página oculta sale al volver, aunque la mesa no haya cambiado', async () => {
     const mesa = await conOtro();
     await cambioDeOtro(mesa);
@@ -515,5 +530,59 @@ describe('las peticiones que añade (T-4.131)', () => {
     await avanzar(2_000);
     expect(lecturas(mesa)).toBe(2);
     expect(within(rondas()).getByText('En preparación')).toBeInTheDocument();
+  });
+});
+
+describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado (T-4.131)', () => {
+  const barra = () => screen.findByRole('button', { name: /^Mi cuenta/ });
+  /** Sale la ronda 1, se abre y se cierra «Mi orden» (la cuenta queda leída «pidiendo»), y sale la 2 sin abrirla. */
+  async function leidaYCrecida() {
+    const mesa = await conRondas([GUACAMOLE]);
+    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    mesa.cuenta.cambiarPartidas([GUACAMOLE, { nombre: 'Parrillada', cantidad: 1, subtotalCentavos: 48000, ronda: 2 }]);
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
+    return mesa;
+  }
+
+  // @ac AC-29.5
+  it('si el personal cierra la cuenta y su lectura falla, la barra no dice el total de antes', async () => {
+    const mesa = await leidaYCrecida();
+    mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 30));
+    await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
+    await avanzar(0);
+    expect(await barra()).toHaveTextContent(/^Mi cuenta$/);
+  });
+
+  // @ac AC-29.5
+  it('y con la lectura buena dice el total de ahora', async () => {
+    const mesa = await leidaYCrecida();
+    await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
+    await avanzar(0);
+    expect(await barra()).toHaveTextContent('Mi cuenta · $625.00');
+  });
+
+  // @ac AC-29.6
+  it('otra persona en este teléfono no recibe la cuenta que iba en camino', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    const soltar = mesa.cuenta.retener('obtener');
+    await abrirMiOrden(mesa.u);
+    expect(lecturas(mesa)).toBe(1);
+    // Vence el pase: se vuelve a entrar como otro miembro, en una mesa sin rondas enviadas.
+    await act(async () => {
+      mesa.entrada.expirarToken();
+      mesa.entrada.fijarComandas([]);
+    });
+    await avanzar(5_000);
+    await act(async () => soltar());
+    await avanzar(0);
+    const lasDeAntes = lecturas(mesa);
+    mesa.cuenta.retener('obtener'); // la de la persona nueva todavía no llega
+    await avanzar(1_000);
+    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBeGreaterThan(lasDeAntes);
+    expect(within(screen.getByRole('dialog', { name: /cuenta/i })).queryAllByText(/145\.00/)).toEqual([]);
   });
 });

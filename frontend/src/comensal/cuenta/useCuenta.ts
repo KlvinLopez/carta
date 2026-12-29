@@ -121,8 +121,9 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
     };
   }, []);
 
-  // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda.
+  // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda, ni lo que iba en camino.
   useEffect(() => {
+    secuencia.current += 1;
     setCuenta(null);
     setAviso(null);
     etag.current = null;
