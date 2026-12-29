@@ -4,6 +4,7 @@
 import { act, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
@@ -80,6 +81,32 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     });
     await screen.findByText(/Ronda 2:/);
     expect(contador()).toBeNull();
+  });
+
+  const FLAN = { platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Flan', cantidad: 1, notas: null };
+
+  // @ac AC-11.6
+  it('quien agregó y quitó después de la ronda no lo trae de vuelta: una orden vacía no es algo sin enviar', async () => {
+    const { u, entrada } = await montarMesa(RUTA, { entrada: { ocupados: 1 } });
+    const otro = entrada.miembros()[0]!.id;
+    await abrirMiOrden(u);
+    await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
+    await screen.findByText(/Ronda 1:/);
+    await act(async () => entrada.fijarMiembro(otro, { items: [] }));
+    await avanzar(0);
+    expect(contador()).toBeNull();
+  });
+
+  // @ac AC-11.6
+  it('quien está solo y agrega algo después de la ronda vuelve a ver «0 de 1»: lo suyo también cuenta', async () => {
+    const { u, entrada } = await montarMesa(RUTA);
+    await abrirMiOrden(u);
+    await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
+    await screen.findByText(/Ronda 1:/);
+    expect(contador()).toBeNull();
+    const yo = entrada.miembros().at(-1)?.id ?? MIEMBRO_CUENTA;
+    await act(async () => entrada.fijarMiembro(yo, { items: [FLAN] }));
+    expect(await screen.findByText('0 de 1 listos')).toBeInTheDocument();
   });
 
   // @ac AC-11.6
@@ -581,6 +608,40 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
     await avanzar(0);
     expect(lecturas(mesa)).toBeGreaterThan(lasDeAntes);
     expect(within(screen.getByRole('dialog', { name: /cuenta/i })).queryAllByText(/145\.00/)).toEqual([]);
+  });
+});
+
+describe('la cuenta se pide una vez por lo que la cambia (AC-12.7)', () => {
+  // @ac AC-12.7
+  it('con «Mi orden» a la vista, el cierre del personal la pide una sola vez', async () => {
+    const mesa = await conRondas([GUACAMOLE]);
+    await avanzar(ENTRE_LECTURAS_DE_LAS_RONDAS_MS + 1_000);
+    const antes = lecturas(mesa);
+    await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
+    await avanzar(0);
+    expect(lecturas(mesa) - antes).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('abrir la cuenta desde «Mi orden» la vuelve a leer', async () => {
+    const mesa = await conRondas([GUACAMOLE]);
+    await avanzar(1_000);
+    const antes = lecturas(mesa);
+    await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await avanzar(0);
+    expect(lecturas(mesa) - antes).toBe(1);
+  });
+});
+
+describe('lo que oye el lector de pantalla (AC-12.7)', () => {
+  // @ac AC-12.7
+  it('cómo va cada ronda, y no todo lo que se pidió en ella', async () => {
+    await conRondas([GUACAMOLE]);
+    expect(rondas()).toHaveAttribute('aria-atomic', 'false');
+    const renglon = within(rondas()).getByText(/Ronda 1:/).closest('[aria-atomic]');
+    expect(renglon).toHaveAttribute('aria-atomic', 'true');
+    expect(renglon).not.toContainElement(loPedido(1));
   });
 });
 

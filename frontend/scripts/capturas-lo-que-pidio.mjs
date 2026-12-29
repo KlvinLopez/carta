@@ -8,8 +8,8 @@
  *
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
  * 390 px con la letra al 100 % y a 320 px al 200 %, de la hoja entera. Además dice cuántas lecturas de la cuenta hizo el
- * teléfono en cada paso, cuánto se mueve «Pedir otra vez» cuando llegan los renglones y, a 320×568, comprueba contra la base
- * que un toque apuntado antes de que lleguen no llama al mesero.
+ * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 320×568 y con la red lenta,
+ * comprueba contra la base que un toque apuntado antes de que lleguen los renglones no llama al mesero.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -141,9 +141,11 @@ try {
   await otro.confirmar();
   await retratar(yo, '03-mi-orden-enviada', { hay: ['Ronda 1:', 'Enviada al mesero', 'Lo tuyo'], no: [CONTADOR, /Flan de cajeta/] });
 
-  // Cuánto se mueve la hoja cuando los renglones llegan después que ella: la lectura se retiene mientras se mide.
+  // Con la lectura adelantada ya hecha, abrir no mueve nada: la de al abrir se retiene mientras se mide.
   {
+    const adelantada = yo.pagina.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/p/cuenta');
     await yo.menu();
+    await adelantada;
     let soltar;
     const retenida = new Promise((r) => (soltar = r));
     await yo.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
@@ -151,22 +153,23 @@ try {
       await ruta.continue();
     });
     await miOrden(yo);
-    await yo.hoja.getByRole('button', { name: 'Pedir otra vez' }).waitFor();
-    await yo.pagina.waitForTimeout(600);
+    await yo.hoja.getByText('Lo tuyo').waitFor();
+    await yo.pagina.waitForTimeout(600); // la hoja termina de subir
     const medir = () =>
       yo.pagina.evaluate(() => {
         const hoja = document.querySelector('[role="dialog"]');
-        const botonDe = [...hoja.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
-        const desplazado = Math.max(hoja.scrollTop, ...[...hoja.querySelectorAll('*')].map((e) => e.scrollTop));
-        return { boton: Math.round(botonDe.getBoundingClientRect().top), alto: Math.round(hoja.getBoundingClientRect().height), desplazado };
+        const botones = [...hoja.querySelectorAll('button')].map((b) => `${b.textContent.trim()}@${Math.round(b.getBoundingClientRect().top)}`);
+        return `${Math.round(hoja.getBoundingClientRect().height)} px: ${botones.join(', ')}`;
       });
     const antes = await medir();
+    const contestada = yo.pagina.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/p/cuenta');
     soltar();
-    await yo.hoja.getByText('Lo tuyo').waitFor();
+    await contestada;
     await yo.pagina.waitForTimeout(600);
     const despues = await medir();
     await yo.pagina.unroute('**/api/v1/p/cuenta');
-    decir(`  al llegar los renglones (390×844): la hoja pasa de ${antes.alto} a ${despues.alto} px, «Pedir otra vez» de y=${antes.boton} a y=${despues.boton}; desplazamiento ${antes.desplazado} → ${despues.desplazado} px`);
+    if (antes !== despues) throw new Error(`Al abrir, la hoja se movió: ${antes} → ${despues}`);
+    decir(`  al abrir con la lectura ya hecha (390×844) nada cambia de sitio: ${antes}`);
     yo.paso('volver a abrir «Mi orden» (medida)');
   }
 
@@ -181,7 +184,7 @@ try {
   await yo.boton('Pedir otra vez').click();
   await yo.agregar('Churros');
   await miOrden(yo);
-  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', 'Confirmar mi orden', 'Lo tuyo'], sinRenglonesEn: 2 });
+  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', 'Confirmar mi orden', 'Lo tuyo'] });
   await yo.boton('Confirmar mi orden').click();
   await retratar(yo, '08-mi-orden-ronda-2', { hay: ['Ronda 2:', /1 × Churros/], no: [CONTADOR] });
   await otro.agregar(platillo('Churros'), 2);
@@ -218,15 +221,17 @@ try {
   await chico.boton('Confirmar mi orden').click();
   await chico.hoja.getByText('Lo tuyo').waitFor();
   await chico.pagina.setViewportSize({ width: 320, height: 568 });
-  await chico.menu();
+  // Una red lenta (desde antes de cargar): se abre «Mi orden» antes de que llegue la lectura adelantada.
   await chico.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 3000));
     await ruta.continue();
   });
+  await chico.menu();
   await miOrden(chico);
   const apuntado = chico.hoja.getByRole('button', { name: 'Agregar a alguien', exact: true });
   await apuntado.waitFor();
   await chico.pagina.waitForTimeout(600); // la hoja ya se asentó y los renglones siguen en camino
+  if ((await chico.hoja.getByText('Lo tuyo').count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
   const caja = await apuntado.boundingBox();
   const punto = { x: Math.round(caja.x + caja.width / 2), y: Math.round(caja.y + caja.height / 2) };
   if (punto.y >= 568) throw new Error(`«Agregar a alguien» no está a la vista (y=${punto.y}): el caso no se reproduce`);

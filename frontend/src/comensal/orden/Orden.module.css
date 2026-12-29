@@ -229,19 +229,29 @@
   display: flex;
   flex-direction: column;
   flex-basis: 100%;
+  min-width: 0;
   gap: var(--esp-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* El precio baja de renglón antes que partir una palabra que sí cabe entera; la que no cabe ni sola, se parte. */
 .pedido > li {
+  flex-wrap: wrap;
   align-items: baseline;
 }
 .pedidoNombre {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+/* Sólo con la hoja ancha para la letra: con la letra grande el nombre va entero y el precio debajo, como las demás filas. */
+@container (min-width: 15.01rem) {
+  .pedidoNombre {
+    flex: 1 1 min-content;
+  }
 }
 .pedidoImporte {
+  margin-left: auto;
   white-space: nowrap;
 }
 /* Como en «Mi cuenta». */

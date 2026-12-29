@@ -11,7 +11,8 @@ import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SL
 const ALIAS_LARGO = 'Maximiliano Alejandro';
 const ALIAS_PEOR = 'W'.repeat(24);
 const RESTAURANTE_LARGO = 'Cocina de la Abuela Refugio y Compañía';
-const PLATILLO_LARGO = 'Chile en nogada de temporada con granada y nuez de Castilla';
+// Con una palabra que no cabe sola en un renglón: sin `overflow-wrap` en lo pedido, se sale de la hoja.
+const PLATILLO_LARGO = 'Chile en nogada extraordinariamentepoblano de temporada con nuez de Castilla';
 
 export function escenariosDelComensal(servidor) {
   const { origen, sql } = servidor;
@@ -278,9 +279,16 @@ export function escenariosDelComensal(servidor) {
       await hoja.getByText('Ronda 1:').waitFor();
     });
     await atenderComandas(personal, 3);
-    const chile = platilloId('Chile en nogada');
-    const renombrar = (nombre) => sql(`update platillo set nombre = '${nombre}' where id = '${chile}'`);
-    renombrar(PLATILLO_LARGO);
+    // El nombre largo se pone sólo en lo que lee este teléfono: cambiarlo en la base se colaba a las pantallas de las otras
+    // secciones, que corren a la vez.
+    const conNombreLargo = async (ruta) => {
+      const r = await ruta.fetch({ headers: { ...ruta.request().headers(), 'if-none-match': '' } });
+      if (r.status() !== 200) return ruta.fulfill({ response: r });
+      const cuenta = await r.json();
+      for (const p of cuenta.partidas) if (p.nombre === 'Chile en nogada') p.nombre = PLATILLO_LARGO;
+      await ruta.fulfill({ response: r, json: cuenta });
+    };
+    await pagina.route('**/api/v1/p/cuenta', conNombreLargo);
     await pantalla('mi orden, la ronda en preparación', async () => {
       await miOrden();
       await hoja.getByText('En preparación').waitFor();
@@ -288,7 +296,7 @@ export function escenariosDelComensal(servidor) {
       await pedido.getByText(PLATILLO_LARGO).waitFor();
       await pedido.getByText(/cancelado por el personal/).waitFor();
     });
-    renombrar('Chile en nogada');
+    await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
     await pantalla('el mesero avisado', async () => {
       await miOrden();
       await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();

@@ -38,6 +38,16 @@ describe('«Enséñale esta pantalla a tu mesero para pagar.» (AC-37.10)', () =
   });
 
   // @ac AC-37.10
+  it('sin consumo y con una propina que puso el personal, sale: hay algo que pagar', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [] } });
+    await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol', 5000));
+    await avanzar(0);
+    const tarjeta = await screen.findByRole('region', { name: 'Para enseñar al mesero' });
+    expect(within(tarjeta).getByTestId('consumo')).toHaveTextContent('$0.00');
+    expect(within(tarjeta).getByText(FRASE)).toBeInTheDocument();
+  });
+
+  // @ac AC-37.10
   it('también cuando la cerró el personal', async () => {
     const mesa = await montarMesa(RUTA);
     await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
