@@ -229,4 +229,10 @@ describe('el cliente del panel', () => {
     const obtener = vi.fn(async () => ({ publicados: true }));
     await expect(crearServicioAvisoEquipo({ obtener } as never).leer('r1')).rejects.toBeInstanceOf(ErrorApi);
   });
+
+  // @ac AC-49.15
+  it.each(['corto', 'completo'])('un bloque roto en el %s es un fallo, no algo que se pinta', async (cual) => {
+    const obtener = vi.fn(async () => ({ ...avisoDelEquipoSimulado(), [cual]: [{ tipo: 'parrafo' }] }));
+    await expect(crearServicioAvisoEquipo({ obtener } as never).leer('r1')).rejects.toBeInstanceOf(ErrorApi);
+  });
 });
