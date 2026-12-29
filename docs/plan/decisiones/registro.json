@@ -3300,14 +3300,14 @@
       "tanda": "laptop",
       "corto": "comparar el movimiento con el prototipo",
       "titulo": "Comparar el movimiento de las pantallas con el prototipo",
-      "tiempo": "15 min",
-      "con": "Laptop",
+      "tiempo": "5 min",
+      "con": "Laptop o teléfono",
       "por_que": "El movimiento de las pantallas (los rebotes, las hojas que suben) lo juzgas tú. No detiene nada: si no tienes tiempo, sáltalo.",
       "sirve": "Es una revisión a tu gusto; ningún otro paso la necesita.",
       "pasos": [
-        "Abre [los cuadros del movimiento en GitHub](https://github.com/KlvinLopez/carta/pull/117).",
-        "En la laptop abre la carpeta carta-t412, que está junto a tu carpeta Carta → **prototipo** → doble clic en **Prototipo Carta.html**.",
-        "Compara y escribe en el chat lo que no se parezca, con el nombre de la pantalla. Si todo se parece: «movimiento bien»."
+        "Abre [la comparación del movimiento](https://claude.ai/artifact/QoUCjpVqznFsZThnDk4CGR): siete pares de videos, el prototipo a la izquierda y Carta a la derecha. **Cámara lenta** los hace cuatro veces más despacio.",
+        "En cada par toca **Se parece** o **Le cambiaría algo**, y escribe qué.",
+        "Al final de la página toca **Copiar para el chat** y pégalo aquí. Si quieres recorrer el prototipo completo, está en [su propia página](https://claude.ai/artifact/RXAMQFXDqNhdWfSTNGnpxm)."
       ]
     },
     {
