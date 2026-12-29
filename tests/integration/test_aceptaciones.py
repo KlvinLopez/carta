@@ -350,6 +350,11 @@ async def test_quien_dejo_de_ser_dueno_no_acepta(escena: Escena, textos: TextosD
         )
         await escena.s.commit()
         assert (await escena.aceptar(escena.beto)).status_code == 404
+        # Ni se le dice cómo va, lo pregunte quien lo pregunte.
+        hoy = aceptaciones.terminos_de_hoy()
+        assert hoy is not None
+        suyos = await aceptaciones.de_sus_restaurantes(escena.s, escena.beto.id, [escena.rid], hoy)
+        assert suyos == {}
     assert await escena.filas() == []
 
 
@@ -528,6 +533,24 @@ async def test_la_base_no_deja_borrarla_ni_borrar_a_quien_la_dio(
                 async with escena.s.begin_nested():
                     await escena.s.execute(text(sql))
     assert len(await escena.filas()) == 1
+
+
+@pytest.mark.ac("AC-49.21")
+@pytest.mark.parametrize(
+    ("version", "huella"),
+    [(0, "a" * 64), (1, "a" * 63), (1, "A" * 64), (1, "g" * 64), (1, "")],
+    ids=["version-0", "corta", "mayusculas", "no-hex", "vacia"],
+)
+async def test_la_base_no_guarda_una_que_no_prueba_nada(
+    escena: Escena, version: int, huella: str
+) -> None:
+    fila = AceptacionTerminos(
+        restaurante_id=escena.rid, usuario_id=escena.lupe.id, version=version, huella=huella
+    )
+    with pytest.raises(IntegrityError, match="ck_aceptacion_terminos_"):
+        async with escena.s.begin_nested():
+            escena.s.add(fila)
+    assert await escena.filas() == []
 
 
 @pytest.mark.ac("AC-49.17", "AC-49.21")

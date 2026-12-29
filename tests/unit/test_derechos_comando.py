@@ -638,7 +638,10 @@ def test_si_la_frase_no_se_puede_leer_lo_dice_y_no_pierde_lo_demas(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Sus datos ya se quitaron: un archivo que falta no puede tapar la constancia con un error."""
-    aceptadas = [TerminosAceptados("La Ceiba", 1, date(2027, 2, 8))]
+    aceptadas = [
+        TerminosAceptados("La Ceiba", 1, date(2026, 12, 1)),
+        TerminosAceptados("La Ceiba", 2, date(2027, 2, 8)),  # hasta que se cumpla la última
+    ]
     entera = guion._lo_que_se_conserva(aceptadas)
     assert "hasta el 8 de febrero de 2037" in entera[-1]
     monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", tmp_path)

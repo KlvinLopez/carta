@@ -879,13 +879,20 @@ async def test_los_terminos_que_acepto_se_quedan_sin_su_nombre_y_dice_como_conte
             u=sala.local.dueno_id,
             v=version,
         )
+    # Lo que aceptó otra persona no es suyo.
+    await sala.hacer(
+        "INSERT INTO aceptacion_terminos (restaurante_id, usuario_id, version, huella) "
+        f"VALUES (:r, :u, 3, {HEX})",
+        r=sala.local.id,
+        u=await _tambien_lo_administra(sala, "gerente"),
+    )
     await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
     async with sala.fabrica() as s:
         hoy = await uno(s, "SELECT (now() AT TIME ZONE 'America/Mexico_City')::date")
     dia, hasta = fecha_larga(hoy), fecha_larga(se_guarda_hasta(hoy))
     antes = await sala.foto()
     suyas = {fila: valores for fila, valores in antes.items() if fila[0] == "aceptacion_terminos"}
-    assert len(suyas) == 2
+    assert len(suyas) == 3
 
     acepto = [f"aceptó la versión {n} para «La Prueba» el {dia}" for n in (1, 2)]
     ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))

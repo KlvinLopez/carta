@@ -108,7 +108,9 @@ async def _sembrar(s: AsyncSession) -> dict[str, Any]:
     antes.activo = False
     s.add(BajaRestaurante(restaurante_id=reabierto.id, deshecha_en=text("clock_timestamp()")))
 
-    await crear_restaurante(s, nombre="Solo", slug="solo", activo=False)
+    # Su dueño lo cerró y lo volvió a abrir; después lo apagó Carta.
+    solo = await crear_restaurante(s, nombre="Solo", slug="solo", activo=False)
+    s.add(BajaRestaurante(restaurante_id=solo.id, deshecha_en=text("clock_timestamp()")))
     await s.commit()
     return {"ceiba": ceiba, "lupe": lupe, "beto": beto}
 
