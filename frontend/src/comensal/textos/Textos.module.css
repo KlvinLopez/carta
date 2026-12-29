@@ -13,6 +13,20 @@
   color: var(--vino);
   text-underline-offset: 2px;
 }
+/* 44 px de alto para el dedo sin mover los renglones: arriba, menos que el hueco con las casillas. */
+.renglones a,
+.aviso a {
+  position: relative;
+}
+.renglones a::after,
+.aviso a::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0 -18px;
+}
+.aviso a::after {
+  inset: -12px 0;
+}
 
 .aviso {
   display: flex;
@@ -20,7 +34,7 @@
   gap: var(--esp-3);
   width: 100%;
   min-width: 0;
-  padding: var(--esp-4);
+  padding: var(--esp-4) min(var(--esp-4), calc(5vw - 4px)); /* a 320 px con la letra al 200 % cabe «consentimiento» entero */
   border-radius: var(--radio);
   background: var(--crema-baja);
   font-size: 0.9375rem;

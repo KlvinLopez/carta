@@ -1,6 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { crearTextosSimulados, TEXTOS_PUBLICADOS } from '../../mocks/textosSimulados';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 import { montarVisita } from '../llave/utilesPrueba';
@@ -13,6 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+const RUTA_DEL_MENU = `/m/${CODIGO_SEMILLA}/menu`;
 const leer = () => screen.queryByRole('button', { name: 'Leer el aviso' });
 
 /** En la mesa, sin que los textos hayan contestado; `llegan` los contesta. */
@@ -111,11 +113,16 @@ describe('la hoja del aviso y la de la cuenta (AC-49.11, AC-29.19)', () => {
 
 describe('el menú no espera a los textos (AC-49.11)', () => {
   // @ac AC-49.11
-  it('se piden cuando el menú ya se pintó, y el menú se usa sin que contesten', async () => {
+  it('se piden cuando el menú ya se pintó, no antes, y el menú se usa sin que contesten', async () => {
     const s = crearTextosSimulados();
-    const m = await montarVisita({ textos: s.textos });
+    let soltar = () => {};
+    const m = await montarMesa(RUTA_DEL_MENU, { textos: s.textos, preparar: ({ menu }) => void (soltar = menu.retener()) });
+    await avanzar(3_000);
+    expect([m.menu.llamadas.length > 0, s.peticiones()]).toEqual([true, 0]); // el menú viene en camino: nada compite con él
+    await act(async () => soltar());
     expect((await screen.findAllByText('Guacamole de la casa')).length).toBeGreaterThan(0);
-    expect(s.peticiones()).toBe(1);
-    expect(m.menu.llamadas.length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(s.peticiones()).toBe(1));
+    await m.u.type(screen.getByRole('searchbox', { name: 'Buscar en el menú' }), 'atún');
+    await vi.waitFor(() => expect(screen.queryAllByText('Guacamole de la casa')).toHaveLength(0));
   });
 });

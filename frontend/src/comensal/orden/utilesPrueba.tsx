@@ -61,7 +61,7 @@ export async function montarMesa(
     propinaPorDefecto?: number | null;
     esperarMesa?: boolean;
     /** Deja la mesa como estaba «antes» de abrir la app (una recarga con el pago ya validado, una ronda ya servida…). */
-    preparar?: (s: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta: ReturnType<typeof crearServicioCuentaSimulado> }) => void;
+    preparar?: (s: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta: ReturnType<typeof crearServicioCuentaSimulado>; menu: ReturnType<typeof crearServicioMenuSimulado> }) => void;
     /** «Seguir en la mesa N» de «ya estás en otra mesa»: sin esto sería una carga completa de la página. */
     irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
     /** Lo que se arma antes de unirse (AC-42.1); por omisión uno en memoria, para que ninguna prueba toque `localStorage`. */
@@ -100,9 +100,9 @@ export async function montarMesa(
       alCambiarMesa: (cuentas) => entrada.fijarCuentasEnLaMesa(cuentas),
       ...opciones.cuenta,
     });
-  opciones.preparar?.({ entrada, orden, cuenta });
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
+  opciones.preparar?.({ entrada, orden, cuenta, menu });
   const platillo = crearServicioPlatilloSimulado();
   const cola = opciones.analitica ? { analitica: opciones.analitica } : analiticaFalsa();
   const almacenArmado = opciones.almacenArmado ?? crearAlmacenArmado(() => almacenamientoEnMemoria());
