@@ -98,7 +98,7 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
           setMenuCreado(true);
           setPaso('mesas');
         } else if (actual.estado === 'listo' && actual.resultado && (inicial.paso === 'revisa' || inicial.paso === 'confirmar')) {
-          setBorrador(aBorrador(actual.resultado));
+          setBorrador(aBorrador(actual.resultado, actual.propuestas));
           setPaso(inicial.paso === 'confirmar' ? 'revisa' : inicial.paso);
         } else {
           setPaso('carta');

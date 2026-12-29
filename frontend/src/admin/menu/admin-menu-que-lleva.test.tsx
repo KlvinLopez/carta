@@ -66,6 +66,21 @@ describe('T-4.82 · el renglón en el editor', () => {
   });
 
   // @ac AC-47.15
+  it.each([
+    ['¿Qué lleva?', 'que_lleva'],
+    ['Descripción', 'descripcion'],
+  ])('lo pegado en «%s» con caracteres raros se marca y viaja como se va a guardar', async (nombre, llega) => {
+    const m = await abrir({ nombre: 'Mole negro' });
+    fireEvent.change(campo(nombre), { target: { value: 'que\u0007so\tpan' } });
+    await tocarGuardar(m); // el primero enseña lo que se marcó
+    expect(chips()).toEqual(['Lácteos', 'Gluten']);
+    await tocarGuardar(m);
+    await cerrada();
+    expect(mandados(m)).toHaveLength(1);
+    expect(mandados(m)[0]).toMatchObject({ [llega]: 'queso pan', alergenos: ['lacteos', 'gluten'] });
+  });
+
+  // @ac AC-47.15
   it('nunca se exige: un mole vacío se crea y se guarda, sin mandar el campo', async () => {
     const m = await abrir(null);
     await escribir(m, 'Nombre', 'Mole negro');

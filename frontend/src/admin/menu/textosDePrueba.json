@@ -13,5 +13,12 @@
   { "escrito": "👨‍👩‍👧 familiar", "nombre": "👨‍👩‍👧 familiar", "texto": "👨‍👩‍👧 familiar" },
   { "escrito": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky", "nombre": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky", "texto": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky" },
   { "escrito": "chile\nancho", "nombre": null, "texto": "chile\nancho" },
-  { "escrito": "  \nchile \n ancho\n", "nombre": null, "texto": "chile \n ancho" }
+  { "escrito": "  \nchile \n ancho\n", "nombre": null, "texto": "chile \n ancho" },
+  { "escrito": "\tchile ancho\u000b", "nombre": "chile ancho", "texto": "chile ancho" },
+  { "escrito": "chile ancho\tcomino", "nombre": "chile ancho comino", "texto": "chile ancho comino", "soloLimpio": true },
+  { "escrito": "chile\u000bancho\u000cy\u0085comino\u001ftostado", "nombre": "chile ancho y comino tostado", "texto": "chile ancho y comino tostado", "soloLimpio": true },
+  { "escrito": "chile\r\nancho\ry comino", "nombre": null, "texto": "chile\nancho y comino", "soloLimpio": true },
+  { "escrito": "chile\r\u200b\nancho", "nombre": null, "texto": "chile \nancho", "soloLimpio": true },
+  { "escrito": "que\u0007so\u0000 y pa\u009fn\u007f", "nombre": "queso y pan", "texto": "queso y pan", "soloLimpio": true },
+  { "escrito": "\u001c\u0001 Mole\u001d", "nombre": "Mole", "texto": "Mole", "soloLimpio": true }
 ]

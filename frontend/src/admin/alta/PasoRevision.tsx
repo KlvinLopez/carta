@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent } from 'react';
 
-import { Boton } from '../../compartido/componentes';
+import { Boton, Chip } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { AvisosDeAlergenos } from '../menu/AvisosDeAlergenos';
-import { contradicciones, type Contradiccion } from '../menu/loEscrito';
+import { contradicciones, queLoNombran, type Contradiccion } from '../menu/loEscrito';
 import { useBotonesFijos } from '../menu/useBotonesFijos';
 import { useToquePegado } from '../menu/useToquePegado';
 import c from './Alta.module.css';
@@ -20,6 +20,7 @@ import {
 } from './borrador';
 import { AreaTexto, Campo } from './Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE, type Pendiente } from './EditorChips';
+import { encendida } from './propuestas';
 import { TOPES } from './tipos';
 
 const ALERGENOS_COMUNES = ['gluten', 'lacteos', 'huevo', 'cacahuate', 'frutos_secos', 'soya', 'pescado', 'mariscos'];
@@ -31,8 +32,24 @@ const CAMPOS_CHIPS = ['alergenos', 'etiquetas'] as const;
 type CampoChips = (typeof CAMPOS_CHIPS)[number];
 const llaveChips = (clave: string, campo: CampoChips) => `${clave}:${campo}`;
 
+/** La de siempre del renglón (`EditorPlatillo.tsx`). */
+const AYUDA_QUE_LLEVA =
+  'Opcional. Te lo recomendamos en moles, salsas y empanizados. Pon lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas.';
+
 /** Las marcas del panel que el dueño tiene que ver: las de la carta ya las dice el aviso de arriba. */
 const marcasPorVer = (p: PlatilloBorrador): string[] => p.puestas.filter((x) => !x.deLaCarta).map((x) => x.alergeno);
+
+/** Las palabras de un platillo que nombran un alérgeno, las que su aviso enseña. */
+const palabrasDe = (p: PlatilloBorrador) => (alergeno: string) => queLoNombran(p.leido, alergeno);
+
+/** Qué avisos tiene un platillo y qué dicen: si cambia, sus botones se mueven, hacen otra cosa o contestan por otra palabra. */
+function loQueAvisa(p: PlatilloBorrador, choques: Contradiccion[]): unknown[] {
+  const conChoque = (alergeno: string) => choques.some((x) => x.alergeno === alergeno);
+  return [
+    p.puestas.filter((x) => !x.deLaCarta || conChoque(x.alergeno)).map((x) => [x.alergeno, x.palabras]),
+    choques.map((x) => [x, palabrasDe(p)(x.alergeno)]),
+  ];
+}
 
 const estaALaVista = (el: HTMLElement | null): boolean => {
   const caja = el?.getBoundingClientRect();
@@ -42,7 +59,7 @@ const estaALaVista = (el: HTMLElement | null): boolean => {
 /** Lo que el dueño contesta de un alérgeno, en la fila y encima de «Continuar». */
 interface Respuestas {
   pegado: () => boolean;
-  onNoLoLleva: (platillo: PlatilloBorrador, alergeno: string) => void;
+  onNoLoLleva: (clave: string, alergeno: string) => void;
   onEscoger: (clave: string, choque: Contradiccion, lleva: boolean) => void;
 }
 
@@ -79,6 +96,63 @@ function BotonesFila({
   );
 }
 
+/** Una palabra de la lista por la que se pregunta: un toque la pone en «¿Qué lleva?» y otro la quita. */
+function Ficha({ palabra, puesta, alTocar }: { palabra: string; puesta: boolean; alTocar: () => void }) {
+  // El segundo toque de un doble toque la apagaría sin que nadie lo quisiera.
+  const pegado = useToquePegado(String(puesta));
+  return (
+    <Chip activo={puesta} onClick={() => !pegado() && alTocar()}>
+      {palabra}
+    </Chip>
+  );
+}
+
+/** «¿Qué lleva?» y, debajo, lo que se le pregunta porque lo supuso el modelo (AC-47.16). Ningún botón las toca todas. */
+function QueLleva({
+  platillo,
+  de,
+  error,
+  onCambiar,
+  onFicha,
+}: {
+  platillo: PlatilloBorrador;
+  de: string;
+  error: string | null;
+  onCambiar: PropsFila['onCambiar'];
+  onFicha: PropsFila['onFicha'];
+}) {
+  // En cada platillo a la vez alargaría la tabla: sale al entrar en el renglón. Y ya no se va: al irse subirían las fichas, justo
+  // cuando el dedo va a una.
+  const [conAyuda, setConAyuda] = useState(false);
+  const idPregunta = useId();
+  const { clave, fichas, queLleva } = platillo;
+  return (
+    <div className={c.queLleva}>
+      <AreaTexto
+        etiqueta="¿Qué lleva?"
+        ayuda={conAyuda ? AYUDA_QUE_LLEVA : undefined}
+        rows={2}
+        value={queLleva}
+        onFocus={() => setConAyuda(true)}
+        onChange={(ev) => onCambiar(clave, { queLleva: ev.target.value })}
+        error={error}
+      />
+      {fichas.length > 0 && (
+        <div className={c.propuestas} role="group" aria-label={`¿Lleva algo de esto? ${de}`} aria-describedby={idPregunta}>
+          <p id={idPregunta} className={c.ayuda}>
+            ¿Lleva algo de esto? Lo suponemos nosotros, no salió de tu carta. Toca sólo lo que sí lleva.
+          </p>
+          <div className={c.fichas}>
+            {fichas.map((palabra) => (
+              <Ficha key={palabra} palabra={palabra} puesta={encendida(queLleva, palabra)} alTocar={() => onFicha(clave, palabra)} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface PropsFila extends Respuestas {
   platillo: PlatilloBorrador;
   indice: number;
@@ -90,6 +164,7 @@ interface PropsFila extends Respuestas {
   onEscribir: (clave: string, campo: CampoChips, pendiente: Pendiente) => void;
   onCambiar: (clave: string, cambios: Partial<PlatilloBorrador>) => void;
   onAlergenos: (clave: string, alergenos: string[], escritas?: string[]) => void;
+  onFicha: (clave: string, palabra: string) => void;
   onSalirDeUnCampo: (clave: string) => void;
   /** Los avisos de esta fila cambiaron: dice si quedaron a la vista. */
   onAvisos: (platillo: PlatilloBorrador, aLaVista: boolean) => void;
@@ -118,6 +193,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
   onEscribir,
   onCambiar,
   onAlergenos,
+  onFicha,
   onSalirDeUnCampo,
   onAvisos,
   pegado,
@@ -222,6 +298,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
         onChange={(ev) => onCambiar(clave, { descripcion: ev.target.value })}
         error={errorDe('descripcion')}
       />
+      <QueLleva platillo={platillo} de={nombreVisible} error={errorDe('queLleva')} onCambiar={onCambiar} onFicha={onFicha} />
       <div className={c.chipsPar}>
         <EditorChips
           etiqueta="Alérgenos"
@@ -252,9 +329,10 @@ const FilaPlatillo = memo(function FilaPlatillo({
       <AvisosDeAlergenos
         puestas={platillo.puestas}
         choques={contradicciones(platillo.alergenos, platillo.etiquetas)}
+        palabras={palabrasDe(platillo)}
         de={nombreVisible}
         pegado={pegado}
-        alNoLoLleva={(alergeno) => onNoLoLleva(platillo, alergeno)}
+        alNoLoLleva={(alergeno) => onNoLoLleva(clave, alergeno)}
         alEscoger={(x, lleva) => onEscoger(clave, x, lleva)}
         refLista={refAvisos}
       />
@@ -279,6 +357,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
   a.onEscribir === b.onEscribir &&
   a.onCambiar === b.onCambiar &&
   a.onAlergenos === b.onAlergenos &&
+  a.onFicha === b.onFicha &&
   a.onSalirDeUnCampo === b.onSalirDeUnCampo &&
   a.onAvisos === b.onAvisos &&
   a.pegado === b.pegado &&
@@ -352,9 +431,8 @@ export default function PasoRevision({
   const antesDeSeguir = detenido
     ? porDecidir.filter((x) => x.choques.length > 0 || detenido.claves.has(x.platillo.clave))
     : [];
-  // Qué avisos hay y dónde: cuando cambian, los botones se mueven o hacen otra cosa.
   const avisos = JSON.stringify([
-    porDecidir.map((x) => [marcasPorVer(x.platillo), x.choques]),
+    porDecidir.map((x) => loQueAvisa(x.platillo, x.choques)),
     antesDeSeguir.map((x) => x.platillo.clave),
   ]);
   const pegado = useToquePegado(avisos);
@@ -399,9 +477,13 @@ export default function PasoRevision({
     (clave: string) => alCambiar((b) => operaciones.revisarAlergenos(b, clave)),
     [alCambiar],
   );
+  const onFicha = useCallback(
+    (clave: string, palabra: string) => alCambiar((b) => operaciones.tocarFicha(b, clave, palabra)),
+    [alCambiar],
+  );
   const onNoLoLleva = useCallback(
-    (p: PlatilloBorrador, alergeno: string) => onAlergenos(p.clave, p.alergenos.filter((a) => a !== alergeno)),
-    [onAlergenos],
+    (clave: string, alergeno: string) => alCambiar((b) => operaciones.noLoLleva(b, clave, alergeno)),
+    [alCambiar],
   );
   const onEscoger = useCallback(
     (clave: string, x: Contradiccion, lleva: boolean) => alCambiar((b) => operaciones.escoger(b, clave, x, lleva)),
@@ -580,6 +662,7 @@ export default function PasoRevision({
                       onEscribir={onEscribir}
                       onCambiar={onCambiar}
                       onAlergenos={onAlergenos}
+                      onFicha={onFicha}
                       onSalirDeUnCampo={onSalirDeUnCampo}
                       onAvisos={onAvisos}
                       pegado={pegado}
@@ -646,9 +729,10 @@ export default function PasoRevision({
               <AvisosDeAlergenos
                 puestas={platillo.puestas}
                 choques={choques}
+                palabras={palabrasDe(platillo)}
                 de={nombre}
                 pegado={pegado}
-                alNoLoLleva={(alergeno) => onNoLoLleva(platillo, alergeno)}
+                alNoLoLleva={(alergeno) => onNoLoLleva(platillo.clave, alergeno)}
                 alEscoger={(x, lleva) => onEscoger(platillo.clave, x, lleva)}
               />
             </div>

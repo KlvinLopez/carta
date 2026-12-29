@@ -1275,6 +1275,9 @@ class ImportacionMenu(Base):
     )
     modelo: Mapped[str | None] = mapped_column(String(60))
     resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Lo que el modelo supone que lleva cada platillo, y de qué lectura es (0031, Spec 009). Nunca dentro de
+    # `resultado`; se lee con `propuestas_de_la_lectura`. Vacía es nula, no un `null` de JSON.
+    propuestas: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     tokens_entrada: Mapped[int | None] = mapped_column(Integer)
     tokens_salida: Mapped[int | None] = mapped_column(Integer)
     intentos: Mapped[int] = mapped_column(

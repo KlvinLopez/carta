@@ -599,6 +599,7 @@ CAMPOS = {
             "intentos",
             "error_mensaje",
             "resultado",
+            "propuestas",
             "creado_en",
             "iniciado_en",
             "finalizado_en",

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.importacion import PlatilloImportado
+from app.schemas.importacion import PlatilloImportado, QueLlevaImportado
 from app.schemas.menu import PlatilloCambios
 from app.services import importaciones
 
@@ -27,7 +27,14 @@ VARIANTES = _casos("alta/variantesDePrueba.json")
 @pytest.mark.ac("AC-47.15")
 @pytest.mark.parametrize("caso", TEXTOS, ids=[ascii(c["escrito"]) for c in TEXTOS])
 def test_el_servidor_guarda_los_textos_como_dice_el_panel(caso: dict[str, Any]) -> None:
+    """`soloLimpio`: el editor lo rechaza tal cual; el panel lo manda ya limpio, y al confirmar una carta el
+    servidor lo limpia igual."""
     escrito, nombre, texto = caso["escrito"], caso["nombre"], caso["texto"]
+    if caso.get("soloLimpio"):
+        for campo in ("nombre", "descripcion", "que_lleva"):
+            with pytest.raises(ValidationError):
+                PlatilloCambios.model_validate({campo: escrito})
+        escrito = texto
     guardado = PlatilloCambios(descripcion=escrito, que_lleva=escrito)
     assert (guardado.descripcion, guardado.que_lleva) == (texto, texto)
     if nombre is None:  # un salto de línea no cabe en un nombre
@@ -38,6 +45,13 @@ def test_el_servidor_guarda_los_textos_como_dice_el_panel(caso: dict[str, Any]) 
         assert PlatilloCambios(nombre=nombre).nombre == nombre
     # Y lo que el panel manda, ya limpio, se guarda tal cual.
     assert PlatilloCambios(que_lleva=texto).que_lleva == texto
+
+
+@pytest.mark.ac("AC-47.22")
+@pytest.mark.parametrize("caso", TEXTOS, ids=[ascii(c["escrito"]) for c in TEXTOS])
+def test_al_confirmar_una_carta_ningun_caracter_raro_la_tumba(caso: dict[str, Any]) -> None:
+    lleva = QueLlevaImportado(categoria=0, platillo=0, que_lleva=caso["escrito"])
+    assert lleva.que_lleva == caso["texto"]
 
 
 def _platillo(descripcion: str, variantes: list[list[Any]]) -> PlatilloImportado:

@@ -153,7 +153,7 @@ export default function PasoCarta({
 
   // ── Listo: el borrador espera su revisión ───────────────────────────────────────────────
   if (subida && sondeo.importacion?.estado === 'listo' && sondeo.importacion.resultado) {
-    const borrador = aBorrador(sondeo.importacion.resultado);
+    const borrador = aBorrador(sondeo.importacion.resultado, sondeo.importacion.propuestas);
     const platillos = contarPlatillos(borrador);
     return (
       <section className={c.paso} aria-labelledby="titulo-carta">
