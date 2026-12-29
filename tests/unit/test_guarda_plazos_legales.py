@@ -157,6 +157,17 @@ def test_adelantar_la_fecha_o_cambiar_el_texto_vuelve_a_empezar_la_cuenta() -> N
 
 
 @pytest.mark.ac("AC-49.24")
+def test_anunciada_para_mayo_y_adelantada_a_abril_con_22_dias_no_pasa() -> None:
+    """Se vio el 1 de febrero que valdría el 1 de mayo. El 10 de marzo se adelanta al 1 de abril:
+    quien lo vio no sabía esa fecha, así que la cuenta empieza de nuevo y faltan días."""
+    vista = version(desde=date(2027, 5, 1))
+    github = GitHub((VIEJO, (vista,), exito("2027-02-01")))
+    adelantada = version(desde=date(2027, 4, 1))
+    (problema,) = revisar((adelantada,), github, date(2027, 3, 10))
+    assert "se avisa desde el 2027-03-10" in problema
+
+
+@pytest.mark.ac("AC-49.24")
 def test_una_fecha_ya_pasada_que_nadie_vio_no_sale() -> None:
     assert revisar((version(desde=HOY - timedelta(days=1)),), GitHub())
 
