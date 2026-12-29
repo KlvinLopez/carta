@@ -19,19 +19,17 @@ const FIJO = '[data-hoja], nav[aria-label="Secciones del panel"]';
  *
  * Con la página hasta arriba, o que cabe entera, no hay qué desplazar: si **la franja** aparece, se va o cambia de alto
  * y después de intentarlo el bloque o el encabezado siguen corridos, **nada de la página atiende un toque** durante `ms`.
- * Salvo el bloque que se mudó a propósito, que ya tiene su guarda en su botón. Lo que se mueve por el detalle de la mesa
- * lo cubre `useRecienMovido`: aquí no, o la acción propia apagaría la página.
+ * Lo que se mueve por el detalle de la mesa lo cubre `useRecienMovido`: aquí no, o la acción propia apagaría la página.
  *
  * `pantalla` dice qué se está viendo: la franja que entra junto con una pantalla nueva no movió nada a nadie.
  */
 export function useConservarVista(ms: number, pantalla: string): void {
   const dedo = useRef<number | null>(null);
-  const bloqueo = useRef<{ hasta: number; libres: Element[] }>({ hasta: 0, libres: [] });
+  const quietoHasta = useRef(0);
   useEffect(() => {
     // En la captura del documento: antes que cualquier botón o enlace de la página.
     const frenar = (e: Event) => {
-      const donde = e.target as Element;
-      if (Date.now() >= bloqueo.current.hasta || donde.closest(FIJO) || bloqueo.current.libres.some((n) => n.contains(donde))) return;
+      if (Date.now() >= quietoHasta.current || (e.target as Element).closest(FIJO)) return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -67,9 +65,7 @@ export function useConservarVista(ms: number, pantalla: string): void {
     if (otraPantalla || altoDeLaFranja() === franjaAntes) return;
     // El encabezado es lo que se mira en una pantalla sin bloques que seguir («Turno»).
     const subio = encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
-    if (Math.abs(corrido()) < 1 && Math.abs(subio) < 1) return;
-    const libres = antes.filter((a) => a.nodo.getAttribute('data-ancla') !== a.marca).map((a) => a.nodo);
-    bloqueo.current = { hasta: Date.now() + ms, libres };
+    if (Math.abs(corrido()) >= 1 || Math.abs(subio) >= 1) quietoHasta.current = Date.now() + ms;
   });
 }
 

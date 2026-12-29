@@ -378,7 +378,7 @@ describe('el pedido sin atender va primero', () => {
 });
 
 /** jsdom no coloca nada: cada bloque mide 100 px y va uno tras otro; con la franja puesta todo baja 65 px. */
-function pantallaQueMide({ desplaza }: { desplaza: boolean }) {
+function pantallaQueMide({ desplaza, empuja = () => franja() !== null }: { desplaza: boolean; empuja?: () => boolean }) {
   let corrido = 0;
   vi.stubGlobal('scrollBy', (_x: number, y: number) => {
     if (desplaza) corrido += y;
@@ -386,7 +386,7 @@ function pantallaQueMide({ desplaza }: { desplaza: boolean }) {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const i = this.matches('[data-franja]') || this.matches('[data-bajo-franja]') ? -2 : [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
     const alto = i === -1 ? 0 : 100;
-    const top = i === -1 ? 0 : (i === -2 ? 0 : 200 + i * 100) + (franja() ? 65 : 0) - corrido;
+    const top = i === -1 ? 0 : (i === -2 ? 0 : 200 + i * 100) + (empuja() ? 65 : 0) - corrido;
     return { top, bottom: top + alto, height: alto, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => null } as DOMRect;
   });
 }
@@ -481,6 +481,19 @@ describe('un toque que iba a otra cosa no hace nada', () => {
     await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
     expect(franja()).toBeInTheDocument();
     await tocar(u, 'Cerrar todas las cuentas');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('lo que se mueve sin que cambie la franja no apaga el encabezado', async () => {
+    pantallaQueMide({ desplaza: false, empuja: () => screen.queryByRole('region', { name: 'Dudas de la mesa' }) !== null });
+    const { op, u } = await montarMesa(2, gente);
+    await avanzar(1000);
+    op.dudar(2, 'Beto');
+    await act(async () => op.linea.latir(op.etagMesas()));
+    await avanzar(100);
+    expect(screen.getByRole('region', { name: 'Dudas de la mesa' })).toBeInTheDocument();
+    await tocar(u, 'Agotado');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
