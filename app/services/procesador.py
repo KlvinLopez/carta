@@ -31,13 +31,15 @@ páginas, o `fallido` con un `error_mensaje` legible para el operador (AC-25.4) 
 el log. El procesador **nunca** escribe `confirmado` (INV-9): eso sólo lo hace `confirmar`.
 
 **Las propuestas nunca cuestan el borrador** (`_entregar`, T-4.85, Spec 009). Con la carta ya leída se pide
-aparte qué más suele llevar cada platillo, dentro de lo que quede de los 170 s de la lectura:
+aparte qué más suele llevar cada platillo, dentro de lo que quede de los 170 s contados desde que se pide el archivo:
 
 1. Antes de pedirlas, el borrador **se guarda** con la fila todavía en `procesando`: si el proceso muere ahí,
    quien la recupere entrega lo leído y no paga otra lectura (`tomar`). Si la fila ya no es de esta corrida
    (la purga la apartó, se dio de baja el restaurante), no se piden.
 2. Se piden **sin conexión de la base** y fuera del plazo de la corrida, que al pasarse la da por fallida.
 3. Se termina con ellas. Si algo falla en 1, 2 o 3, se termina sin ellas; el panel no recibe ningún aviso.
+   Con la base caída se insiste unos segundos (`_insistir`). Si ni así, la fila se queda en `procesando` y la
+   recupera otra corrida: sólo ahí, sin que 1 llegara a guardarse, se vuelve a leer y a pagar.
 4. Un apagado a la mitad también entrega el borrador, `listo` y sin propuestas; nunca lo devuelve a la cola.
 
 **Apagado y vigilancia** (revisión A4): `detener()` marca el apagado y cancela; si la tarea se
@@ -95,6 +97,8 @@ PLAZO_CORRIDA_SEGUNDOS = 180.0
 PLAZO_RECUPERACION = timedelta(seconds=PLAZO_CORRIDA_SEGUNDOS + 60)
 PLAZO_DEVOLVER_SEGUNDOS = 3.0
 PAUSA_REINICIO_SEGUNDOS = 5.0
+# Con la base caída justo al terminar de leer: cuánto se espera antes de volver a guardar [supuesto].
+PAUSAS_GUARDAR_SEGUNDOS = (1.0, 3.0, 10.0)
 # `/ready` responde 503 `PROCESADOR_DETENIDO` si el bucle no da señales en este tiempo (fuera
 # de una corrida en marcha, que puede durar `PLAZO_CORRIDA_SEGUNDOS`).
 LATIDO_MAXIMO_SEGUNDOS = 3 * INTERVALO_SEGUNDOS
@@ -114,6 +118,7 @@ SIN_PROPUESTAS = Propuestas()
 Extraer = Callable[..., Awaitable[Extraccion]]
 Proponer = Callable[..., Awaitable[Propuestas]]
 Reloj = Callable[[], datetime]
+Dormir = Callable[[float], Awaitable[None]]
 
 
 def _ahora() -> datetime:
@@ -133,7 +138,7 @@ class Tomada:
 
 @dataclass(frozen=True)
 class Leida:
-    """La carta ya leída y a qué hora del `cronometro` se empezó a leer."""
+    """La carta ya leída y a qué hora del `cronometro` se pidió su archivo."""
 
     extraccion: Extraccion
     desde: float
@@ -154,6 +159,7 @@ class Procesador:
         proponer: Proponer = proponer_ingredientes,
         reloj: Reloj = _ahora,
         cronometro: Callable[[], float] = time.monotonic,
+        dormir: Dormir = asyncio.sleep,
     ) -> None:
         self.fabrica = fabrica
         self._almacen = almacen
@@ -162,6 +168,7 @@ class Procesador:
         self.proponer = proponer
         self.reloj = reloj
         self.cronometro = cronometro
+        self.dormir = dormir
         self._aviso = asyncio.Event()
         self._apagando = False
         self._tarea: asyncio.Task[None] | None = None
@@ -341,6 +348,7 @@ class Procesador:
             return None
 
     async def _leer(self, tomada: Tomada) -> Leida | None:
+        desde = self.cronometro()  # con el almacén: entre todo no pasa de los 3 minutos de AC-25.2
         try:
             async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
                 datos = await self.almacen.leer_privado(tomada.clave, MAX_BYTES)
@@ -348,7 +356,6 @@ class Procesador:
             log.error("procesador: sin archivo para %s: %s", tomada.id, type(error).__name__)
             await self._terminar(tomada, fallido=MENSAJE_SIN_ARCHIVO, cuenta=False)
             return None
-        desde = self.cronometro()
         try:
             extraccion = await self.extraer(datos, tomada.tipo, cliente=self.cliente)
         except ErrorExtraccion as error:
@@ -379,7 +386,8 @@ class Procesador:
 
     async def _entregar(self, tomada: Tomada, leida: Leida) -> None:
         """La lleva a `listo`, con lo que el modelo suponga de cada platillo si se puede. Desde aquí nada
-        la vuelve `fallido` ni la regresa a la cola: leerla otra vez se paga."""
+        la vuelve `fallido` ni la regresa a la cola: leerla otra vez se paga. Si la base no vuelve a tiempo,
+        lanza, y la recupera otra corrida."""
         try:
             await self._entregar_con_propuestas(tomada, leida)
         except asyncio.CancelledError:
@@ -399,8 +407,26 @@ class Procesador:
             log.warning(
                 "procesador: %s se entrega sin propuestas (%s)", tomada.id, type(error).__name__
             )
-            sin_ellas = replace(propuestas, platillos=())
-            await self._terminar(tomada, extraccion=extraccion, propuestas=sin_ellas)
+            await self._insistir(tomada, extraccion, replace(propuestas, platillos=()))
+
+    async def _insistir(
+        self, tomada: Tomada, extraccion: Extraccion, propuestas: Propuestas
+    ) -> None:
+        """Termina aunque la base esté caída un rato: lo leído quizá sólo está en memoria. Se rinde antes de
+        la hora en que otro la recupera; un apagado lo atiende `_entregar`."""
+        for pausa in PAUSAS_GUARDAR_SEGUNDOS:
+            try:
+                await self._terminar(tomada, extraccion=extraccion, propuestas=propuestas)
+                return
+            except Exception as error:
+                if (
+                    self.reloj() + timedelta(seconds=pausa)
+                    >= tomada.iniciado_en + PLAZO_RECUPERACION
+                ):
+                    raise
+                log.warning("procesador: %s sin guardar (%s)", tomada.id, type(error).__name__)
+            await self.dormir(pausa)
+        await self._terminar(tomada, extraccion=extraccion, propuestas=propuestas)
 
     async def _proponer(self, tomada: Tomada, leida: Leida) -> Propuestas:
         empezo = self.cronometro()

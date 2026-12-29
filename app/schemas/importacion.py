@@ -196,7 +196,8 @@ class QueLlevaImportado(Entrada):
 
     categoria: int = Field(ge=0, lt=MAX_CATEGORIAS, strict=True)
     platillo: int = Field(ge=0, lt=MAX_PLATILLOS, strict=True)
-    que_lleva: QueLleva
+    # El editor de un platillo lo rechaza y dice en qué campo; aquí un tabulador pegado costaría la carta entera.
+    que_lleva: Annotated[QueLleva, BeforeValidator(_limpiar_con_saltos), tope_crudo(300)]
     # Cuántas de las propuestas dejó tocadas. Sólo se cuenta en el registro: no se guarda.
     tocadas: int = Field(default=0, ge=0, le=MAX_COSAS, strict=True)
 

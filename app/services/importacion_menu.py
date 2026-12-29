@@ -518,7 +518,7 @@ def _objeto_de(respuesta: Message) -> dict[str, Any]:
             continue
         try:
             candidato = json.loads(bloque.text)
-        except ValueError:
+        except (ValueError, RecursionError):  # anidado miles de veces
             continue
         if isinstance(candidato, dict):
             return candidato
@@ -817,11 +817,16 @@ def _platillos_numerados(
     return lugares, datos
 
 
+def _se_guarda(cosa: str) -> bool:
+    """Cabe y es texto: medio emoji (un sustituto suelto) no se puede guardar."""
+    return 0 < len(cosa) <= MAX_LETRAS_COSA and not any("\ud800" <= c <= "\udfff" for c in cosa)
+
+
 def _limpias(cosas: list[str]) -> list[str]:
-    """Las primeras seis, sin invisibles, vacías ni repetidas. La que no cabe se quita entera: cortada,
-    «panecillo» diría «pan»."""
+    """Las primeras seis, sin invisibles, vacías ni repetidas. La que no se puede guardar se quita entera, y
+    sólo ésa: cortada, «panecillo» diría «pan»."""
     limpias = (" ".join(str(limpiar_texto(cosa)).split()) for cosa in cosas)
-    return list(dict.fromkeys(c for c in limpias if 0 < len(c) <= MAX_LETRAS_COSA))[:MAX_COSAS]
+    return list(dict.fromkeys(c for c in limpias if _se_guarda(c)))[:MAX_COSAS]
 
 
 def _leer_propuestas(
@@ -896,22 +901,33 @@ async def _proponer(
     if not _es_mensaje(respuesta):
         return Propuestas(causa="respuesta_invalida")
     assert isinstance(respuesta, Message)
-    causa: str | None = None
-    platillos: tuple[PropuestaIngredientes, ...] = ()
-    if respuesta.stop_reason == "refusal":
-        causa = "rechazada_por_el_modelo"
-    elif respuesta.stop_reason == "max_tokens":
-        causa = "respuesta_incompleta"
-    elif respuesta.stop_reason != "end_turn":
-        causa = "respuesta_invalida"
-    else:
-        try:
-            platillos = _leer_propuestas(respuesta, lugares)
-        except _RespuestaInvalida as error:
-            log.warning("importacion: propuestas que no sirven: %s", error.detalle)
-            causa = "respuesta_invalida"
-    uso = respuesta.usage
+    uso = respuesta.usage  # antes de interpretar nada: pase lo que pase, ya se cobraron
+    platillos, causa = _interpretar_propuestas(respuesta, lugares)
     return Propuestas(platillos, uso.input_tokens, uso.output_tokens, causa)
+
+
+def _interpretar_propuestas(
+    respuesta: Message, lugares: list[tuple[int, int]]
+) -> tuple[tuple[PropuestaIngredientes, ...], str | None]:
+    """Lo que propuso, o por qué no hay nada que usar. No lanza."""
+    if respuesta.stop_reason == "refusal":
+        return (), "rechazada_por_el_modelo"
+    if respuesta.stop_reason == "max_tokens":
+        return (), "respuesta_incompleta"
+    if respuesta.stop_reason != "end_turn":
+        return (), "respuesta_invalida"
+    try:
+        return _leer_propuestas(respuesta, lugares), None
+    except _RespuestaInvalida as error:
+        log.warning("importacion: propuestas que no sirven: %s", error.detalle)
+        return (), "respuesta_invalida"
+    except Exception as error:
+        return (), _inesperada(error)
+
+
+def _inesperada(error: Exception) -> str:
+    """Sólo la clase, y sin la traza: el mensaje de una excepción puede citar lo que contestó el modelo."""
+    return f"inesperada_{type(error).__name__}"
 
 
 async def proponer_ingredientes(
@@ -933,5 +949,4 @@ async def proponer_ingredientes(
             min(plazo, PLAZO_PROPUESTAS_S),
         )
     except Exception as error:
-        # Sin la traza: el mensaje de una excepción puede citar lo que contestó el modelo.
-        return Propuestas(causa=f"inesperada_{type(error).__name__}")
+        return Propuestas(causa=_inesperada(error))

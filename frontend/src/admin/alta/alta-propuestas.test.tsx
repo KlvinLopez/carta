@@ -466,6 +466,29 @@ describe('T-4.85 · al confirmar', () => {
   }, 20_000);
 
   // @ac AC-47.22
+  it('lo pegado de una tabla, o con caracteres que no se ven, se marca y sale como se va a guardar', async () => {
+    const { u, enviadas } = await hastaConfirmar();
+    await u.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    fireEvent.change(renglon('Taco 1'), { target: { value: 'chile ancho\tque\u0007so\r\npan' } });
+    fireEvent.blur(renglon('Taco 1'));
+    expect(alergenos('Taco 1')).toEqual(['Lácteos', 'Gluten']);
+    pasaUnRato();
+    await u.click(continuar());
+    await u.click(await screen.findByRole('button', { name: 'Confirmar y crear mi menú' }));
+    await screen.findByRole('heading', { name: '¿Cuántas mesas tienes?' });
+    expect(enviadas()).toHaveLength(1);
+    expect(enviadas()[0]!.que_lleva).toEqual([{ categoria: 0, platillo: 0, que_lleva: 'chile ancho queso\npan', tocadas: 1 }]);
+    expect(enviadas()[0]!.categorias[0]!.platillos[0]!.alergenos_sugeridos).toEqual(['lacteos', 'gluten']);
+  }, 20_000);
+
+  // @ac AC-47.22
+  it('el renglón sale limpio aunque nadie haya salido del campo', () => {
+    const b = aBorrador(carta({}));
+    const escrito = operaciones.editarPlatillo(b, primero(b).clave, { queLleva: 'chile ancho\tque\u0007so' });
+    expect(aResultado(escrito).que_lleva).toEqual([{ categoria: 0, platillo: 0, que_lleva: 'chile ancho queso', tocadas: 0 }]);
+  });
+
+  // @ac AC-47.22
   it('tras una marcha atrás el servidor no lo conoce: se dice, no se publica sin él, y al volver sigue escrito', async () => {
     const { sim, u, confirmar, enviadas } = await hastaConfirmar();
     const rechaza = (...campos: string[]) => {

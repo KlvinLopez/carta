@@ -144,7 +144,7 @@ Esquema de `resultado` (Pydantic en `app/schemas/importacion.py`, también es el
 ```
 
 - `iniciado_en` es el de la lectura a la que pertenecen: si no es el de la fila, son de otra y no se enseñan (la versión anterior pudo volver a leer la carta sin conocer la columna). `categoria` y `platillo` son su lugar en `resultado`.
-- Nula es «no hay»: un borrador de antes, una petición que falló o que no propuso nada. **Se vacía al confirmar y al reintentar.** Las lee sólo `propuestas_de_la_lectura` (`app/schemas/importacion.py`), una por una: la que no tiene la forma de hoy se deja fuera y el borrador se abre completo.
+- Nula es «no hay»: un borrador de antes, una petición que falló o que no propuso nada. **Se vacía al confirmar y al reintentar**, salvo si confirma la versión anterior tras una marcha atrás, que no la conoce: esa fila la conserva hasta su purga. Las lee sólo `propuestas_de_la_lectura` (`app/schemas/importacion.py`), una por una: la que no tiene la forma de hoy se deja fuera y el borrador se abre completo.
 - Sin `CHECK` a propósito: uno que la atara al estado rechazaría el «confirmar» de la versión anterior, que la deja como estaba.
 - Una fila en `procesando` puede traer ya su `resultado`: está leída y se le están pidiendo las propuestas. Quien la recupere la entrega como está, sin volver a leerla, y `GET` no la enseña hasta que esté `listo`.
 

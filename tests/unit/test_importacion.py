@@ -1231,6 +1231,7 @@ async def test_seis_cosas_como_mucho_limpias_y_ninguna_cortada_a_la_mitad() -> N
     """Cortar «panecillo relleno de…» dejaría «pan»: lo que no cabe se quita entero."""
     muchas = [f"cosa {n}" for n in range(9)]
     raras = ["  almendra\u202e ", "", "   ", "almendra", "pan" + "z" * 78, "crema\nágria", "ajo"]
+    raras.insert(2, "pan\ud800")  # medio emoji: no se puede guardar, y sólo se pierde ésa
     api = ApiFalsa(ok(con_cosas((0, muchas), (1, raras))))
     lugares = _por_lugar(await _proponer(api))
     assert lugares[0, 0] == ("cosa 0", "cosa 1", "cosa 2", "cosa 3", "cosa 4", "cosa 5")
@@ -1286,6 +1287,11 @@ FALLOS: dict[str, tuple[Callable[[], Paso], str, bool]] = {
         True,
     ),
     # Mal numeradas: no se sabe de qué platillo habla ninguna.
+    "anidada-sin-fin": (
+        lambda: ok(_otras('{"platillos": ' + "[" * 100_000)),
+        "respuesta_invalida",
+        True,
+    ),
     "platillo-que-no-existe": (
         lambda: ok(con_cosas((1, ["pan"]), (999, ["crema"]))),
         "respuesta_invalida",
@@ -1418,6 +1424,7 @@ async def test_un_error_que_nadie_previo_tampoco_se_escapa(
     monkeypatch.setattr(importacion_menu, "_leer_propuestas", truena)
     propuestas = await _proponer(ApiFalsa(ok(con_cosas((0, ["almendra"])))))
     assert (propuestas.platillos, propuestas.causa) == ((), "inesperada_RuntimeError")
+    assert (propuestas.tokens_entrada, propuestas.tokens_salida) == (900, 120)  # ya se cobraron
     assert PLANTADA not in caplog.text
 
 

@@ -13,6 +13,7 @@ import asyncio
 import functools
 import io
 import json
+import math
 import subprocess
 import sys
 import time
@@ -2600,18 +2601,36 @@ async def test_si_las_propuestas_fallan_el_borrador_llega_igual(
 
 @pytest.mark.ac("AC-47.25")
 @pytest.mark.parametrize(
-    ("leer", "le_quedan"), [(100.0, 30.0), (140.0, 30.0), (160.0, 10.0), (166.0, None)]
+    ("almacenar", "leer", "le_quedan"),
+    [
+        (0.0, 100.0, 30.0),
+        (0.0, 140.0, 30.0),
+        (0.0, 160.0, 10.0),
+        (0.0, 166.0, None),
+        # Lo que tardó el almacén en dar el archivo también cuenta: son los 3 minutos de AC-25.2.
+        (24.0, 140.0, 6.0),
+        (24.0, 145.0, None),
+    ],
 )
 async def test_las_propuestas_caben_en_los_170_s_de_la_lectura(
     fabrica_sesion: async_sessionmaker[AsyncSession],
     sesion: AsyncSession,
     almacen: AlmacenLocal,
     subida: ImportacionMenu,
+    monkeypatch: pytest.MonkeyPatch,
+    almacenar: float,
     leer: float,
     le_quedan: float | None,
 ) -> None:
     reloj = [0.0]
     resultado = ResultadoImportacion.model_validate(_borrador_valido())
+    leer_privado = almacen.leer_privado
+
+    async def con_calma(clave: str, maximo: int) -> bytes:
+        reloj[0] += almacenar
+        return await leer_privado(clave, maximo)
+
+    monkeypatch.setattr(almacen, "leer_privado", con_calma)
 
     async def extraer(datos: bytes, tipo: str, **_: Any) -> Extraccion:
         reloj[0] += leer
@@ -2650,6 +2669,10 @@ async def _al_proponer(
         return hecho if isinstance(hecho, Propuestas) else SI_HUBO
 
     return Procesador(fabrica, almacen, extraer=extraer, proponer=proponer)
+
+
+async def _nada() -> None:
+    """Las propuestas contestan bien."""
 
 
 SI_HUBO = Propuestas((PropuestaIngredientes(categoria=0, platillo=0, cosas=["queso"]),), 3, 4)
@@ -2802,6 +2825,117 @@ async def test_si_la_base_falla_una_vez_el_borrador_no_se_pierde(
     # Sin saber si lo leído quedó a salvo no se arriesga por las propuestas. Lo que ya se cobró se cuenta.
     assert len(pidio) == cual - 1
     assert (subida.tokens_entrada, subida.tokens_salida) == ((10, 20) if cual == 1 else (13, 24))
+
+
+def _con_la_base_caida(trabajador: Procesador, veces: float, pausas: list[float]) -> list[int]:
+    """Las primeras `veces` escrituras fallan. Las pausas se anotan y mueven el reloj, sin esperar."""
+    escribir, reloj, intentos, adelanto = (
+        trabajador._escribir_si_es_mia,
+        trabajador.reloj,
+        [0],
+        [0.0],
+    )
+
+    async def cae(tomada: Any, valores: dict[str, Any]) -> bool:
+        intentos[0] += 1
+        if intentos[0] <= veces:
+            raise OperationalError("UPDATE", {}, ConnectionError("sin base"))
+        return await escribir(tomada, valores)
+
+    async def dormir(segundos: float) -> None:
+        pausas.append(segundos)
+        adelanto[0] += segundos
+
+    trabajador._escribir_si_es_mia = cae  # type: ignore[method-assign]
+    trabajador.dormir = dormir
+    trabajador.reloj = lambda: reloj() + timedelta(seconds=adelanto[0])
+    return intentos
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize(("veces", "pausas"), [(2, [1.0]), (3, [1.0, 3.0]), (4, [1.0, 3.0, 10.0])])
+async def test_con_la_base_caida_un_rato_lo_leido_se_guarda_al_volver(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    veces: int,
+    pausas: list[float],
+) -> None:
+    """Sólo está en memoria, y leerla otra vez se paga."""
+    trabajador = await _al_proponer(fabrica_sesion, almacen, _nada)
+    durmio: list[float] = []
+    _con_la_base_caida(trabajador, veces, durmio)
+    assert await trabajador.ciclo() == 1
+    assert durmio == pausas
+    await sesion.refresh(subida)
+    assert (subida.estado, subida.intentos) == (EstadoImportacion.listo, 1)
+    assert subida.resultado is not None and _cuantos(subida.resultado) == 3
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_si_la_base_no_vuelve_se_rinde_y_otra_corrida_la_toma(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    trabajador = await _al_proponer(fabrica_sesion, almacen, _nada)
+    durmio: list[float] = []
+    intentos = _con_la_base_caida(trabajador, math.inf, durmio)
+    with pytest.raises(OperationalError):
+        await trabajador.ciclo()
+    assert (durmio, intentos) == ([1.0, 3.0, 10.0], [5])
+    await sesion.refresh(subida)
+    assert subida.estado is EstadoImportacion.procesando  # la recupera `tomar`, a su hora
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_no_insiste_pasada_la_hora_en_que_otro_la_recupera(
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    trabajador = await _al_proponer(fabrica_sesion, almacen, _nada)
+    durmio: list[float] = []
+    _con_la_base_caida(trabajador, math.inf, durmio)
+    de_antes, extraer = trabajador.reloj, trabajador.extraer
+
+    async def tarda(*datos: Any, **mas: Any) -> Extraccion:
+        """Al terminar de leer quedan 2 s para que otro la recupere: cabe la pausa de 1, no la de 3."""
+        margen = PLAZO_RECUPERACION - timedelta(seconds=2)
+        trabajador.reloj = lambda: de_antes() + margen
+        return await extraer(*datos, **mas)
+
+    trabajador.extraer = tarda
+    with pytest.raises(OperationalError):
+        await trabajador.ciclo()
+    assert durmio == [1.0]
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_un_apagado_mientras_insiste_la_entrega_y_no_sigue_esperando(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    trabajador = await _al_proponer(fabrica_sesion, almacen, _nada)
+    esperando = asyncio.Event()
+    _con_la_base_caida(trabajador, 2, [])
+
+    async def dormir(_segundos: float) -> None:
+        esperando.set()
+        await asyncio.Event().wait()
+
+    trabajador.dormir = dormir
+    tarea = asyncio.create_task(trabajador.procesar_una())
+    await esperando.wait()
+    tarea.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await tarea
+    await sesion.refresh(subida)
+    assert (subida.estado, subida.intentos) == (EstadoImportacion.listo, 1)
 
 
 @pytest.mark.ac("AC-47.25")
@@ -3086,6 +3220,37 @@ async def test_una_propuesta_que_nadie_toco_no_deja_nada(
         assert cosa not in str(todo) and cosa not in caplog.text
     [linea] = [r.getMessage() for r in caplog.records if "confirmada" in r.getMessage()]
     assert linea.endswith("(2 categorías, 3 platillos, 3 cosas propuestas, 0 tocadas)")
+
+
+@pytest.mark.ac("AC-47.22")
+@pytest.mark.parametrize(
+    ("escrito", "queda"),
+    [
+        ("chile ancho\tcomino", "chile ancho comino"),  # pegado de Excel o de una tabla de Word
+        ("queso\r\npan\x0b", "queso\npan"),
+        ("que\x00so\x07", "queso"),
+        ("\t\x00 ", None),
+    ],
+)
+async def test_un_caracter_raro_en_que_lleva_no_cuesta_la_carta(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    escrito: str,
+    queda: str | None,
+) -> None:
+    importacion = await _con_propuestas(sesion, fabrica_importacion, restaurante, usuario)
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={**_carta_con_variante(), "que_lleva": [_lleva(1, 1, escrito)]},
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    publicados = {p.nombre: p.que_lleva for p in await _platillos(sesion, restaurante)}
+    assert (len(publicados), publicados["Esquites"]) == (4, queda)
 
 
 @pytest.mark.ac("AC-47.22")
