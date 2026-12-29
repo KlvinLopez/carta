@@ -86,6 +86,11 @@ def test_no_se_borra_la_base_de_antes_sin_guardar_quien_acepto() -> None:
     guarda = GUIA.split(titulo, 1)[1]
     assert "[`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql)" in guarda
     assert "carpeta «Avisos»" in guarda and "10 años" in guarda and "**[ensayo]**" in guarda
-    # Con la terminal, la línea de siempre termina en otro archivo de la misma carpeta.
-    assert "-w /repo/deploy/recuperacion carta-respaldo psql" in recuperar
-    assert re.search(r"-v corte=\S+ -f que_se_perdio\.sql$", recuperar, re.M)
+    # La misma orden de §8.12, sólo que con otro archivo y sin la hora.
+    (orden,) = re.findall(r"^ +(docker run .+)$", guarda, re.M)
+    (la_de_siempre,) = re.findall(r"^ +(docker run .+que_se_perdio\.sql)$", recuperar, re.M)
+    antes, psql = la_de_siempre.split(" -v corte=", 1)[0], " -At -f aceptaciones.sql"
+    assert orden == antes + psql
+    assert "**cierra la puerta**" in guarda and "**Public Access**" in guarda
+    # En la base nueva la consulta también contesta, sin lo que se perdió.
+    assert "el último renglón es de **después** de la hora de la copia" in guarda

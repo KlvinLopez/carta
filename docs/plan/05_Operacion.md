@@ -460,12 +460,25 @@ La computadora se prepara como en §10 (pasos 2 y 3). La versión de producción
 Sólo si recuperaste producción con una copia y te mandó aquí el final de [`deploy/README.md`](../../deploy/README.md) §8.10. Lo que alguien aceptó después de la hora de la copia está nada más en la base de antes. Es la prueba del contrato, y Carta promete guardarla 10 años. A la base nueva no se puede pasar: le pondría la hora de hoy. **¿La base de antes no abre?** No hay nada que guardar; cada panel se los vuelve a pedir a su dueño.
 
 1. **Copia la consulta.** En GitHub abre [`aceptaciones.sql`](../../deploy/recuperacion/aceptaciones.sql) → **Copy raw file**. Sólo lee, y no hay nada que cambiarle.
-2. **Córrela en la base de antes,** no en la nueva: Railway → selector en **produccion** → la tarjeta que **no** nombra `DATABASE_URL` → **Data** → **Query** → pega → **Run**.
-   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: usa la terminal, con la línea de §8.12, punto 3, y `aceptaciones.sql` al final en lugar de `que_se_perdio.sql`. Si no termina así, esa base es de antes de que se guardara esto: no hay nada que guardar.
-   - **¿No sale ningún renglón?** Nadie había aceptado. Regresa a §8.10.
-3. **Copia todos los renglones.** Cada uno dice su número y cuántos son («3 de 17»), el restaurante, el número de la cuenta, la versión, su huella (64 letras y números) y la hora en UTC. No lleva nombres ni correos de personas. Salen también los que la copia ya tenía: no estorban. Si la pestaña no los enseña todos, o corta la huella, usa la terminal **[ensayo]**.
+2. **Córrela en la base de antes:** Railway → selector en **produccion** → la tarjeta de antes, la que apuntaste en papel, **nunca la que hoy nombra `DATABASE_URL`** → **Data** → **Query** → pega → **Run**.
+   - **¿`does not exist`?** Mira el valor que guardaste en §8.7, paso 3. Si termina en `/carta_restauracion_…`, esa pestaña enseña otra base: hazlo con la terminal (abajo). Si no termina así, esa base es de antes de que se guardara esto: no hay nada que guardar. Regresa a §8.10.
+   - **¿No sale ningún renglón?** Si la lista de §8.8 nombraba aceptaciones, estás en la base nueva: repite en la otra tarjeta. Si no las nombraba, nadie había aceptado: regresa a §8.10.
+3. **Revísalos y cópialos todos.** Cada uno dice su número y cuántos son («3 de 17»), el restaurante, el número de la cuenta, la versión, su huella (64 letras y números) y la hora en UTC. No lleva nombres ni correos de personas.
+   - **¿La lista de §8.8 nombraba aceptaciones?** Entonces el último renglón es de **después** de la hora de la copia. Si es de antes, estás en la base nueva: repite el 2 en la otra tarjeta. Los que la copia ya tenía también salen, y no estorban.
+   - **¿No los enseña todos, o corta la huella?** Con la terminal **[ensayo]**.
 4. **Mándate un correo a hola@carta.cooking** con esos renglones y el asunto «Quién aceptó los términos, base de antes», y guárdalo en la carpeta «Avisos». Ésa no se borra a los 12 meses: esto se guarda 10 años.
 5. **Abre ese correo y compruébalo:** está el último («17 de 17») y ninguno viene cortado. Sólo entonces regresa a §8.10 y apaga la base.
+
+**Con la terminal** (en lugar de los pasos 1 y 2). Haz §8.6, pasos 1, 3 y 4, con dos diferencias: todo es en la tarjeta **de antes**, y la llave y los `.env` no hacen falta. Después, en la misma ventana:
+
+- Escribe a qué base entras: `$BASE = "railway"`, o el nombre `carta_restauracion_…` si el valor que guardaste termina así. (Mac o Linux: `BASE=railway`.)
+- Pega la orden, que sólo lee:
+
+  ```text
+  docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -At -f aceptaciones.sql
+  ```
+
+- Sigue con el paso 3 y, ya copiados los renglones, **cierra la puerta**: en esa tarjeta, **Settings** → **Networking** → quita **Public Access**, y cierra la ventana.
 
 ---
 
