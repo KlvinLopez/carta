@@ -88,6 +88,7 @@ CREATE TABLE importacion_menu (
     estado           estado_importacion NOT NULL DEFAULT 'pendiente',
     modelo           VARCHAR(60),                    -- claude-opus-5-5
     resultado        JSONB,                          -- borrador validado contra el esquema
+    propuestas       JSONB,                          -- 0026: lo que el modelo supone que llevan los platillos
     tokens_entrada   INTEGER,
     tokens_salida    INTEGER,
     intentos         SMALLINT NOT NULL DEFAULT 0,
@@ -132,6 +133,20 @@ Esquema de `resultado` (Pydantic en `app/schemas/importacion.py`, también es el
   "avisos": ["La página 3 parece ser la carta de vinos y se omitió."]
 }
 ```
+
+**`propuestas`** (migración `0026_propuestas`, T-4.85, Spec 009): lo que el modelo supone que lleva cada platillo y el dueño todavía no ha mirado. Va aparte porque la versión anterior rechaza en `resultado` toda clave que no conoce.
+
+```json
+{
+  "iniciado_en": "2026-12-29T10:00:00.123456+00:00",
+  "platillos": [{"categoria": 1, "platillo": 0, "cosas": ["almendra", "cacahuate"]}]
+}
+```
+
+- `iniciado_en` es el de la lectura a la que pertenecen: si no es el de la fila, son de otra y no se enseñan (la versión anterior pudo volver a leer la carta sin conocer la columna). `categoria` y `platillo` son su lugar en `resultado`.
+- Nula es «no hay»: un borrador de antes, una petición que falló o que no propuso nada. **Se vacía al confirmar y al reintentar.** Las lee sólo `propuestas_de_la_lectura` (`app/schemas/importacion.py`), una por una: la que no tiene la forma de hoy se deja fuera y el borrador se abre completo.
+- Sin `CHECK` a propósito: uno que la atara al estado rechazaría el «confirmar» de la versión anterior, que la deja como estaba.
+- Una fila en `procesando` puede traer ya su `resultado`: está leída y se le están pidiendo las propuestas. Quien la recupere la entrega como está, sin volver a leerla, y `GET` no la enseña hasta que esté `listo`.
 
 ### 2.3 `clave_idempotencia`
 

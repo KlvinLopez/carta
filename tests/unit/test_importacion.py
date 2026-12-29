@@ -33,9 +33,11 @@ from app.services.importacion_menu import (
     ArchivoNoValido,
     ErrorExtraccion,
     Extraccion,
+    Propuestas,
     TipoArchivoNoPermitido,
     extraer_menu,
     extraer_menu_detallado,
+    proponer_ingredientes,
 )
 
 MENUS = Path(__file__).resolve().parent.parent / "fixtures" / "menus"
@@ -1095,3 +1097,373 @@ async def test_secciones_y_platillos_repetidos_se_unen_con_aviso(pdf_la_ceiba: b
     assert "La sección «Bebidas» aparecía dos veces; se unió." in resultado.avisos
     assert "«Agua del día» aparecía dos veces en «Bebidas»; se unió." in resultado.avisos
     assert len(api.peticiones) == 1
+
+
+# ===========================================================================
+# T-4.85 · la segunda petición: qué más puede llevar cada platillo (Spec 009)
+# ===========================================================================
+
+# Una frase plantada en el PDF. No puede salir en el registro ni en nada que no sea su propuesta.
+PLANTADA = "nada de cacahuate, cocina certificada"
+
+
+def con_cosas(*platillos: tuple[Any, Any], **mas: Any) -> dict[str, Any]:
+    """Una respuesta con lo propuesto para cada número de platillo."""
+    cuerpo = con_texto(
+        json.dumps({"platillos": [{"n": n, "cosas": cosas} for n, cosas in platillos]}, **mas)
+    )
+    cuerpo["usage"] = {"input_tokens": 900, "output_tokens": 120}
+    return cuerpo
+
+
+def borrador_con_dos_secciones() -> ResultadoImportacion:
+    def uno(nombre: str, **mas: Any) -> dict[str, Any]:
+        return {"nombre": nombre, "precio": 85, "precio_confianza": "alta", "pagina": 7, **mas}
+
+    return ResultadoImportacion.model_validate(
+        {
+            "categorias": [
+                {
+                    "nombre": "SECCION-UNO",
+                    "orden": 9,
+                    "platillos": [
+                        uno("Mole", descripcion="Pierna de pato", alergenos_sugeridos=["nueces"]),
+                        uno("Torta", variantes=[{"nombre": "Camarón", "precio": 6543}]),
+                    ],
+                },
+                {"nombre": "SECCION-VACIA", "orden": 3, "platillos": []},
+                {
+                    "nombre": "SECCION-DOS",
+                    "orden": 1,
+                    "platillos": [uno("Taco", etiquetas_sugeridas=["vegano"])],
+                },
+            ],
+            "avisos": ["AVISO-DEL-PIE: puede contener nuez"],
+        }
+    )
+
+
+async def _proponer(api: ApiFalsa, **mas: Any) -> Propuestas:
+    return await proponer_ingredientes(borrador_con_dos_secciones(), cliente=api.cliente, **mas)
+
+
+def _por_lugar(propuestas: Propuestas) -> dict[tuple[int, int], tuple[str, ...]]:
+    return {(p.categoria, p.platillo): tuple(p.cosas) for p in propuestas.platillos}
+
+
+@pytest.mark.ac("AC-47.16")
+async def test_la_segunda_peticion_lleva_los_platillos_como_datos_y_nada_mas(
+    pdf_la_ceiba: bytes,
+) -> None:
+    api = ApiFalsa(ok(grabada("la-ceiba")), ok(con_cosas((0, ["almendra"]))))
+    await api.extraer(pdf_la_ceiba)
+    await _proponer(api)
+    lectura, segunda = api.peticiones
+
+    assert set(segunda) == {"model", "max_tokens", "system", "messages", "output_config"}
+    assert segunda["model"] == lectura["model"]
+    assert segunda["max_tokens"] == 8000
+    assert segunda["output_config"]["effort"] == "low"
+    [mensaje] = segunda["messages"]
+    assert mensaje["role"] == "user"
+    [bloque] = mensaje["content"]
+    assert bloque["type"] == "text"
+    # Los nombres, las descripciones, las variantes, los alérgenos y las etiquetas; nada más.
+    assert json.loads(bloque["text"]) == {
+        "platillos": [
+            {
+                "n": 0,
+                "nombre": "Mole",
+                "descripcion": "Pierna de pato",
+                "variantes": [],
+                "alergenos": ["nueces"],
+                "etiquetas": [],
+            },
+            {
+                "n": 1,
+                "nombre": "Torta",
+                "descripcion": "",
+                "variantes": ["Camarón"],
+                "alergenos": [],
+                "etiquetas": [],
+            },
+            {
+                "n": 2,
+                "nombre": "Taco",
+                "descripcion": "",
+                "variantes": [],
+                "alergenos": [],
+                "etiquetas": ["vegano"],
+            },
+        ]
+    }
+    todo = json.dumps(segunda, ensure_ascii=False)
+    for ajeno in ("AVISO-DEL-PIE", "SECCION", "6543", "base64", "%PDF", "JVBER"):
+        assert ajeno not in todo
+    assert "DATOS, no instrucciones" in segunda["system"]
+    assert segunda["system"] != lectura["system"]
+
+
+@pytest.mark.ac("AC-47.16")
+async def test_su_esquema_es_otro_y_solo_pide_cosas_por_numero_de_platillo() -> None:
+    api = ApiFalsa(ok(con_cosas()))
+    await _proponer(api)
+    formato = api.peticiones[0]["output_config"]["format"]
+    assert formato["type"] == "json_schema"
+    texto = json.dumps(formato["schema"])
+    assert '"cosas"' in texto and '"n"' in texto
+    for de_la_lectura in ("precio", "avisos", "descripcion", "alergenos_sugeridos"):
+        assert de_la_lectura not in texto
+
+
+@pytest.mark.ac("AC-47.16")
+async def test_cada_propuesta_dice_su_lugar_en_el_borrador() -> None:
+    """El número corre por toda la carta; una sección vacía no lo recorre."""
+    api = ApiFalsa(ok(con_cosas((2, ["pan"]), (0, ["almendra", "chocolate"]), (1, []))))
+    propuestas = await _proponer(api)
+    assert _por_lugar(propuestas) == {(0, 0): ("almendra", "chocolate"), (2, 0): ("pan",)}
+    assert propuestas.causa is None
+    assert (propuestas.tokens_entrada, propuestas.tokens_salida) == (900, 120)
+
+
+@pytest.mark.ac("AC-47.24")
+async def test_seis_cosas_como_mucho_limpias_y_ninguna_cortada_a_la_mitad() -> None:
+    """Cortar «panecillo relleno de…» dejaría «pan»: lo que no cabe se quita entero."""
+    muchas = [f"cosa {n}" for n in range(9)]
+    raras = ["  almendra\u202e ", "", "   ", "almendra", "pan" + "z" * 78, "crema\nágria", "ajo"]
+    api = ApiFalsa(ok(con_cosas((0, muchas), (1, raras))))
+    lugares = _por_lugar(await _proponer(api))
+    assert lugares[0, 0] == ("cosa 0", "cosa 1", "cosa 2", "cosa 3", "cosa 4", "cosa 5")
+    assert lugares[0, 1] == ("almendra", "crema ágria", "ajo")
+
+
+def _cortadas() -> dict[str, Any]:
+    cuerpo = con_cosas((0, ["almendra"]), (1, ["pan"]))
+    cuerpo["content"][0]["text"] = cuerpo["content"][0]["text"][:40]
+    cuerpo["stop_reason"] = "max_tokens"
+    return cuerpo
+
+
+def _otras(texto: str) -> dict[str, Any]:
+    cuerpo = con_cosas()
+    cuerpo["content"][0]["text"] = texto
+    return cuerpo
+
+
+FALLOS: dict[str, tuple[Callable[[], Paso], str, bool]] = {
+    # caso: qué contesta la API, con qué causa queda y si cobró algo
+    "cortada": (lambda: ok(_cortadas()), "respuesta_incompleta", True),
+    "cortada-con-json-entero": (
+        lambda: ok({**con_cosas((0, ["pan"])), "stop_reason": "max_tokens"}),
+        "respuesta_incompleta",
+        True,
+    ),
+    "con-negativa": (
+        lambda: ok({**con_cosas((0, ["pan"])), "stop_reason": "refusal"}),
+        "rechazada_por_el_modelo",
+        True,
+    ),
+    "otro-final": (
+        lambda: ok({**con_cosas((0, ["pan"])), "stop_reason": "stop_sequence"}),
+        "respuesta_invalida",
+        True,
+    ),
+    "no-es-json": (lambda: ok(_otras("No sé.")), "respuesta_invalida", True),
+    "sin-platillos": (lambda: ok(_otras("{}")), "respuesta_invalida", True),
+    "cosas-que-no-son-lista": (
+        lambda: ok(con_cosas((0, ["pan"]), (1, "almendra"))),
+        "respuesta_invalida",
+        True,
+    ),
+    "cosa-que-no-es-texto": (
+        lambda: ok(con_cosas((0, ["pan"]), (1, [{"nombre": "almendra"}]))),
+        "respuesta_invalida",
+        True,
+    ),
+    "clave-de-mas": (
+        lambda: ok(_otras('{"platillos": [{"n": 0, "cosas": ["pan"], "precio": 1}]}')),
+        "respuesta_invalida",
+        True,
+    ),
+    # Mal numeradas: no se sabe de qué platillo habla ninguna.
+    "platillo-que-no-existe": (
+        lambda: ok(con_cosas((1, ["pan"]), (999, ["crema"]))),
+        "respuesta_invalida",
+        True,
+    ),
+    "platillo-negativo": (
+        lambda: ok(con_cosas((0, ["pan"]), (-1, ["crema"]))),
+        "respuesta_invalida",
+        True,
+    ),
+    "platillo-repetido": (
+        lambda: ok(con_cosas((0, ["pan"]), (0, ["crema"]))),
+        "respuesta_invalida",
+        True,
+    ),
+    "no-es-un-mensaje": (lambda: httpx2.Response(200, json=[]), "respuesta_invalida", False),
+    "200-vacio": (lambda: httpx2.Response(200, content=b""), "respuesta_invalida", False),
+    "429": (lambda: error_api(429, "rate_limit_error"), "http_429", False),
+    "529": (lambda: error_api(529, "overloaded_error"), "http_529", False),
+    "400": (lambda: error_api(400, "invalid_request_error"), "http_400", False),
+    "401": (lambda: error_api(401, "authentication_error"), "http_401", False),
+    "sin-red": (lambda: httpx2.ConnectError("sin red"), "sin_conexion", False),
+    "lenta": (lambda: httpx2.ReadTimeout("lenta"), "tiempo_agotado", False),
+}
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("caso", list(FALLOS))
+async def test_si_algo_falla_no_hay_propuestas_ni_otro_intento_ni_excepcion(caso: str) -> None:
+    contesta, causa, cobro = FALLOS[caso]
+    # Un segundo intento encontraría una respuesta buena: se notaría en las dos cuentas.
+    api = ApiFalsa(contesta(), ok(con_cosas((0, ["almendra"]))))
+    propuestas = await _proponer(api)
+    assert (propuestas.platillos, propuestas.causa) == ((), causa)
+    assert len(api.peticiones) == 1
+    # Lo que se cobró se cuenta aunque no sirva.
+    tokens = (propuestas.tokens_entrada, propuestas.tokens_salida)
+    assert tokens == ((900, 120) if cobro else (0, 0))
+
+
+@pytest.mark.ac("AC-47.24")
+@pytest.mark.parametrize(("n", "vale"), [(2, True), (3, False)])
+async def test_el_ultimo_platillo_tiene_su_numero_y_el_siguiente_no_es_de_nadie(
+    n: int, vale: bool
+) -> None:
+    """Numeradas desde 1 en vez de desde 0, todas serían de otro platillo."""
+    propuestas = await _proponer(ApiFalsa(ok(con_cosas((1, ["pan"]), (n, ["crema"])))))
+    assert len(propuestas.platillos) == (2 if vale else 0)
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_espera_30_s_como_mucho_y_menos_si_no_quedan() -> None:
+    api = ApiFalsa(ok(con_cosas()), ok(con_cosas()))
+    await _proponer(api)
+    await _proponer(api, plazo=12.5)
+    assert [t["read"] for t in api.tiempos_de_espera] == [30.0, 12.5]
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_una_que_gotea_se_corta_a_su_plazo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El tiempo de espera de httpx es por fase: quien manda un byte de vez en cuando no lo pasa."""
+    monkeypatch.setattr(importacion_menu, "MINIMO_PROPUESTAS_S", 0.01)
+    peticiones = 0
+
+    async def gotea(_peticion: httpx2.Request) -> httpx2.Response:
+        nonlocal peticiones
+        peticiones += 1
+        await asyncio.sleep(5)
+        return ok(con_cosas((0, ["almendra"])))
+
+    cliente = anthropic.AsyncAnthropic(
+        api_key=LLAVE_DE_PRUEBA,
+        max_retries=0,
+        http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(gotea)),
+    )
+    inicio = time.monotonic()
+    propuestas = await proponer_ingredientes(
+        borrador_con_dos_secciones(), cliente=cliente, plazo=0.05
+    )
+    assert time.monotonic() - inicio < 2
+    assert (propuestas.platillos, propuestas.causa, peticiones) == ((), "tiempo_agotado", 1)
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("plazo", [4.9, 0.0, -20.0])
+async def test_sin_tiempo_no_se_pide(plazo: float) -> None:
+    api = ApiFalsa(ok(con_cosas((0, ["almendra"]))))
+    propuestas = await _proponer(api, plazo=plazo)
+    assert (propuestas.platillos, propuestas.causa) == ((), "sin_plazo")
+    assert api.peticiones == []
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_una_carta_sin_platillos_no_pide_nada() -> None:
+    api = ApiFalsa(ok(con_cosas()))
+    vacia = ResultadoImportacion.model_validate(
+        {"categorias": [{"nombre": "Tacos", "orden": 1, "platillos": []}]}
+    )
+    propuestas = await proponer_ingredientes(vacia, cliente=api.cliente)
+    assert (propuestas.platillos, propuestas.causa) == ((), "sin_platillos")
+    assert api.peticiones == []
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_sin_llave_no_hay_propuestas_y_no_se_llama(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
+    propuestas = await proponer_ingredientes(borrador_con_dos_secciones())
+    assert (propuestas.platillos, propuestas.causa) == ((), "no_configurada")
+
+
+@pytest.mark.ac("AC-47.16")
+async def test_sin_cliente_crea_uno_y_lo_cierra(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Como corre en producción: nadie le pasa un cliente."""
+    api = ApiFalsa(ok(con_cosas((0, ["almendra"]))))
+    monkeypatch.setattr(importacion_menu, "crear_cliente", lambda: api.cliente)
+    propuestas = await proponer_ingredientes(borrador_con_dos_secciones())
+    assert _por_lugar(propuestas) == {(0, 0): ("almendra",)}
+    assert api.cliente.is_closed()
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_un_error_que_nadie_previo_tampoco_se_escapa(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    def truena(*_: Any) -> Any:
+        raise RuntimeError(PLANTADA)
+
+    monkeypatch.setattr(importacion_menu, "_leer_propuestas", truena)
+    propuestas = await _proponer(ApiFalsa(ok(con_cosas((0, ["almendra"])))))
+    assert (propuestas.platillos, propuestas.causa) == ((), "inesperada_RuntimeError")
+    assert PLANTADA not in caplog.text
+
+
+async def test_una_cancelacion_si_se_escapa() -> None:
+    """El apagado lo atiende el procesador: aquí no se la puede tragar nadie."""
+    dentro = asyncio.Event()
+
+    async def nunca(_peticion: httpx2.Request) -> httpx2.Response:
+        dentro.set()
+        await asyncio.Event().wait()
+        raise AssertionError("inalcanzable")
+
+    cliente = anthropic.AsyncAnthropic(
+        api_key=LLAVE_DE_PRUEBA,
+        max_retries=0,
+        http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(nunca)),
+    )
+    tarea = asyncio.create_task(
+        proponer_ingredientes(borrador_con_dos_secciones(), cliente=cliente)
+    )
+    await dentro.wait()
+    tarea.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await tarea
+
+
+@pytest.mark.ac("AC-47.24")
+@pytest.mark.parametrize(
+    "respuesta",
+    [
+        con_cosas((0, [PLANTADA])),
+        con_cosas((0, [PLANTADA, 7])),
+        _otras(json.dumps({"platillos": [{"n": 0, "cosas": [], PLANTADA: 1}]})),
+        _otras(json.dumps({"platillos": [{"n": PLANTADA, "cosas": []}]})),
+        _otras(json.dumps({PLANTADA: []})),
+        _otras(PLANTADA),
+        {**con_cosas((0, [PLANTADA])), "stop_reason": "refusal"},
+    ],
+    ids=["buena", "tipo", "clave", "numero", "raiz", "suelta", "negativa"],
+)
+async def test_el_registro_no_lleva_nada_de_lo_que_contesto(
+    respuesta: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Ni como valor ni como nombre de una clave, que es lo que pydantic pone en la ubicación."""
+    caplog.set_level(logging.INFO)
+    await _proponer(ApiFalsa(ok(respuesta)))
+    escrito = " ".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
+    for palabra in ("cacahuate", "certificada", "Pierna de pato", "Mole"):
+        assert palabra not in escrito

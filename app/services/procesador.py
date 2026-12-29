@@ -30,8 +30,18 @@ del plazo), la escritura tardía no pisa la suya. `listo` con el borrador, model
 páginas, o `fallido` con un `error_mensaje` legible para el operador (AC-25.4) y la causa en
 el log. El procesador **nunca** escribe `confirmado` (INV-9): eso sólo lo hace `confirmar`.
 
+**Las propuestas nunca cuestan el borrador** (`_entregar`, T-4.85, Spec 009). Con la carta ya leída se pide
+aparte qué más suele llevar cada platillo, dentro de lo que quede de los 170 s de la lectura:
+
+1. Antes de pedirlas, el borrador **se guarda** con la fila todavía en `procesando`: si el proceso muere ahí,
+   quien la recupere entrega lo leído y no paga otra lectura (`tomar`). Si la fila ya no es de esta corrida
+   (la purga la apartó, se dio de baja el restaurante), no se piden.
+2. Se piden **sin conexión de la base** y fuera del plazo de la corrida, que al pasarse la da por fallida.
+3. Se termina con ellas. Si algo falla en 1, 2 o 3, se termina sin ellas; el panel no recibe ningún aviso.
+4. Un apagado a la mitad también entrega el borrador, `listo` y sin propuestas; nunca lo devuelve a la cola.
+
 **Apagado y vigilancia** (revisión A4): `detener()` marca el apagado y cancela; si la tarea se
-cancela a media corrida, la importación vuelve a `pendiente` (y la corrida no cuenta) con una
+cancela mientras **lee**, la importación vuelve a `pendiente` (y la corrida no cuenta) con una
 escritura corta y protegida; si ni eso alcanza, la recupera otro procesador pasado el plazo.
 Si la tarea muere sin apagado, `iniciar` la relanza a los 5 s con un `log.error`; un
 `CancelledError` espurio dentro del ciclo se registra y el bucle sigue. `estado()` da a
@@ -48,7 +58,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -61,11 +71,15 @@ from app.db.models import EstadoImportacion, ImportacionMenu, Restaurante
 from app.services import assets
 from app.services.assets import Almacen, ErrorAlmacen
 from app.services.importacion_menu import (
+    PLAZO_PROPUESTAS_S,
+    PLAZO_TOTAL_S,
     ArchivoNoValido,
     ErrorExtraccion,
     Extraccion,
+    Propuestas,
     TipoArchivoNoPermitido,
     extraer_menu_detallado,
+    proponer_ingredientes,
 )
 from app.services.importaciones import MAX_BYTES, MAX_CORRIDAS
 
@@ -95,7 +109,10 @@ MENSAJE_ATASCADA = (
 MENSAJE_SIN_ARCHIVO = "No pudimos abrir el archivo que subiste. Inténtalo de nuevo en un momento."
 MENSAJE_ERROR = "Algo salió mal al leer tu carta. Intenta de nuevo o captura el menú a mano."
 
+SIN_PROPUESTAS = Propuestas()
+
 Extraer = Callable[..., Awaitable[Extraccion]]
+Proponer = Callable[..., Awaitable[Propuestas]]
 Reloj = Callable[[], datetime]
 
 
@@ -114,9 +131,18 @@ class Tomada:
     intentos: int
 
 
+@dataclass(frozen=True)
+class Leida:
+    """La carta ya leída y a qué hora del `cronometro` se empezó a leer."""
+
+    extraccion: Extraccion
+    desde: float
+
+
 class Procesador:
     """Vacía la cola de importaciones. `fabrica` da sesiones de la base (una por paso);
-    `almacen` lee el archivo; `cliente`, `extraer` y `reloj` se inyectan en las pruebas."""
+    `almacen` lee el archivo; `cliente`, `extraer`, `proponer` y los relojes se inyectan en las
+    pruebas."""
 
     def __init__(
         self,
@@ -125,13 +151,17 @@ class Procesador:
         *,
         cliente: anthropic.AsyncAnthropic | None = None,
         extraer: Extraer = extraer_menu_detallado,
+        proponer: Proponer = proponer_ingredientes,
         reloj: Reloj = _ahora,
+        cronometro: Callable[[], float] = time.monotonic,
     ) -> None:
         self.fabrica = fabrica
         self._almacen = almacen
         self.cliente = cliente
         self.extraer = extraer
+        self.proponer = proponer
         self.reloj = reloj
+        self.cronometro = cronometro
         self._aviso = asyncio.Event()
         self._apagando = False
         self._tarea: asyncio.Task[None] | None = None
@@ -226,14 +256,9 @@ class Procesador:
             return False
         self._corrida_desde = time.monotonic()
         try:
-            async with asyncio.timeout(PLAZO_CORRIDA_SEGUNDOS):
-                await self._procesar(tomada)
-        except asyncio.CancelledError:
-            await asyncio.shield(self._devolver(tomada))
-            raise
-        except TimeoutError:
-            log.error("procesador: %s pasó el plazo de la corrida", tomada.id)
-            await self._terminar(tomada, fallido=MENSAJE_ERROR)
+            leida = await self._leer_en_su_plazo(tomada)
+            if leida is not None:
+                await self._entregar(tomada, leida)
         finally:
             self._corrida_desde = None
         return True
@@ -276,6 +301,14 @@ class Procesador:
             if fila is None:
                 await sesion.rollback()
                 return None
+            if fila.estado is EstadoImportacion.procesando and fila.resultado is not None:
+                # Ya estaba leída: su proceso murió pidiendo las propuestas. Se entrega sin ellas y sin
+                # pagar otra lectura, aunque fuera su última corrida.
+                log.warning("procesador: %s se entrega como se leyó, sin propuestas", fila.id)
+                fila.estado = EstadoImportacion.listo
+                fila.finalizado_en = ahora
+                await sesion.commit()
+                return await self.tomar()
             if fila.intentos >= MAX_CORRIDAS:
                 # Se tomó ya todas las veces que cabe y su proceso volvió a morir.
                 log.error("procesador: %s agotó sus corridas atascada", fila.id)
@@ -294,32 +327,46 @@ class Procesador:
         log.info("procesador: toma %s (corrida %d)", tomada.id, tomada.intentos)
         return tomada
 
-    async def _procesar(self, tomada: Tomada) -> None:
+    async def _leer_en_su_plazo(self, tomada: Tomada) -> Leida | None:
+        """La carta leída, o `None` si no se pudo: su fila ya lo dice."""
+        try:
+            async with asyncio.timeout(PLAZO_CORRIDA_SEGUNDOS):
+                return await self._leer(tomada)
+        except asyncio.CancelledError:
+            await asyncio.shield(self._devolver(tomada))
+            raise
+        except TimeoutError:
+            log.error("procesador: %s pasó el plazo de la corrida", tomada.id)
+            await self._terminar(tomada, fallido=MENSAJE_ERROR)
+            return None
+
+    async def _leer(self, tomada: Tomada) -> Leida | None:
         try:
             async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
                 datos = await self.almacen.leer_privado(tomada.clave, MAX_BYTES)
         except (ErrorAlmacen, TimeoutError) as error:
             log.error("procesador: sin archivo para %s: %s", tomada.id, type(error).__name__)
             await self._terminar(tomada, fallido=MENSAJE_SIN_ARCHIVO, cuenta=False)
-            return
+            return None
+        desde = self.cronometro()
         try:
             extraccion = await self.extraer(datos, tomada.tipo, cliente=self.cliente)
         except ErrorExtraccion as error:
             log.warning("procesador: %s falló (causa=%s)", tomada.id, error.causa)
             cuenta = error.causa not in CAUSAS_QUE_NO_CUENTAN
             await self._terminar(tomada, fallido=error.mensaje, cuenta=cuenta)
-            return
+            return None
         except (ArchivoNoValido, TipoArchivoNoPermitido) as error:
             # La subida ya lo validó; si aun así llega aquí, el mensaje es para el operador.
             log.warning("procesador: %s archivo rechazado (%s)", tomada.id, type(error).__name__)
             await self._terminar(tomada, fallido=str(error))
-            return
+            return None
         except Exception:
             log.exception("procesador: error inesperado con %s", tomada.id)
             await self._terminar(tomada, fallido=MENSAJE_ERROR)
-            return
+            return None
         log.info(
-            "procesador: %s listo (modelo=%s tokens_entrada=%d tokens_salida=%d "
+            "procesador: %s leída (modelo=%s tokens_entrada=%d tokens_salida=%d "
             "intentos_api=%d paginas=%d)",
             tomada.id,
             extraccion.modelo,
@@ -328,13 +375,68 @@ class Procesador:
             extraccion.intentos,
             extraccion.paginas,
         )
-        await self._terminar(tomada, extraccion=extraccion)
+        return Leida(extraccion, desde)
+
+    async def _entregar(self, tomada: Tomada, leida: Leida) -> None:
+        """La lleva a `listo`, con lo que el modelo suponga de cada platillo si se puede. Desde aquí nada
+        la vuelve `fallido` ni la regresa a la cola: leerla otra vez se paga."""
+        try:
+            await self._entregar_con_propuestas(tomada, leida)
+        except asyncio.CancelledError:
+            await asyncio.shield(self._entregar_al_apagar(tomada, leida.extraccion))
+            raise
+
+    async def _entregar_con_propuestas(self, tomada: Tomada, leida: Leida) -> None:
+        extraccion = leida.extraccion
+        propuestas = SIN_PROPUESTAS
+        try:
+            if not await self._escribir_si_es_mia(tomada, _lo_leido(extraccion)):
+                return
+            propuestas = await self._proponer(tomada, leida)
+            await self._terminar(tomada, extraccion=extraccion, propuestas=propuestas)
+        except Exception as error:
+            # Sólo la clase: el mensaje puede citar lo que contestó el modelo.
+            log.warning(
+                "procesador: %s se entrega sin propuestas (%s)", tomada.id, type(error).__name__
+            )
+            sin_ellas = replace(propuestas, platillos=())
+            await self._terminar(tomada, extraccion=extraccion, propuestas=sin_ellas)
+
+    async def _proponer(self, tomada: Tomada, leida: Leida) -> Propuestas:
+        empezo = self.cronometro()
+        propuestas = await self.proponer(
+            leida.extraccion.resultado,
+            cliente=self.cliente,
+            plazo=min(PLAZO_PROPUESTAS_S, PLAZO_TOTAL_S - (empezo - leida.desde)),
+        )
+        log.info(
+            "procesador: %s propuestas=%d en %d platillos (causa=%s tokens_entrada=%d "
+            "tokens_salida=%d segundos=%.1f)",
+            tomada.id,
+            sum(len(p.cosas) for p in propuestas.platillos),
+            len(propuestas.platillos),
+            propuestas.causa,
+            propuestas.tokens_entrada,
+            propuestas.tokens_salida,
+            self.cronometro() - empezo,
+        )
+        return propuestas
+
+    async def _entregar_al_apagar(self, tomada: Tomada, extraccion: Extraccion) -> None:
+        """Apagado con la carta ya leída. Si no alcanza, la entrega quien la recupere (`tomar`)."""
+        try:
+            async with asyncio.timeout(PLAZO_DEVOLVER_SEGUNDOS):
+                await self._terminar(tomada, extraccion=extraccion)
+            log.info("procesador: %s se entrega sin propuestas (apagado)", tomada.id)
+        except Exception as error:
+            log.warning("procesador: no se pudo entregar %s: %s", tomada.id, type(error).__name__)
 
     async def _terminar(
         self,
         tomada: Tomada,
         *,
         extraccion: Extraccion | None = None,
+        propuestas: Propuestas = SIN_PROPUESTAS,
         fallido: str | None = None,
         cuenta: bool = True,
     ) -> bool:
@@ -344,13 +446,11 @@ class Procesador:
         if not cuenta:
             valores["intentos"] = tomada.intentos - 1
         if extraccion is not None:
-            valores |= {
+            valores |= _lo_leido(extraccion) | {
                 "estado": EstadoImportacion.listo,
-                "resultado": extraccion.resultado.model_dump(mode="json"),
-                "modelo": extraccion.modelo[:60],
-                "tokens_entrada": extraccion.tokens_entrada,
-                "tokens_salida": extraccion.tokens_salida,
-                "paginas": extraccion.paginas,
+                "tokens_entrada": extraccion.tokens_entrada + propuestas.tokens_entrada,
+                "tokens_salida": extraccion.tokens_salida + propuestas.tokens_salida,
+                "propuestas": _para_guardar(tomada, propuestas),
                 "error_mensaje": None,
             }
         else:
@@ -390,6 +490,27 @@ class Procesador:
         if not escrita:
             log.warning("procesador: %s ya no es de esta corrida; no se escribe", tomada.id)
         return escrita
+
+
+def _lo_leido(extraccion: Extraccion) -> dict[str, Any]:
+    return {
+        "resultado": extraccion.resultado.model_dump(mode="json"),
+        "modelo": extraccion.modelo[:60],
+        "tokens_entrada": extraccion.tokens_entrada,
+        "tokens_salida": extraccion.tokens_salida,
+        "paginas": extraccion.paginas,
+    }
+
+
+def _para_guardar(tomada: Tomada, propuestas: Propuestas) -> dict[str, Any] | None:
+    """`importacion_menu.propuestas`: de qué lectura son y cada una de qué platillo (03 §2.2). La lee
+    `app.schemas.importacion.propuestas_de_la_lectura`."""
+    if not propuestas.platillos:
+        return None
+    return {
+        "iniciado_en": tomada.iniciado_en.isoformat(),
+        "platillos": [p.model_dump(mode="json") for p in propuestas.platillos],
+    }
 
 
 # ---------------------------------------------------------------------------

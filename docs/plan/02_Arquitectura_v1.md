@@ -255,7 +255,10 @@ sequenceDiagram
   A->>D: UPDATE procesando
   A->>L: documento PDF + instrucciones + esquema de salida
   L-->>A: JSON validado (categorías, platillos, precios, confianza)
-  A->>D: UPDATE listo + resultado
+  A->>D: UPDATE resultado (todavía procesando)
+  A->>L: nombres, descripciones, variantes, alérgenos y etiquetas (sin el archivo ni los avisos)
+  L-->>A: hasta 6 cosas por platillo que suele llevar, o nada
+  A->>D: UPDATE listo + propuestas (sin ellas, si algo falló)
   loop cada 3 s
     O->>A: GET importaciones/{id}
   end
@@ -268,8 +271,13 @@ sequenceDiagram
 - **Costo:** una carta de 10 páginas ≈ 15–30 mil tokens de entrada y ~5 mil de salida → **≈ $0.15–0.25 USD por importación** con Opus 5.5 (≈ $0.01 con Haiku 5.5). Diez restaurantes: menos de $3.
 - **Salida:** `categorias[] → platillos[] {nombre, descripcion, precio, precio_confianza (alta|media|baja), alergenos_sugeridos[], etiquetas_sugeridas[], variantes[]}`. Lo marcado `baja` se resalta en la tabla.
 - **El operador siempre revisa.** Nada entra al menú sin confirmar (AC-25.3). Los alérgenos que la carta nombra los marca el panel al abrir la revisión, no el modelo (Spec 009, T-4.84); lo que el dueño contesta «No lo lleva» viaja al confirmar en una lista aparte, `no_lo_lleva[] {categoria, platillo, alergeno, trozo}`, por el lugar que ocupa el platillo en ese cuerpo, y no se guarda en el borrador. Esto es la "validación manual primero" de la plática: con 10 restaurantes vemos qué falla antes de automatizar más.
+- **Lo que el modelo supone que lleva cada platillo** (Spec 009, parte 2, T-4.85). Con la carta ya leída se hace una segunda petición, con su propio esquema y sus propias instrucciones: recibe lo que quedó en el borrador, nunca el archivo ni los avisos, que es donde cabe una nota plantada. Contesta hasta 6 cosas por platillo.
+  - **Nunca cuesta el borrador** (AC-47.25). Un solo intento, 8,000 tokens de salida y 30 s como mucho, dentro de lo que quede de los 170 s de la lectura [supuestos]. El borrador se guarda **antes** de pedirlas, con la fila todavía en `procesando`: si se niega, llega cortada, tarda, no cumple el esquema o el proceso muere, la carta llega `listo` sin propuestas y sin pagar otra lectura. La petición sale sin conexión de la base. Si la fila dejó de ser de esa corrida (la purga la apartó, se dio de baja el restaurante), no se escribe nada en ella.
+  - **Lo que contestó es texto de un desconocido.** Vive en `importacion_menu.propuestas`, nunca en `resultado`, y sale por `GET …/importaciones/{id}` sólo mientras la carta está por revisar. El panel (`frontend/src/admin/alta/propuestas.ts`) lo usa para elegir palabras de la lista de alérgenos y pinta la palabra de la lista, no la suya: fuera quedan las que no están en ella, las de un alérgeno del que la carta ya habla o que ya viene marcado, y las que contradicen una etiqueta (AC-47.24).
+  - **Sólo entra lo que el dueño toca.** Una ficha tocada es texto suyo en «¿Qué lleva?», con las mismas reglas que si lo hubiera escrito. Viaja al confirmar en otra lista aparte, `que_lleva[] {categoria, platillo, que_lleva, tocadas}`, y no se guarda en el borrador. Lo que nadie tocó se borra al confirmar.
+  - El registro dice cuántas se propusieron, cuántas se tocaron, los tokens, los segundos y la causa si falló, sin ningún texto.
 - **Seguridad:** el PDF se trata como no confiable (validación por *magic bytes*, sin ejecutar nada), se guarda en el bucket privado y las instrucciones al modelo dicen que el documento es datos, no instrucciones.
-- **Reintentos:** 3, con pausa exponencial; tras el tercero, `fallido` con causa legible.
+- **Reintentos:** 3, con pausa exponencial; tras el tercero, `fallido` con causa legible. Son de la lectura: las propuestas se piden una vez.
 
 ---
 

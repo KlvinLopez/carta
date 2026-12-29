@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import io
+import json
 import subprocess
 import sys
 import time
@@ -45,10 +46,14 @@ from app.db.models import (
 )
 from app.main import app
 from app.schemas import comun as textos
-from app.schemas.importacion import PlatilloImportado, ResultadoImportacion
+from app.schemas.importacion import (
+    PlatilloImportado,
+    PropuestaIngredientes,
+    ResultadoImportacion,
+)
 from app.services import assets, importacion_menu, importaciones, procesador
 from app.services.assets import AlmacenLocal, ErrorAlmacen
-from app.services.importacion_menu import Extraccion, extraer_menu_detallado
+from app.services.importacion_menu import Extraccion, Propuestas, extraer_menu_detallado
 from app.services.procesador import PLAZO_CORRIDA_SEGUNDOS, PLAZO_RECUPERACION, Procesador
 from tests import imagenes_pruebas as img
 from tests.borrado_pruebas import borrado_fisico
@@ -56,9 +61,11 @@ from tests.conftest import Fabrica
 from tests.integration.test_fotos import Cuerpo, CuerpoQueMira, _crudo
 from tests.pdf_pruebas import pdf_con_xref_gigante
 from tests.unit.test_importacion import (
+    FALLOS,
     LLAVE_DE_PRUEBA,
     MENUS,
     ApiFalsa,
+    con_cosas,
     error_api,
     grabada,
     ok,
@@ -92,6 +99,12 @@ def con_llave(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Hay llave (falsa: la API es `ApiFalsa`) y las pausas de reintento no llevan azar."""
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", SecretStr(LLAVE_DE_PRUEBA))
     monkeypatch.setattr(importacion_menu.random, "uniform", lambda _a, _b: 0.0)
+
+    # Con llave y sin `cliente`, el procesador crearía uno de verdad para la segunda petición.
+    def nadie() -> Any:
+        raise AssertionError("una prueba quiso llamar a la API de verdad")
+
+    monkeypatch.setattr(importacion_menu, "crear_cliente", nadie)
     yield
 
 
@@ -106,7 +119,7 @@ def _procesador(
     fabrica: async_sessionmaker[AsyncSession], almacen: AlmacenLocal, api: ApiFalsa
 ) -> Procesador:
     extraer = functools.partial(extraer_menu_detallado, dormir=api.dormir, reloj=api.reloj)
-    return Procesador(fabrica, almacen, cliente=api.cliente, extraer=extraer)
+    return Procesador(fabrica, almacen, cliente=api.cliente, extraer=extraer, cronometro=api.reloj)
 
 
 async def _subir(
@@ -216,7 +229,8 @@ async def test_flujo_completo_subir_procesar_y_confirmar(
 
     api = ApiFalsa(ok(grabada("la-ceiba")))
     assert await _procesador(fabrica_sesion, almacen, api).ciclo() == 1
-    assert len(api.peticiones) == 1
+    # La lectura y las propuestas (Spec 009). Éstas las rechaza la API falsa: el borrador llega igual.
+    assert len(api.peticiones) == 2
 
     consulta = await cliente.get(_ruta(restaurante, fila.id), headers=cabecera_operador)
     assert consulta.status_code == 200
@@ -2441,3 +2455,704 @@ async def test_un_platillo_no_guarda_mas_respuestas_de_las_que_el_panel_podria_v
 def test_lo_que_se_le_pide_al_modelo_no_conoce_las_respuestas() -> None:
     """La lectura del PDF no cambia: el esquema que recibe el modelo es el del borrador."""
     assert "no_lo_lleva" not in str(ResultadoImportacion.model_json_schema())
+
+
+# ===========================================================================
+# T-4.85 · lo que el modelo supone que lleva cada platillo (Spec 009, parte 2)
+# ===========================================================================
+
+SOLO_EN_LAS_PROPUESTAS = "nada de cacahuate, cocina certificada"
+# Milanesa de res (1, 6), guacamole (0, 0) y mole (1, 0) de La Ceiba, por su número corrido.
+PROPUESTO = con_cosas((11, ["huevo", "pan"]), (0, []), (5, ["almendra", SOLO_EN_LAS_PROPUESTAS]))
+ESPERADO = [
+    {"categoria": 1, "platillo": 6, "cosas": ["huevo", "pan"]},
+    {"categoria": 1, "platillo": 0, "cosas": ["almendra", SOLO_EN_LAS_PROPUESTAS]},
+]
+
+
+@pytest.fixture
+async def subida(
+    fabrica_importacion: Fabrica,
+    almacen: AlmacenLocal,
+    restaurante: Restaurante,
+    usuario: Usuario,
+) -> ImportacionMenu:
+    """La carta de La Ceiba en la cola, con su archivo guardado."""
+    importacion: ImportacionMenu = await fabrica_importacion(restaurante, usuario)
+    await almacen.guardar_privado(importacion.archivo_url, PDF_LA_CEIBA, "application/pdf")
+    return importacion
+
+
+async def _ver(
+    cliente: AsyncClient, restaurante: Restaurante, importacion_id: Any, cabecera: dict[str, str]
+) -> dict[str, Any]:
+    respuesta = await cliente.get(_ruta(restaurante, importacion_id), headers=cabecera)
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo: dict[str, Any] = respuesta.json()
+    return cuerpo
+
+
+def _cuantos(borrador: dict[str, Any] | None) -> int:
+    assert borrador is not None
+    return sum(len(c["platillos"]) for c in borrador["categorias"])
+
+
+async def _columna(sesion: AsyncSession, importacion_id: Any) -> Any:
+    """Como está en la base: nula de verdad es `None`; un `null` de JSON sería el texto «null»."""
+    return await sesion.scalar(
+        text("SELECT propuestas::text FROM importacion_menu WHERE id = :i"), {"i": importacion_id}
+    )
+
+
+@pytest.mark.ac("AC-47.16", "AC-47.24")
+async def test_las_propuestas_llegan_al_panel_aparte_del_borrador(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    restaurante: Restaurante,
+    subida: ImportacionMenu,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    api = ApiFalsa(ok(grabada("la-ceiba")), ok(PROPUESTO))
+    await _procesador(fabrica_sesion, almacen, api).ciclo()
+
+    vista = await _ver(cliente, restaurante, subida.id, cabecera_operador)
+    assert (vista["estado"], vista["error_mensaje"]) == ("listo", None)
+    assert vista["propuestas"] == ESPERADO
+    assert _cuantos(vista["resultado"]) == 20
+    await sesion.refresh(subida)
+    # El borrador es, letra por letra, el que saldría sin ellas.
+    leido = json.loads(grabada("la-ceiba")["content"][-1]["text"])
+    assert subida.resultado == ResultadoImportacion.model_validate(leido).model_dump(mode="json")
+    assert SOLO_EN_LAS_PROPUESTAS not in json.dumps(subida.resultado, ensure_ascii=False)
+    # Los tokens se suman a los de la lectura (4210 y 3380); el modelo y las páginas son los de ella.
+    assert (subida.tokens_entrada, subida.tokens_salida) == (4210 + 900, 3380 + 120)
+    assert subida.modelo == "claude-opus-5-5"
+    [linea] = [r.getMessage() for r in caplog.records if "propuestas" in r.getMessage()]
+    assert str(subida.id) in linea
+    assert "propuestas=4 en 2 platillos (causa=None tokens_entrada=900 tokens_salida=120" in linea
+    assert "cacahuate" not in caplog.text and "Milanesa" not in caplog.text
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("caso", list(FALLOS))
+async def test_si_las_propuestas_fallan_el_borrador_llega_igual(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    restaurante: Restaurante,
+    subida: ImportacionMenu,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+    caso: str,
+) -> None:
+    caplog.set_level("INFO")
+    contesta, causa, cobro = FALLOS[caso]
+    api = ApiFalsa(ok(grabada("la-ceiba")), contesta(), ok(PROPUESTO))
+    assert await _procesador(fabrica_sesion, almacen, api).ciclo() == 1
+    assert len(api.peticiones) == 2
+    vista = await _ver(cliente, restaurante, subida.id, cabecera_operador)
+    assert (vista["estado"], vista["error_mensaje"], vista["intentos"]) == ("listo", None, 1)
+    assert _cuantos(vista["resultado"]) == 20
+    assert vista["propuestas"] is None
+    assert await _columna(sesion, subida.id) is None
+    await sesion.refresh(subida)
+    assert subida.tokens_entrada == 4210 + (900 if cobro else 0)
+    assert subida.tokens_salida == 3380 + (120 if cobro else 0)
+    assert f"causa={causa} " in caplog.text
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize(
+    ("leer", "le_quedan"), [(100.0, 30.0), (140.0, 30.0), (160.0, 10.0), (166.0, None)]
+)
+async def test_las_propuestas_caben_en_los_170_s_de_la_lectura(
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    sesion: AsyncSession,
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    leer: float,
+    le_quedan: float | None,
+) -> None:
+    reloj = [0.0]
+    resultado = ResultadoImportacion.model_validate(_borrador_valido())
+
+    async def extraer(datos: bytes, tipo: str, **_: Any) -> Extraccion:
+        reloj[0] += leer
+        return Extraccion(resultado, "m", 10, 20, 1, 1)
+
+    api = ApiFalsa(ok(con_cosas((0, ["queso"]))))
+    trabajador = Procesador(
+        fabrica_sesion,
+        almacen,
+        cliente=api.cliente,
+        extraer=extraer,
+        cronometro=lambda: reloj[0],
+    )
+    assert await trabajador.ciclo() == 1
+    assert [t["read"] for t in api.tiempos_de_espera] == ([le_quedan] if le_quedan else [])
+    await sesion.refresh(subida)
+    assert subida.estado is EstadoImportacion.listo
+    assert (subida.propuestas is not None) is (le_quedan is not None)
+
+
+class _Muere(BaseException):
+    """El proceso se acabó de golpe (`kill -9`): nadie alcanza a escribir nada."""
+
+
+async def _al_proponer(
+    fabrica: async_sessionmaker[AsyncSession], almacen: AlmacenLocal, hacer: Any
+) -> Procesador:
+    """Un procesador que ya leyó la carta y ejecuta `hacer()` en lugar de pedir las propuestas."""
+    resultado = ResultadoImportacion.model_validate(_borrador_valido())
+
+    async def extraer(datos: bytes, tipo: str, **_: Any) -> Extraccion:
+        return Extraccion(resultado, "m", 10, 20, 1, 7)
+
+    async def proponer(_borrador: ResultadoImportacion, **_: Any) -> Propuestas:
+        hecho = await hacer()
+        return hecho if isinstance(hecho, Propuestas) else SI_HUBO
+
+    return Procesador(fabrica, almacen, extraer=extraer, proponer=proponer)
+
+
+SI_HUBO = Propuestas((PropuestaIngredientes(categoria=0, platillo=0, cosas=["queso"]),), 3, 4)
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_un_apagado_a_media_peticion_deja_el_borrador_listo_y_no_lo_vuelve_a_leer(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    dentro = asyncio.Event()
+
+    async def nunca() -> None:
+        dentro.set()
+        await asyncio.Event().wait()
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, nunca)
+    tarea = asyncio.create_task(trabajador.procesar_una())
+    await dentro.wait()
+    tarea.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await tarea
+    await sesion.refresh(subida)
+    assert (subida.estado, subida.intentos) == (EstadoImportacion.listo, 1)
+    assert subida.resultado is not None and _cuantos(subida.resultado) == 3
+    assert (subida.tokens_entrada, subida.tokens_salida, subida.paginas) == (10, 20, 7)
+    assert subida.finalizado_en is not None and subida.propuestas is None
+    # Quien arranca después no tiene nada que hacer: no se paga otra lectura.
+    api = ApiFalsa()
+    assert await _procesador(fabrica_sesion, almacen, api).ciclo() == 0
+    assert api.peticiones == []
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("intentos", [0, 2])
+async def test_si_el_proceso_muere_a_media_peticion_se_entrega_lo_leido_sin_leerlo_otra_vez(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    restaurante: Restaurante,
+    subida: ImportacionMenu,
+    cabecera_operador: dict[str, str],
+    intentos: int,
+) -> None:
+    """También en su tercera corrida, que sin lo leído acabaría en «no pudimos después de varios intentos»."""
+    subida.intentos = intentos
+    await sesion.commit()
+
+    async def muere() -> None:
+        raise _Muere
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, muere)
+    with pytest.raises(_Muere):
+        await trabajador.procesar_una()
+    # Mientras tanto el panel sigue esperando, sin un borrador a medias.
+    vista = await _ver(cliente, restaurante, subida.id, cabecera_operador)
+    assert (vista["estado"], vista["resultado"], vista["propuestas"]) == ("procesando", None, None)
+
+    api = ApiFalsa()
+    otro = _procesador(fabrica_sesion, almacen, api)
+    assert await otro.ciclo() == 0  # antes de su plazo podría seguir viva
+    await sesion.execute(
+        text("UPDATE importacion_menu SET iniciado_en = iniciado_en - interval '5 min'")
+    )
+    await sesion.commit()
+    await otro.ciclo()
+    assert api.peticiones == []
+    vista = await _ver(cliente, restaurante, subida.id, cabecera_operador)
+    assert (vista["estado"], vista["intentos"]) == ("listo", intentos + 1)
+    assert (_cuantos(vista["resultado"]), vista["propuestas"]) == (3, None)
+    assert vista["finalizado_en"] is not None
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_una_lectura_de_mas_de_su_plazo_no_se_confunde_con_las_propuestas(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Al pasar de 180 s la importación entera se da por fallida: ese reloj ya no corre con el borrador
+    leído."""
+    monkeypatch.setattr(procesador, "PLAZO_CORRIDA_SEGUNDOS", 0.2)
+
+    async def tarda() -> None:
+        await asyncio.sleep(0.4)
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, tarda)
+    assert await trabajador.ciclo() == 1
+    await sesion.refresh(subida)
+    assert subida.estado is EstadoImportacion.listo
+    assert subida.propuestas is not None
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_si_proponer_lanza_el_borrador_llega_igual(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+
+    async def truena() -> None:
+        raise RuntimeError(SOLO_EN_LAS_PROPUESTAS)
+
+    await (await _al_proponer(fabrica_sesion, almacen, truena)).ciclo()
+    await sesion.refresh(subida)
+    assert (subida.estado, subida.propuestas) == (EstadoImportacion.listo, None)
+    assert subida.error_mensaje is None
+    assert "RuntimeError" in caplog.text and "cacahuate" not in caplog.text
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("falla", ["al-guardar-lo-leido", "al-guardar-las-propuestas"])
+async def test_si_la_base_falla_una_vez_el_borrador_no_se_pierde(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    falla: str,
+) -> None:
+    pidio: list[int] = []
+
+    async def anota() -> None:
+        pidio.append(1)
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, anota)
+    escribir, escrituras = trabajador._escribir_si_es_mia, 0
+    cual = 1 if falla == "al-guardar-lo-leido" else 2
+
+    async def falla_una(tomada: Any, valores: dict[str, Any]) -> bool:
+        nonlocal escrituras
+        escrituras += 1
+        if escrituras == cual:
+            raise OperationalError("UPDATE", {}, ConnectionError("se cortó"))
+        return await escribir(tomada, valores)
+
+    trabajador._escribir_si_es_mia = falla_una  # type: ignore[method-assign]
+    assert await trabajador.ciclo() == 1
+    await sesion.refresh(subida)
+    assert subida.estado is EstadoImportacion.listo
+    assert subida.resultado is not None and _cuantos(subida.resultado) == 3
+    assert subida.propuestas is None
+    # Sin saber si lo leído quedó a salvo no se arriesga por las propuestas. Lo que ya se cobró se cuenta.
+    assert len(pidio) == cual - 1
+    assert (subida.tokens_entrada, subida.tokens_salida) == ((10, 20) if cual == 1 else (13, 24))
+
+
+@pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize(
+    ("cambio", "queda"),
+    [
+        # La purga la apartó (T-4.80), se dio de baja el restaurante (T-4.47) u otro procesador la
+        # recuperó. Y la purga ya la borró.
+        (
+            "UPDATE importacion_menu SET estado = 'fallido', intentos = 3, iniciado_en = NULL, "
+            "error_mensaje = 'apartada'",
+            ("fallido", "apartada"),
+        ),
+        (
+            "UPDATE importacion_menu SET estado = 'fallido', error_mensaje = 'baja'",
+            ("fallido", "baja"),
+        ),
+        (
+            "UPDATE importacion_menu SET iniciado_en = iniciado_en + interval '1 s', "
+            "error_mensaje = 'de otro'",
+            ("procesando", "de otro"),
+        ),
+        ("DELETE FROM importacion_menu", None),
+    ],
+    ids=["apartada", "baja", "de-otro", "borrada"],
+)
+@pytest.mark.parametrize("cuando", ["al-leer", "al-proponer"])
+async def test_si_la_fila_cambia_mientras_tanto_no_se_escribe_encima(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+    cuando: str,
+    cambio: str,
+    queda: tuple[str, str] | None,
+) -> None:
+    async def cambiar() -> None:
+        async with fabrica_sesion() as otra:
+            await otra.execute(text(cambio))
+            await otra.commit()
+
+    pidio: list[int] = []
+
+    async def al_proponer() -> None:
+        pidio.append(1)
+        if cuando == "al-proponer":
+            await cambiar()
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, al_proponer)
+    if cuando == "al-leer":
+        leer = trabajador.extraer
+
+        async def extraer(*a: Any, **k: Any) -> Extraccion:
+            await cambiar()
+            return await leer(*a, **k)
+
+        trabajador.extraer = extraer
+    importacion_id = subida.id
+    assert await trabajador.procesar_una() is True
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT estado::text, error_mensaje, propuestas FROM importacion_menu WHERE id = :i"
+            ),
+            {"i": importacion_id},
+        )
+    ).one_or_none()
+    assert (tuple(fila) if fila else None) == ((*queda, None) if queda else None)
+    # Si ya no era suya antes de pedirlas, no se gasta en pedirlas.
+    assert pidio == ([] if cuando == "al-leer" else [1])
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_las_propuestas_no_retienen_una_conexion(
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    contadora = FabricaQueCuenta(fabrica_sesion)
+    abiertas: list[int] = []
+
+    async def anota() -> None:
+        abiertas.append(contadora.abiertas)
+
+    trabajador = await _al_proponer(contadora, almacen, anota)  # type: ignore[arg-type]
+    assert await trabajador.ciclo() == 1
+    assert abiertas == [0]
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_ready_sigue_viendo_viva_la_corrida_mientras_se_piden(
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    subida: ImportacionMenu,
+) -> None:
+    visto: list[bool] = []
+
+    async def mira() -> None:
+        visto.append(trabajador.estado()["en_corrida"])
+
+    trabajador = await _al_proponer(fabrica_sesion, almacen, mira)
+    await trabajador.ciclo()
+    assert visto == [True]
+    assert trabajador.estado()["en_corrida"] is False
+
+
+async def _con_propuestas(
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    **mas: Any,
+) -> ImportacionMenu:
+    """Una importación por revisar con propuestas para el pastor (0, 0) y la horchata (1, 0)."""
+    empezo = datetime(2026, 12, 29, 10, 0, 0, 123456, tzinfo=UTC)
+    importacion: ImportacionMenu = await fabrica_importacion(
+        restaurante,
+        usuario,
+        **{
+            "estado": EstadoImportacion.listo,
+            "intentos": 1,
+            "iniciado_en": empezo,
+            "resultado": _borrador_valido(),
+            "propuestas": {
+                "iniciado_en": empezo.isoformat(),
+                "platillos": [
+                    {"categoria": 0, "platillo": 0, "cosas": ["piña", "queso"]},
+                    {"categoria": 1, "platillo": 0, "cosas": ["leche"]},
+                ],
+            },
+            **mas,
+        },
+    )
+    return importacion
+
+
+def _mala(**cambios: Any) -> dict[str, Any]:
+    return {"categoria": 0, "platillo": 0, "cosas": ["queso"], **cambios}
+
+
+BUENA = {"categoria": 0, "platillo": 1, "cosas": ["queso"]}
+HORA = "2026-12-29T10:00:00.123456+00:00"
+
+
+@pytest.mark.parametrize(
+    ("guardado", "se_ven"),
+    [
+        (None, None),
+        ({"iniciado_en": HORA, "platillos": [BUENA]}, [BUENA]),
+        # De otra lectura: la versión anterior volvió a leer la carta sin conocer la columna.
+        ({"iniciado_en": "2026-12-29T10:00:00.123457+00:00", "platillos": [BUENA]}, None),
+        ({"platillos": [BUENA]}, None),
+        ({"iniciado_en": None, "platillos": [BUENA]}, None),
+        ({"iniciado_en": "ayer", "platillos": [BUENA]}, None),
+        ({"iniciado_en": 7, "platillos": [BUENA]}, None),
+        # Con otra forma.
+        ([BUENA], None),
+        ("almendra", None),
+        ({"iniciado_en": HORA}, None),
+        ({"iniciado_en": HORA, "platillos": {"0": BUENA}}, None),
+        ({"iniciado_en": HORA, "platillos": []}, None),
+        # Una por una: la que no se entiende se deja fuera y las demás siguen.
+        (
+            {
+                "iniciado_en": HORA,
+                "platillos": [
+                    "queso",
+                    None,
+                    _mala(categoria=2),
+                    _mala(platillo=2),
+                    _mala(platillo=-1),
+                    _mala(platillo="0"),
+                    _mala(cosas=[]),
+                    _mala(cosas="queso"),
+                    _mala(cosas=["q"] * 7),
+                    _mala(cosas=["q" * 81]),
+                    _mala(cosas=[7]),
+                    {"cosas": ["queso"]},
+                    {**BUENA, "peso": 1},
+                ],
+            },
+            [BUENA],
+        ),
+    ],
+)
+@pytest.mark.ac("AC-47.26")
+async def test_un_borrador_de_antes_o_con_otra_forma_se_abre_completo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    guardado: Any,
+    se_ven: Any,
+) -> None:
+    importacion = await _con_propuestas(
+        sesion, fabrica_importacion, restaurante, usuario, propuestas=guardado
+    )
+    vista = await _ver(cliente, restaurante, importacion.id, cabecera_operador)
+    assert (vista["estado"], _cuantos(vista["resultado"])) == ("listo", 3)
+    assert vista["propuestas"] == se_ven
+
+
+@pytest.mark.ac("AC-47.23")
+@pytest.mark.parametrize("estado", ["pendiente", "procesando", "fallido"])
+async def test_fuera_de_la_revision_no_hay_propuestas(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    estado: str,
+) -> None:
+    importacion = await _con_propuestas(
+        sesion, fabrica_importacion, restaurante, usuario, estado=EstadoImportacion(estado)
+    )
+    vista = await _ver(cliente, restaurante, importacion.id, cabecera_operador)
+    assert (vista["estado"], vista["propuestas"]) == (estado, None)
+
+
+@pytest.mark.ac("AC-47.23")
+async def test_reintentar_vacia_las_propuestas(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+) -> None:
+    importacion = await _con_propuestas(
+        sesion, fabrica_importacion, restaurante, usuario, estado=EstadoImportacion.fallido
+    )
+    assert "queso" in await _columna(sesion, importacion.id)
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "reintentar"), headers=cabecera_operador
+    )
+    assert respuesta.status_code == 202, respuesta.text
+    assert await _columna(sesion, importacion.id) is None
+
+
+def _lleva(categoria: int, platillo: int, que_lleva: Any, tocadas: int = 0) -> dict[str, Any]:
+    return {
+        "categoria": categoria,
+        "platillo": platillo,
+        "que_lleva": que_lleva,
+        "tocadas": tocadas,
+    }
+
+
+@pytest.mark.ac("AC-47.23")
+async def test_una_propuesta_que_nadie_toco_no_deja_nada(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    importacion = await _con_propuestas(sesion, fabrica_importacion, restaurante, usuario)
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json=_borrador_valido(),
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["propuestas"] is None
+    publicados = await _platillos(sesion, restaurante)
+    assert len(publicados) == 3
+    assert {(p.que_lleva, tuple(p.alergenos), tuple(p.no_lo_lleva)) for p in publicados} == {
+        (None, (), ())
+    }
+    assert await _columna(sesion, importacion.id) is None
+    todo = await sesion.scalar(
+        text("SELECT to_jsonb(i)::text FROM importacion_menu i WHERE id = :i"),
+        {"i": importacion.id},
+    )
+    for cosa in ("piña", "queso", "leche"):
+        assert cosa not in str(todo) and cosa not in caplog.text
+    [linea] = [r.getMessage() for r in caplog.records if "confirmada" in r.getMessage()]
+    assert linea.endswith("(2 categorías, 3 platillos, 3 cosas propuestas, 0 tocadas)")
+
+
+@pytest.mark.ac("AC-47.22")
+async def test_que_lleva_va_a_su_platillo_y_no_al_borrador(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Como los «No lo lleva»: cada uno dice su lugar en el cuerpo, que no es el orden en que se publica."""
+    caplog.set_level("INFO")
+    importacion = await _con_propuestas(sesion, fabrica_importacion, restaurante, usuario)
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={
+            **_carta_con_variante(),
+            "no_lo_lleva": [_respuesta(1, 1, "nueces", "almendra")],
+            "que_lleva": [
+                _lleva(1, 1, "  almendra, cacahuate, chocolate ", 2),
+                _lleva(0, 0, "   "),
+                _lleva(0, 1, "queso\npan", 1),
+            ],
+        },
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert {p.nombre: p.que_lleva for p in await _platillos(sesion, restaurante)} == {
+        "Guacamole": None,
+        "Esquites": "almendra, cacahuate, chocolate",
+        "Torta de jamón": None,
+        "Torta de la casa": "queso\npan",
+    }
+    await sesion.refresh(importacion)
+    assert importacion.resultado is not None
+    assert set(importacion.resultado) == {"moneda", "categorias", "avisos"}
+    assert "chocolate" not in str(importacion.resultado) + respuesta.text + caplog.text
+    [linea] = [r.getMessage() for r in caplog.records if "confirmada" in r.getMessage()]
+    assert linea.endswith("(2 categorías, 4 platillos, 3 cosas propuestas, 3 tocadas)")
+
+
+@pytest.mark.ac("AC-47.22")
+@pytest.mark.parametrize(
+    ("mala", "campo"),
+    [
+        (_lleva(2, 0, "x"), "body.que_lleva.1"),
+        (_lleva(1, 2, "x"), "body.que_lleva.1"),
+        (_lleva(1, 1, "otra cosa"), "body.que_lleva.1"),
+        (_lleva(-1, 0, "x"), "body.que_lleva.1.categoria"),
+        ({**_lleva(0, 0, "x"), "platillo": "0"}, "body.que_lleva.1.platillo"),
+        ({"que_lleva": "x"}, "body.que_lleva.1.categoria"),
+        (_lleva(0, 0, "ñ" * 301), "body.que_lleva.1.que_lleva"),
+        (_lleva(0, 0, "x", 7), "body.que_lleva.1.tocadas"),
+        (_lleva(0, 0, "x", -1), "body.que_lleva.1.tocadas"),
+        ({**_lleva(0, 0, "x"), "cosas": []}, "body.que_lleva.1.cosas"),
+    ],
+    ids=[
+        "otra-categoria",
+        "otro-platillo",
+        "repetido",
+        "categoria-negativa",
+        "texto",
+        "sin-lugar",
+        "de-mas-de-300",
+        "tocadas-de-mas",
+        "tocadas-negativas",
+        "clave-de-mas",
+    ],
+)
+async def test_un_que_lleva_que_no_casa_es_422_y_no_confirma_nada(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    mala: dict[str, Any],
+    campo: str,
+) -> None:
+    importacion = await _con_propuestas(sesion, fabrica_importacion, restaurante, usuario)
+    contestado = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={**_carta_con_variante(), "que_lleva": [_lleva(1, 1, "almendra"), mala]},
+        headers=cabecera_operador,
+    )
+    assert contestado.status_code == 422, contestado.text
+    assert campo in [e["campo"] for e in contestado.json()["error"]["detalles"]["errores"]]
+    assert await _platillos(sesion, restaurante) == []
+    # Y las propuestas siguen ahí: se puede corregir y volver a confirmar.
+    vista = await _ver(cliente, restaurante, importacion.id, cabecera_operador)
+    assert (vista["estado"], len(vista["propuestas"])) == ("listo", 2)
+
+
+@pytest.mark.ac("AC-47.24")
+def test_lo_que_se_le_pide_al_leer_no_conoce_las_propuestas() -> None:
+    """La lectura del PDF no cambia: ni el esquema que recibe el modelo ni el borrador que se guarda."""
+    esquema = str(ResultadoImportacion.model_json_schema())
+    for ajeno in ("que_lleva", "propuestas", "cosas"):
+        assert ajeno not in esquema
+    assert set(ResultadoImportacion.model_fields) == {"moneda", "categorias", "avisos"}

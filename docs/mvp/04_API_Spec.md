@@ -344,6 +344,8 @@ Todos exigen Firebase ID token y una fila activa en `operador_restaurante`. El `
 | `POST` | `/admin/restaurantes/{rid}/platillos` | Crea platillo; `que_lleva` opcional, hasta 300 letras | AC-16.2, AC-47.15 |
 | `PATCH` | `/admin/platillos/{id}` | Edita; incluye `disponible`. `que_lleva` se cambia sólo si viene; `null` o vacío lo borra | AC-16.2, AC-16.3, AC-47.15 |
 | `DELETE` | `/admin/platillos/{id}` | Desactivación lógica | AC-16.3 |
+| `GET` | `/admin/restaurantes/{rid}/importaciones/{id}` | Cómo va la lectura de una carta y, en `listo`, su borrador (`resultado`). `propuestas`: `[{categoria, platillo, cosas}]` o `null`, lo que el modelo supone que lleva cada platillo, por su lugar en `resultado` (T-4.85). Sólo en `listo`. `cosas` es texto de un desconocido: quien lo use elige con él palabras de la lista de alérgenos y enseña ésas | AC-25.2, AC-47.16, AC-47.24 |
+| `POST` | `/admin/restaurantes/{rid}/importaciones/{id}/confirmar` | El borrador revisado y, aparte, `no_lo_lleva: [{categoria, platillo, alergeno, trozo}]` (T-4.84) y `que_lleva: [{categoria, platillo, que_lleva, tocadas}]` (T-4.85), las dos opcionales y por el lugar del platillo **en ese cuerpo**. `tocadas` (0 a 6) sólo se cuenta en el registro. 422 si un lugar no existe o si dos `que_lleva` son del mismo platillo; no se confirma nada | AC-25.3, AC-47.6, AC-47.22 |
 
 ### 4.2 Fotos
 

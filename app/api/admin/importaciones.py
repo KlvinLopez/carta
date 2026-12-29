@@ -141,6 +141,7 @@ async def confirmar_importacion(
         importacion.id,
         revisado,
         no_lo_lleva=revisado.no_lo_lleva,
+        que_lleva=revisado.que_lleva,
     )
 
 

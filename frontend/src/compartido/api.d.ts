@@ -3490,7 +3490,8 @@ export interface components {
         };
         /**
          * ConfirmarImportacion
-         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84) y lo que puso
+         *     en «¿Qué lleva?» (T-4.85).
          *
          *     **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
          *     los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
@@ -3508,6 +3509,8 @@ export interface components {
             avisos?: string[];
             /** No Lo Lleva */
             no_lo_lleva?: components["schemas"]["NoLoLlevaImportado"][];
+            /** Que Lleva */
+            que_lleva?: components["schemas"]["QueLlevaImportado"][];
         };
         /**
          * CorreoRespuesta
@@ -4082,6 +4085,8 @@ export interface components {
             finalizado_en?: string | null;
             /** Confirmado En */
             confirmado_en?: string | null;
+            /** Propuestas */
+            propuestas?: components["schemas"]["PropuestaIngredientes"][] | null;
         };
         /**
          * ItemArmado
@@ -5745,6 +5750,21 @@ export interface components {
             propina_centavos: number;
         };
         /**
+         * PropuestaIngredientes
+         * @description Lo que el modelo **supone** que lleva un platillo, por el lugar que ocupa en `resultado`.
+         *
+         *     `cosas` es texto de un desconocido (la carta pudo traer una frase plantada): el panel sólo la usa para
+         *     elegir palabras de su lista de alérgenos y pinta esa palabra, nunca ésta (AC-47.24).
+         */
+        PropuestaIngredientes: {
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+            /** Cosas */
+            cosas: string[];
+        };
+        /**
          * PruebaDelAparato
          * @description Cómo salió la de prueba.
          */
@@ -5768,6 +5788,23 @@ export interface components {
              */
             salio: "si" | "quiza" | "no" | "ya_no_existe";
             telefono: components["schemas"]["TelefonoRespuesta"] | null;
+        };
+        /**
+         * QueLlevaImportado
+         * @description El «¿Qué lleva?» que el dueño dejó en un platillo al revisar. Dice cuál como `NoLoLlevaImportado`.
+         */
+        QueLlevaImportado: {
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+            /** Que Lleva */
+            que_lleva: string | null;
+            /**
+             * Tocadas
+             * @default 0
+             */
+            tocadas: number;
         };
         /** RenombrarAparato */
         RenombrarAparato: {

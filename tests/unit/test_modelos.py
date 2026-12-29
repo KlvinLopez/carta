@@ -2659,6 +2659,52 @@ async def test_0025_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
             await motor.dispose()
 
 
+@pytest.mark.ac("AC-47.26")
+async def test_0026_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`0026_propuestas` (T-4.85): un borrador de antes nace sin propuestas y `downgrade` quita sólo la
+    columna."""
+    async with base_desechable(url_bd, "propuestas") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        forma = text(
+            "SELECT string_agg(column_name, ',' ORDER BY ordinal_position) || ' ' || "
+            "(SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint "
+            "WHERE conrelid = 'importacion_menu'::regclass) "
+            "FROM information_schema.columns WHERE table_name = 'importacion_menu'"
+        )
+        try:
+            alembic("upgrade", "0027_vaciar_notas", url=url)
+            async with motor.begin() as conexion:
+                await conexion.execute(
+                    text(
+                        "WITH r AS (INSERT INTO restaurante (nombre, slug) VALUES ('R', 'r') RETURNING id), "
+                        "u AS (INSERT INTO usuario (firebase_uid, provider) VALUES ('u', 'google') "
+                        "RETURNING id) INSERT INTO importacion_menu "
+                        "(restaurante_id, solicitado_por, archivo_url, archivo_tipo, estado, resultado) "
+                        "SELECT r.id, u.id, 'x.pdf', 'application/pdf', 'listo', '{\"categorias\": []}' "
+                        "FROM r, u"
+                    )
+                )
+                antes = await _definiciones(conexion), await conexion.scalar(forma)
+            for _ in range(2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0026_propuestas", url=url)
+                async with motor.begin() as conexion:
+                    fila = await conexion.execute(
+                        text("SELECT resultado, propuestas IS NULL FROM importacion_menu")
+                    )
+                    assert tuple(fila.one()) == ({"categorias": []}, True)
+                    await conexion.execute(
+                        text("UPDATE importacion_menu SET propuestas = '{\"platillos\": []}'")
+                    )
+                alembic("downgrade", "-1", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _definiciones(conexion),
+                        await conexion.scalar(forma),
+                    ) == antes
+        finally:
+            await motor.dispose()
+
+
 @pytest.mark.ac("AC-48.7")
 async def test_0027_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
     """`downgrade` real de `0027_vaciar_notas` (T-4.108): quita la puerta y el índice, y las dos

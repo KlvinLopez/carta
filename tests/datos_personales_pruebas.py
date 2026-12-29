@@ -91,7 +91,8 @@ SE_QUEDA: dict[str, dict[str, str]] = {
         "ilustracion_clave alergenos etiquetas no_lo_lleva que_lleva": _CARTA,
     },
     "importacion_menu": {
-        "archivo_url archivo_tipo modelo resultado error_mensaje": f"{_CARTA}; caduca sola (03 §7)"
+        "archivo_url archivo_tipo modelo resultado error_mensaje": f"{_CARTA}; caduca sola (03 §7)",
+        "propuestas": "lo que el modelo supone que llevan los platillos; se vacía al confirmar",
     },
     "entrada_por_red": {"dia": "cuántas personas entraron por una red ese día, sin decir cuáles"},
     "conteo_platillo_dia": {"dia": "cuántas veces se vio un platillo, entre todos"},
