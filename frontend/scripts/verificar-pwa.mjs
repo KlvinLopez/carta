@@ -75,6 +75,7 @@ import {
   abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
   saltar, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
+import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { conTextos, leerTextosPublicados } from './textos-publicados.mjs';
 
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
@@ -183,31 +184,6 @@ function anotarPeticiones(contexto) {
   const urls = [];
   contexto.on('request', (p) => urls.push({ url: p.url().split('#')[0] }));
   return urls;
-}
-
-/**
- * El teclado del teléfono, de mentira (corre en la página antes que la app). Sube un momento después de que un campo de
- * texto tome el foco y baja **en el acto** al perderlo: el peor caso, porque ocurre dentro del `mousedown` de un toque.
- */
-function tecladoDeMentira({ tapa, desplazada }) {
-  const vista = new EventTarget();
-  let arriba = false;
-  Object.defineProperties(vista, {
-    height: { get: () => (arriba ? window.innerHeight - tapa : window.innerHeight) },
-    offsetTop: { get: () => (arriba ? desplazada : 0) },
-    scale: { get: () => 1 },
-  });
-  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vista });
-  const esDeTexto = (e) => e instanceof HTMLTextAreaElement || (e instanceof HTMLInputElement && e.type === 'text');
-  const poner = (nuevo) => {
-    if (arriba === nuevo) return;
-    arriba = nuevo;
-    vista.dispatchEvent(new Event('resize'));
-  };
-  window.__teclado = { bajadoAntesDelClick: null, arriba: () => arriba };
-  document.addEventListener('focusin', (e) => void (esDeTexto(e.target) && setTimeout(() => poner(esDeTexto(document.activeElement)), 30)), true);
-  document.addEventListener('focusout', (e) => void (esDeTexto(e.target) && poner(false)), true);
-  window.addEventListener('click', () => void (window.__teclado.bajadoAntesDelClick = !arriba), true);
 }
 
 /**
@@ -1280,12 +1256,9 @@ async function main() {
             await hojaQuieta(p);
             await espera(100);
             const m = await medirUnirme(p);
+            const entero = m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0 && m.renglones === conRenglones && m.tocables;
             // @ac AC-49.9
-            comprobar(
-              `${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa»${conRenglones ? ', y los renglones,' : ''} enteros sobre el teclado`,
-              m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0 && m.renglones === conRenglones && m.tocables,
-              m.detalle,
-            );
+            comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa»${conRenglones ? ', y los renglones,' : ''} enteros sobre el teclado`, entero, m.detalle);
             return m;
           };
           await seVe('al abrir', t.textos !== null && !t.tarde);

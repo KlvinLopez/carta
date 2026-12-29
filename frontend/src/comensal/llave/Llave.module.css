@@ -6,6 +6,10 @@
   gap: var(--esp-5);
   padding-bottom: var(--esp-4);
 }
+/* Con los renglones y «Ese código no es», sin teclado: el botón cabe entero a 375 × 548 y a 320 se lee su rótulo (T-4.114). */
+.conRenglones {
+  gap: var(--esp-4);
+}
 .texto {
   margin: 0;
   color: var(--carbon-suave);

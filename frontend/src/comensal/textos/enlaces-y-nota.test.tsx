@@ -58,6 +58,17 @@ describe('los textos completos, a un toque (AC-49.4)', () => {
   });
 
   // @ac AC-49.5
+  it('sin publicar, el pie del menú sólo tiene lo de siempre', async () => {
+    const s = crearTextosSimulados({ respuesta: SIN_TEXTOS });
+    await montarVisita({ textos: s.textos });
+    await vi.waitFor(() => expect(s.textos.leer().aviso.estado).toBe('no_hace_falta'));
+    const pie = screen.getByRole('contentinfo');
+    expect(within(pie).getByRole('button', { name: 'Mis ajustes' })).toBeInTheDocument();
+    expect(within(pie).queryByRole('navigation')).toBeNull();
+    expect(pie.innerHTML).not.toMatch(/privacidad|terminos|acerca|derechos-de-autor/);
+  });
+
+  // @ac AC-49.5
   it('sin publicar, la portada es la misma que sin saber nada: ni un enlace', async () => {
     const s = crearTextosSimulados({ respuesta: SIN_TEXTOS });
     const { container } = portada(s.textos);
