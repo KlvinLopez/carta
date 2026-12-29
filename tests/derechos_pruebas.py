@@ -8,7 +8,6 @@ En `app/` la puerta la abre sólo `app/services/derechos.py`; lo vigila
 from __future__ import annotations
 
 import asyncio
-import itertools
 import json
 import os
 import re
@@ -140,11 +139,12 @@ async def sentar(
     llego: datetime | None = None,
     confirmada: datetime | None = None,
     estado: str = "enviada",
-    agregados: tuple[datetime, ...] = (),
+    agregados: tuple[datetime, ...] | None = (),
 ) -> Visita:
     """Alguien que pide un platillo por cada nota y confirma. La orden nace armándose: un ítem no
     entra en una confirmada (INV-3). `agregados`: a qué hora agregó cada uno; sin decirla quedan
-    sin hora, como los de antes de T-4.132."""
+    sin hora, como los de antes de T-4.132, y su texto no depende del reloj. `None` no nombra la
+    columna: en una base de antes de la `0029` no existe."""
     llego = llego or datetime.now(UTC)
     m = await uno(
         sesion,
@@ -161,11 +161,13 @@ async def sentar(
         m=m,
         t=385 * len(notas),
     )
+    columna, valor = ("", "") if agregados is None else (", agregado_en", ", :a")
+    horas = [{} if agregados is None else {"a": hora} for hora in agregados or [None] * len(notas)]
     items = [
         await uno(
             sesion,
             "WITH i AS (INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
-            "notas, pedido_por_miembro_id, agregado_en) VALUES (:o, :p, 385, 385, :n, :m, :a) "
+            f"notas, pedido_por_miembro_id{columna}) VALUES (:o, :p, 385, 385, :n, :m{valor}) "
             "RETURNING id) "
             "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id) SELECT i.id, :s, :m FROM i "
             "RETURNING item_id",
@@ -174,9 +176,9 @@ async def sentar(
             n=nota,
             m=m,
             s=sesion_id,
-            a=hora,
+            **hora,
         )
-        for nota, hora in itertools.zip_longest(notas, agregados)
+        for nota, hora in zip(notas, horas, strict=True)
     ]
     if estado != "armando":
         await ejecutar(
