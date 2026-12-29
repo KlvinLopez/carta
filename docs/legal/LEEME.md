@@ -14,6 +14,7 @@
 | [condiciones-del-comensal.md](condiciones-del-comensal.md) | Quien come | carta.cooking/terminos |
 | [acerca.md](acerca.md) | Cualquiera | carta.cooking/acerca |
 | [frases-de-las-pantallas.md](frases-de-las-pantallas.md) | Todos | Junto a cada botón o campo, en las franjas del panel y en los correos ya escritos |
+| [correos-a-los-duenos.md](correos-a-los-duenos.md) | Cada dueño, si cambia un servicio o si una falla afecta datos | No se publica: los manda a mano quien opera Carta |
 | [acuerdo del piloto](../piloto/acuerdo.md) | El primer restaurante | Se firma en papel |
 | [hoja-para-revisar.md](hoja-para-revisar.md) | La persona de legal | No se publica |
 | [como-contestar-una-solicitud.md](como-contestar-una-solicitud.md) | Quien opera Carta | No se publica |
@@ -81,7 +82,7 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 | 10 | **Retirar la analítica de antes** (`evento_analitica`), que guarda la hora de cada cosa que hizo una persona y no tiene purga | Aviso, §2 y §8 | Migración de contracción, una versión después de la v0.3.0 (ADR-016) |
 | 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | **Escrito** (T-4.113): [`deploy/README.md`](../../deploy/README.md), «Quitar una foto o un texto que alguien reclama como suyo». Falta recorrerlo una vez en staging. Un botón, cuando haga falta |
 | 18 | **Avisar en el panel** un cambio de los términos o de un servicio que guarde datos del personal, y un uso nuevo de los datos | Términos, §14 y Anexo 1; aviso, §12 | Construido (T-4.117, Spec 011): la franja del panel lo dice desde que la versión se congela, así que los 30 días los da `--desde`. Lo de los términos y de un proveedor, a los propietarios; un uso nuevo, también a los gerentes |
-| 19 | **Escribirle a cada dueño** 30 días antes de que cambien los términos. Los correos automáticos están apagados (B31) | Términos, §14 | **Construido** (T-4.116): un comando da la lista, y quien opera Carta los manda a mano desde hola@carta.cooking ([05 §12](../plan/05_Operacion.md)). Falta escribir el correo para cuando cambia un servicio y para cuando una falla afecta datos |
+| 19 | **Escribirle a cada dueño** 30 días antes de que cambien los términos. Los correos automáticos están apagados (B31) | Términos, §14 | **Construido** (T-4.116): un comando da la lista, y quien opera Carta los manda a mano desde hola@carta.cooking ([05 §12](../plan/05_Operacion.md)). Los tres correos están escritos: el de los términos, en las frases, y los de un servicio y una falla, en [correos-a-los-duenos.md](correos-a-los-duenos.md) |
 
 Con fecha, después de publicar:
 

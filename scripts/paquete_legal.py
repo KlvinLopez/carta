@@ -86,6 +86,11 @@ TEXTOS = (
         "Frases de las pantallas",
         "docs/legal/frases-de-las-pantallas.md",
     ),
+    Texto(
+        "12-correos-a-los-duenos",
+        "Correos a los dueños",
+        "docs/legal/correos-a-los-duenos.md",
+    ),
 )
 PAQUETE = "carta-paquete-legal"
 VINO = RGBColor(0x4F, 0x17, 0x28)

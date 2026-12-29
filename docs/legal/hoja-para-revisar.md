@@ -4,7 +4,7 @@
 
 **Qué es Carta.** Una aplicación web para restaurantes: el comensal escanea el QR de su mesa, ve el menú y arma su pedido con su mesa, sin cuenta y con un apodo; el personal lo recibe. No cobra, no factura y no toca propinas. La opera una sola persona y empieza con un restaurante, gratis.
 
-**Qué hay que revisar.** Aviso de privacidad completo, aviso corto del comensal, aviso del personal, aviso corto del dueño, términos para restaurantes con dos anexos, condiciones del comensal, acuerdo del piloto, «Acerca de Carta» y las frases que van junto a los botones. Los datos entre corchetes los llena quien opera Carta o el restaurante.
+**Qué hay que revisar.** Aviso de privacidad completo, aviso corto del comensal, aviso del personal, aviso corto del dueño, términos para restaurantes con dos anexos, condiciones del comensal, acuerdo del piloto, «Acerca de Carta», las frases que van junto a los botones y dos correos a los dueños. Los datos entre corchetes los llena quien opera Carta o el restaurante.
 
 ## 1. Lo que pide su criterio
 
@@ -57,6 +57,7 @@ Salen de poner los textos en las pantallas. Se puede contestar en un renglón.
 4. **Si quien opera Carta cambia de nombre o de domicilio,** el dato nuevo sale ese día en los avisos y en los términos, sin esperar 30 días. ¿Es un cambio de los términos? La huella que se guarda al aceptar es la del texto con esos huecos sin llenar: con quién se firmó sólo lo dice el PDF guardado de ese día.
 5. **Para reclamar una foto** hay una página pública que dice qué datos dar y abre un correo ya escrito. ¿Vale como el «formulario público» del reglamento? ¿Obliga antes de tener la carta de un restaurante real?
 6. **Al unirse a la mesa,** el aviso corto va debajo del botón, en la misma pantalla. Mientras la persona escribe el código, el teclado lo tapa y sólo ve la frase de junto al botón, que nombra las condiciones, los conteos y quién ve lo suyo. ¿Basta, o el aviso va antes, con su propio «Seguir»?
+7. **Si una falla de seguridad afecta datos de quien comió,** Carta no tiene cómo escribirle: no le pide correo ni teléfono. Proponemos decirlo en carta.cooking y darle al restaurante un texto para que lo ponga a la vista. ¿Basta para informar «de forma inmediata» (Ley, art. 19; Rgto., arts. 64 y 65)?
 
 ## 4. Lo que no pudimos confirmar
 

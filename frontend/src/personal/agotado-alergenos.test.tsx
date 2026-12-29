@@ -20,6 +20,8 @@ afterEach(() => {
 
 const COCINA = 'Si es por una alergia, pregunta en la cocina antes de contestar.';
 const NO_DIJO = 'El restaurante no dijo qué alérgenos lleva.';
+/** Sin esto, lo marcado parecería la lista completa (B63). */
+const contiene = (marcados: string) => `Contiene: ${marcados}. De los demás alérgenos el restaurante no dijo nada.`;
 
 const nombre = (platillo: string) => screen.getByRole('button', { name: platillo });
 const interruptor = (platillo: string) => screen.getByRole('switch', { name: `${platillo}: agotado` });
@@ -48,7 +50,7 @@ describe('AC-47.19: en «Agotado», tocar el nombre dice los alérgenos y qué l
     expect(ficha('Cochinita pibil')).toEqual([]);
     await u.click(nombre('Cochinita pibil'));
     expect(ficha('Cochinita pibil')).toEqual([
-      'Contiene: Nueces y frutos secos, Cacahuate, Hoja santa',
+      contiene('Nueces y frutos secos, Cacahuate, Hoja santa'),
       'Algo de lo que lleva: achiote, naranja agria, cebolla morada. No es todo.',
       COCINA,
     ]);
@@ -81,7 +83,7 @@ describe('AC-47.19: en «Agotado», tocar el nombre dice los alérgenos y qué l
   it('una clave que no conocemos se lee igual y no rompe la fila', async () => {
     const { u } = await conAgotado((op) => (op.platillos[0]!.alergenos = ['__proto__', 'constructor', 'polvo_de_hadas', 'gluten']));
     await u.click(nombre('Cochinita pibil'));
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Proto, Constructor, Polvo de hadas, Gluten');
+    expect(ficha('Cochinita pibil')[0]).toBe(contiene('Proto, Constructor, Polvo de hadas, Gluten'));
   });
 });
 
@@ -174,7 +176,7 @@ describe('AC-47.19: el nombre y el interruptor no se confunden', () => {
 });
 
 describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
-  const COMPLETA = ['Contiene: Nueces y frutos secos, Cacahuate, Hoja santa', 'Algo de lo que lleva: achiote, naranja agria, cebolla morada. No es todo.', COCINA];
+  const COMPLETA = [contiene('Nueces y frutos secos, Cacahuate, Hoja santa'), 'Algo de lo que lleva: achiote, naranja agria, cebolla morada. No es todo.', COCINA];
 
   // @ac AC-47.19
   it('siguen al marcar, con la respuesta y si falla; también si contesta un servidor que no los manda', async () => {
@@ -215,11 +217,11 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
     await buscar('coch');
     // La búsqueda no deshace el toque que va en camino, pero sí trae la carta de ahora.
     expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
+    expect(ficha('Cochinita pibil')[0]).toBe(contiene('Huevo'));
     contestar(deAntes);
     await avanzar(10);
     expect(nombre('Cochinita pibil')).toHaveAccessibleDescription(/Lo marcó Ana Ruiz/);
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
+    expect(ficha('Cochinita pibil')[0]).toBe(contiene('Huevo'));
 
     await pasarLaGuarda();
     const soltar = op.retener('marcarDisponible');
@@ -227,11 +229,11 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
     await u.click(interruptor('Cochinita pibil'));
     op.platillos[0]!.alergenos = ['gluten'];
     await buscar('i');
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Gluten');
+    expect(ficha('Cochinita pibil')[0]).toBe(contiene('Gluten'));
     soltar();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Gluten');
+    expect(ficha('Cochinita pibil')[0]).toBe(contiene('Gluten'));
   });
 });
 
@@ -263,7 +265,7 @@ describe('AC-47.19: no se leen alérgenos de hace rato', () => {
     await avanzar(10);
     expect(screen.queryByText(CARGANDO)).not.toBeInTheDocument();
     await u.click(nombre('Pozole rojo'));
-    expect(ficha('Pozole rojo')[0]).toBe('Contiene: Cacahuate');
+    expect(ficha('Pozole rojo')[0]).toBe(contiene('Cacahuate'));
   });
 
   // @ac AC-47.19
@@ -291,7 +293,7 @@ describe('AC-47.19: no se leen alérgenos de hace rato', () => {
     expect(nombre('Pozole rojo')).toHaveAttribute('aria-expanded', 'false');
     await pasarLaGuarda();
     await u.click(nombre('Pozole rojo'));
-    expect(ficha('Pozole rojo')[0]).toBe('Contiene: Cacahuate');
+    expect(ficha('Pozole rojo')[0]).toBe(contiene('Cacahuate'));
   });
 
   // @ac AC-47.19
