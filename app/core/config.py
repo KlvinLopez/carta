@@ -209,6 +209,15 @@ class Settings(BaseSettings):
     # al azar en base64. Sin ella están apagados. Cambiarla desconecta todos los teléfonos.
     AVISOS_LLAVE: SecretStr | None = None
 
+    # Textos legales (ADR-027, T-4.112). Los tres datos son de quien opera Carta, de una persona de
+    # verdad: viven sólo en variables selladas, nunca en el repositorio. Sólo `app.core.datos_legales`
+    # los lee. `LEGAL_PUBLICAR=si` los enciende; cualquier otro valor los deja apagados y **no** impide
+    # arrancar.
+    LEGAL_NOMBRE: SecretStr | None = None
+    LEGAL_DOMICILIO: SecretStr | None = None
+    LEGAL_LUGAR: SecretStr | None = None
+    LEGAL_PUBLICAR: str | None = None
+
     # Líneas de avisos (ADR-018, T-3.20). Cotas: latido 1–25 s, vida 5 s–12 min, ventana de
     # reconexión 5–600 s. **Fuera de `ENTORNO=pruebas` sólo valen los del ADR** (latido 25 s,
     # vida 600 s ± 20 %, ventana mínima 5 s): las pruebas los acortan dentro de sus cotas.
@@ -280,6 +289,10 @@ class Settings(BaseSettings):
         "ALERTAS_CORREO_DE",
         "ALERTAS_CORREO_PARA",
         "AVISOS_LLAVE",
+        "LEGAL_NOMBRE",
+        "LEGAL_DOMICILIO",
+        "LEGAL_LUGAR",
+        "LEGAL_PUBLICAR",
         *VARIABLES_R2,
         mode="before",
     )

@@ -19,6 +19,9 @@ METODOS = (*LECTURAS, "post", "put", "patch", "delete")
 SIN_ESPERAS = frozenset(
     {
         ("get", "/api/v1/admin/avisos/llave"),  # no toca la base
+        # Los textos legales salen de los archivos de la imagen (T-4.112).
+        ("get", "/api/v1/admin/textos"),
+        ("get", "/api/v1/p/textos"),
         ("post", "/api/v1/p/eventos"),  # `registrar_lote` atrapa todo: 202 (04_API_Spec §2.6)
         # Las líneas de avisos se quedan como estaban en el contrato; poder, pueden: las tres
         # contestan 503 con `Retry-After` con el pool lleno, y `/op/eventos` también si la base

@@ -1,0 +1,109 @@
+/* Los textos legales (ADR-027). El ancho del contenedor, en `rem`, decide la tabla: con la letra grande se apila
+   también en una pantalla ancha. */
+.texto {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.texto p,
+.lista,
+.tabla,
+.cita {
+  margin: 0 0 var(--esp-3);
+}
+
+.titulo {
+  margin: var(--esp-5) 0 var(--esp-2);
+  font-family: var(--fuente-titulo);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.titulo:first-child {
+  margin-top: 0;
+}
+
+.lista {
+  padding-left: var(--esp-6);
+}
+
+.lista li + li {
+  margin-top: var(--esp-1);
+}
+
+.cita {
+  padding: var(--esp-1) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+.enlace {
+  color: var(--vino);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tabla {
+  width: 100%;
+  border-spacing: 0 var(--esp-1);
+  text-align: left;
+}
+
+.tabla th,
+.tabla td {
+  padding: var(--esp-2) var(--esp-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.tabla th {
+  background: var(--crema-alta);
+}
+
+.tabla td {
+  background: var(--crema-baja);
+}
+
+.columna {
+  display: none;
+}
+
+@container (max-width: 34rem) {
+  .tabla,
+  .tabla tbody,
+  .tabla tr,
+  .tabla td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla tr {
+    margin-bottom: var(--esp-2);
+    padding: var(--esp-2) 0;
+    border-radius: var(--radio);
+    background: var(--crema-baja);
+  }
+
+  .tabla td {
+    padding: var(--esp-1) var(--esp-3);
+    background: none;
+  }
+
+  /* Fuera de la vista, no fuera del árbol de accesibilidad. */
+  .tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .columna {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+}

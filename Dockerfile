@@ -68,6 +68,10 @@ RUN uv sync --locked --no-dev --no-install-project --no-cache
 # Sólo lo que la imagen necesita (ver .dockerignore para lo que nunca entra).
 COPY README.md alembic.ini ./
 COPY app/ app/
+# Los textos legales que se publican (ADR-027), uno por uno, y sus versiones congeladas: nada más de
+# docs/ entra. Cambian juntos con `.dockerignore` y con `TEXTOS` de app/core/versiones_legales.py.
+COPY docs/legal/aviso-de-privacidad.md docs/legal/aviso-corto-comensal.md docs/legal/aviso-del-personal.md docs/legal/aviso-del-dueno.md docs/legal/terminos.md docs/legal/condiciones-del-comensal.md docs/legal/acerca.md docs/legal/frases-de-las-pantallas.md docs/legal/
+COPY docs/legal/versiones/ docs/legal/versiones/
 COPY migrations/ migrations/
 COPY scripts/ scripts/
 COPY deploy/uvicorn_log.json deploy/uvicorn_log.json

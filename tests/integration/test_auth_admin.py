@@ -85,7 +85,10 @@ DEL_ENLACE = {("POST", f"{A}/correo/{que}") for que in ("ver", "aceptar", "recha
 DE_LOS_AVISOS = {("GET", f"{A}/avisos/llave")} | {
     ("POST", f"{A}/avisos/{que}") for que in ("codigo", "sigo", "acuse")
 }
-RUTAS_ADMIN = [clave for clave in _rutas_admin() if clave not in DEL_ENLACE | DE_LOS_AVISOS]
+# Los textos legales se leen en la pantalla de entrar (T-4.112); qué contestan: `test_textos_rutas.py`.
+DE_LOS_TEXTOS = {("GET", f"{A}/textos")}
+SIN_TOKEN = DEL_ENLACE | DE_LOS_AVISOS | DE_LOS_TEXTOS
+RUTAS_ADMIN = [clave for clave in _rutas_admin() if clave not in SIN_TOKEN]
 
 
 def _error(respuesta: Response) -> dict[str, Any]:

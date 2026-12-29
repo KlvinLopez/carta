@@ -254,6 +254,25 @@ jobs:
           print('zonas en la imagen:', len(available_timezones()))
           "
 
+      - name: De docs/ sólo van los textos legales que se publican (T-4.112)
+        # La lista de lo que hay dentro sale en el registro. Se compara con la del repositorio: los
+        # ocho textos, el índice y lo congelado. Después la aplicación de la imagen los lee
+        # (`ENTORNO=desarrollo`: importarla lee los ajustes, y como producción piden las de R2).
+        run: |
+          docker run --rm --entrypoint find carta:test /app/docs -type f | sort | tee "$RUNNER_TEMP/en-la-imagen.txt"
+          {
+            python3 -c 'from app.core.versiones_legales import TEXTOS; print(*(f"docs/legal/{t}.md" for t in TEXTOS), sep="\n")'
+            git ls-files docs/legal/versiones
+          } | sed 's|^|/app/|' | sort > "$RUNNER_TEMP/esperados.txt"
+          diff "$RUNNER_TEMP/esperados.txt" "$RUNNER_TEMP/en-la-imagen.txt"
+          docker run --rm -e ENTORNO=desarrollo --entrypoint python carta:test -c "
+          from app.core import textos_legales as t
+          biblioteca = t.biblioteca(t.RAIZ_LEGAL)
+          for texto in t.TEXTOS:
+              biblioteca.leer(texto + '.md')
+          print('textos legales en la imagen:', len(t.TEXTOS), '; versiones:', len(biblioteca.versiones))
+          "
+
       - name: Sin ENTORNO la imagen no levanta (T-4.10)
         # `ENV ENTORNO=produccion` en el Dockerfile: sin la variable, `Settings` pide los secretos de
         # producción y el proceso muere. WORKERS=1: con varios, el supervisor de uvicorn reintentaría

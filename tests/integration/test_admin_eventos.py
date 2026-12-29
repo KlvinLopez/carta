@@ -607,12 +607,15 @@ async def test_un_mismo_navegador_guarda_un_pase_por_restaurante_y_cada_linea_es
 # No miran ninguna sesión: lo comprueba la prueba de abajo, y su lista es cerrada (`test_auth_admin.py`).
 DE_LOS_AVISOS = [f"{A}/avisos/{que}" for que in ("acuse", "codigo", "llave", "sigo")]
 DEL_ENLACE = [f"{A}/correo/{que}" for que in ("aceptar", "rechazar", "ver")]
+# Los textos legales se leen antes de que haya sesión (T-4.112; `test_textos_rutas.py`).
+DE_LOS_TEXTOS = f"{A}/textos"
 
 
 def test_la_linea_es_la_unica_ruta_de_admin_con_rid_que_no_depende_del_token() -> None:
     """Las guardas de las demás pruebas siguen en pie: toda ruta de `/admin` depende de
     `operador_actual` salvo la línea del panel, que abre con el pase, las tres del enlace del correo
-    (T-4.58) y las cuatro de la página de avisos (T-4.59), que no llevan `rid`."""
+    (T-4.58), las cuatro de la página de avisos (T-4.59) y la de los textos legales (T-4.112), que no
+    llevan `rid`."""
     sin_token = sorted(
         ruta
         for ruta, api, heredadas in rutas_api()
@@ -621,7 +624,7 @@ def test_la_linea_es_la_unica_ruta_de_admin_con_rid_que_no_depende_del_token() -
         not in {getattr(d.dependency, "__name__", "") for d in heredadas}
         | {getattr(sub.call, "__name__", "") for sub in api.dependant.dependencies}
     )
-    assert sin_token == [*DE_LOS_AVISOS, *DEL_ENLACE, RUTA_LINEA]
+    assert sin_token == [*DE_LOS_AVISOS, *DEL_ENLACE, RUTA_LINEA, DE_LOS_TEXTOS]
 
 
 # ---------------------------------------------------------------------------
@@ -635,7 +638,7 @@ def _rutas_admin() -> list[tuple[str, str]]:
         for ruta, api, _ in rutas_api()
         if ruta.startswith(f"{A}/")
         and ruta != RUTA_LINEA
-        and ruta not in (*DE_LOS_AVISOS, *DEL_ENLACE)
+        and ruta not in (*DE_LOS_AVISOS, *DEL_ENLACE, DE_LOS_TEXTOS)
         for metodo in api.methods
     )
 

@@ -27,6 +27,8 @@ DE_LA_BASE = ("SERVICIO_OCUPADO", "BASE_NO_DISPONIBLE")
 # Las que no llevan lo de la base, cada una con su motivo. Una que entre o salga se decide aquí.
 NO_TOCAN_LA_BASE = {
     "GET /api/v1/admin/avisos/llave": "sólo devuelve la llave pública de `Settings`",
+    "GET /api/v1/admin/textos": "los textos legales salen de los archivos de la imagen (T-4.112)",
+    "GET /api/v1/p/textos": "los textos legales salen de los archivos de la imagen (T-4.112)",
 }
 NO_FALLAN_POR_LA_BASE = {
     "POST /api/v1/p/eventos": "`registrar_lote` atrapa todo y contesta 202 (04_API_Spec §2.6)",

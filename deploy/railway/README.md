@@ -385,7 +385,7 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
 1. **DNS**: los `CNAME` que Railway entregue para `staging`, `panel-staging`, `panel` y el apex `carta.cooking` con **proxy activado** (Cloudflare aplana el CNAME del apex), y los **TXT** de verificación tal cual, uno por dirección (los TXT no llevan proxy).
 2. **SSL/TLS**: Railway documenta *Full* y no *Full (strict)* detrás de Cloudflare ([working-with-domains](https://docs.railway.com/networking/domains/working-with-domains)). Se intenta primero con *strict* (la zona ya está así); sólo si `staging.carta.cooking` o `carta.cooking` responden **526**, baja a *Full* con una *Configuration Rule* limitada a esos dos nombres, `staging.carta.cooking` y `carta.cooking` (`img.` e `img-staging.` siguen en *strict*). Consecuencia: *Full* acepta en el origen un certificado caducado o de otro nombre, así que deja de validar la identidad de Railway.
 3. **Always Use HTTPS**: activarlo cuando los dos dominios respondan. HSTS lo manda la aplicación (sólo en `staging` y `produccion`). **Decisión consciente:** `includeSubDomains` desde el apex obliga a HTTPS en **todos** los subdominios de la zona durante un año (`img.`, `staging.` y cualquier otro); no pongas en esa zona nada que deba servirse por HTTP.
-4. **Rules** (hechas el 11 de noviembre de 2026): *Cache Rule* para `/api/v1/p/menu/*` que cachea respetando `Cache-Control` y `ETag` de la API, otra que nunca cachea `/health` ni `/ready`, y una tercera (12 de noviembre, ampliada el 26 de diciembre) para toda ruta que termine en `/sw.js` (`ends_with(http.request.uri.path, "/sw.js")`: el de la carta, el del panel y los de los avisos), sin caché en el borde y con *Browser TTL: Respect origin* (sin ella Cloudflare manda al navegador `max-age=14400` en vez del `no-cache` del origen); **Web Analytics apagado** en la zona (inyectaba `beacon.min.js` en cada página y la CSP lo bloqueaba); *Rate limiting rule* de 300 peticiones por 10 s por IP en `carta.cooking`, `staging.carta.cooking` y, desde el 24 de diciembre de 2026, `panel-staging.carta.cooking` (el plan Free sólo permite ventanas de 10 s; es una red de seguridad amplia porque todo un restaurante comparte una IP y los límites finos viven en la API, 04_API_Spec §1.5); regla WAF *skip* que exime a `/health` y `/ready` del límite de tasa, del nivel de seguridad y de los retos del navegador. **Sin *Bot Fight Mode***: en el plan Free no admite excepciones y puede retar a los runners de GitHub en la prueba de humo.
+4. **Rules** (hechas el 11 de noviembre de 2026): *Cache Rule* para `/api/v1/p/menu/*` que cachea respetando `Cache-Control` y `ETag` de la API, también en el navegador (*Edge TTL* y *Browser TTL: Respect origin*; sin la segunda, las 4 h de la zona sustituirían a los 30 s del menú), otra que nunca cachea `/health` ni `/ready`, y una tercera (12 de noviembre, ampliada el 26 de diciembre) para toda ruta que termine en `/sw.js` (`ends_with(http.request.uri.path, "/sw.js")`: el de la carta, el del panel y los de los avisos), sin caché en el borde y con *Browser TTL: Respect origin* (sin ella Cloudflare manda al navegador `max-age=14400` en vez del `no-cache` del origen); **Web Analytics apagado** en la zona (inyectaba `beacon.min.js` en cada página y la CSP lo bloqueaba); *Rate limiting rule* de 300 peticiones por 10 s por IP en `carta.cooking`, `staging.carta.cooking` y, desde el 24 de diciembre de 2026, `panel-staging.carta.cooking` (el plan Free sólo permite ventanas de 10 s; es una red de seguridad amplia porque todo un restaurante comparte una IP y los límites finos viven en la API, 04_API_Spec §1.5); regla WAF *skip* que exime a `/health` y `/ready` del límite de tasa, del nivel de seguridad y de los retos del navegador. **Sin *Bot Fight Mode***: en el plan Free no admite excepciones y puede retar a los runners de GitHub en la prueba de humo.
 5. **Ya integrado en `master`** (PR #1, 10 de noviembre de 2026): **Source → Branch** de `api` y `respaldo` en **staging** y de `respaldo` en **produccion** es `master`; `deploy.yml` está en la rama predeterminada, así que aparece **Run workflow**; la primera etiqueta `v0.0.1` va sobre `master` (paso H).
 6. **Comprobar**:
 
@@ -663,3 +663,36 @@ Al terminar cierra la ventana de la terminal: la variable no queda guardada en n
 - **«Carta (…): no puedo comprobar los respaldos»** (`RespaldosSinMirar`): 3 horas seguidas sin poder leer la lista. **No quiere decir que falten**: míralo en Cloudflare → R2. El log de **api** dice `respaldos: no se pudo mirar la lista (<tipo>)`: `NoSuchBucket`, el nombre del bucket privado está mal escrito; `ClientError`, R2 rechazó la petición (revisa las variables `R2_*` de **api** y su token) o R2 está fallando (míralo en [su página de estado](https://www.cloudflarestatus.com)); `EndpointConnectionError` o `ConnectTimeoutError`, no se llega a R2; `TimeoutError`, R2 tarda demasiado. Si de la avería sólo llegaste a recibir este correo, el de cierre dice «ya puedo comprobar los respaldos».
 
 Si la API se reinicia o despliega con la avería puesta, el aviso sale otra vez; y si se arregló justo antes del reinicio, no llega el de cierre. Con la base caída no se mira nada: de eso avisan `/ready` y el vigía de fuera.
+
+---
+
+## M. Los textos legales (T-4.112, ADR-027)
+
+**Para Calvin. Hoy están apagados y no hay que hacer nada.** Se encienden cuando legal haya revisado los textos, sus primeras versiones estén congeladas en `docs/legal/versiones/` ([`docs/legal/LEEME.md`](../../docs/legal/LEEME.md)) y las pantallas que los enseñan estén en producción (T-4.113 a T-4.117).
+
+Cuatro variables del servicio `api`, en `staging` primero y después en `produccion`. **Las crea Calvin en el panel.** Los tres datos son tuyos y quedan públicos al encender: escríbelos sólo ahí, nunca en el repositorio ni en un chat, y **séllalos** (paso 5 de la sección C).
+
+| Variable | Qué es | ¿Se sella? |
+|---|---|---|
+| `LEGAL_NOMBRE` | Tu nombre completo, como responsable de los datos | **Sí** |
+| `LEGAL_DOMICILIO` | Tu domicilio completo. Los saltos de línea salen como comas. Hasta 300 letras | **Sí** |
+| `LEGAL_LUGAR` | La ciudad y el estado de los juzgados que nombran los términos | **Sí** |
+| `LEGAL_PUBLICAR` | `si` enciende los textos. Cualquier otro valor, o sin la variable, los deja apagados | No |
+
+**En este orden:**
+
+1. Crea `LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR`, sella las tres y **Deploy**. Todavía no cambia nada.
+2. Crea `LEGAL_PUBLICAR` con `si` y **Deploy**.
+3. Comprueba abriendo `https://staging.carta.cooking/privacidad` y lee tu nombre y tu domicilio: una sellada ya no se puede leer en Railway, así que es la única forma de ver si quedó bien escrita. (La página llega con T-4.113; antes, `https://staging.carta.cooking/api/v1/p/textos` contesta `"publicados": true`.)
+
+**Si algo no vale, Carta sigue funcionando y no publica ninguno.** El log de **api** dice al arrancar qué falta, por su nombre: `textos legales: sin publicar; falta LEGAL_DOMICILIO`. `uv run python scripts/railway.py estado` (desde una sesión) dice si están encendidos y qué variable no existe, sin leer ningún valor.
+
+En `staging` se admite un texto sin versión congelada y sale marcado «en revisión». En `produccion`, no.
+
+**Después de publicar en producción, no los apagues.** Apagar quita los avisos pero no la obligación de darlos. Para corregir algo se saca otra versión. (En `staging` sí se pueden apagar: borra `LEGAL_PUBLICAR` o ponle `no`, y **Deploy**.)
+
+**Si cambias de nombre o de domicilio**, ese mismo día: cambia la variable (una sellada se borra y se crea de nuevo), **Deploy**, pide a una sesión una versión nueva del aviso de privacidad y guarda los PDF. Los términos no cambian de versión.
+
+**Guarda los PDF, fuera del repositorio,** cada vez que cambie un texto o un dato: las páginas y las pantallas con aviso corto, como se ven con tu nombre y tu domicilio (en el navegador, **Imprimir → Guardar como PDF**). El repositorio sólo guarda el texto con sus huecos: esos PDF son la prueba de lo que se vio.
+
+**Un despliegue a producción puede detenerse por los textos** («Plazos de los textos legales» en rojo, antes de subir nada): un cambio de los términos, o de un proveedor que no es urgente, lleva menos de 30 días avisado, contando desde el primer despliegue a producción que lo llevó. El mensaje dice cuál; una sesión mueve su fecha en `docs/legal/versiones/indice.json` y se vuelve a desplegar.
