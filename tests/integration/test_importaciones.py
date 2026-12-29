@@ -2750,6 +2750,36 @@ async def test_si_el_proceso_muere_a_media_peticion_se_entrega_lo_leido_sin_leer
 
 
 @pytest.mark.ac("AC-47.25")
+@pytest.mark.parametrize("otra", ["pendiente", "atascada-sin-leer"])
+async def test_entregar_una_ya_leida_no_deja_a_la_otra_esperando(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    fabrica_importacion: Fabrica,
+    almacen: AlmacenLocal,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    subida: ImportacionMenu,
+    otra: str,
+) -> None:
+    """Una sola vuelta atiende las dos: la siguiente podría tardar 10 s."""
+    hace_rato = datetime.now(UTC) - timedelta(minutes=9)
+    subida.estado, subida.intentos = EstadoImportacion.procesando, 1
+    subida.iniciado_en, subida.resultado = hace_rato, _borrador_valido()
+    segunda: ImportacionMenu = await fabrica_importacion(
+        restaurante, usuario, archivo_url=subida.archivo_url
+    )
+    if otra == "atascada-sin-leer":
+        segunda.estado, segunda.intentos = EstadoImportacion.procesando, 1
+        segunda.iniciado_en = hace_rato + timedelta(minutes=1)
+    await sesion.commit()
+    trabajador = await _al_proponer(fabrica_sesion, almacen, _nada)
+    assert await trabajador.ciclo() == 1  # leída, sólo la que faltaba
+    for fila in (subida, segunda):
+        await sesion.refresh(fila)
+        assert fila.estado is EstadoImportacion.listo
+
+
+@pytest.mark.ac("AC-47.25")
 async def test_una_lectura_de_mas_de_su_plazo_no_se_confunde_con_las_propuestas(
     sesion: AsyncSession,
     fabrica_sesion: async_sessionmaker[AsyncSession],
@@ -2759,10 +2789,10 @@ async def test_una_lectura_de_mas_de_su_plazo_no_se_confunde_con_las_propuestas(
 ) -> None:
     """Al pasar de 180 s la importación entera se da por fallida: ese reloj ya no corre con el borrador
     leído."""
-    monkeypatch.setattr(procesador, "PLAZO_CORRIDA_SEGUNDOS", 0.2)
+    monkeypatch.setattr(procesador, "PLAZO_CORRIDA_SEGUNDOS", 1.0)
 
     async def tarda() -> None:
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(1.5)
 
     trabajador = await _al_proponer(fabrica_sesion, almacen, tarda)
     assert await trabajador.ciclo() == 1
@@ -3274,7 +3304,7 @@ async def test_que_lleva_va_a_su_platillo_y_no_al_borrador(
             "que_lleva": [
                 _lleva(1, 1, "  almendra, cacahuate, chocolate ", 2),
                 _lleva(0, 0, "   "),
-                _lleva(0, 1, "queso\npan", 1),
+                _lleva(0, 1, "queso\npan", 2),
             ],
         },
         headers=cabecera_operador,
@@ -3291,7 +3321,7 @@ async def test_que_lleva_va_a_su_platillo_y_no_al_borrador(
     assert set(importacion.resultado) == {"moneda", "categorias", "avisos"}
     assert "chocolate" not in str(importacion.resultado) + respuesta.text + caplog.text
     [linea] = [r.getMessage() for r in caplog.records if "confirmada" in r.getMessage()]
-    assert linea.endswith("(2 categorías, 4 platillos, 3 cosas propuestas, 3 tocadas)")
+    assert linea.endswith("(2 categorías, 4 platillos, 3 cosas propuestas, 4 tocadas)")
 
 
 @pytest.mark.ac("AC-47.22")

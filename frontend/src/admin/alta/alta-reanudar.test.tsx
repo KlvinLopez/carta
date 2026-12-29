@@ -78,6 +78,20 @@ describe('reanudar el asistente (A1)', () => {
     expect(screen.getAllByLabelText('Platillo').map((e) => (e as HTMLInputElement).value)).toContain('Pastor');
   });
 
+  // @ac AC-47.16
+  it('recargar en «Revisa» conserva las fichas de lo que se propuso', async () => {
+    const sim = crearServicioSimulado({ consultasAntesDeTerminar: 0, propuestas: [{ categoria: 0, platillo: 0, cosas: ['almendra'] }] });
+    const primera = montar(sim);
+    await hastaLeyendo(primera.u);
+    await avanzar(4000);
+    await primera.u.click(await screen.findByRole('button', { name: 'Revisar mi carta' }));
+    expect(await screen.findByRole('button', { name: 'almendra' })).toBeInTheDocument();
+    primera.vista.unmount();
+
+    montar(sim);
+    expect(await screen.findByRole('button', { name: 'almendra' })).toBeInTheDocument();
+  });
+
   it('si la importación ya se confirmó (otra pestaña) salta a Mesas', async () => {
     const sim = crearServicioSimulado({ consultasAntesDeTerminar: 0 });
     const primera = montar(sim);

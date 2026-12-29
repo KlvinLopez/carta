@@ -120,7 +120,7 @@ describe('T-4.85 · lo que se pregunta', () => {
   // @ac AC-47.24
   it.each<[string, Partial<PlatilloLeido>, string[], string[]]>([
     ['como está en la lista, no como lo escribió', {}, ['NUECES tostadas', 'Almendritas', 'frutos  del-mar'], ['nuez', 'almendra', 'frutos del mar']],
-    ['varias de una frase, en su orden', {}, ['pan y huevo, ajonjolí'], ['pan', 'huevo', 'ajonjolí']],
+    ['varias de una frase, en su orden', {}, ['pan de ajonjolí con mayonesa y queso y huevo'], ['pan', 'ajonjolí', 'mayonesa', 'queso', 'huevo']],
     ['cada una una vez', {}, ['queso', 'Queso fresco', 'crema'], ['queso', 'crema']],
     ['lo dice una variante', { variantes: [{ nombre: 'Camarón', precio: 60 }] }, ['camarón', 'pan'], ['pan']],
     ['una palabra de dos, y la carta ya nombra uno', { descripcion: 'Con atún' }, ['surimi', 'mazapán'], ['mazapán']],
@@ -204,6 +204,30 @@ describe('T-4.85 · tocar una ficha', () => {
     await u.click(ficha(MOLE, 'almendra'));
     expect(alergenos(MOLE)).toEqual(['Nueces y frutos secos']);
     expect(aResultado(estado.borrador).no_lo_lleva).toBeUndefined();
+  });
+
+  // @ac AC-47.22
+  it('sólo olvida el «No lo lleva» de esa misma palabra: lo demás que el dueño rechazó no se vuelve a marcar', () => {
+    const negada = (descripcion: string, alergeno: string, palabra: string) => {
+      const b = aBorrador(carta({}), para([palabra]));
+      const { clave } = primero(b);
+      const escrito = operaciones.revisarAlergenos(operaciones.editarPlatillo(b, clave, { descripcion }), clave);
+      const sin = operaciones.noLoLleva(escrito, clave, alergeno);
+      expect([primero(sin).alergenos, primero(sin).noLoLleva.length]).toEqual([[], 1]);
+      return primero(operaciones.tocarFicha(sin, clave, palabra));
+    };
+    const conQueso = negada('Con queso', 'lacteos', 'almendra');
+    expect([conQueso.alergenos, conQueso.noLoLleva.map((r) => r.alergeno)]).toEqual([['frutos_secos'], ['lacteos']]);
+    // «Pan de muerto» empieza igual y es otra cosa.
+    const muerto = negada('Pan de muerto', 'gluten', 'pan');
+    expect([muerto.alergenos, muerto.noLoLleva.map((r) => r.trozo)]).toEqual([['gluten'], ['Pan de muerto']]);
+  });
+
+  // @ac AC-47.22
+  it('entra tras una coma, sin el punto que hubiera', () => {
+    const b = aBorrador(carta({}), para(['pan']));
+    const { clave } = primero(b);
+    expect(primero(operaciones.tocarFicha(operaciones.editarPlatillo(b, clave, { queLleva: 'sal.' }), clave, 'pan')).queLleva).toBe('sal, pan');
   });
 
   // @ac AC-47.22
@@ -328,6 +352,14 @@ describe('T-4.85 · el renglón', () => {
     expect(esquema.anyOf.find((x) => 'maxLength' in x)).toMatchObject({ maxLength: TOPES.queLleva });
   });
 
+  // @ac AC-47.22
+  it('se cuentan las letras que se van a guardar: las que se quitan no lo detienen', () => {
+    const b = aBorrador(carta({}));
+    const con = (queLleva: string) => validar(operaciones.editarPlatillo(b, primero(b).clave, { queLleva })).map((p) => p.mensaje);
+    expect(con(`${'ñ'.repeat(150)}\u200b\u0007${'ñ'.repeat(150)}`)).toEqual([]);
+    expect(con(`${'ñ'.repeat(150)}\u200b\u0007${'ñ'.repeat(151)}`)).toEqual(['Máximo 300 letras: sobra 1.']);
+  });
+
   // @ac AC-47.16
   it('dice qué poner al entrar en él, no en los 20 platillos a la vez, y ya no se va: movería la ficha que se iba a tocar', async () => {
     const { u } = montar(carta({}, {}), para(['pan']));
@@ -380,10 +412,42 @@ describe('T-4.85 · la pregunta contesta sólo por lo que enseñaba', () => {
     fireEvent.click(esVegano());
     expect(alergenos('Taco 1')).toEqual(['Lácteos']);
     expect(avisos('Taco 1')).toHaveTextContent('dice "queso" y "crema"');
+    fireEvent.click(esVegano()); // el segundo de un doble toque: nadie leyó «crema»
+    expect(alergenos('Taco 1')).toEqual(['Lácteos']);
     pasaUnRato();
     fireEvent.click(esVegano());
     expect(alergenos('Taco 1')).toEqual([]);
     expect(aResultado(estado.borrador).no_lo_lleva).toHaveLength(2);
+  });
+
+  // @ac AC-47.11 AC-47.20
+  it('la de una marca del dueño dice con qué choca, también encima de «Continuar», y al salir del campo ya dice lo nuevo', async () => {
+    const { u, estado } = montar(carta({ descripcion: 'Con queso', etiquetas_sugeridas: ['vegano'] }));
+    await u.click(within(fila('Taco 1')).getByRole('button', { name: 'Lleva lácteos: Taco 1' }));
+    await u.type(within(fila('Taco 1')).getByRole('textbox', { name: 'Etiquetas' }), 'vegano{Enter}');
+    pasaUnRato();
+    await u.click(continuar());
+    expect(estado.continuar).not.toHaveBeenCalled();
+    const antes = screen.getByRole('group', { name: 'Antes de seguir' });
+    expect(antes).toHaveTextContent('dice "queso"');
+    await u.type(within(fila('Taco 1')).getByLabelText('Descripción'), ', crema');
+    await u.tab();
+    expect(avisos('Taco 1')).toHaveTextContent('dice "queso" y "crema"');
+    expect(antes).toHaveTextContent('dice "queso" y "crema"');
+  });
+
+  // @ac AC-47.6
+  it('tras cambiar los alérgenos a mano, el primer «No lo lleva» contesta', () => {
+    let b = aBorrador(carta({ descripcion: 'Con queso' }));
+    const { clave } = primero(b);
+    b = operaciones.noLoLleva(b, clave, 'lacteos');
+    b = operaciones.revisarAlergenos(operaciones.editarPlatillo(b, clave, { queLleva: 'crema' }), clave);
+    expect(primero(b).puestas).toEqual([{ alergeno: 'lacteos', palabras: ['crema'] }]);
+    // Con el cursor todavía en la descripción, el queso ya no está; lo enseña el cambio en la lista.
+    b = operaciones.editarPlatillo(b, clave, { descripcion: '' });
+    b = operaciones.cambiarAlergenos(b, clave, ['lacteos', 'gluten'], ['gluten']);
+    b = operaciones.noLoLleva(b, clave, 'lacteos');
+    expect([primero(b).alergenos, primero(b).queLleva]).toEqual([['gluten'], '']);
   });
 
   // @ac AC-47.6 AC-47.20

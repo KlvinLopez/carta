@@ -1232,10 +1232,11 @@ async def test_seis_cosas_como_mucho_limpias_y_ninguna_cortada_a_la_mitad() -> N
     muchas = [f"cosa {n}" for n in range(9)]
     raras = ["  almendra\u202e ", "", "   ", "almendra", "pan" + "z" * 78, "crema\nágria", "ajo"]
     raras.insert(2, "pan\ud800")  # medio emoji: no se puede guardar, y sólo se pierde ésa
+    raras.append("crema de " + "z" * 71)  # 80 letras: caben justas
     api = ApiFalsa(ok(con_cosas((0, muchas), (1, raras))))
     lugares = _por_lugar(await _proponer(api))
     assert lugares[0, 0] == ("cosa 0", "cosa 1", "cosa 2", "cosa 3", "cosa 4", "cosa 5")
-    assert lugares[0, 1] == ("almendra", "crema ágria", "ajo")
+    assert lugares[0, 1] == ("almendra", "crema ágria", "ajo", "crema de " + "z" * 71)
 
 
 def _cortadas() -> dict[str, Any]:
@@ -1382,6 +1383,13 @@ async def test_sin_tiempo_no_se_pide(plazo: float) -> None:
     propuestas = await _proponer(api, plazo=plazo)
     assert (propuestas.platillos, propuestas.causa) == ((), "sin_plazo")
     assert api.peticiones == []
+
+
+@pytest.mark.ac("AC-47.25")
+async def test_con_cinco_segundos_justos_si_se_pide() -> None:
+    api = ApiFalsa(ok(con_cosas((0, ["almendra"]))))
+    propuestas = await _proponer(api, plazo=5.0)
+    assert (_por_lugar(propuestas), propuestas.causa) == ({(0, 0): ("almendra",)}, None)
 
 
 @pytest.mark.ac("AC-47.25")
