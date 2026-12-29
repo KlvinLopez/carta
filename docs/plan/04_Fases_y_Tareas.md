@@ -3105,6 +3105,49 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Verificar:** `npx vitest run src/admin/menu src/comensal/menu src/comensal/platillo` en `frontend/`; `uv run pytest -q` de las pruebas del menú público; `node frontend/scripts/verificar-pwa.mjs`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.125 --estricto`; puerta de calidad.
 **Marcha atrás:** volver a la versión anterior; no toca la base, y una cabecera de más no la lee nadie.
 
+### T-4.133 — Todo «inténtalo en un momento» dice cuánto esperar
+**Depende de:** T-4.98 y T-4.114 (las dos en la rama de prueba) · **Carriles:** B, y sólo: `app/core/errores.py`, `app/services/{assets,importaciones,personal,llaves,entrada,qr_pdf,metricas,bajas,correo_comprobado}.py` en la línea que lanza el error, la descripción del 503 en `app/api/`, `docs/mvp/04_API_Spec.md` §1.2, sus pruebas, `frontend/src/admin/mesas/`, y `frontend/src/mocks/openapi.json` y los tipos (los regenera `sincronizar`) · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto, sin prisa
+**Criterios:** ninguno nuevo; sostiene AC-21.2 (el PDF de los QR) y la regla «contrato primero» de `CLAUDE.md`
+
+**Problema.** Un 503 `SERVICIO_OCUPADO` quiere decir «no se hizo, espera y repite». Cuando lo contesta la base trae `Retry-After`; cuando lo lanza un servicio, casi nunca:
+
+| Quién lo lanza | Cuándo | Lo trae |
+|---|---|---|
+| `assets.py`, `importaciones.py` (el turno de las fotos) | hay muchas fotos o archivos en cola | no |
+| `personal.py` | la cola del PIN (Argon2) no atendió en 10 s | no |
+| `qr_pdf.py` | otro PDF tardó más de 15 s | no |
+| `entrada.py` | otra petición cambió de mesa a esta persona | no |
+| `llaves.py` | no salieron seis cifras libres en 10 vueltas | no |
+| `importaciones.py` (el candado), `bajas.py`, `correo_comprobado.py`, `metricas.py` | otra operación retiene la fila, o la fila de turnos está llena | sí: 5, 3, 3 y 5 s |
+
+Consecuencias:
+- **El botón «Descargar» de Mesas ya sabe apagarse mientras dura la espera** (`PantallaMesas.tsx`, `setEspera`) y nunca lo hace: ese 503 llega sin la cabecera.
+- Siete rutas dicen en el contrato «sin `Retry-After`», que es la excepción que obliga a leer cada una.
+- `scripts/probar_contrato.py` repite el 503 que pide esperar y da por rojo el que no: con la máquina de la CI lenta, un turno ocupado es un rojo que no es un fallo.
+
+**Entregable**
+1. **Un solo sitio lo construye.** Una función en `app/core/errores.py` que recibe el mensaje y los segundos y siempre pone la cabecera; los nueve la usan, también los que hoy la escriben a mano. Los mensajes no cambian.
+2. **Cuántos segundos, con su razón escrita al lado.** Los que ya la mandan no cambian. Los nuevos, según lo que se espera [supuestos]: 2 s donde basta repetir (`entrada.py`, `llaves.py`; es `RETRY_AFTER_OCUPADO_S`) y 5 s donde hay una cola (fotos, archivos, PIN, PDF).
+3. **Una prueba que lo vigila:** en `app/`, el código `SERVICIO_OCUPADO` sólo se construye en `core/errores.py`. Recorre el árbol sintáctico, no el texto (los docstrings lo nombran), y ve también un `ErrorCarta` con el código en una variable o en un argumento con nombre. Lleva su control: un archivo de mentira que lo lanza a mano la pone en rojo.
+4. **El contrato deja de decir «sin `Retry-After`»** en las siete rutas (fotos, importaciones, el PDF, las dos del PIN del personal, `POST /op/entrar` y `POST /p/sesion/entrar`) y conserva el motivo propio de cada una. 04_API_Spec §1.2 lo dice igual en sus dos sitios: la fila del 503 («`Retry-After` es opcional») y el párrafo de `/openapi.json` («donde puede salir un `SERVICIO_OCUPADO` sin `Retry-After`»).
+5. **«Descargar» cuenta la espera** con el PDF de verdad ocupado: la prueba va con la cabecera que manda el servidor, y no con una inventada.
+
+**Lo que no cambia, y hay que comprobarlo**
+- **Nada se repite solo por esto.** Ninguna pantalla empieza a repetir una escritura porque ahora venga la cabecera. La que ya repetía («Cambiarme a esta mesa», `entrada/repetirCambio.ts`) pasa a esperar como mínimo lo que pide: comprueba que sigue cabiendo en su plazo de 3 minutos. Recorre los sitios que leen `reintentarEn` (`git grep reintentarEn frontend/src`) y di en tu RESULTADO qué hace cada uno con un 503 que antes venía sin ella. Los textos «Demasiados intentos» (PIN) y «Vamos un poco rápido» (llave) son del 429 y ahí se quedan.
+- **El panel sigue leyendo todo 503 como «no se aplicó»** (`noSeAplico`).
+- Los otros 503 (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `AVISOS_NO_DISPONIBLES`, `SIN_CORREO`, `CORREO_NO_SALIO` y los de `/ready`) no son una espera corta: no se tocan.
+- El 500 `BASE_NO_DISPONIBLE` de una escritura sigue **sin** la cabecera (02 §10.4).
+
+**Trampas**
+- `entrada.py` lanza el suyo en cuatro sitios, uno con los dos candados tomados: sólo cambia cómo se construye el error, nunca dónde ni cuándo.
+- Hay pruebas que lanzan `ErrorCarta("SERVICIO_OCUPADO", …, 503)` a mano para simular el fallo (`test_aparatos_personal.py`, `test_op_entrar.py`, `test_op_revision.py`): que usen la función nueva, o simularán algo que ya no existe.
+- `probar_contrato.py` espera como mucho 60 s en toda la corrida (`ESPERA_TOTAL_S`): con 5 s por espera caben doce. Corre la pasada tres veces y di cuántos 503 hubo.
+- `SERVICIO_OCUPADO` de `manejar_base` y de `manejar_pool_lleno` no pasa por `ErrorCarta`: que la cabecera y el mensaje salgan de las mismas constantes.
+
+**Verificar:** `uv run pytest -q tests/unit tests/integration/test_{fotos,importaciones,personal,qr_pdf,op_entrar,llave_mesa_revision,cambio_de_mesa_carreras,bajas_carreras,metricas_restaurante}.py && uv run python scripts/probar_contrato.py && npm --prefix frontend run sincronizar && git diff --exit-code frontend/src && npm --prefix frontend test`
+
+**Hecho cuando:** los nueve mandan `Retry-After` por la misma función, con una prueba por cada uno que mira la cabecera en la respuesta HTTP; la prueba del punto 3 cae con el error lanzado a mano en cualquiera de ellos; el contrato no dice «sin `Retry-After`» en ningún sitio, y «Descargar» se apaga y vuelve solo con la espera de verdad.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
