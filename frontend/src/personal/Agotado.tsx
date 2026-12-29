@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 
 import { nombreDeClave } from '../comensal/menu/filtros';
 import { enUnaFrase } from '../comensal/platillo/queLleva';
@@ -20,13 +20,14 @@ interface Props {
   alNoAutorizado: (error?: unknown) => void;
 }
 
-/** Lo que cambia el interruptor. Lo demás de la fila es de la carta: un interruptor que falla no lo regresa a como estaba. */
-const soloDisponible = ({ disponible, no_disponible_desde, no_disponible_por }: PlatilloOp): Partial<PlatilloOp> => ({ disponible, no_disponible_desde, no_disponible_por });
+type Disponible = Pick<PlatilloOp, 'disponible' | 'no_disponible_desde' | 'no_disponible_por'>;
+/** Lo único que pinta un interruptor, conteste o falle: lo demás de la fila es de la carta y sale siempre de una búsqueda. */
+const soloDisponible = ({ disponible, no_disponible_desde, no_disponible_por }: PlatilloOp): Disponible => ({ disponible, no_disponible_desde, no_disponible_por });
 
 /**
  * «Agotado»: búsqueda rápida con un interruptor por platillo (US-27). Optimista, con reversión si falla. Tocar el nombre abre
  * ahí mismo sus alérgenos y qué lleva (AC-47.19), con lo que trajo la búsqueda: lo que el dueño corrija con la hoja abierta
- * sale al buscar otra cosa, al mover ese interruptor o al volver a abrirla.
+ * sale al buscar otra cosa, al volver a la página o al volver a abrirla. De la lista de antes no queda nada en esos dos casos.
  */
 export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) {
   const [q, setQ] = useState('');
@@ -37,12 +38,11 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
   const enCamino = useRef(0);
   /** Ordena interruptores y búsquedas: lo marcado después de salir una búsqueda, o aún en camino, gana a lo que ella traiga. */
   const reloj = useRef(0);
-  const marcados = useRef(new Map<string, { cambio: Partial<PlatilloOp>; hasta: number }>());
+  const marcados = useRef(new Map<string, { cambio: Disponible; hasta: number }>());
   /** Los platillos con su ficha abierta. Cada uno por su cuenta: cerrar otro al abrir éste lo movería bajo el dedo. */
   const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(new Set());
-  // Abrir o cerrar una ficha corre lo de abajo (y lo de arriba, si la hoja estaba hasta el final): el segundo toque de un
-  // doble toque caería en el interruptor de otro platillo.
-  const recienMovidos = useEnfriamientoTrasCambio(abiertos, ESPERA_TRAS_MOVERSE_MS);
+  /** Cuántas veces se volvió a la página con la hoja abierta: cada una busca otra vez. */
+  const [vuelta, setVuelta] = useState(0);
   // La búsqueda que falla se repite sola (T-4.96) con lo que diga el campo en ese momento. Con otra en camino no.
   const [fallo, anotar] = useRepetirLectura((signal) => (enCamino.current === 0 ? buscar(signal) : undefined));
   const buscar = useCallback(
@@ -80,26 +80,50 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
       clearTimeout(t);
       control.abort();
     };
-  }, [abierta, buscar]);
+  }, [abierta, buscar, vuelta]);
 
+  /** Lo leído puede ser de hace horas, y con eso se contesta por una alergia: no se enseña mientras llega lo de ahora. */
+  const olvidarLoLeido = useCallback(() => {
+    setPlatillos(null);
+    setAbiertos(new Set());
+  }, []);
   // Al cerrar y al abrir la hoja se olvidan los dos avisos: ni se repite nada ni sale después lo que falló con ella cerrada.
   useEffect(() => {
     anotar(null);
     setRechazo(null);
-    setAbiertos((a) => (a.size > 0 ? new Set() : a));
-  }, [abierta, anotar]);
+    olvidarLoLeido();
+  }, [abierta, anotar, olvidarLoLeido]);
 
-  const alternar = (id: string) =>
-    setAbiertos((a) => {
-      const otros = new Set(a);
-      if (!otros.delete(id)) otros.add(id);
-      return otros;
-    });
+  // El teléfono vuelve de la bolsa con la hoja abierta. `rechazo` se queda: pudo llegar con la página oculta.
+  useEffect(() => {
+    if (!abierta) return;
+    const alVolver = () => {
+      if (document.hidden) return;
+      olvidarLoLeido();
+      setVuelta((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [abierta, olvidarLoLeido]);
+
+  /** La fila de la ficha que se acaba de abrir, hasta traerla a la vista. */
+  const porEnsenar = useRef<HTMLElement | null>(null);
+  const alternar = (id: string, fila: HTMLElement | null) => {
+    const otros = new Set(abiertos);
+    const seAbre = !otros.delete(id);
+    if (seAbre) otros.add(id);
+    porEnsenar.current = seAbre ? fila : null;
+    setAbiertos(otros);
+  };
+  // Cortada por abajo, la ficha parece completa sin decir que se pregunte en la cocina: la fila se trae entera, lo justo.
+  useLayoutEffect(() => {
+    porEnsenar.current?.scrollIntoView?.({ block: 'nearest' });
+    porEnsenar.current = null;
+  }, [abiertos]);
 
   async function cambiar(p: PlatilloOp) {
     const disponible = !p.disponible;
-    // Se pone encima de la fila, nunca en su lugar: lo que una respuesta no traiga (un servidor de antes) no se pierde.
-    const pintar = (cambio: Partial<PlatilloOp>, hasta: number) => {
+    const pintar = (cambio: Disponible, hasta: number) => {
       marcados.current.set(p.id, { cambio, hasta });
       setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? { ...x, ...cambio } : x)) ?? null);
     };
@@ -107,7 +131,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
     pintar({ ...soloDisponible(p), disponible }, Infinity);
     try {
       const nuevo = await servicio.marcarDisponible(p.id, disponible);
-      pintar(nuevo, ++reloj.current);
+      pintar(soloDisponible(nuevo), ++reloj.current);
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       pintar(soloDisponible(p), ++reloj.current);
@@ -116,13 +140,17 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
   }
   const textoDelAviso = rechazo ?? (fallo === null ? null : textoDeFallo(fallo));
 
-  /** Un toque pegado a una ficha que se abrió o se cerró no cuenta, ni en un nombre ni en un interruptor. */
-  const siNoVienePegado = (hacer: () => void) => (ev: MouseEvent) => {
-    if (!apunta(ev) || !recienMovidos()) hacer();
+  // Una ficha, el aviso u otros resultados corren las filas casi lo que mide una: el toque que iba a un platillo caería en otro.
+  // `undefined` sin lista: la primera no movió nada.
+  const loQueMueve = platillos ? JSON.stringify([[...abiertos], textoDelAviso, platillos.map((p) => p.id)]) : undefined;
+  const recienMovidos = useEnfriamientoTrasCambio(loQueMueve, ESPERA_TRAS_MOVERSE_MS);
+  /** Un toque pegado a algo que movió las filas no cuenta, ni en un nombre ni en un interruptor. */
+  const siNoVienePegado = (hacer: (boton: HTMLElement) => void) => (ev: MouseEvent<HTMLElement>) => {
+    if (!apunta(ev) || !recienMovidos()) hacer(ev.currentTarget);
   };
 
   return (
-    <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo="Agotado" descripcion="Busca un platillo y márcalo como agotado.">
+    <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo="Agotado" descripcion="Marca lo agotado. Toca un nombre para ver sus alérgenos.">
       <div className={estilos.agotado}>
         <input
           className={estilos.buscar}
@@ -138,10 +166,15 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
             {textoDelAviso}
           </p>
         )}
+        {platillos === null && fallo === null && (
+          <p className={estilos.vacio} role="status">
+            Cargando los platillos…
+          </p>
+        )}
         <div className={estilos.lista}>
           {platillos?.length === 0 && <p className={estilos.vacio}>No encontramos ese platillo.</p>}
           {platillos?.map((p) => (
-            <div key={p.id} className={estilos.platillo}>
+            <div key={p.id} className={estilos.platillo} data-platillo="">
               <div className={estilos.nombrePlatillo}>
                 {/* Vacío y encima del texto: su nombre es sólo el del platillo, y lo demás se lee como descripción. */}
                 <button
@@ -150,7 +183,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
                   aria-expanded={abiertos.has(p.id)}
                   aria-label={p.nombre}
                   aria-describedby={`datos-${p.id}`}
-                  onClick={siNoVienePegado(() => alternar(p.id))}
+                  onClick={siNoVienePegado((boton) => alternar(p.id, boton.closest<HTMLElement>('[data-platillo]')))}
                 />
                 <div>
                   <span className={estilos.conFlecha}>{p.nombre}</span>
@@ -188,7 +221,12 @@ function Ficha({ platillo: { alergenos, que_lleva } }: { platillo: PlatilloOp })
   const queLleva = enUnaFrase(que_lleva);
   return (
     <>
-      {alergenos && <p>{alergenos.length > 0 ? `Contiene: ${alergenos.map(nombreDeClave).join(', ')}` : 'El restaurante no dijo qué alérgenos lleva.'}</p>}
+      {alergenos && alergenos.length === 0 && <p>El restaurante no dijo qué alérgenos lleva.</p>}
+      {alergenos && alergenos.length > 0 && (
+        <p>
+          <strong>Contiene:</strong> {alergenos.map(nombreDeClave).join(', ')}
+        </p>
+      )}
       {queLleva && (
         <p>
           <strong>Algo de lo que lleva:</strong> {queLleva}. No es todo.

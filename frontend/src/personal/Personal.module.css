@@ -306,14 +306,24 @@
   padding: 0 var(--esp-4);
   border-radius: var(--radio-pildora);
   background: var(--crema-baja);
+  border: 0;
   font: inherit;
   color: var(--carbon);
 }
 /* La hoja va pegada abajo: si creciera al abrir una ficha, todo lo de arriba subiría bajo el dedo (AC-47.19). Por eso ocupa
-   siempre su alto máximo, `88dvh`; los 6rem son menos de lo que mide su encabezado. */
+   siempre su alto máximo, `88dvh`; los 64px + 4rem son algo menos de lo que miden su encabezado y sus márgenes: si fueran
+   más, la hoja volvería a crecer, y si fueran mucho menos, se desplazaría al vacío. */
 .agotado {
-  min-height: calc(88vh - 6rem);
-  min-height: calc(88dvh - 6rem);
+  min-height: calc(88vh - 64px - 4rem);
+  min-height: calc(88dvh - 64px - 4rem);
+}
+/* Con el teclado abierto la hoja mide lo que queda a la vista (`compartido/teclado.ts`): con el alto de antes, una búsqueda
+   corta se desplazaba al vacío. Si queda muy poco, se desplaza la hoja entera y no hace falta alto mínimo. */
+[data-teclado] .agotado {
+  min-height: calc(var(--alto-visible) - 64px - 4rem);
+}
+[data-teclado='bajo'] .agotado {
+  min-height: 0;
 }
 /* La ficha va en su propio renglón, a todo lo ancho: el nombre y el interruptor se centran entre ellos, sin contarla. */
 .platillo {
@@ -323,6 +333,8 @@
   column-gap: var(--esp-3);
   min-height: var(--tactil);
   padding: var(--esp-2) 0;
+  /* Al traerla a la vista no queda bajo la barra de inicio del teléfono. */
+  scroll-margin-bottom: env(safe-area-inset-bottom, 0px);
 }
 .platillo small {
   display: block;

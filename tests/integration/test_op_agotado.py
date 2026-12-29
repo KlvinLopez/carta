@@ -211,9 +211,8 @@ async def test_la_busqueda_y_el_interruptor_dicen_los_alergenos_y_que_lleva_y_na
     platillo: Platillo,
     fabrica_personal: Fabrica,
 ) -> None:
-    """El mole de Marisol: lo mismo al buscarlo y al marcarlo, porque la hoja pinta lo que contesta
-    el interruptor en lugar de la fila. Las respuestas del dueño, la descripción, las etiquetas y
-    el precio no salen."""
+    """El mole de Marisol: lo mismo al buscarlo y al marcarlo. Las respuestas del dueño, la
+    descripción, las etiquetas y el precio no salen."""
     platillo.nombre, platillo.descripcion = "Mole de la casa", "Pierna de pato confitada"
     platillo.que_lleva = "almendra, cacahuate, ajonjolí, chocolate"
     # Ni el orden de la lista de la carta ni el alfabético: el que guardó el restaurante.
@@ -263,7 +262,8 @@ async def test_sin_marcar_la_lista_viene_vacia_y_lo_corregido_sale_en_la_siguien
 ) -> None:
     """Vacía y no ausente: «el restaurante no dijo» y «no lo sé» no son lo mismo. No hay ninguna
     memoria en medio, y nada de esto mueve la versión del piso."""
-    platillo.alergenos, platillo.que_lleva = [], None
+    # Con descripción: no la usa de respaldo, que ahí el dueño no dijo qué lleva.
+    platillo.alergenos, platillo.que_lleva, platillo.descripcion = [], None, "Con crema y nuez"
     await sesion.commit()
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
     piso = (await cliente.get(f"{OP}/mesas", headers=cabecera)).headers["etag"]

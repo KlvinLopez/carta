@@ -5,12 +5,13 @@ import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { OpSimulado } from '../mocks/servicioOpSimulado';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
 import type { PlatilloOp } from './servicio';
-import { avanzar, montar, screen } from './utilesPrueba';
+import { avanzar, montar, ocultar, screen } from './utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  ocultar(false);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -141,6 +142,17 @@ describe('AC-47.19: el nombre y el interruptor no se confunden', () => {
     await u.click(nombre('Cochinita pibil'));
     fireEvent.click(interruptor('Cochinita pibil'), { detail: 0 });
     expect(op.cuantas('marcarDisponible')).toBe(1);
+    fireEvent.click(nombre('Pozole rojo'), { detail: 0 });
+    expect(ficha('Pozole rojo')).toEqual([NO_DIJO, COCINA]);
+  });
+
+  // @ac AC-47.19
+  it('la ficha se anuncia sin interrumpir: su sitio ya está en la fila antes de abrirla', async () => {
+    const { u } = await conAgotado();
+    const sitio = interruptor('Cochinita pibil').parentElement!.querySelector('[aria-live="polite"]');
+    expect(sitio).toBeEmptyDOMElement();
+    await u.click(nombre('Cochinita pibil'));
+    expect(sitio).toHaveTextContent(COCINA);
   });
 
   // @ac AC-47.19
@@ -170,10 +182,10 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
     await u.click(nombre('Cochinita pibil'));
     await pasarLaGuarda();
     const soltar = op.retener('marcarDisponible');
+    sinElDato(op.platillos[0]!); // antes del toque: el simulador arma la respuesta y después la retiene
     await u.click(interruptor('Cochinita pibil'));
     expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
     expect(ficha('Cochinita pibil')).toEqual(COMPLETA);
-    sinElDato(op.platillos[0]!);
     soltar();
     await avanzar(10);
     expect(nombre('Cochinita pibil')).toHaveAccessibleDescription(/Lo marcó/);
@@ -186,27 +198,177 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
   });
 
   // @ac AC-47.19
-  it('lo que corrigió el dueño sale con la respuesta del interruptor y con la siguiente búsqueda, aunque se esté marcando o falle', async () => {
+  it('la ficha sale siempre de una búsqueda: ni la respuesta del interruptor ni su fallo pisan lo que trajo una más nueva', async () => {
     const { op, u } = await conAgotado();
     await u.click(nombre('Cochinita pibil'));
     await pasarLaGuarda();
-    op.platillos[0]!.alergenos = ['gluten'];
+    const buscar = async (texto: string) => {
+      await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), texto);
+      await avanzar(400);
+    };
+    // La respuesta salió del servidor antes de que el dueño corrigiera, y llega después de la búsqueda.
+    let contestar!: (p: PlatilloOp) => void;
+    const deAntes = structuredClone({ ...op.platillos[0]!, disponible: false, no_disponible_por: 'Ana Ruiz' });
+    vi.spyOn(op.servicio, 'marcarDisponible').mockImplementationOnce(() => new Promise((ok) => (contestar = ok)));
     await u.click(interruptor('Cochinita pibil'));
+    op.platillos[0]!.alergenos = ['huevo'];
+    await buscar('coch');
+    // La búsqueda no deshace el toque que va en camino, pero sí trae la carta de ahora.
+    expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
+    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
+    contestar(deAntes);
     await avanzar(10);
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Gluten');
+    expect(nombre('Cochinita pibil')).toHaveAccessibleDescription(/Lo marcó Ana Ruiz/);
+    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
 
+    await pasarLaGuarda();
     const soltar = op.retener('marcarDisponible');
     op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
     await u.click(interruptor('Cochinita pibil'));
-    op.platillos[0]!.alergenos = ['huevo'];
-    await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), 'coch');
-    await avanzar(400);
-    // La búsqueda no deshace el toque que va en camino, pero sí trae la carta de ahora.
-    expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'false');
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
+    op.platillos[0]!.alergenos = ['gluten'];
+    await buscar('i');
+    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Gluten');
     soltar();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
-    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Huevo');
+    expect(ficha('Cochinita pibil')[0]).toBe('Contiene: Gluten');
+  });
+});
+
+describe('AC-47.19: no se leen alérgenos de hace rato', () => {
+  const CARGANDO = 'Cargando los platillos…';
+  const sinRed = () => new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x');
+  const abrir = async (u: Awaited<ReturnType<typeof montar>>['u']) => {
+    await u.click(screen.getByRole('button', { name: 'Agotado' }));
+    await avanzar(400);
+  };
+
+  // @ac AC-47.19
+  it('al reabrir la hoja no queda ningún platillo de antes: dice que está cargando, o que no hay red', async () => {
+    const { op, u } = await conAgotado();
+    await u.keyboard('{Escape}');
+    op.platillos[1]!.alergenos = ['cacahuate'];
+    op.fallarSiguiente('platillos', sinRed());
+    await abrir(u);
+    expect(screen.getByRole('alert')).toHaveTextContent('Sin conexión');
+    expect(screen.queryByRole('button', { name: 'Pozole rojo' })).not.toBeInTheDocument();
+    expect(screen.queryByText(CARGANDO)).not.toBeInTheDocument();
+
+    await u.keyboard('{Escape}');
+    const soltar = op.retener('platillos');
+    await abrir(u);
+    expect(screen.getByRole('status')).toHaveTextContent(CARGANDO);
+    expect(screen.queryByRole('button', { name: 'Pozole rojo' })).not.toBeInTheDocument();
+    soltar();
+    await avanzar(10);
+    expect(screen.queryByText(CARGANDO)).not.toBeInTheDocument();
+    await u.click(nombre('Pozole rojo'));
+    expect(ficha('Pozole rojo')[0]).toBe('Contiene: Cacahuate');
+  });
+
+  // @ac AC-47.19
+  it('al volver a la página con una ficha a la vista la olvida y busca otra vez lo que dice el campo', async () => {
+    const { op, u } = await conAgotado();
+    await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), 'poz');
+    await avanzar(400);
+    await pasarLaGuarda();
+    await u.click(nombre('Pozole rojo'));
+    expect(ficha('Pozole rojo')[0]).toBe(NO_DIJO);
+    const antes = op.cuantas('platillos');
+    ocultar(true);
+    await avanzar(3_600_000);
+    expect(op.cuantas('platillos')).toBe(antes);
+    op.platillos[1]!.alergenos = ['cacahuate'];
+    const soltar = op.retener('platillos');
+    ocultar(false);
+    expect(screen.queryByText(NO_DIJO)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pozole rojo' })).not.toBeInTheDocument();
+    expect(screen.getByText(CARGANDO)).toBeInTheDocument();
+    await avanzar(400);
+    soltar();
+    await avanzar(10);
+    expect(op.llamadas.filter((l) => l.metodo === 'platillos').slice(antes).map((l) => l.argumentos[0])).toEqual(['poz']);
+    expect(nombre('Pozole rojo')).toHaveAttribute('aria-expanded', 'false');
+    await pasarLaGuarda();
+    await u.click(nombre('Pozole rojo'));
+    expect(ficha('Pozole rojo')[0]).toBe('Contiene: Cacahuate');
+  });
+
+  // @ac AC-47.19
+  it('volver no calla que algo no quedó; y con la hoja cerrada no pide nada', async () => {
+    const { op, u } = await conAgotado();
+    const soltar = op.retener('marcarDisponible');
+    op.fallarSiguiente('marcarDisponible', sinRed());
+    await u.click(interruptor('Pozole rojo'));
+    ocultar(true);
+    soltar();
+    await avanzar(10);
+    ocultar(false);
+    await avanzar(400);
+    expect(screen.getByRole('alert')).toHaveTextContent('Sin conexión');
+    expect(interruptor('Pozole rojo')).toHaveAttribute('aria-checked', 'false');
+    await u.keyboard('{Escape}');
+    const antes = op.cuantas('platillos');
+    ocultar(true);
+    ocultar(false);
+    await avanzar(1000);
+    expect(op.cuantas('platillos')).toBe(antes);
+  });
+});
+
+describe('AC-47.19: la ficha entera a la vista y ningún toque en otra fila', () => {
+  // @ac AC-47.19
+  it('al abrir trae a la vista la fila entera, lo justo; ni cerrarla ni marcar mueven la lista', async () => {
+    const traer = vi.fn(function (this: Element, _o?: ScrollIntoViewOptions) {});
+    Element.prototype.scrollIntoView = traer as typeof Element.prototype.scrollIntoView;
+    try {
+      const { u } = await conAgotado();
+      traer.mockClear();
+      await u.click(nombre('Pozole rojo'));
+      expect(traer.mock.calls).toEqual([[{ block: 'nearest' }]]);
+      const fila = traer.mock.contexts[0] as Element;
+      expect(fila.contains(nombre('Pozole rojo'))).toBe(true);
+      expect(fila).toHaveTextContent(COCINA);
+      expect(fila.contains(interruptor('Flan de cajeta'))).toBe(false);
+      await pasarLaGuarda();
+      await u.click(interruptor('Pozole rojo'));
+      await pasarLaGuarda();
+      await u.click(nombre('Pozole rojo'));
+      await avanzar(10);
+      expect(traer).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  // @ac AC-47.19
+  it('un aviso que aparece o se va, u otros resultados, mueven las filas: el toque pegado no cuenta', async () => {
+    const { op, u } = await conAgotado();
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+    // La primera lista no movió nada: este toque sí cuenta.
+    await u.click(interruptor('Pozole rojo'));
+    expect(op.cuantas('marcarDisponible')).toBe(1);
+    await screen.findByRole('alert');
+    await u.click(interruptor('Flan de cajeta'));
+    await u.click(nombre('Flan de cajeta'));
+    expect(op.cuantas('marcarDisponible')).toBe(1);
+    expect(ficha('Flan de cajeta')).toEqual([]);
+    await pasarLaGuarda();
+    // Marcar otro quita el aviso: las filas suben.
+    await u.click(interruptor('Flan de cajeta'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await u.click(interruptor('Cochinita pibil'));
+    expect(op.cuantas('marcarDisponible')).toBe(2);
+    await pasarLaGuarda();
+    await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), 'o');
+    await avanzar(400);
+    op.platillos.reverse();
+    await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), '{Backspace}');
+    await avanzar(400);
+    await u.click(interruptor('Cochinita pibil'));
+    expect(op.cuantas('marcarDisponible')).toBe(2);
+    await pasarLaGuarda();
+    await u.click(interruptor('Cochinita pibil'));
+    expect(op.cuantas('marcarDisponible')).toBe(3);
   });
 });
