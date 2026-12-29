@@ -256,7 +256,8 @@ jobs:
 
       - name: De docs/ sólo van los textos legales que se publican (T-4.112)
         # La lista de lo que hay dentro sale en el registro. Se compara con la del repositorio: los
-        # ocho textos, el índice y lo congelado. Después la aplicación de la imagen los lee.
+        # ocho textos, el índice y lo congelado. Después la aplicación de la imagen los lee
+        # (`ENTORNO=desarrollo`: importarla lee los ajustes, y como producción piden las de R2).
         run: |
           docker run --rm --entrypoint find carta:test /app/docs -type f | sort | tee "$RUNNER_TEMP/en-la-imagen.txt"
           {
@@ -264,7 +265,7 @@ jobs:
             git ls-files docs/legal/versiones
           } | sed 's|^|/app/|' | sort > "$RUNNER_TEMP/esperados.txt"
           diff "$RUNNER_TEMP/esperados.txt" "$RUNNER_TEMP/en-la-imagen.txt"
-          docker run --rm --entrypoint python carta:test -c "
+          docker run --rm -e ENTORNO=desarrollo --entrypoint python carta:test -c "
           from app.core import textos_legales as t
           biblioteca = t.biblioteca(t.RAIZ_LEGAL)
           for texto in t.TEXTOS:
