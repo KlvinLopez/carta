@@ -1,0 +1,49 @@
+{
+  "commit": "cc09354",
+  "fecha": "2026-12-28",
+  "ancho": 390,
+  "alto": 844,
+  "platillosPorPersona": 2,
+  "mesaAbierta": 2,
+  "segundosTrasElAviso": 4,
+  "alturas": [
+    {
+      "comensales": 1,
+      "hastaAtender": 907,
+      "hastaElPieDelBoton": 955
+    },
+    {
+      "comensales": 2,
+      "hastaAtender": 1229,
+      "hastaElPieDelBoton": 1277
+    },
+    {
+      "comensales": 4,
+      "hastaAtender": 1873,
+      "hastaElPieDelBoton": 1921
+    }
+  ],
+  "avisos": [
+    {
+      "que": "Llama la misma mesa",
+      "pantalla": "al final",
+      "sono": true,
+      "igual": true,
+      "cambio": ""
+    },
+    {
+      "que": "Llama otra mesa",
+      "pantalla": "arriba",
+      "sono": true,
+      "igual": true,
+      "cambio": ""
+    },
+    {
+      "que": "Otra mesa manda una comanda",
+      "pantalla": "arriba",
+      "sono": true,
+      "igual": true,
+      "cambio": ""
+    }
+  ]
+}

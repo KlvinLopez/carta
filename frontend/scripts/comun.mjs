@@ -650,7 +650,7 @@ export async function callarTrasUnLatido(lineas) {
 // ── Entrar como una persona ──────────────────────────────────────────────────────────────────────────────────────
 
 /** Peticiones HTTP con sus cookies, como un teléfono sin pantalla. */
-class ClienteHttp {
+export class ClienteHttp {
   constructor(base, puerto) {
     this.base = base;
     this.puerto = puerto;
