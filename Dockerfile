@@ -40,7 +40,7 @@ ENV VITE_SW_APAGADO=$VITE_SW_APAGADO
 RUN npm run build
 
 # ---------- Etapa 2: la API ----------
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS api
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS api
 COPY --from=ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c /uv /uvx /bin/
 
 # PYTHONIOENCODING: con stdout no UTF-8 una ruta con acento perdería su línea de acceso.
