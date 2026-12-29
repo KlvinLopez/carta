@@ -1,0 +1,425 @@
+/**
+ * Las pantallas del comensal que mide `verificar-letra.mjs` (T-4.92). Cada escenario deja puesta una pantalla u hoja contra
+ * la API real y `verificar-letra` la mide. Usan su propio servidor (`servidor`), para que lo que hacen no cambie las
+ * pantallas del panel mientras se miden, y cada uno su mesa: nunca la 1, que el panel usa.
+ *
+ * **Una pantalla u hoja nueva del comensal entra aquí.**
+ */
+import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+
+/** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
+const ALIAS_LARGO = 'Maximiliano Alejandro';
+const ALIAS_PEOR = 'W'.repeat(24);
+const RESTAURANTE_LARGO = 'Cocina de la Abuela Refugio y Compañía';
+
+export function escenariosDelComensal(servidor) {
+  const { origen, sql } = servidor;
+  const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
+  const mesa = (numero) => {
+    const una = servidor.mesas().find((m) => m.numero === numero);
+    return { numero, codigo: secreto(una.codigo, 'codigo') };
+  };
+  const platilloId = (nombre) => sql(`select id from platillo where restaurante_id = '${rid}' and nombre = '${nombre}'`);
+
+  const carta = (g, numero) => {
+    const { codigo } = mesa(numero);
+    const { pagina } = g;
+    const ver = (platillo) => pagina.getByRole('button', { name: `Ver ${platillo}`, exact: true }).first();
+    const menu = async () => {
+      await pagina.goto(`${origen}/m/${codigo}/menu`);
+      await ver('Guacamole de la casa').waitFor();
+    };
+    return { codigo, ver, menu };
+  };
+  /** Cualquier pantalla u hoja del comensal: se mide lo que se ve, bajando (`body`, lo tapado es `inert`). */
+  const medir = (g) => (nombre, abrir) => g.pantalla(nombre, abrir, 'body', { comensal: true });
+  const detalle = async (personal, numero) => (await personal.http.pedir('GET', `/mesas/${(await personal.mesa(numero)).id}`)).datos;
+  const delPersonal = async (personal, ruta, cuerpo) => {
+    const r = await personal.http.pedir('POST', ruta, cuerpo);
+    if (r.estado >= 300) throw new Error(`El personal no pudo (${ruta}): ${r.estado} ${r.datos?.error?.codigo ?? ''}`);
+    return r.datos;
+  };
+
+  // ── Quien sólo escaneó, y la entrada que falla ──────────────────────────────────────────────────────────────
+  // Los teléfonos del personal se autorizan de uno en uno: el servidor no deja más de tres códigos pendientes por red.
+  let turno = Promise.resolve();
+  const entrarElPersonal = (aparato) => {
+    const personal = turno.then(() => PersonalDeGuion.entrar(servidor, { aparato }));
+    turno = personal.catch(() => {});
+    return personal;
+  };
+
+  const visitante = async (g) => {
+    const { pagina, boton, hoja } = g;
+    const pantalla = medir(g);
+    const { codigo, ver, menu } = carta(g, 2);
+    const personal = await entrarElPersonal('Teléfono de la puerta');
+    g.titulo('9. El comensal que sólo escaneó');
+    await pantalla('el menú sin unirse', menu);
+    await pantalla('un platillo sin unirse', async () => {
+      await menu();
+      await ver('Guacamole de la casa').click();
+      await boton(/^Agregar a mi orden/).waitFor();
+    });
+    await pantalla('un platillo agotado', async () => {
+      await pagina.goto(`${origen}/m/${codigo}/platillo/${platilloId('Pulpo a las brasas')}`);
+      await pagina.getByText('Hoy no se puede pedir este platillo.').waitFor();
+    });
+    const filtros = async () => {
+      await menu();
+      await boton(/^Filtros/).click();
+      await hoja.waitFor();
+    };
+    await pantalla('los filtros', filtros);
+    const filtrado = async () => {
+      // Sin filtros de antes: quedan guardados en el teléfono.
+      await menu();
+      await pagina.evaluate(() => localStorage.clear());
+      await filtros();
+      await hoja.getByRole('button', { name: /Lácteos/ }).click();
+      await hoja.getByRole('button', { name: /^Ver \d+ platillos$/ }).click();
+      await pagina.getByText(/^Dice "/).first().waitFor();
+    };
+    await pantalla('el menú filtrado, con algo que preguntar', filtrado);
+    await pantalla('un platillo que pide preguntar', async () => {
+      await filtrado();
+      await ver('Sopa de tortilla').click();
+      await boton(/^Agregar a mi orden/).waitFor();
+    });
+    await pantalla('el menú sin resultados', async () => {
+      // Sin filtros: los de antes quedan guardados en el teléfono.
+      await menu();
+      await pagina.evaluate(() => localStorage.clear());
+      await menu();
+      await pagina.getByRole('searchbox', { name: 'Buscar en el menú' }).fill('zzzzzz');
+      await pagina.getByText(/^No encontramos platillos con/).waitFor();
+    });
+    const unirme = async () => {
+      await menu();
+      await boton(/^Unirme a la mesa \d+$/).click();
+      await hoja.getByLabel('Las seis cifras de la entrada').waitFor();
+    };
+    await pantalla('unirme, las seis cifras', unirme);
+    await pantalla('unirme con un código que no es', async () => {
+      await unirme();
+      await hoja.getByLabel('Las seis cifras de la entrada').fill('000000');
+      await hoja.getByRole('button', { name: 'Entrar a la mesa' }).click();
+      await hoja.getByText('Ese código no es.').waitFor();
+    });
+    await pantalla('mi orden antes de unirse', async () => {
+      await menu();
+      await ver('Guacamole de la casa').click();
+      await boton(/^Agregar a mi orden/).click();
+      await pagina.getByText('Agregado a tu orden').waitFor();
+      await boton('Volver al menú').click();
+      await boton(/^Mi orden · \d/).click();
+      await hoja.getByLabel('Nota para la cocina').fill('Sin cebolla y con el chile aparte, por favor');
+      await hoja.getByLabel('Nota para la cocina').blur();
+    });
+
+    const { rutaLlave } = await personal.darEntrada(4);
+    await pantalla('la entrada de una llave', async () => {
+      await pagina.goto(`${origen}${rutaLlave}`);
+      await pagina.getByRole('heading', { name: 'Te dieron entrada a una mesa' }).waitFor();
+    });
+    await pantalla('una entrada que ya no vale', async () => {
+      await pagina.goto(`${origen}/m/llave`);
+      await pagina.getByRole('heading', { name: 'Esta entrada ya no vale' }).waitFor();
+    });
+
+    g.titulo('10. Cuando no se puede entrar');
+    const detalles = { restaurante: { nombre: RESTAURANTE_LARGO, slug: SLUG }, mesa_numero: 12, puede_cambiarse: true, puede_llamar: true };
+    /** La respuesta que da el servidor, puesta a mano: la pantalla es la que se mide. */
+    const responder = (ruta, estado, codigo_, suyos = detalles) =>
+      pagina.route(`**/api/v1/p/${ruta}`, (r) =>
+        r.fulfill({ status: estado, contentType: 'application/json', body: JSON.stringify({ error: { codigo: codigo_, mensaje: 'x', detalles: suyos } }) }),
+      );
+    const fallo = (nombre, estado, codigo_, titulo) =>
+      pantalla(nombre, async () => {
+        await pagina.unrouteAll({ behavior: 'ignoreErrors' });
+        if (estado === 0) await pagina.route('**/api/v1/p/**', (r) => r.abort());
+        else await responder('**', estado, codigo_);
+        await pagina.goto(`${origen}/m/${codigo}`);
+        await pagina.getByRole('heading', { level: 1, name: titulo }).waitFor();
+      });
+    await pantalla('la mesa que no existe', async () => {
+      await pagina.goto(`${origen}/m/${'A'.repeat(22)}`);
+      await pagina.getByRole('heading', { level: 1, name: 'No encontramos esta mesa' }).waitFor();
+    });
+    await fallo('el menú que ya no está', 404, 'NO_ENCONTRADO', 'Este menú ya no está disponible');
+    await fallo('la mesa que se cerró', 410, 'SESION_CERRADA', 'La mesa se cerró');
+    await fallo('la mesa completa', 409, 'SESION_LLENA', 'Esta mesa ya está completa');
+    await fallo('la mesa cerrando su cuenta', 409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta');
+    await fallo('ya no estás en la mesa', 403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa');
+    await fallo('ya estás en otra mesa', 409, 'YA_EN_OTRA_MESA', /^Ya estás en la mesa 12/);
+    await fallo('pide tu entrada', 409, 'LLAVE_NECESARIA', 'Pide tu entrada a la mesa');
+    await fallo('sin conexión', 0, '', 'Sin conexión');
+    await fallo('vamos un poco rápido', 429, 'DEMASIADAS_PETICIONES', 'Vamos un poco rápido');
+    await fallo('algo salió mal', 500, 'ERROR_INTERNO', 'Algo salió mal');
+    await fallo('no pudimos guardar tu lugar', 401, 'TOKEN_EXPIRADO', 'No pudimos guardar tu lugar');
+  };
+
+  // ── En la mesa ──────────────────────────────────────────────────────────────────────────────────────────────
+  /** Une este teléfono a la mesa `numero`: escanea, mira el menú y escribe las cifras que da el personal. */
+  const sentarse = async (g, personal, numero) => {
+    const { codigo, menu } = carta(g, numero);
+    await menu();
+    const { cifras } = await personal.darEntrada(numero);
+    await unirseEnPantalla(g.pagina, cifras);
+    await g.boton(/^Mi orden/).waitFor();
+    return codigo;
+  };
+  /** El personal atiende (y si se pide, sirve) las comandas de esa mesa. */
+  const atenderComandas = async (personal, numero, servir = false) => {
+    const { comandas } = (await personal.http.pedir('GET', '/comandas')).datos;
+    for (const c of comandas.filter((c) => c.mesa_numero === numero)) {
+      await delPersonal(personal, `/comandas/${c.id}/atender`);
+      if (servir) await delPersonal(personal, `/comandas/${c.id}/servir`);
+    }
+  };
+  /** Otro comensal en la mesa, con su nombre. */
+  const acompanante = async (personal, numero, alias) => {
+    const otro = await ComensalHttp.sentar(servidor, personal, mesa(numero));
+    const r = await otro.http.pedir('PATCH', '/miembro', { alias });
+    if (r.estado !== 200) throw new Error(`No pudo llamarse ${alias}: ${r.estado}`);
+    return otro;
+  };
+  /**
+   * Las tarjetas de «Entró…» se cierran: tapan el encabezado y ya se midieron. Salen al llegar el estado de la mesa, así
+   * que se esperan las `cuantas` que tocan.
+   */
+  const sinAvisos = async (g, cuantas) => {
+    const botones = g.pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido|No)$/ });
+    if (cuantas > 0) await botones.nth(cuantas - 1).waitFor({ timeout: 5000 }).catch(() => {});
+    while ((await botones.count()) > 0) await botones.first().click();
+  };
+
+  const laMesa = async (g) => {
+    const { pagina, boton, hoja } = g;
+    const pantalla = medir(g);
+    const personal = await entrarElPersonal('Teléfono de la mesa');
+    const { ver, menu } = carta(g, 3);
+    await sentarse(g, personal, 3);
+    const largo = await acompanante(personal, 3, ALIAS_LARGO);
+    const peor = await acompanante(personal, 3, ALIAS_PEOR);
+    g.titulo('11. En la mesa');
+    const limpio = async () => {
+      await menu();
+      await sinAvisos(g, 2);
+    };
+    await pantalla('los avisos de la mesa', async () => {
+      await menu();
+      await pagina.getByText(`Entró ${ALIAS_PEOR}`).waitFor();
+    });
+    await pantalla('el menú en la mesa', limpio);
+    const laPantallaDeLaMesa = async () => {
+      await limpio();
+      await irALaMesa(pagina);
+    };
+    await pantalla('estás en la mesa', laPantallaDeLaMesa);
+    await pantalla('cambiar mi nombre', async () => {
+      await laPantallaDeLaMesa();
+      await boton(/^Cambiar mi nombre/).click();
+      await hoja.getByRole('button', { name: 'Guardar' }).waitFor();
+    });
+    await pantalla('agregar a alguien', async () => {
+      await laPantallaDeLaMesa();
+      await boton('Agregar a alguien').click();
+      await hoja.getByText(/^Vence en/).waitFor();
+    });
+    const miOrden = async () => {
+      await limpio();
+      await boton(/^Mi orden/).click();
+      await hoja.getByRole('region', { name: 'La mesa', exact: true }).waitFor();
+    };
+    await pantalla('mi orden vacía', miOrden);
+
+    await largo.agregar(platilloId('Chile en nogada'), 2);
+    await largo.agregar(platilloId('Esquites con tuétano'), 1);
+    await peor.agregar(platilloId('Guacamole de la casa'), 1);
+    await limpio();
+    await ver('Chile en nogada').click();
+    await boton('Agregar uno').click();
+    await boton(/^Agregar a mi orden/).click();
+    await pagina.getByText('Agregado a tu orden').waitFor();
+    await boton('Volver al menú').click();
+    await ver('Guacamole de la casa').click();
+    await boton(/^Agregar a mi orden/).click();
+    await pagina.getByText('Agregado a tu orden').waitFor();
+
+    await pantalla('mi orden, armándose', async () => {
+      await miOrden();
+      const nota = hoja.getByLabel('Nota para la cocina').first();
+      await nota.fill('Sin cebolla y con el chile aparte, por favor');
+      await nota.blur();
+    });
+    await pantalla('mi orden, la orden de otro', async () => {
+      await miOrden();
+      await hoja.getByRole('button', { name: `Ver la orden de ${ALIAS_LARGO}` }).click();
+      await hoja.getByRole('heading', { name: `La orden de ${ALIAS_LARGO}` }).waitFor();
+    });
+    await pantalla('mi orden confirmada', async () => {
+      await miOrden();
+      await boton('Confirmar mi orden').click();
+      await boton('Deshacer confirmación').waitFor();
+    });
+    await largo.confirmar();
+    await peor.confirmar();
+    await pantalla('mi orden, la ronda enviada', async () => {
+      await miOrden();
+      await hoja.getByText('Ronda 1:').waitFor();
+    });
+    await atenderComandas(personal, 3);
+    await pantalla('mi orden, la ronda en preparación', async () => {
+      await miOrden();
+      await hoja.getByText('En preparación').waitFor();
+    });
+    await pantalla('el mesero avisado', async () => {
+      await miOrden();
+      await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
+      await hoja.getByText(/^Mesero avisado · otra llamada/).waitFor();
+    });
+    await pantalla('mis ajustes', async () => {
+      await miOrden();
+      await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
+      await boton('Salir de la mesa').waitFor();
+    });
+    await pantalla('salir de la mesa, confirmar', async () => {
+      await miOrden();
+      await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
+      await boton('Salir de la mesa').click();
+      await boton('Sí, salir de la mesa').waitFor();
+    });
+  };
+
+  // ── La cuenta ───────────────────────────────────────────────────────────────────────────────────────────────
+  const laCuenta = async (g) => {
+    const { pagina, boton, hoja } = g;
+    const pantalla = medir(g);
+    const personal = await entrarElPersonal('Teléfono de la caja');
+    const { ver, menu } = carta(g, 5);
+    await sentarse(g, personal, 5);
+    const ana = await acompanante(personal, 5, 'Ana Sofía de la Garza');
+    await ana.agregar(platilloId('Mole negro de Oaxaca'), 1);
+    await ana.agregar(platilloId('Esquites con tuétano'), 2);
+    await ana.confirmar();
+    const agregar = async (nombre) => {
+      await menu();
+      await sinAvisos(g, 1);
+      await ver(nombre).click();
+      await boton(/^Agregar a mi orden/).click();
+      await pagina.getByText('Agregado a tu orden').waitFor();
+    };
+    await agregar('Chile en nogada');
+    g.titulo('12. La cuenta');
+    const miCuenta = () => abrirElCierre(g, 5);
+    await pantalla('cerrar mi cuenta, con platillos sin confirmar', async () => {
+      await miCuenta();
+      await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      await hoja.getByText('Tienes platillos sin confirmar en tu orden. ¿Qué hacemos con ellos?').waitFor();
+    });
+    await menu();
+    await boton(/^Mi orden/).click();
+    await boton('Confirmar mi orden').click();
+    await hoja.getByText('Ronda 1:').waitFor();
+    await atenderComandas(personal, 5, true);
+    await pantalla('cerrar mi cuenta', miCuenta);
+    await pantalla('cerrar mi cuenta, otra propina', async () => {
+      await miCuenta();
+      await hoja.getByRole('button', { name: 'Otra' }).click();
+      await hoja.getByRole('button', { name: 'Aplicar propina' }).waitFor();
+    });
+
+    // Ana «perdió su lugar»: su cuenta queda en la mesa.
+    const d = await detalle(personal, 5);
+    const deAna = d.miembros.find((m) => m.alias === 'Ana Sofía de la Garza');
+    await delPersonal(personal, `/miembros/${deAna.id}/flotante`, { sesion_id: d.mesa.sesion_id });
+    await pantalla('la cuenta que quedó en la mesa, en mi orden', async () => {
+      await menu();
+      await sinAvisos(g, 1);
+      await boton(/^Mi orden/).click();
+      await hoja.getByRole('button', { name: /^Yo pago la de / }).waitFor();
+    });
+    await pantalla('la cuenta que quedó en la mesa, en mi cuenta', async () => {
+      await miCuenta();
+      await hoja.getByRole('button', { name: /^Yo pago la de / }).waitFor();
+    });
+    const confirmar = async () => {
+      await miCuenta();
+      await hoja.getByRole('button', { name: /^Yo pago la de / }).click();
+      await hoja.getByRole('heading', { name: /^¿Pagas tú la cuenta de / }).waitFor();
+    };
+    await pantalla('yo pago la de otra persona', confirmar);
+    await confirmar();
+    await g.esperarUnRato();
+    await hoja.getByRole('button', { name: /^Yo pago la de .*\(/ }).click();
+    await pagina.getByText(/^Listo: la cuenta de /).waitFor();
+    await pantalla('lo de la otra persona, en mi cuenta', async () => {
+      await miCuenta();
+    });
+  };
+
+  /** «Mi orden» y desde ahí «Cerrar mi cuenta»: la hoja de la cuenta, abierta. */
+  const abrirElCierre = async (g, numero) => {
+    await carta(g, numero).menu();
+    await sinAvisos(g, 1);
+    await g.boton(/^Mi orden/).click();
+    await g.hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+    await g.hoja.getByRole('region', { name: 'Desglose' }).waitFor();
+  };
+
+  // ── La cuenta ya cerrada ────────────────────────────────────────────────────────────────────────────────────
+  const laCaja = async (g) => {
+    const { pagina, boton, hoja } = g;
+    const pantalla = medir(g);
+    const personal = await entrarElPersonal('Teléfono de la salida');
+    await sentarse(g, personal, 7);
+    await agregarEn(g, 7, 'Chile en nogada');
+    await carta(g, 7).menu();
+    await boton(/^Mi orden/).click();
+    await boton('Confirmar mi orden').click();
+    await hoja.getByText('Ronda 1:').waitFor();
+    await atenderComandas(personal, 7, true);
+    await abrirElCierre(g, 7);
+    await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+    await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
+    g.titulo('13. La cuenta cerrada');
+    const abrirCuenta = async () => {
+      await carta(g, 7).menu();
+      await sinAvisos(g, 1);
+      await boton(/^Mi cuenta/).click();
+      await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
+    };
+    await pantalla('la cuenta cerrada', abrirCuenta);
+    await pantalla('avisaste que pagaste', async () => {
+      await abrirCuenta();
+      await hoja.getByRole('button', { name: 'Ya pagué' }).click();
+      await hoja.getByText('Avisamos a tu mesero que ya pagaste. Él lo confirma.').waitFor();
+    });
+    const antes = await detalle(personal, 7);
+    await delPersonal(personal, `/miembros/${antes.miembros[0].id}/pago/validar`, { sesion_id: antes.mesa.sesion_id });
+    await pantalla('el pago validado', abrirCuenta);
+
+    // Otra visita, en otra mesa y con el teléfono como nuevo: el personal cierra la cuenta y la hoja se abre sola.
+    await pagina.evaluate(() => localStorage.clear());
+    await pagina.context().clearCookies();
+    await sentarse(g, personal, 6);
+    await agregarEn(g, 6, 'Chile en nogada');
+    const d6 = await detalle(personal, 6);
+    await delPersonal(personal, `/miembros/${d6.miembros[0].id}/cuenta/cerrar`, { sesion_id: d6.mesa.sesion_id });
+    await pantalla('el personal cerró mi cuenta', async () => {
+      await carta(g, 6).menu();
+      await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
+    });
+  };
+
+  async function agregarEn(g, numero, nombre) {
+    const { menu, ver } = carta(g, numero);
+    await menu();
+    await ver(nombre).click();
+    await g.boton(/^Agregar a mi orden/).click();
+    await g.pagina.getByText('Agregado a tu orden').waitFor();
+  }
+
+  return [visitante, laMesa, laCuenta, laCaja];
+}

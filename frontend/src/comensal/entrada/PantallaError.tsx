@@ -158,7 +158,7 @@ export function PantallaError({ clase, restaurante = null, detalles = null, rein
 
   return (
     <Pantalla>
-      <div className={e.centrado} role="alert">
+      <div className={`${e.centrado} ${estilos.caja}`} role="alert">
         <div className={e.ilustracion} aria-hidden="true">
           {copia.simbolo}
         </div>

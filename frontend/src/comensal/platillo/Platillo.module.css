@@ -85,7 +85,7 @@
 
 .nombre {
   font-family: var(--fuente-titulo);
-  font-size: 2rem;
+  font-size: min(2rem, 15vw); /* con la letra grande, «Guacamole» no se parte a 320 px (T-4.92) */
   font-weight: 400;
   line-height: 1.15;
   color: var(--carbon);
