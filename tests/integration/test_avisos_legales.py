@@ -15,7 +15,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import textos_legales
-from app.core.markdown_legal import ErrorTexto
+from app.core.markdown_legal import ErrorTexto, un_renglon
 from app.db.models import OperadorRestaurante, Restaurante, RolOperador, Usuario
 from app.services import aceptaciones, avisos_legales
 from tests import fabricas
@@ -189,12 +189,15 @@ async def test_el_nombre_del_restaurante_sale_como_texto_y_en_un_renglon(
 ) -> None:
     textos.publicar()
     raro = "[Clic](https://malo.example) **La** {qué cambia} <b>Ceiba</b>"
+    guardado = raro.replace("**La**", "**La**\u202e\n\n")  # como quizá lo dejó una versión anterior
     await escena.s.execute(
-        update(Restaurante).where(Restaurante.id == escena.rid).values(nombre=raro)
+        update(Restaurante).where(Restaurante.id == escena.rid).values(nombre=guardado)
     )
     await escena.s.commit()
     [aviso] = await escena.avisos(escena.lupe)
-    assert f"para {raro}." in leido(aviso)
+    en_un_renglon = un_renglon(guardado)
+    assert "\n" not in en_un_renglon and "\u202e" not in en_un_renglon
+    assert f"para {en_un_renglon}." in leido(aviso)
     assert enlaces(aviso) == ["/terminos#restaurantes", "/privacidad"]
 
 
@@ -278,6 +281,22 @@ async def test_una_que_pide_aceptarse_dice_que_cambio_y_cual_le_sigue_valiendo(
 
 
 @pytest.mark.ac("AC-49.25")
+async def test_se_acepta_la_de_hoy_aunque_la_que_lo_pide_sea_una_anterior(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    textos.publicar()
+    await escena.aceptar(escena.lupe)
+    textos.cambia("terminos", desde=SEGUNDA, que_cambia="Carta tiene un precio.", pide_aceptar=True)
+    textos.cambia("terminos", desde=TERCERA, que_cambia="Aclaramos la sección 9.")
+    textos.hoy = TERCERA
+    [aviso] = await escena.avisos(escena.lupe)
+    assert (aviso["acepta"], aviso["pagina"]) == (3, "/terminos/restaurantes/3")
+    assert "Carta tiene un precio. Aclaramos la sección 9." in leido(aviso)
+    await escena.aceptar(escena.lupe, aviso["acepta"])  # la que el servidor admite
+    assert await escena.avisos(escena.lupe) == []
+
+
+@pytest.mark.ac("AC-49.25")
 async def test_a_quien_no_acepto_ninguna_no_se_le_dice_que_le_sigue_valiendo_otra(
     escena: Escena, textos: TextosDePrueba
 ) -> None:
@@ -357,6 +376,15 @@ async def test_a_un_restaurante_que_nacio_despues_no_se_le_dice(
         )
         await escena.s.commit()
         assert (await escena.tipos(escena.lupe) == ["cambio_un_proveedor"]) is se_dice
+
+
+@pytest.mark.ac("AC-49.24")
+async def test_un_cambio_de_los_terminos_por_un_proveedor_se_dice_una_vez_y_como_de_los_terminos(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    await _aceptado(escena, textos)
+    textos.cambia("terminos", desde=SEGUNDA, motivo="proveedor", que_cambia="Pasamos de A a B.")
+    assert await escena.tipos(escena.lupe) == ["antes_de_que_cambien"]
 
 
 async def test_un_cambio_que_no_es_de_un_proveedor_no_sale_en_la_franja(
