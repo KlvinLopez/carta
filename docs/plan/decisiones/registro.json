@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: hay tres preguntas, todas sin prisa: qué lee el mesero de los alérgenos que nadie marcó (B63), si cada publicación anota qué versión salió (B62) y la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
-  "edicion": "2026-12-29-2",
+  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, el mesero también leerá que de los demás alérgenos no se sabe nada (B63), cada publicación anotará qué versión salió (B62) y la letra grande del teléfono espera al piloto (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -363,10 +363,10 @@
   ],
   "tarjetas": [
     {
-      "id": "B63", "seccion": "decidir", "grupo": "mesa",
+      "id": "B63", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Alérgenos: lo que lee el mesero",
-      "titulo": "Cuando el restaurante marcó sólo algunos alérgenos, ¿el mesero lee también que de los demás no dijo nada?",
-      "cuando": "Sin prisa: después de la v0.3.0",
+      "titulo": "El mesero también lee que de los demás alérgenos el restaurante no dijo nada",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "Ana pregunta por el cacahuate",
         "pasos": [
@@ -392,7 +392,7 @@
           "items": [
             {
               "quien": "mesero",
-              "titulo": "Como está pedido",
+              "titulo": "Como estaba",
               "nota": "Parece la lista completa",
               "tarjetas": [
                 {"t": "Mole de la casa", "d": "Disponible"},
@@ -402,7 +402,7 @@
             },
             {
               "quien": "mesero",
-              "titulo": "Con la frase",
+              "titulo": "Como queda",
               "nota": "Dice que falta saber",
               "tarjetas": [
                 {"t": "Mole de la casa", "d": "Disponible"},
@@ -417,33 +417,19 @@
         "El 25 de diciembre aprobaste que el mesero vea los alérgenos marcados y qué lleva cada platillo. Así se construyó, y todavía no está en staging.",
         "Al revisarlo salió que el comensal lee una advertencia que el mesero no: que de los demás alérgenos no se sabe nada. Y es al mesero a quien le preguntan.",
         "La línea de la cocina sí le sale siempre. El riesgo es que lea «Contiene: Gluten» y no siga leyendo.",
-        "Es agregar una frase. Cambia un ejemplo que ya habías aprobado, por eso te lo pregunto."
+        "Era agregar una frase. Cambió un ejemplo que ya habías aprobado, y por eso te lo pregunté."
       ],
-      "opciones": [
-        {
-          "t": "Sí, que también la lea",
-          "rec": true,
-          "efectos": [
-            "El mesero y el comensal leen lo mismo.",
-            "Un renglón más en su pantalla, sólo en los platillos con algún alérgeno marcado."
-          ]
-        },
-        {
-          "t": "No, dejarlo como está",
-          "efectos": [
-            "La pantalla del mesero queda más corta.",
-            "Lo único que lo detiene antes de contestar es la línea de la cocina."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (AC-47.19 y su escenario); frontend/src/personal/Agotado.tsx y frontend/src/comensal/platillo/Platillo.tsx (rama agente/T-4.83-mesero-alergenos, 29 de diciembre de 2026). El caso de Ana es un supuesto: nadie lo ha probado con meseros"
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (AC-47.19 y su escenario); frontend/src/personal/Agotado.tsx y frontend/src/comensal/platillo/Platillo.tsx (rama agente/T-4.83-mesero-alergenos, 29 de diciembre de 2026). El caso de Ana es un supuesto: nadie lo ha probado con meseros",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "Con algún alérgeno marcado, el mesero lee en el mismo renglón «Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada.», y debajo que pregunte en la cocina antes de contestar.",
+      "quien": "La maestra. Ya está construido en la rama de prueba y sale con lo que va después de la v0.3.0.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B62", "seccion": "decidir", "grupo": "datos",
+      "id": "B62", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Qué versión se publicó",
-      "titulo": "¿Dejo que cada publicación de Carta anote en GitHub qué versión exacta salió?",
-      "cuando": "Sin prisa: antes de publicar los textos legales",
+      "titulo": "Cada publicación de Carta anota en GitHub qué versión exacta salió",
+      "cuando": "Después de la v0.3.0, antes de publicar los textos legales",
       "escena": {
         "titulo": "Un cambio de los términos que nadie vio",
         "pasos": [
@@ -488,78 +474,11 @@
         "Lo único que verías distinto: en GitHub, el enlace de cada publicación termina con el código de la versión. Abre la misma página de siempre.",
         "No detiene la v0.3.0. Hoy no hay ningún texto legal publicado, así que no ha pasado nada."
       ],
-      "opciones": [
-        {
-          "t": "Sí, que lo anote",
-          "rec": true,
-          "efectos": [
-            "La revisión de los 30 días lee siempre la versión de verdad.",
-            "Entra después de la v0.3.0, con los textos legales."
-          ]
-        },
-        {
-          "t": "No, que lo cuide una persona",
-          "efectos": [
-            "El flujo que publica no se toca.",
-            "Antes de cambiar los términos, alguien tiene que comprobar a mano desde cuándo están a la vista. Si se le olvida, nada lo detiene."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "scripts/guarda_plazos_legales.py y .github/workflows/deploy.yml (rama agente/integracion-tras-v0.3.0); .github/workflows/publicar.yml, que lanza el despliegue sobre master; GitHub, historial del Environment produccion leído el 29 de diciembre de 2026: 3 de sus 4 despliegues quedaron anotados sobre master"
-    },
-    {
-      "id": "B61", "seccion": "decidir", "grupo": "detalles",
-      "corto": "La letra grande del teléfono",
-      "titulo": "Quien agranda la letra en los ajustes de su teléfono ve a Carta del mismo tamaño. ¿Lo cambiamos ya?",
-      "cuando": "Sin prisa: después de la v0.3.0",
-      "escena": {
-        "titulo": "Don Luis tiene la letra de su teléfono al máximo",
-        "pasos": [
-          {"a": "comensal", "como": "Don Luis", "t": "Escanea el código de la mesa 4. Sus mensajes se leen enormes."},
-          {"a": "carta", "como": "Carta en su teléfono", "t": "Sale con la letra de siempre.", "tipo": "alerta"},
-          {
-            "a": "comensal",
-            "como": "Don Luis",
-            "t": "Si agranda la página desde el navegador, sí la ve grande, y nada se sale de la pantalla."
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que se midió en un iPhone y un Android simulados",
-          "columnas": ["iPhone", "Android"],
-          "filas": [
-            ["La letra de los ajustes del teléfono", "No le llega a Carta", "No le llega a Carta"],
-            ["El tamaño que se cambia en el navegador", "Todo crece y cabe", "Todo crece y cabe"]
-          ]
-        }
-      ],
-      "problema": [
-        "En el iPhone las páginas web no siguen la letra del teléfono, a menos que la página la pida. Carta no la pide.",
-        "En Android es Carta quien la frena, con una regla de su diseño. Sin esa regla, el texto crecería hasta el doble, pero los botones y las tarjetas no, y habría que revisar pantalla por pantalla.",
-        "Nadie sabe todavía cuántos comensales usan la letra grande. En el piloto se puede ver."
-      ],
-      "opciones": [
-        {
-          "t": "Dejarlo así hasta el piloto",
-          "rec": true,
-          "efectos": [
-            "No se toca nada. En el piloto se pregunta a los meseros si alguien no podía leer la carta.",
-            "Con ese dato se decide si vale la pena."
-          ]
-        },
-        {
-          "t": "Hacerlo después de la v0.3.0",
-          "efectos": [
-            "Carta seguiría la letra del teléfono en iPhone y en Android.",
-            "Hay que volver a medir todas las pantallas: es una tarea grande."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "docs/research/2026-12-29-letra-grande-en-telefonos.md (rama agente/integracion-tras-v0.3.0, 29 de diciembre de 2026: iOS 26, iOS 18 y Android 16 con Chrome 133, simulados); frontend/src/compartido/base.css (text-size-adjust)"
+      "fuente": "scripts/guarda_plazos_legales.py y .github/workflows/deploy.yml (rama agente/integracion-tras-v0.3.0); .github/workflows/publicar.yml, que lanza el despliegue sobre master; GitHub, historial del Environment produccion leído el 29 de diciembre de 2026: 3 de sus 4 despliegues quedaron anotados sobre master",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "La publicación a producción escribe en GitHub el código de la versión que subió. La revisión de los 30 días de un cambio de términos lee ese dato y no lo último del repositorio.",
+      "quien": "La maestra. Ya está construido en la rama de prueba y sale con los textos legales, después de la v0.3.0.",
+      "tu_parte": "Nada. Tu aprobación de cada publicación se sigue pidiendo igual."
     },
     {
       "id": "B59", "seccion": "por_hacer", "grupo": "mesa",
@@ -960,6 +879,43 @@
       "quien": "La maestra, con tres tareas en paralelo: T-4.108 (quitar datos y vaciar notas), T-4.109 (decir que no al conteo) y T-4.110 (domicilio y teléfono).",
       "tu_parte": "Nada por ahora. Cuando estén, te digo cómo se corre el comando si alguien te escribe.",
       "relacion": ["B53", "B55"]
+    },
+    {
+      "id": "B61", "seccion": "se_queda", "grupo": "detalles",
+      "corto": "La letra grande del teléfono",
+      "titulo": "La letra grande del teléfono se queda sin seguir hasta el piloto",
+      "escena": {
+        "titulo": "Don Luis tiene la letra de su teléfono al máximo",
+        "pasos": [
+          {"a": "comensal", "como": "Don Luis", "t": "Escanea el código de la mesa 4. Sus mensajes se leen enormes."},
+          {"a": "carta", "como": "Carta en su teléfono", "t": "Sale con la letra de siempre.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Don Luis",
+            "t": "Si agranda la página desde el navegador, sí la ve grande, y nada se sale de la pantalla."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que se midió en un iPhone y un Android simulados",
+          "columnas": ["iPhone", "Android"],
+          "filas": [
+            ["La letra de los ajustes del teléfono", "No le llega a Carta", "No le llega a Carta"],
+            ["El tamaño que se cambia en el navegador", "Todo crece y cabe", "Todo crece y cabe"]
+          ]
+        }
+      ],
+      "problema": [
+        "En el iPhone las páginas web no siguen la letra del teléfono, a menos que la página la pida. Carta no la pide.",
+        "En Android es Carta quien la frena, con una regla de su diseño. Sin esa regla, el texto crecería hasta el doble, pero los botones y las tarjetas no, y habría que revisar pantalla por pantalla.",
+        "Nadie sabe todavía cuántos comensales usan la letra grande. En el piloto se puede ver."
+      ],
+      "fuente": "docs/research/2026-12-29-letra-grande-en-telefonos.md (rama agente/integracion-tras-v0.3.0, 29 de diciembre de 2026: iOS 26, iOS 18 y Android 16 con Chrome 133, simulados); frontend/src/compartido/base.css (text-size-adjust)",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "Carta no sigue la letra de los ajustes del teléfono; la del navegador, sí. En el piloto se pregunta a los meseros si alguien no podía leer la carta, y con ese dato se decide.",
+      "fecha": "2026-12-29"
     },
     {
       "id": "B49", "seccion": "se_queda", "grupo": "mesa",
