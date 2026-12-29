@@ -543,11 +543,24 @@ async function main() {
     const alPrincipio = () => filaDelMole.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 150));
     await alPrincipio();
     await esperar(200);
-    const centro = async (localizador) => {
-      const caja = await localizador.boundingBox();
-      return [caja.x + caja.width / 2, caja.y + caja.height / 2];
-    };
     const debajoDe = (donde) => pagina.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent, donde);
+    /**
+     * Dónde tocar una ficha: su centro, cuando lleva 300 ms sin moverse y es ella quien está ahí. En la CI, con WebKit, la página se movió
+     * después de medir: el toque cayó fuera y parecía que la ficha no contestaba (`debajo: undefined`).
+     */
+    const centro = async (localizador) => {
+      const rotulo = await localizador.innerText();
+      let [punto, quieta] = [[], 0];
+      for (let i = 0; quieta < 3 && i < 100; i += 1) {
+        await esperar(100);
+        if (quieta === 0) await localizador.scrollIntoViewIfNeeded();
+        const caja = await localizador.boundingBox();
+        const ahora = [caja.x + caja.width / 2, caja.y + caja.height / 2];
+        quieta = String(ahora) === String(punto) && (await debajoDe(ahora)) === rotulo ? quieta + 1 : 0;
+        punto = ahora;
+      }
+      return punto;
+    };
     const enLaAlmendra = await centro(ficha('almendra'));
     await pagina.touchscreen.tap(...enLaAlmendra);
     await pagina.touchscreen.tap(...enLaAlmendra);
