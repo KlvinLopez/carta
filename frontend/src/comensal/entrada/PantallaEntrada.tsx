@@ -9,6 +9,7 @@ import { Esqueleto } from './Esqueleto';
 import { PantallaError } from './PantallaError';
 import { PantallaOtraMesa } from './PantallaOtraMesa';
 import type { DondeEstoy } from './dondeEstoy';
+import type { Analitica } from '../analitica/cola';
 import type { ServicioOrden } from '../orden/servicioOrden';
 import { crearServicioEntrada, type ServicioEntrada } from './servicio';
 import { useEntrada } from './useEntrada';
@@ -38,6 +39,7 @@ export interface AccionesOtraMesa {
   verMiMesa?: () => Promise<DondeEstoy>;
   /** Volver a escribir las cifras de la mesa que se escaneó. */
   onOtroCodigo?: () => void;
+  analitica?: Analitica;
 }
 
 /** Lo que se ve mientras la mesa no está lista (cargando) o falló; `null` cuando ya hay mesa o se está viendo el menú. */
@@ -60,6 +62,7 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
         onVerMiMesa={verMiMesa}
         onVolverAEntrar={() => void entrada.reintentar()}
         servicioOrden={otraMesa.servicioOrden}
+        analitica={otraMesa.analitica}
       />
     );
   }

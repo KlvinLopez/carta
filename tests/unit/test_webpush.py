@@ -219,7 +219,8 @@ class Red:
         return httpx.Response(201)
 
     async def enviar(self, clase: str, mensajero: Mensajero | None = None) -> Resultado:
-        mensajero = mensajero or Mensajero(llave_nueva(), CONTACTO, plazo_s=0.3)
+        # Con el plazo de verdad: uno corto se vence en una máquina ocupada y se lee como otro fallo.
+        mensajero = mensajero or Mensajero(llave_nueva(), CONTACTO)
         return await mensajero.enviar(_de(Navegador.nuevo(clase)), MENSAJE)
 
 

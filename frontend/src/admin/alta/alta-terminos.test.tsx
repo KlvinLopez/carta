@@ -74,11 +74,10 @@ describe('crear un restaurante con los textos a la mano', () => {
   });
 
   // @ac AC-49.16
-  it('el aviso corto queda debajo del botón, ya abierto y sin el nombre del archivo', async () => {
+  it('el aviso corto queda debajo del botón, ya abierto y empezando por su título', async () => {
     await conTextos();
     const aviso = screen.getByRole('region', { name: 'Aviso de privacidad' });
-    expect(aviso).toHaveTextContent('Aviso corto de prueba');
-    expect(aviso).not.toHaveTextContent('Nombre del archivo');
+    expect(aviso).toHaveTextContent(/^Aviso corto de prueba/);
     expect(boton().compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

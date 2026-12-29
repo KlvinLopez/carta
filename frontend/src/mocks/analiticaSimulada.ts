@@ -16,5 +16,6 @@ export function analiticaSimulada(): Analitica {
       cuenta = si;
     },
     minutos: (vistos) => (cuenta ? vistos : undefined),
+    conteo: () => undefined,
   };
 }

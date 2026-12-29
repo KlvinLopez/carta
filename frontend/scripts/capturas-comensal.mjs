@@ -220,7 +220,7 @@ try {
     Object.assign(segundo, { nombre: 'Pastel de la casa', descripcion: 'Pastel sin huevo ni queso', alergenos: [] });
     Object.assign(tercero, { nombre: 'Latte', descripcion: 'Leche de almendra +$10', alergenos: [], disponible: true });
     const alergenos = modo === 'una' ? ['lacteos'] : ['gluten', 'lacteos', 'huevo', 'cacahuate', 'pescado', 'soya'];
-    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = analiticaSimulada();
     const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
     if (modo === 'fallo') orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED'));

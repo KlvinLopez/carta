@@ -46,9 +46,7 @@ export function leerRespuesta(r: unknown): TextosDelDueno | null {
   if (publicados !== true || !esVersion(version_terminos) || !sonBloquesDeTexto(bloques) || !bloques.length || !sonBloquesDeTexto(acepto) || !acepto_al_crear?.length) {
     throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'Los textos llegaron incompletos.');
   }
-  // El título del archivo («Aviso corto para quien tiene…») es para quien lo edita.
-  const conTitulo = bloques[0]!.tipo === 'titulo' && bloques[0]!.nivel === 1;
-  return { enRevision: en_revision === true, aviso: conTitulo ? bloques.slice(1) : bloques, acepto: acepto_al_crear, version: version_terminos };
+  return { enRevision: en_revision === true, aviso: bloques, acepto: acepto_al_crear, version: version_terminos };
 }
 
 export type PedirTextos = (opciones: { signal: AbortSignal; cache?: RequestCache }) => Promise<unknown>;

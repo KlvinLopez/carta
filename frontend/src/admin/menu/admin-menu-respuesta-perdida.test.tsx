@@ -1263,6 +1263,7 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       expect(avisos()).toEqual([DE('Mole negro'), DE('Gringa')]);
 
       m.sim.fallar('cambiarPlatillo', new ErrorApi(409, 'CONFLICTO', 'Eso no se puede.'));
+      pasaUnRato(); // el aviso acaba de mover las filas
       await m.u.click(screen.getByRole('switch', { name: 'Disponible: Gringa' }));
       await waitFor(() => expect(avisos()).toHaveLength(3));
 

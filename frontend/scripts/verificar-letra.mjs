@@ -35,6 +35,7 @@ import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
 import { escenariosDelComensal } from './letra-comensal.mjs';
+import { leerTextosPublicados } from './textos-publicados.mjs';
 import { escenariosDelPersonal } from './letra-personal.mjs';
 import { aceptarPorLaApi, dosAvisos } from './textos-del-panel.mjs';
 
@@ -53,7 +54,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 861;
+const PASOS = 941;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -675,6 +676,20 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   // El alta avisa antes de salir de ella; aquí se sale.
   pagina.on('dialog', (d) => void d.accept());
 
+  /** Para entender un rojo que sólo sale en la CI: qué había en la pantalla que no abrió. */
+  const loQueSeVeia = () =>
+    pagina
+      .evaluate(() => {
+        const foco = document.activeElement;
+        return JSON.stringify({
+          texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+          buscador: document.querySelector('input[type="search"]')?.value ?? null,
+          foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
+          filtros: localStorage.getItem('carta:filtros:v1'),
+        });
+      })
+      .catch((e) => `no se pudo leer (${String(e.message).split('\n')[0]})`);
+
   /**
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
    * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
@@ -689,7 +704,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
       (e) => ((error = String(e.message).split('\n')[0]), false),
     );
     tiempos.abrir += Date.now() - alAbrir;
-    comprobar(`${nombre}: se abre`, abrio, error);
+    comprobar(`${nombre}: se abre`, abrio, abrio ? '' : `${error} · Se veía: ${await loQueSeVeia()}`);
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     const enHoja = raiz !== 'main' && !comensal;
@@ -1103,7 +1118,7 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
-    const delComensal = [...escenariosDelComensal(servidorComensal), ...escenariosDelPersonal(servidorPersonal)];
+    const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.

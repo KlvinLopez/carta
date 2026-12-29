@@ -14,11 +14,15 @@ import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
 import { PorRevisar } from './PorRevisar';
 import { EditorPlatillo } from './EditorPlatillo';
-import { SinComprobar } from './SinComprobar';
+import { AvisoCerrable, AvisoDelPlatillo, SinComprobar } from './SinComprobar';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
 import { claveBusqueda, TOPES_MENU, type Categoria, type Platillo } from './tipos';
+import { useFilasMovidas, type Bloque } from './useFilasMovidas';
+import { useFocoAlIrse } from './useFocoAlIrse';
+import { notaDe } from './useInterruptores';
 import { useMenu } from './useMenu';
+import { useToquePegado } from './useToquePegado';
 
 /** Con más platillos que esto, la pantalla arranca con las categorías cerradas salvo la primera. */
 const UMBRAL_COLAPSAR = 60;
@@ -45,6 +49,10 @@ function agrupar(categorias: Categoria[], platillos: Platillo[]): Grupo[] {
   });
   return grupos.filter((g) => g.filas.length > 0);
 }
+
+/** Buscando, todas las categorías están abiertas. */
+const estaAbierto = (g: Grupo, busqueda: string, cerradas: ReadonlySet<string> | null) =>
+  !!busqueda || !cerradas?.has(g.categoriaId ?? CLAVE_SIN_CATEGORIA);
 
 /** Nada se abrió encima y el foco sigue en la fila de ese platillo, o en ningún sitio: la persona sigue esperando su hoja. */
 function sigueEsperando(id: string): boolean {
@@ -101,7 +109,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     });
   }, []);
 
-  const { poner, reordenar, comprobar, hayQueComprobar } = menu;
+  const { reordenar, comprobar, hayQueComprobar } = menu;
+  const { poner, reintentar, cerrarNota } = menu.interruptores;
   /** El platillo cuya hoja espera a saber cómo quedó. La referencia, porque quien terminó de leer pregunta si todavía es ése. */
   const [abriendo, setAbriendo] = useState<string | null>(null);
   const porAbrir = useRef<string | null>(null);
@@ -130,26 +139,75 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     setAbriendo(null);
     setEditando({ id: null, categoria: null });
   };
+  /** Con todo cerrado o buscando otra cosa, la fila de un platillo no está: lo que tenga que decir sale arriba. */
+  const aLaVista = useMemo(
+    () => new Set(grupos.filter((g) => estaAbierto(g, q, cerradas)).flatMap((g) => g.filas.map((p) => p.id))),
+    [cerradas, grupos, q],
+  );
+  const { notas } = menu.interruptores;
+  const sueltos = useMemo(
+    () =>
+      platillos.flatMap(({ id, nombre }) => {
+        const nota = aLaVista.has(id) ? undefined : notaDe(notas, id);
+        return nota ? [{ id, nombre, nota }] : [];
+      }),
+    [aLaVista, notas, platillos],
+  );
+  const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
+  /** Los avisos de arriba, y lo que dicen: de eso depende su alto. */
+  const arriba = useMemo(
+    (): Bloque[] => [
+      ...[...menu.sinComprobar].map(([id, texto]) => ({ clave: `sin comprobar ${id}`, alto: texto })),
+      ...sueltos.map(({ id, nota }) => ({ clave: `suelto ${id}`, alto: nota.texto })),
+      ...(menu.aviso ? [{ clave: 'aviso', alto: menu.aviso }] : []),
+    ],
+    [menu.aviso, menu.sinComprobar, sueltos],
+  );
+  const bloques = useMemo(
+    (): Bloque[] => [
+      ...arriba,
+      ...(mostrarAyuda ? [{ clave: 'ayuda' }] : []),
+      ...grupos.flatMap((g) => [
+        { clave: `grupo ${g.categoriaId ?? CLAVE_SIN_CATEGORIA}` },
+        ...(estaAbierto(g, q, cerradas) ? g.filas.map(({ id }) => ({ clave: id, fila: id, alto: notaDe(notas, id)?.texto })) : []),
+      ]),
+    ],
+    [arriba, cerradas, grupos, mostrarAyuda, notas, q],
+  );
+  /** Al cerrar uno, el de abajo ocupa su lugar: el doble toque se lo llevaría sin leer. */
+  const pegado = useToquePegado(JSON.stringify(arriba));
+  /** Cuántas veces movió un platillo: ese orden lo puso la persona. */
+  const [movidos, setMovidos] = useState(0);
+  const { seMovio, seMovieronTodas } = useFilasMovidas(
+    bloques,
+    JSON.stringify([menu.estado.tipo, vista, q, cerradas && [...cerradas], movidos]),
+  );
+  const refVistas = useRef<HTMLDivElement>(null);
+  const focoDeArriba = useFocoAlIrse(() => refVistas.current?.querySelector<HTMLElement>('[aria-pressed="true"]'));
   const acciones = useMemo(
     () => ({
       alEditar: (id: string) => void editar(id),
-      alDisponible: (id: string, valor: boolean) => void poner(id, 'disponible', valor),
+      alDisponible: (id: string, valor: boolean, conDedo: boolean) => {
+        if (!(conDedo && seMovio(id))) void poner(id, 'disponible', valor);
+      },
       // Dar de baja pide confirmación; reactivar no (no destruye nada).
-      alActivo: (id: string, valor: boolean) => (valor ? void poner(id, 'activo', true) : setABaja(id)),
+      alActivo: (id: string, valor: boolean, conDedo: boolean) => {
+        if (conDedo && seMovio(id)) return;
+        if (valor) void poner(id, 'activo', true);
+        else setABaja(id);
+      },
+      alReintentar: reintentar,
+      alCerrarNota: cerrarNota,
     }),
-    [editar, poner],
+    [cerrarNota, editar, poner, reintentar, seMovio],
   );
-  const reordenarGrupo = useMemo(() => {
-    const porCategoria = new Map<string, (ids: string[], agrupar: boolean) => void>();
-    return (clave: string, categoriaId: string | null) => {
-      let fn = porCategoria.get(clave);
-      if (!fn) {
-        fn = (ids: string[], agrupar: boolean) => reordenar(categoriaId, ids, agrupar);
-        porCategoria.set(clave, fn);
-      }
-      return fn;
-    };
-  }, [reordenar]);
+  const alReordenar = useCallback(
+    (ids: string[], agrupar: boolean) => {
+      setMovidos((n) => n + 1);
+      reordenar(ids, agrupar);
+    },
+    [reordenar],
+  );
 
   const enEdicion = editando?.id ? (platillos.find((p) => p.id === editando.id) ?? null) : null;
   const platilloABaja = aBaja ? (platillos.find((p) => p.id === aBaja) ?? null) : null;
@@ -192,23 +250,25 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   }
 
   const sinNada = platillos.length === 0;
-  const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
 
   // También con la carta vacía: el primer platillo es el que más se agrega con mala señal.
-  const avisos = (
-    <>
+  const avisos = arriba.length > 0 && (
+    <div className={c.avisos} {...focoDeArriba}>
       {[...menu.sinComprobar].map(([id, texto]) => (
         <SinComprobar key={id} texto={texto} alReintentar={() => menu.comprobar(id)} />
       ))}
-      {menu.aviso && (
-        <div className={c.aviso} role="alert">
-          <span>{menu.aviso}</span>
-          <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-      )}
-    </>
+      {sueltos.map(({ id, nombre, nota }) => (
+        <AvisoDelPlatillo
+          key={`suelto ${id}`}
+          suelto
+          nombre={nombre}
+          nota={nota}
+          alReintentar={() => reintentar(id)}
+          alCerrar={() => pegado() || cerrarNota(id, nota.texto)}
+        />
+      ))}
+      {menu.aviso && <AvisoCerrable texto={menu.aviso} alCerrar={() => pegado() || menu.descartarAviso()} />}
+    </div>
   );
 
   return (
@@ -254,7 +314,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </Boton>
           </div>
 
-          <div className={c.vistas} role="group" aria-label="Qué platillos ver">
+          <div ref={refVistas} className={c.vistas} role="group" aria-label="Qué platillos ver">
             <Chip activo={vista === 'activos'} onClick={() => setVista('activos')}>
               Activos ({activos.length})
             </Chip>
@@ -271,7 +331,14 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
 
           {avisos}
 
-          <PorRevisar platillos={enOrden} oculta={q !== '' || vista !== 'activos'} alContestar={menu.contestarAlergeno} />
+          <PorRevisar
+            platillos={enOrden}
+            sinConstar={menu.sinConstar}
+            arriba={JSON.stringify(arriba)}
+            oculta={q !== '' || vista !== 'activos'}
+            alContestar={menu.contestarAlergeno}
+            alMoverse={seMovieronTodas}
+          />
 
           <p id="ayuda-reordenar" className={mostrarAyuda ? c.ayudaLista : c.srSolo}>
             Arrastra el asa de un platillo para cambiar su orden dentro de la categoría, o enfócala y usa las flechas ↑ ↓.
@@ -294,14 +361,15 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   categoriaId={g.categoriaId}
                   nombre={g.nombre}
                   filas={g.filas}
-                  abierto={!!q || !(cerradas?.has(clave) ?? false)}
-                  pendientes={menu.pendientes}
+                  abierto={estaAbierto(g, q, cerradas)}
+                  enCamino={menu.interruptores.enCamino}
+                  notas={menu.interruptores.notas}
                   abriendo={abriendo}
                   // Con «Reintentar» ya se sabe cómo quedó: nada que decir en la fila.
                   noAbrio={menu.sinComprobar.has(noAbrio) ? noAbrio : null}
                   reordenable={vista === 'activos' && !q}
                   alAlternar={alternar}
-                  alReordenar={reordenarGrupo(clave, g.categoriaId)}
+                  alReordenar={alReordenar}
                   acciones={acciones}
                 />
               );
@@ -335,7 +403,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           nombre={platilloABaja.nombre}
           alCerrar={() => setABaja(null)}
           alConfirmar={() => {
-            void menu.poner(platilloABaja.id, 'activo', false);
+            void poner(platilloABaja.id, 'activo', false);
             setABaja(null);
           }}
         />

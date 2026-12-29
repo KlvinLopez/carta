@@ -38,7 +38,7 @@ describe('con 400 platillos la pantalla sigue ágil', () => {
     const interruptor = await screen.findByRole('switch', { name: 'Disponible: Platillo 001' });
     const antes = pintadas.n;
     await u.click(interruptor);
-    await waitFor(() => expect(interruptor).not.toBeDisabled());
+    await waitFor(() => expect(interruptor).not.toHaveAttribute('aria-busy'));
     // Cota derivada: la fila se pinta una vez por fase del cambio — (1) el toque (valor optimista y
     // «en vuelo», en el mismo lote), (2) la respuesta del servidor, (3) el fin del «en vuelo» — y se deja
     // 1 de margen. Sin `memo` serían ~134 (todas las filas de la categoría abierta).

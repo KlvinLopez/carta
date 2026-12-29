@@ -88,7 +88,7 @@ describe('interruptor «Disponible» (US-27, un toque, respuesta optimista)', ()
     // Optimista: la fila ya dice «Agotado» sin esperar nada más que el siguiente tick.
     await waitFor(() => expect(within(fila('Pastor')).getByText('Agotado')).toBeInTheDocument());
     expect(sim.llamadasDe('cambiarPlatillo').map((l) => l.argumentos)).toEqual([[uuid(101), { disponible: false }]]);
-    await waitFor(() => expect(interruptor('Pastor', 'Disponible')).not.toBeDisabled());
+    await waitFor(() => expect(interruptor('Pastor', 'Disponible')).not.toHaveAttribute('aria-busy'));
     expect(interruptor('Pastor', 'Disponible')).toHaveAttribute('aria-checked', 'false');
   });
 
@@ -101,7 +101,7 @@ describe('interruptor «Disponible» (US-27, un toque, respuesta optimista)', ()
     expect(within(fila('Pastor')).queryByText('Agotado')).not.toBeInTheDocument();
   });
 
-  it('un platillo con una escritura en vuelo no acepta otro toque (la reversión nunca pisa un cambio nuevo)', async () => {
+  it('mientras se guarda lo dice, y sigue aceptando toques', async () => {
     const { sim, u } = await cargada();
     let soltar!: () => void;
     const original = sim.servicio.cambiarPlatillo;
@@ -110,10 +110,10 @@ describe('interruptor «Disponible» (US-27, un toque, respuesta optimista)', ()
         soltar = () => resolver(original(id, cambios, signal));
       });
     await u.click(interruptor('Pastor', 'Disponible'));
-    expect(interruptor('Pastor', 'Disponible')).toBeDisabled();
+    expect(interruptor('Pastor', 'Disponible')).toBeEnabled();
     expect(interruptor('Pastor', 'Disponible')).toHaveAttribute('aria-busy', 'true');
     soltar();
-    await waitFor(() => expect(interruptor('Pastor', 'Disponible')).not.toBeDisabled());
+    await waitFor(() => expect(interruptor('Pastor', 'Disponible')).not.toHaveAttribute('aria-busy'));
   });
 });
 
@@ -150,12 +150,12 @@ describe('interruptor «Activo»: dar de baja con confirmación (AC-16.3, regla 
     expect(screen.getByRole('button', { name: 'Editar Suadero' })).toBeInTheDocument();
   });
 
-  it('si la baja falla el platillo vuelve a estar activo y se avisa', async () => {
+  it('si la baja falla y se ve que no quedó, el platillo vuelve a estar activo y se avisa', async () => {
     const { sim, u } = await cargada();
     sim.fallar('darDeBaja', new ErrorApi(500, 'ERROR_INTERNO', 'Algo salió mal de nuestro lado.'));
     await u.click(interruptor('Suadero', 'Activo'));
     await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Dar de baja' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Algo salió mal de nuestro lado.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar el cambio: por ahora sigue lo de antes.');
     expect(interruptor('Suadero', 'Activo')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Editar Suadero' })).toBeInTheDocument();
   });

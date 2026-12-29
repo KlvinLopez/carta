@@ -955,6 +955,7 @@ async def entrar(
     caducado: Invitado | None = None,
     cubo: str | None = None,
     red: str | None = None,
+    contar_en_la_red: bool = True,
     minutos_menu: int | None = None,
     armados: Sequence[orden.Armado] = (),
     clave: str | None = None,
@@ -988,6 +989,8 @@ async def entrar(
     - `cubo` es el cubo de IP de la petición, para el tope de personas nuevas por red y mesa,
       que ahora sólo cierra la ventana de la variante cómoda (AC-33.9, reescrito); `red`, el
       mismo cubo si es una IP confiable, para el conteo de la red del local (AC-42.25).
+    - `contar_en_la_red` en falso no la suma en ese conteo: con los textos legales publicados, a
+      quien no vio el aviso (AC-49.11). No cambia quién puede entrar.
     - `minutos_menu`: lo que el teléfono dice que miró el menú; se guarda si abre la mesa.
     - `cambiarme` («Cambiarme a esta mesa», AC-34.6): si sigue en otra mesa, sale de ella y entra
       a ésta en una sola transacción, o no cambia nada (docstring del módulo). A quien está libre,
@@ -1005,6 +1008,7 @@ async def entrar(
                 caducado=caducado,
                 cubo=cubo,
                 red=red,
+                contar_en_la_red=contar_en_la_red,
                 minutos_menu=minutos_menu,
                 armados=armados,
                 clave=clave,
@@ -1058,6 +1062,7 @@ async def _intentar_entrar(
     caducado: Invitado | None,
     cubo: str | None,
     red: str | None,
+    contar_en_la_red: bool,
     minutos_menu: int | None,
     armados: Sequence[orden.Armado],
     clave: str | None,
@@ -1135,6 +1140,7 @@ async def _intentar_entrar(
             caducado,
             cubo,
             red,
+            contar_en_la_red,
             minutos_menu,
             armados,
             clave,
@@ -1175,6 +1181,7 @@ async def _entrar(
     caducado: Invitado | None,
     cubo: str | None,
     red: str | None,
+    contar_en_la_red: bool,
     minutos_menu: int | None,
     armados: Sequence[orden.Armado],
     clave: str | None,
@@ -1252,6 +1259,7 @@ async def _entrar(
             caducado,
             cubo,
             red,
+            contar_en_la_red,
             minutos_menu,
             armados,
             (ambito_, clave) if ambito_ is not None and clave is not None else None,
@@ -1282,6 +1290,7 @@ async def _unirse(
     caducado: Invitado | None,
     cubo: str | None,
     red: str | None,
+    contar_en_la_red: bool,
     minutos_menu: int | None,
     armados: Sequence[orden.Armado],
     repeticion: tuple[str, str] | None,
@@ -1385,6 +1394,7 @@ async def _unirse(
             via,
             caducado,
             red,
+            contar_en_la_red,
             _minutos_menu(minutos_menu) if creada else None,
             ajustes,
             armados,
@@ -1408,6 +1418,7 @@ async def _persona_nueva(
     via: llaves.Via | None,
     caducado: Invitado | None,
     red: str | None,
+    contar_en_la_red: bool,
     minutos_menu: int | None,
     ajustes: AjusteRestaurante,
     armados: Sequence[orden.Armado],
@@ -1437,7 +1448,8 @@ async def _persona_nueva(
         assert via is not None
         llaves.consumir(usada, via, grupal.id)
     grupal.ultima_actividad_en = momento
-    await _contar_red(sesion, restaurante, red, momento)
+    if contar_en_la_red:
+        await _contar_red(sesion, restaurante, red, momento)
     await sesion.flush()
     no_subieron = await orden.subir_lo_armado(
         sesion, orden.Contexto(grupal, miembro), armados, ahora=momento

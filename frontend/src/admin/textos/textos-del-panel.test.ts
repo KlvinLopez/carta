@@ -14,9 +14,10 @@ afterEach(() => {
 });
 
 describe('lo que llega de GET /admin/textos', () => {
-  it('quita el título del archivo y conserva lo demás', () => {
-    const textos = leerRespuesta(textosPublicados(4))!;
-    expect(textos.aviso.map((b) => b.tipo)).toEqual(['parrafo', 'parrafo']);
+  it('el aviso se queda como lo manda el servidor, que ya quitó el nombre del archivo', () => {
+    const respuesta = textosPublicados(4);
+    const textos = leerRespuesta(respuesta)!;
+    expect(textos.aviso).toEqual(respuesta.aviso!.bloques);
     expect(textos).toMatchObject({ version: 4, enRevision: false });
     expect(leerRespuesta(SIN_TEXTOS)).toBeNull();
   });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
@@ -6,6 +6,7 @@ import { eleccionInicial, type AlmacenPropina, type EleccionPropina } from './pr
 import { SelectorPropina } from './SelectorPropina';
 import type { Analitica } from '../analitica/cola';
 import type { ResultadoSalir } from '../entrada/useEntrada';
+import { InterruptorConteo } from '../textos/InterruptorConteo';
 
 export interface PropsHojaAjustes {
   abierta: boolean;
@@ -29,20 +30,17 @@ const MENSAJES_SALIR: Record<string, string> = {
  * «Salir de la mesa» (AC-37.1, AC-48.8, AC-34.4).
  */
 export function HojaAjustes({ abierta, onCerrar, almacenPropina, analitica, onSalir }: PropsHojaAjustes) {
-  const idConteo = useId();
   const [porcentaje, setPorcentaje] = useState<number | null>(() => almacenPropina.leer());
-  const [contar, setContar] = useState(() => analitica.seCuenta());
   const [confirmando, setConfirmando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [problema, setProblema] = useState<string | null>(null);
   useEffect(() => {
     if (abierta) {
       setPorcentaje(almacenPropina.leer());
-      setContar(analitica.seCuenta());
       setConfirmando(false);
       setProblema(null);
     }
-  }, [abierta, almacenPropina, analitica]);
+  }, [abierta, almacenPropina]);
 
   function elegir(e: EleccionPropina) {
     const p = e.tipo === 'ninguna' ? 0 : e.tipo === 'porcentaje' ? e.porcentaje : null;
@@ -90,27 +88,7 @@ export function HojaAjustes({ abierta, onCerrar, almacenPropina, analitica, onSa
           )}
         </section>
         <section aria-label="Cómo uso el menú" className={estilos.seccion}>
-          <h3 className={estilos.subtitulo}>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={contar}
-              aria-describedby={idConteo}
-              className={estilos.interruptor}
-              onClick={() => {
-                analitica.contar(!contar);
-                setContar(analitica.seCuenta());
-              }}
-            >
-              <span>Contar cómo uso el menú</span>
-              <span className={estilos.riel} aria-hidden="true">
-                <span className={estilos.perilla} />
-              </span>
-            </button>
-          </h3>
-          <p id={idConteo} className={estilos.nota}>
-            Para mejorar el menú: qué abres y cuántas veces, si buscas o filtras y cuánto lo miras antes de unirte. Nunca qué buscaste ni tus alérgenos.
-          </p>
+          <InterruptorConteo analitica={analitica} />
         </section>
         {onSalir && (
           <section aria-label="Salir de la mesa" className={estilos.seccion}>

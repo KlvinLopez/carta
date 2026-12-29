@@ -1,0 +1,69 @@
+/* Los textos legales donde los lee quien come (T-4.114). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px. */
+.renglones {
+  margin: 0;
+  width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--carbon-suave);
+}
+[data-teclado] .renglones {
+  line-height: 1.3;
+}
+.renglones a {
+  color: var(--vino);
+  text-underline-offset: 2px;
+}
+/* 44 px de alto para el dedo sin mover los renglones. No los pone `.amplio` de `TextoLegal.module.css`, que crece igual por
+   los dos lados: con el teclado abierto taparía el pie de las casillas. Su relleno se quita aquí, o las dos áreas se suman. */
+.renglones a {
+  position: relative;
+  padding: 0;
+}
+.renglones a::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0 -18px;
+}
+
+.aviso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-4) min(var(--esp-4), calc(5vw - 4px)); /* a 320 px con la letra al 200 % cabe «consentimiento» entero */
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: left; /* también en una pantalla centrada */
+  color: var(--carbon);
+}
+.enRevision {
+  margin: 0;
+  font-weight: 600;
+  color: var(--aviso);
+}
+
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+}
+
+.enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--esp-4);
+  width: 100%;
+}
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  color: var(--vino);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

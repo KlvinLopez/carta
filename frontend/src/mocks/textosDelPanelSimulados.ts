@@ -23,7 +23,6 @@ export const textosPublicados = (version = 1, frase = 'Frase de prueba'): Respue
     aviso: {
       version: 1,
       bloques: [
-        { tipo: 'titulo', nivel: 1, trozos: [trozo('Nombre del archivo, que nadie ve')] },
         { tipo: 'parrafo', trozos: [trozo('Aviso corto de prueba', { negrita: true })] },
         { tipo: 'parrafo', trozos: [trozo('El completo está en '), trozo('el aviso', { enlace: '/privacidad' }), trozo('.')] },
       ],

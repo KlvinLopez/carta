@@ -235,6 +235,7 @@ describe('envío real a POST /api/v1/p/eventos', () => {
       expect(url).toBe('/api/v1/p/eventos');
       expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', keepalive: true });
       expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+      expect(init.headers).not.toHaveProperty('X-Carta-Conteo');
       const cuerpo: unknown = JSON.parse(init.body as string);
       expect(cuerpo).toEqual({
         lote_id: '00000000-0000-4000-8000-000000000007',
@@ -243,6 +244,16 @@ describe('envío real a POST /api/v1/p/eventos', () => {
       const r = validarLote(cuerpo);
       expect(r.valido, r.errores).toBe(true);
     }
+  });
+
+  // @ac AC-49.11
+  it('dice en una cabecera qué aviso vio, nunca en el cuerpo: un servidor anterior la ignora', async () => {
+    const buscar = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal('fetch', buscar);
+    await enviarLoteReal([{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }], { keepalive: true, loteId: '00000000-0000-4000-8000-000000000007', conteo: 'aviso/3' });
+    const [, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init).toMatchObject({ keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Carta-Conteo': 'aviso/3' } });
+    expect(init.body).not.toContain('aviso');
   });
 
   it('sin red la cola no lanza: el rechazo lo traga el envío de la cola', async () => {

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.contrato import MAX_IDEMPOTENCY_KEY, RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea, version_esperada
 from app.api.publico import limites
+from app.api.publico.conteo import ConteoDelAviso, se_puede_contar
 from app.api.publico.tope import RutaComensal, RutaEntrar
 from app.core import idempotencia
 from app.core.errores import ErrorCarta
@@ -116,6 +117,7 @@ async def entrar(
     request: Request,
     response: Response,
     clave: ClaveDeUnirse = None,
+    conteo: ConteoDelAviso = None,
     sesion: AsyncSession = Depends(get_db_session),
 ) -> EntrarRespuesta:
     """**Unirse a la mesa** (Spec 004, ADR-021) y emitir la cookie `carta_invitado`: el pase
@@ -159,7 +161,10 @@ async def entrar(
 
     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
-    lugar de la llave ni crear otro comensal."""
+    lugar de la llave ni crear otro comensal.
+
+    `X-Carta-Conteo` dice qué versión del aviso de privacidad vio. Nunca decide si entra."""
+    contar = se_puede_contar(conteo)
     resultado = await entrada.entrar(
         sesion,
         cuerpo.codigo_mesa,
@@ -169,7 +174,8 @@ async def entrar(
         caducado=pase_caducado(request),
         cubo=(cubo := limites.ip_de_peticion(request)),  # tope de la ventana (AC-33.9)
         red=limites.red_confiable(cubo),  # red del local (AC-42.25)
-        minutos_menu=cuerpo.minutos_menu,
+        contar_en_la_red=contar,
+        minutos_menu=cuerpo.minutos_menu if contar else None,
         armados=[
             orden.Armado(item.platillo_id, item.cantidad, item.notas) for item in cuerpo.orden
         ],

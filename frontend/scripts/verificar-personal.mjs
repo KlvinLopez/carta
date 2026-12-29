@@ -1090,6 +1090,24 @@ async function main() {
         `sobran ${sobra} px; al aparecer había «${alAparecer.ahi}», abrió ${alAparecer.abrio}; al irse había «${alIrse.ahi}», abrió ${alIrse.abrio}; después responde ${responde}`,
       );
 
+      /**
+       * El primer toque de un doble toque en `punto`, y qué botón hay ahí cuando va a caer el segundo: 250 ms después o, si la
+       * máquina va lenta y lo que se tocó todavía no se mueve, hasta 500 (menos que los 600 en que la fila ignora el toque).
+       */
+      const tocarYVerQueQueda = async (punto) => {
+        const tocado = await pagina.evaluateHandle(([px, py]) => document.elementFromPoint(px, py)?.closest('button') ?? null, punto);
+        await pagina.mouse.click(...punto);
+        await espera(250);
+        return pagina.evaluate(async ([antes, [px, py]]) => {
+          const hasta = performance.now() + 250;
+          for (;;) {
+            const boton = document.elementFromPoint(px, py)?.closest('button') ?? null;
+            if ((boton && boton !== antes && boton.textContent === 'Atender') || performance.now() > hasta) return boton === antes ? 'lo mismo que se tocó' : (boton?.textContent ?? '');
+            await new Promise((listo) => requestAnimationFrame(listo));
+          }
+        }, [tocado, punto]);
+      };
+
       // V. Dos rondas sin atender: el «Atender» fijo del segundo queda donde estaba el del primero.
       await pagina.setViewportSize({ width: 390, height: 844 });
       await pagina.evaluate(() => window.scrollTo(0, 0));
@@ -1102,9 +1120,7 @@ async function main() {
       await pagina.evaluate(() => window.scrollTo(0, 0));
       await espera(1000);
       const primero = await centro(pagina.getByLabel('Comanda 1').getByRole('button', { name: 'Atender' }));
-      await pagina.mouse.click(...primero);
-      await espera(250);
-      const debajo = await pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', primero);
+      const debajo = await tocarYVerQueQueda(primero);
       await pagina.mouse.click(...primero);
       await espera(1500);
       const sinAtender = (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
@@ -1123,9 +1139,7 @@ async function main() {
       await franja.filter({ hasText: `La mesa ${mesaU.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
       await espera(1000);
       const enLaFranja = await centro(franja);
-      await pagina.mouse.click(...enLaFranja);
-      await espera(250);
-      const quedo = await enQueEsta(enLaFranja);
+      const quedo = await tocarYVerQueQueda(enLaFranja);
       await pagina.mouse.click(...enLaFranja);
       await espera(1500);
       const siguen = await sinAtenderAhora();

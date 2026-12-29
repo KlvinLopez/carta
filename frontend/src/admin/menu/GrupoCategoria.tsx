@@ -14,13 +14,16 @@ import {
 import { FilaPlatillo, type AccionesFila } from './FilaPlatillo';
 import c from './Menu.module.css';
 import type { Platillo } from './tipos';
+import { claveDe, notaDe, type Nota } from './useInterruptores';
 
 export interface PropsGrupo {
   categoriaId: string | null;
   nombre: string;
   filas: Platillo[];
   abierto: boolean;
-  pendientes: ReadonlySet<string>;
+  /** Los interruptores de los que todavía no consta nada (`claveDe`). */
+  enCamino: ReadonlySet<string>;
+  notas: ReadonlyMap<string, Nota>;
   /** El platillo cuya hoja espera a saber cómo quedó. */
   abriendo: string | null;
   /** El que se tocó y no se abrió. */
@@ -30,7 +33,7 @@ export interface PropsGrupo {
   alAlternar: (clave: string) => void;
   /** `agrupar` = vino de las flechas: el envío espera a que la persona deje de pulsar. */
   alReordenar: (ids: string[], agrupar: boolean) => void;
-  acciones: Pick<AccionesFila, 'alEditar' | 'alDisponible' | 'alActivo'>;
+  acciones: Omit<AccionesFila, 'alIniciarArrastre' | 'alTeclearAsa'>;
 }
 
 export const CLAVE_SIN_CATEGORIA = '__sin_categoria__';
@@ -56,7 +59,8 @@ export const GrupoCategoria = memo(function GrupoCategoria({
   nombre,
   filas,
   abierto,
-  pendientes,
+  enCamino,
+  notas,
   abriendo,
   noAbrio,
   reordenable,
@@ -193,7 +197,9 @@ export const GrupoCategoria = memo(function GrupoCategoria({
             <FilaPlatillo
               key={p.id}
               platillo={p}
-              ocupado={pendientes.has(p.id)}
+              guardandoDisponible={enCamino.has(claveDe(p.id, 'disponible'))}
+              guardandoActivo={enCamino.has(claveDe(p.id, 'activo'))}
+              nota={notaDe(notas, p.id)}
               abriendo={abriendo === p.id}
               noAbrio={noAbrio === p.id}
               reordenable={reordenable && filas.length > 1}
