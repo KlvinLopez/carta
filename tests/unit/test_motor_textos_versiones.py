@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from app.core import textos_legales, versiones_legales
+from app.core import paginas_legales, textos_legales, versiones_legales
 from app.core.config import settings
 from app.core.datos_legales import VARIABLES_DE_LOS_DATOS, tachar_datos
 from app.core.markdown_legal import ErrorTexto
@@ -29,6 +29,7 @@ from tests.textos_pruebas import (
     congelar_todo,
     de_produccion,
     indice,
+    poner_numero,
 )
 
 HOY = date(2027, 3, 1)
@@ -156,10 +157,49 @@ def test_fuera_de_produccion_sale_la_copia_de_trabajo_en_revision(carpeta: Path)
     assert all(d.desde is None and d.version == 1 for d in publicacion.documentos.values())
 
 
+@pytest.mark.ac("AC-49.6")
+def test_fuera_de_produccion_sale_la_primera_que_va_a_empezar(carpeta: Path) -> None:
+    """Quien la acepta en staging queda con la huella de una versión que existe, no con la de una
+    «versión 2» que nadie congeló."""
+    empieza = HOY + timedelta(days=20)
+    congelar_todo(carpeta, empieza, menos=("acerca",))
+    for desde, que in ((empieza, "Una corrección"), (empieza + timedelta(days=60), "Otra cosa")):
+        siguiente = len(versiones_legales.de(indice(carpeta), "terminos")) + 1
+        poner_numero(carpeta, "terminos", siguiente)
+        congelar(
+            carpeta,
+            texto="terminos",
+            desde=desde,
+            motivo="cambio",
+            anunciada_el=HOY - timedelta(days=40),
+            que_cambia=que,
+        )
+    # Lo que se esté escribiendo encima no sale mientras haya algo congelado.
+    (carpeta / "aviso-de-privacidad.md").write_text("# Otro\n\nVersión 2.\n", encoding="utf-8")
+    textos_legales.olvidar()
+    fuera = textos_legales.publicacion(ajustes(), HOY, carpeta=carpeta)
+    assert fuera.publicados
+
+    congeladas = {(v.texto, v.version): v for v in indice(carpeta)}
+    for texto, documento in fuera.documentos.items():
+        if texto == "acerca":  # nada congelado: la copia de trabajo, que será la 1
+            assert (documento.version, documento.desde) == (1, None)
+            continue
+        # En los términos, la 2 corrigió a la 1 para el mismo día: la 1 no llegará a valer.
+        assert documento.version == (2 if texto == "terminos" else 1), texto
+        assert documento.desde == empieza
+        la_congelada = congeladas[texto, documento.version]
+        assert versiones_legales.huella(documento.markdown.encode("utf-8")) == la_congelada.huella
+    # En producción todavía no vale ninguna.
+    assert not estado(carpeta).publicados
+
+
 @pytest.mark.ac("AC-49.23")
 def test_una_version_con_fecha_de_manana_no_se_sirve_hoy(carpeta: Path) -> None:
     congelar_todo(carpeta, HOY)
-    (carpeta / "acerca.md").write_text("# Acerca de Carta\n\nLo nuevo.\n", encoding="utf-8")
+    (carpeta / "acerca.md").write_text(
+        "# Acerca de Carta\n\nVersión 2.\n\nLo nuevo.\n", encoding="utf-8"
+    )
     congelar(
         carpeta,
         texto="acerca",
@@ -200,6 +240,7 @@ def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
     carpeta: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     congelar_todo(carpeta, HOY)
+    poner_numero(carpeta, "acerca", 2)
     congelar(
         carpeta,
         texto="acerca",
@@ -222,6 +263,7 @@ def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
 
 
 def _nueva(carpeta: Path, texto: str, dias: int, motivo: str = "cambio", **mas: object) -> Version:
+    poner_numero(carpeta, texto, 2)
     return congelar(
         carpeta,
         texto=texto,
@@ -246,6 +288,7 @@ def _foto(carpeta: Path) -> dict[str, bytes]:
 )
 def test_a_29_dias_no_se_congela_y_a_30_si(carpeta: Path, texto: str, motivo: str) -> None:
     congelar_todo(carpeta, HOY)
+    poner_numero(carpeta, texto, 2)
     antes = _foto(carpeta)
     with pytest.raises(ErrorTexto, match="menos de 30 días"):
         _nueva(carpeta, texto, 29, motivo)
@@ -272,6 +315,54 @@ def test_una_version_congelada_que_cambia_una_letra_se_nota(carpeta: Path) -> No
     archivo.write_bytes(archivo.read_bytes().replace(b"Carta", b"Carte", 1))
     assert versiones_legales.problemas(indice(carpeta), carpeta) == [
         "terminos 1: el texto congelado cambió (no coincide su huella)"
+    ]
+
+
+@pytest.mark.ac("AC-49.23")
+def test_no_se_congela_un_texto_que_dice_otro_numero(
+    carpeta: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """«Versión 1.» en la 2 enseñaría en la página un número que no es el suyo, y para siempre."""
+    congelar_todo(carpeta, HOY)
+    antes = _foto(carpeta)
+    for texto in versiones_legales.CON_PAGINA:
+        dentro_de_un_mes = (HOY + timedelta(days=30)).isoformat()
+        argumentos = ["--texto", texto, "--desde", dentro_de_un_mes, "--motivo", "cambio"]
+        argumentos += ["--anunciada-el", HOY.isoformat(), "--que-cambia", "Un punto"]
+        assert congelar_por_consola(argumentos, carpeta=carpeta) == 2
+        assert capsys.readouterr().err == (
+            f"No se congeló: {texto}.md: el renglón 3 dice «Versión 1.» y es la 2. "
+            "Corrígelo ahí y vuelve a congelar\n"
+        )
+        assert _foto(carpeta) == antes, texto  # nada escrito
+        poner_numero(carpeta, texto, 2)
+        assert congelar_por_consola(argumentos, carpeta=carpeta) == 0
+        antes = _foto(carpeta)
+        capsys.readouterr()
+
+
+@pytest.mark.ac("AC-49.23")
+def test_el_numero_solo_lo_exige_un_texto_con_pagina(carpeta: Path) -> None:
+    """Un aviso corto o las frases no dicen su versión; uno con página, siempre."""
+    congelar_todo(carpeta, HOY)
+    for texto in versiones_legales.TEXTOS:
+        if texto in versiones_legales.CON_PAGINA:
+            continue
+        assert "Versión" not in (carpeta / f"{texto}.md").read_text("utf-8").split("\n\n")[1]
+        assert _nueva(carpeta, texto, 1).version == 2
+    acerca = carpeta / "acerca.md"
+    acerca.write_text("# Acerca de Carta\n\nLo nuevo.\n", encoding="utf-8")
+    with pytest.raises(ErrorTexto, match=r"^acerca\.md: en el renglón 3 falta «Versión 2\.»"):
+        _nueva(carpeta, "acerca", 1)
+
+
+@pytest.mark.ac("AC-49.23")
+def test_una_congelada_con_otro_numero_se_nota_aunque_valga_despues(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    texto = "# Acerca de Carta\n\nVersión 1. Última actualización: [FECHA DE PUBLICACIÓN].\n"
+    _congelar_a_mano(carpeta, "acerca", 2, HOY + timedelta(days=90), texto)
+    assert versiones_legales.problemas(indice(carpeta), carpeta) == [
+        "acerca 2: el renglón 3 dice «Versión 1.» y es la 2"
     ]
 
 
@@ -325,7 +416,9 @@ def test_congelar_no_reescribe_una_version(carpeta: Path) -> None:
 
 
 def test_congelar_no_congela_lo_que_no_se_puede_leer(carpeta: Path) -> None:
-    (carpeta / "acerca.md").write_text("# Acerca\n\nVer [NOMBRE NUEVO].\n", encoding="utf-8")
+    (carpeta / "acerca.md").write_text(
+        "# Acerca\n\nVersión 1.\n\nVer [NOMBRE NUEVO].\n", encoding="utf-8"
+    )
     antes = _foto(carpeta)
     with pytest.raises(ErrorTexto, match="NOMBRE NUEVO"):
         congelar(carpeta, texto="acerca", desde=HOY, motivo="primera", anunciada_el=HOY)
@@ -355,22 +448,30 @@ def test_el_comando_de_congelar_corre_como_se_documenta() -> None:
 
 
 def _que_no_se_leen(carpeta: Path, dia: date) -> list[str]:
-    """Cada versión congelada que Carta no puede leer, también las que todavía no valen. Las de antes
-    tienen página; las frases no, así que de ellas se miran la de hoy y las que vienen."""
+    """Cada versión congelada, vigente o por venir, con la que Carta no puede armar algo. Una que ya
+    no vale sólo tiene su página, y las frases de antes, ninguna."""
     biblioteca = textos_legales.Biblioteca(carpeta)
-    frases = textos_legales.FRASES_DE_LAS_PANTALLAS
-    actual = vigente(biblioteca.versiones, frases, dia)
-    miradas = [v for v in biblioteca.versiones if v.texto != frases]
-    miradas += [actual] if actual else []
-    miradas += por_venir(biblioteca.versiones, frases, dia)
     datos = {marcador: "Dato de prueba" for marcador in VARIABLES_DE_LOS_DATOS}
     mal = []
-    for version in miradas:
+    for version in biblioteca.versiones:
+        documento = biblioteca.congelado(version)
         try:
-            textos_legales.comprobar_texto(biblioteca.congelado(version), datos)
+            if version in _de_hoy_en_adelante(biblioteca, version.texto, dia):
+                textos_legales.comprobar_ese_dia(
+                    biblioteca, documento, max(dia, version.desde), datos
+                )
+            elif version.texto != textos_legales.FRASES_DE_LAS_PANTALLAS:
+                textos_legales.armar(documento, datos | textos_legales._DATOS_DE_PRUEBA)
         except ErrorTexto:
             mal.append(f"{version.texto} {version.version}")
     return mal
+
+
+def _de_hoy_en_adelante(
+    biblioteca: textos_legales.Biblioteca, texto: str, dia: date
+) -> list[Version]:
+    actual = vigente(biblioteca.versiones, texto, dia)
+    return [*([actual] if actual else []), *por_venir(biblioteca.versiones, texto, dia)]
 
 
 def _congelar_a_mano(carpeta: Path, texto: str, numero: int, desde: date, escrito: str) -> None:
@@ -384,6 +485,91 @@ def _congelar_a_mano(carpeta: Path, texto: str, numero: int, desde: date, escrit
     (carpeta / "versiones" / "indice.json").write_text(
         versiones_legales.escribir_indice([*indice(carpeta), nueva]), encoding="utf-8"
     )
+
+
+# (el texto, lo que se le quita o se le cambia, cómo queda, y qué dice Carta que le falta)
+_SIN_ALGO = [
+    ("aviso-del-personal", "## Aviso corto\n", "", "falta el título «## Aviso corto»"),
+    ("aviso-del-personal", "## Aviso completo\n", "", "falta el título «## Aviso completo»"),
+    ("terminos", "## Anexo 2.", "## Anexo B.", "falta el título «## Anexo 2.»"),
+    (
+        "frases-de-las-pantallas",
+        "Asunto: Derechos de autor\n",
+        "",
+        "en «Correo ya escrito para reclamar una foto o un texto» falta el renglón «Asunto: …»",
+    ),
+    (
+        "frases-de-las-pantallas",
+        "Asunto: Derechos de autor, respuesta del restaurante\n",
+        "",
+        "en «Correo ya escrito para que el restaurante conteste un reclamo» falta el renglón",
+    ),
+    (
+        "frases-de-las-pantallas",
+        "(su domicilio de entonces)",
+        "(su domicilio)\n\n(de entonces)",
+        "«En una versión anterior, en lugar del domicilio» debe ser un solo párrafo",
+    ),
+    (
+        "frases-de-las-pantallas",
+        "Pídelo al restaurante, en persona con el dueño.",
+        "Pídelo a [OTRO DATO].",
+        "OTRO DATO",
+    ),
+]
+
+
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.parametrize(("texto", "quitar", "poner", "falta"), _SIN_ALGO)
+def test_sin_algo_que_una_pagina_necesita_ni_se_congela_ni_se_publica(
+    carpeta: Path, texto: str, quitar: str, poner: str, falta: str
+) -> None:
+    """Antes de la revisión se publicaba y esa página contestaba 500 (T-4.113)."""
+    archivo = carpeta / f"{texto}.md"
+    entero = archivo.read_text("utf-8")
+    roto = entero.replace(quitar, poner, 1)
+    assert roto != entero
+    archivo.write_text(roto, encoding="utf-8")
+    antes = _foto(carpeta)
+    with pytest.raises(ErrorTexto) as error:
+        congelar(carpeta, texto=texto, desde=HOY, motivo="primera", anunciada_el=HOY)
+    assert falta in str(error.value) and _foto(carpeta) == antes
+
+    # Congelado sin pasar por ahí (o con el lector de antes): no se publica nada, y dice por qué.
+    archivo.write_text(entero, encoding="utf-8")
+    congelar_todo(carpeta, HOY)
+    assert estado(carpeta).publicados
+    _congelar_a_mano(carpeta, texto, 2, HOY, roto)
+    textos_legales.olvidar()
+    publicacion = estado(carpeta)
+    assert not publicacion.publicados
+    (motivo,) = [m for m in publicacion.motivos if m.startswith(f"no se pudo armar {texto} (")]
+    assert falta in motivo
+
+
+@pytest.mark.ac("AC-49.6")
+def test_sin_su_segundo_renglon_tampoco(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    _congelar_a_mano(carpeta, "acerca", 2, HOY, "# Acerca de Carta\n\n## Qué es\n\nUn menú.\n")
+    textos_legales.olvidar()
+    assert estado(carpeta).motivos == (
+        "no se pudo armar acerca (falta el título o, debajo, el renglón con la versión y su fecha)",
+    )
+
+
+@pytest.mark.ac("AC-49.7")
+def test_un_fallo_que_nadie_previo_tampoco_se_publica_y_no_lleva_el_texto(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    congelar_todo(carpeta, HOY)
+
+    def falla(*_: object, **__: object) -> str:
+        raise ValueError(f"<p>{DATOS['LEGAL_NOMBRE']}</p>")
+
+    monkeypatch.setattr(paginas_legales, "a_html", falla)
+    motivos = estado(carpeta).motivos
+    assert "no se pudo armar terminos (una de sus páginas falla (ValueError))" in motivos
+    assert DATOS["LEGAL_NOMBRE"] not in " ".join(motivos)
 
 
 @pytest.mark.ac("AC-49.23")

@@ -15,7 +15,7 @@ from app.api.publico import limites
 from app.core import textos_legales
 from app.core.config import settings
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
-from tests.textos_pruebas import DATOS
+from tests.textos_pruebas import DATOS, carpeta_legal
 
 P = "/api/v1/p/textos"
 ADMIN = "/api/v1/admin/textos"
@@ -79,8 +79,9 @@ async def test_encendidos_con_un_dato_vacio_siguen_apagados(
 
 @pytest.mark.ac("AC-49.3")
 async def test_encendidos_el_comensal_recibe_su_aviso_y_sus_dos_frases(
-    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", carpeta_legal(tmp_path))
     _poner(monkeypatch, "si")
     respuesta = await cliente.get(P)
     assert respuesta.status_code == 200, respuesta.text
@@ -91,6 +92,8 @@ async def test_encendidos_el_comensal_recibe_su_aviso_y_sus_dos_frases(
     leido = "\n".join(texto_de(b.get("trozos", [])) for b in cuerpo["aviso"]["bloques"])
     assert DATOS["LEGAL_NOMBRE"] in leido and DATOS["LEGAL_DOMICILIO"] in leido
     assert "[" not in leido
+    assert "Aviso corto para quien come" not in leido  # el nombre del archivo es de quien lo edita
+    assert cuerpo["aviso"]["bloques"][0]["tipo"] == "parrafo"
     assert texto_de(cuerpo["al_unirse"]) and texto_de(cuerpo["bajo_la_nota"])
     enlaces = {t["enlace"] for t in cuerpo["al_unirse"] if t["enlace"]}
     assert enlaces == {"/terminos#comensal"}
@@ -109,6 +112,8 @@ async def test_encendidos_el_dueno_recibe_su_aviso_la_frase_y_la_version(
     assert respuesta.status_code == 200, respuesta.text
     cuerpo = respuesta.json()
     assert cuerpo["version_terminos"] == 1 and cuerpo["aviso"]["version"] == 1
+    primero = cuerpo["aviso"]["bloques"][0]
+    assert primero["tipo"] == "parrafo" and texto_de(primero["trozos"]) == "Tus datos en Carta"
     assert {t["enlace"] for t in cuerpo["acepto_al_crear"] if t["enlace"]} == {
         "/terminos#restaurantes",
         "/privacidad",

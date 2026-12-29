@@ -15,11 +15,13 @@ import {
   contradicciones,
   esDelDueno,
   loEscrito,
+  loQueDice,
   loQueTieneDeMas,
   mismasRespuestas,
   quedaElAlergeno,
   quedaLaEtiqueta,
   queLoNombran,
+  quito,
   respuestasPorGuardar,
   revisar,
   siDiceLoMismo,
@@ -172,6 +174,7 @@ export function EditorPlatillo({
   /** `antes`: las marcas justo antes de lo que hizo la persona. `dichas`: lo que dijo que va, también si ya estaba. */
   function apuntar(antes: Marcas, m: Marcas, e: string[] = etiquetas, dichas: string[] = []) {
     for (const x of [...loQueTieneDeMas(enListas(m, e), enListas(antes, etiquetas)), ...dichas]) puesto.current.add(x);
+    for (const x of antes.alergenos.filter((a) => !m.alergenos.includes(a)).flatMap(loQueDice)) puesto.current.add(quito(x));
   }
   const deAlergenos = (claves: string[]) => claves.map((x) => `alergenos ${x}`);
   const deEtiquetas = (claves: string[]) => claves.map((x) => `etiquetas ${x}`);

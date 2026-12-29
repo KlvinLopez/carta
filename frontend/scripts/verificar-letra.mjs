@@ -30,11 +30,12 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, WEBKIT } from './comun.mjs';
+import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, TEXTOS_ENCENDIDOS, WEBKIT } from './comun.mjs';
 import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
 import { escenariosDelComensal } from './letra-comensal.mjs';
+import { leerTextosPublicados } from './textos-publicados.mjs';
 import { escenariosDelPersonal } from './letra-personal.mjs';
 
 const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
@@ -52,7 +53,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 821;
+const PASOS = 917;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -674,6 +675,20 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   // El alta avisa antes de salir de ella; aquí se sale.
   pagina.on('dialog', (d) => void d.accept());
 
+  /** Para entender un rojo que sólo sale en la CI: qué había en la pantalla que no abrió. */
+  const loQueSeVeia = () =>
+    pagina
+      .evaluate(() => {
+        const foco = document.activeElement;
+        return JSON.stringify({
+          texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+          buscador: document.querySelector('input[type="search"]')?.value ?? null,
+          foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
+          filtros: localStorage.getItem('carta:filtros:v1'),
+        });
+      })
+      .catch((e) => `no se pudo leer (${String(e.message).split('\n')[0]})`);
+
   /**
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
    * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
@@ -688,7 +703,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
       (e) => ((error = String(e.message).split('\n')[0]), false),
     );
     tiempos.abrir += Date.now() - alAbrir;
-    comprobar(`${nombre}: se abre`, abrio, error);
+    comprobar(`${nombre}: se abre`, abrio, abrio ? '' : `${error} · Se veía: ${await loQueSeVeia()}`);
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     const enHoja = raiz !== 'main' && !comensal;
@@ -820,10 +835,11 @@ async function main() {
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
-    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    // Con los textos legales publicados, Personal y Ajustes traen además lo del aviso del equipo (T-4.115).
+    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, ...TEXTOS_ENCENDIDOS, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    servidorPersonal = await prepararServidor({ dist, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, entorno: TEXTOS_ENCENDIDOS, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -983,6 +999,10 @@ async function main() {
           },
           '[role="dialog"]',
         );
+      await pantalla('el aviso que leerá tu equipo', async () => {
+        await personal();
+        await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
+      });
       await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
       await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
       await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));
@@ -1077,7 +1097,7 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
-    const delComensal = [...escenariosDelComensal(servidorComensal), ...escenariosDelPersonal(servidorPersonal)];
+    const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.

@@ -6,6 +6,10 @@
   gap: var(--esp-5);
   padding-bottom: var(--esp-4);
 }
+/* Con los renglones y «Ese código no es», sin teclado: el botón cabe entero a 375 × 548 y a 320 se lee su rótulo (T-4.114). */
+.conRenglones {
+  gap: var(--esp-4);
+}
 .texto {
   margin: 0;
   color: var(--carbon-suave);
@@ -79,6 +83,18 @@
 }
 [data-teclado] .ayuda {
   order: -1;
+}
+/* Con los textos publicados caben también los renglones (AC-49.9): ceden los espacios y las casillas, y «Ese código no es» sube
+   encima de ellas, donde iba el título. A 320 × 548 sobran 22 px; sin ninguna de las dos cosas faltan 6, y con una sola cabe
+   justo. Lo mide el paso t de `verificar-pwa.mjs`. */
+[data-teclado] .conRenglones {
+  gap: var(--esp-2);
+}
+[data-teclado] .conRenglones .error {
+  order: -1;
+}
+[data-teclado='bajo'] .conRenglones .casilla {
+  min-height: 56px;
 }
 
 /* Las cifras y el QR de «Agregar a alguien»: grandes, sólo en pantalla mientras la hoja está abierta. */

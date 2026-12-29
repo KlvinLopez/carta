@@ -711,8 +711,17 @@ RUTAS_T_4_70 = {
     ("post", f"{OP}/avisos/{accion}") for accion in ("este", "activar", "prueba", "quitar", "acuse")
 }
 
+# T-4.116 (US-49): el dueño acepta los términos por su restaurante.
+RUTAS_T_4_116 = {("post", f"{A}/restaurantes/{{rid}}/aceptacion")}
+
 # T-4.112 (ADR-027): los textos legales, sin sesión. Sólo lectura.
 RUTAS_T_4_112 = {("get", f"{P}/textos"), ("get", f"{A}/textos")}
+# T-4.115 (AC-49.13 a .15): el aviso completo del personal y el que ve quien administra. Sólo lectura;
+# llevan el correo y el domicilio del restaurante: con aparato autorizado o con token.
+RUTAS_T_4_115 = {
+    ("get", f"{OP}/personal/{{slug}}/aviso"),
+    ("get", f"{A}/restaurantes/{{rid}}/aviso-del-equipo"),
+}
 
 # ---------------------------------------------------------------------------
 # B13 · listas cerradas: ni rutas ni campos de entrada de más
@@ -783,6 +792,8 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_54
         | RUTAS_T_4_70
         | RUTAS_T_4_112
+        | RUTAS_T_4_116
+        | RUTAS_T_4_115
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"
@@ -1042,3 +1053,20 @@ def test_el_contrato_de_la_spec_004_para_t_4_23_esta_lleno(openapi: dict[str, An
         assert set(esquemas[nombre]["properties"]) == campos, nombre
     # Ni las cifras ni el QR de la llave salen en el piso (AC-42.11).
     assert not {"cifras", "token", "enlace"} & set(esquemas["LlaveEnCursoOp"]["properties"])
+
+
+# Lo que un aparato autorizado recibe antes del PIN (T-4.115): lista cerrada. El domicilio y el
+# correo del restaurante salen sólo dentro del texto del aviso, nunca como campo.
+ANTES_DEL_PIN = {
+    "PersonalDelRestaurante": {"restaurante_nombre", "personas", "aviso"},
+    "PersonaParaEntrar": {"id", "nombre"},
+    "AvisoPersonal": {"version", "en_revision", "bloques"},
+}
+
+
+@pytest.mark.ac("AC-49.13")
+@pytest.mark.parametrize("esquema", list(ANTES_DEL_PIN))
+def test_lo_que_sale_antes_del_pin_es_una_lista_cerrada(
+    openapi: dict[str, Any], esquema: str
+) -> None:
+    assert set(_esquemas(openapi)[esquema]["properties"]) == ANTES_DEL_PIN[esquema]

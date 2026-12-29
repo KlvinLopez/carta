@@ -16,7 +16,14 @@ from pydantic import BaseModel
 from app.core import textos_legales
 from app.core.config import settings
 from app.core.textos_legales import Publicacion, un_parrafo
-from app.schemas.textos import AvisoCorto, TextosComensal, TextosDueno, bloques_de, trozos_de
+from app.schemas.textos import (
+    AvisoCorto,
+    BloqueTitulo,
+    TextosComensal,
+    TextosDueno,
+    bloques_de,
+    trozos_de,
+)
 from app.services.sesion import coincide_etag
 
 # [supuesto] Cuánto puede guardarse: un cambio de versión o de interruptor tarda eso en verse.
@@ -28,10 +35,11 @@ Audiencia = Literal["comensal", "dueno"]
 
 
 def _aviso(publicacion: Publicacion, nombre: str) -> AvisoCorto:
-    return AvisoCorto(
-        version=publicacion.documentos[nombre].version,
-        bloques=bloques_de(publicacion.texto(nombre)),
-    )
+    bloques = bloques_de(publicacion.texto(nombre))
+    # El título del archivo («Aviso corto para quien come») es de quien lo edita, no de quien lo lee.
+    if bloques and isinstance(bloques[0], BloqueTitulo) and bloques[0].nivel == 1:
+        del bloques[0]
+    return AvisoCorto(version=publicacion.documentos[nombre].version, bloques=bloques)
 
 
 def _textos(audiencia: Audiencia, publicacion: Publicacion) -> BaseModel:

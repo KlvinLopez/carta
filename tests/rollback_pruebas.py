@@ -47,6 +47,7 @@ class Etiqueta:
     nombre: str
     commit: str  # el que se publicó: el mismo que comprueban la CI y el hook de sesión
     migracion: str  # la última que conoce
+    publicada: bool = True  # todavía sin etiqueta: se busca por su commit
 
     @property
     def archivo(self) -> Path:
@@ -57,6 +58,15 @@ V010 = Etiqueta(
     "v0.1.0", "e80a39d882bd057c412bd838130e2b3c6fbfd298", "0003_personal_sesiones_desde"
 )
 V020 = Etiqueta("v0.2.0", "cf12d50be36fa42a5a607c0669bac1c4377067af", "0004_ciclo_de_la_mesa")
+# Lo que había en `master` el 29 de diciembre de 2026. **Al publicarse la v0.3.0 se cambia por el commit de su
+# etiqueta**, aquí, en `ci.yml` y en el hook de sesión, y se quita `publicada`. No tiene archivo en
+# `deploy/rollback/`: nada de lo que trae la versión siguiente lo necesita (T-4.116).
+V030 = Etiqueta(
+    "v0.3.0",
+    "4b1c1c4afc2846d745cbe0eb9138b6614d7aaf3d",
+    "0022_avisos_del_personal",
+    publicada=False,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -138,17 +148,18 @@ async def correr_sql(motor: AsyncEngine, etiqueta: Etiqueta) -> dict[str, int]:
 
 def codigo_de(etiqueta: Etiqueta, destino: Path) -> Path:
     """Extrae `app/` de la etiqueta (sin red: la etiqueta ya debe estar en el clon)."""
+    nombre = etiqueta.nombre if etiqueta.publicada else etiqueta.commit
     commit = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", f"{etiqueta.nombre}^{{commit}}"],
+        ["git", "rev-parse", "--verify", "--quiet", f"{nombre}^{{commit}}"],
         cwd=RAIZ,
         capture_output=True,
         text=True,
     ).stdout.strip()
     if not commit:
+        traer = f"tag {nombre}" if etiqueta.publicada else f"--depth=1 {nombre}"
+        orden = f"git fetch --no-tags origin {traer}"
         pytest.fail(
-            f"Falta la etiqueta {etiqueta.nombre} en el clon: "
-            f"`git fetch --no-tags origin tag {etiqueta.nombre}`. "
-            "La CI y el hook de sesión la traen.",
+            f"Falta {etiqueta.nombre} en el clon: `{orden}`. La CI y el hook de sesión la traen.",
             pytrace=False,
         )
     assert commit == etiqueta.commit, f"{etiqueta.nombre} no apunta al commit que se publicó"
@@ -176,11 +187,12 @@ def servidor(
     registro: Path,
     *,
     dueno: UUID | None = None,
+    cuentas: bool = False,
 ) -> Iterator[httpx.Client]:
     """El uvicorn del código de `raiz` sobre `url_bd`, con su arranque y sus trabajos de fondo.
     Regresa un cliente sin cookies (cada `Telefono` lleva la suya). Con `dueno`, `/admin` lo da por
-    identificado: la única pieza sustituida es la llamada a Firebase. El registro queda en
-    `registro`."""
+    identificado: la única pieza sustituida es la llamada a Firebase. Con `cuentas` (desde la `v0.3.0`), el
+    token de cada petición a `/admin` es el `firebase_uid` de quien llama, que acaba de entrar. El registro queda en `registro`."""
     puerto = _puerto_libre()
     entorno = {
         **os.environ,
@@ -196,7 +208,14 @@ def servidor(
     def por_su_direccion(peticion: httpx.Request) -> None:
         poner_host(peticion.headers, peticion.url.path)
 
-    orden = [sys.executable, "-c", _ARRANQUE, str(raiz), str(puerto), str(dueno or "")]
+    orden = [
+        sys.executable,
+        "-c",
+        _ARRANQUE,
+        str(raiz),
+        str(puerto),
+        "cuentas" if cuentas else str(dueno or ""),
+    ]
     with registro.open("ab") as salida:
         # `cwd` fuera del repositorio: ninguna de las dos versiones lee el `.env` de quien prueba.
         proceso = subprocess.Popen(
@@ -230,6 +249,7 @@ def servidor(
 # Comprueba que corre el código de la copia y no el de hoy antes de atender nada.
 _ARRANQUE = """
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import app
@@ -240,16 +260,25 @@ assert Path(app.__file__).resolve().is_relative_to(raiz), app.__file__
 
 from fastapi import Depends
 from app.api.admin.dependencias import operador_actual
+from app.core.firebase import IdentidadFirebase, obtener_verificador
 from app.db.models import Usuario
 from app.db import get_db_session
 from app.main import app as aplicacion
+
+
+class PorSuToken:
+    async def verificar(self, token):
+        ahora = datetime.now(UTC)
+        return IdentidadFirebase(uid=token, proveedor="google", entro_en=ahora)
 
 
 async def el_dueno(sesion=Depends(get_db_session)):
     return await sesion.get(Usuario, dueno)
 
 
-if dueno:
+if dueno == "cuentas":
+    aplicacion.dependency_overrides[obtener_verificador] = PorSuToken
+elif dueno:
     aplicacion.dependency_overrides[operador_actual] = el_dueno
 uvicorn.run(aplicacion, host="127.0.0.1", port=puerto, access_log=False,
             timeout_graceful_shutdown=3)

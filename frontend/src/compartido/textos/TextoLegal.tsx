@@ -11,19 +11,22 @@ export type BloqueTexto = components['schemas']['AvisoCorto']['bloques'][number]
  * para no perder lo que se estaba haciendo (la orden, el alta).
  */
 export function Trozos({ trozos }: { trozos: TrozoTexto[] }) {
+  // Con un solo enlace, su área de toque crece; con dos o más se pisarían y cada uno responde en su texto.
+  const enlace = trozos.filter((t) => t.enlace !== null).length === 1 ? `${estilos.enlace} ${estilos.amplio}` : estilos.enlace;
   return trozos.map((trozo, i) => {
     const dentro = trozo.negrita ? <strong>{trozo.texto}</strong> : trozo.texto;
     return trozo.enlace === null ? (
       <Fragment key={i}>{dentro}</Fragment>
     ) : (
-      <a key={i} className={estilos.enlace} href={trozo.enlace} target="_blank" rel="noopener noreferrer">
+      <a key={i} className={enlace} href={trozo.enlace} target="_blank" rel="noopener noreferrer">
         {dentro}
       </a>
     );
   });
 }
 
-function plano(trozos: TrozoTexto[]): string {
+/** Sin su negrita ni sus enlaces: para un título o una etiqueta. */
+export function textoPlano(trozos: TrozoTexto[]): string {
   return trozos.map((t) => t.texto).join('');
 }
 
@@ -47,7 +50,7 @@ function Tabla({ encabezado, filas }: { encabezado: TrozoTexto[][]; filas: Trozo
             {fila.map((celda, j) => (
               <td key={j} role="cell">
                 <span className={estilos.columna} aria-hidden="true">
-                  {plano(encabezado[j] ?? [])}
+                  {textoPlano(encabezado[j] ?? [])}
                 </span>
                 <Trozos trozos={celda} />
               </td>

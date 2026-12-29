@@ -105,6 +105,7 @@ CLASIFICACION: dict[tuple[str, str], str] = {
     ("POST", "/aparatos/pase/canjear"): CODIGO_APARATO,
     ("POST", "/entrar"): PUBLICA,
     ("GET", "/personal/{slug}"): PUBLICA,
+    ("GET", "/personal/{slug}/aviso"): PUBLICA,  # T-4.115: el aviso de privacidad del personal
     ("POST", "/salir"): PUBLICA,
     ("GET", "/eventos"): PERSONAL,
     ("GET", "/mesas"): PERSONAL,

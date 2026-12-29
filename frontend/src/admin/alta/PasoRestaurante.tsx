@@ -78,6 +78,7 @@ export default function PasoRestaurante({
     } catch (e) {
       const mensaje = e instanceof ErrorApi ? e.message : 'No pudimos crear tu restaurante. Inténtalo de nuevo.';
       if (e instanceof ErrorApi) {
+        setErrorNombre(errorDeCampo(e, 'nombre') ?? null);
         setErrorDomicilio(errorDeCampo(e, 'direccion') ?? null);
         setErrorTelefono(errorDeCampo(e, 'telefono') ?? null);
       }

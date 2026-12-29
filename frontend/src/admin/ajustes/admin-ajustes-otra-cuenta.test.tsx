@@ -36,7 +36,8 @@ function montar(sim: AjustesSimulado) {
     if (estado.tipo !== 'con-sesion') return <p>Sin sesión</p>;
     return (
       <>
-        <PantallaAjustesConServicio key={estado.usuario.correo} servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />
+        <PantallaAjustesConServicio
+      avisoEquipo={null} key={estado.usuario.correo} servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />
         <button type="button" onClick={() => void salir()}>
           Salir
         </button>

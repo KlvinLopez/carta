@@ -30,6 +30,7 @@ from app.services import (
     orden,
     telefonos_comun,
 )
+from scripts import aceptaciones as lista_de_duenos
 from scripts import derechos as herramienta
 from scripts import predespliegue
 
@@ -166,6 +167,10 @@ def test_los_plazos_de_la_lista_son_los_del_codigo() -> None:
         "app/services/derechos.py": (
             derechos.PLAZO_TANDA_MS / 1000,
             derechos.PLAZO_CANDADO_MS / 1000,
+        ),
+        "scripts/aceptaciones.py": (
+            lista_de_duenos.CONEXION_TIMEOUT_S,
+            lista_de_duenos.PLAZO_SENTENCIA_MS / 1000,
         ),
         "scripts/derechos.py": (herramienta.CONEXION_TIMEOUT_S, derechos.PLAZO_SENTENCIA_MS / 1000),
     }

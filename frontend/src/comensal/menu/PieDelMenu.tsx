@@ -1,10 +1,11 @@
 import { Boton } from '../../compartido/componentes';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
+import { EnlacesLegales } from '../textos/EnlacesLegales';
 import estilos from './Menu.module.css';
 import { QuienVende } from './QuienVende';
 import type { MenuPublico } from './servicioMenu';
 
-/** El pie del menú: lo que vale aunque no se esté en una mesa. Quién vende (AC-48.10) y después «Mis ajustes» (AC-48.9). */
+/** El pie del menú: lo que vale aunque no se esté en una mesa. Quién vende (AC-48.10) después «Mis ajustes» (AC-48.9) y, publicados, los textos legales (AC-49.4). */
 export function PieDelMenu({ restaurante, onAjustes }: { restaurante: MenuPublico['restaurante']; onAjustes?: () => void }) {
   return (
     <footer className={`${e.pie} ${estilos.pieDelMenu}`}>
@@ -23,6 +24,7 @@ export function PieDelMenu({ restaurante, onAjustes }: { restaurante: MenuPublic
           Mis ajustes
         </Boton>
       )}
+      <EnlacesLegales />
     </footer>
   );
 }

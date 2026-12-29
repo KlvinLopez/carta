@@ -58,9 +58,29 @@ Esta versión empieza a valer el {día del cambio}. La que vale hoy está en {p�
 
 Esta versión valió del {primer día} al {último día}. La vigente está en {página}. Quién operaba Carta entonces y su domicilio te los decimos si escribes a hola@carta.cooking.
 
-## En la página para reclamar una foto, junto a cada botón
+## En una versión anterior, en lugar del nombre
+
+(el nombre de quien operaba Carta entonces)
+
+## En una versión anterior, en lugar del domicilio
+
+(su domicilio de entonces)
+
+## En una versión anterior, en lugar de la ciudad y el estado
+
+(la ciudad y el estado de entonces)
+
+## En la página del aviso del personal, en lugar del nombre del restaurante
+
+El restaurante donde trabajas
+
+## En la página para reclamar una foto, junto al botón «Escribir el reclamo»
 
 Lo que escribas nos llega por correo. Le avisamos al restaurante y, si contesta, te mandamos una copia. Qué hacemos con tus datos está en la sección 4 del [aviso de privacidad](aviso-de-privacidad.md).
+
+## En la página para reclamar una foto, junto al botón «Escribir la respuesta»
+
+Lo que escribas nos llega por correo y le mandamos una copia a quien reclamó. Qué hacemos con tus datos está en la sección 4 del [aviso de privacidad](aviso-de-privacidad.md).
 
 ## Correo ya escrito para reclamar una foto o un texto
 
@@ -94,3 +114,7 @@ Asunto: Los términos de Carta cambian el {día del cambio}
 Hola. Los términos de Carta para [NOMBRE DEL RESTAURANTE] cambian el {día del cambio}. {qué cambia}
 
 Los nuevos se pueden leer completos en {página}. Si no estás de acuerdo, puedes dar de baja tu restaurante en Ajustes antes de esa fecha, sin costo, y te siguen valiendo los de ahora hasta que te vayas.
+
+## En la respuesta a un dueño que pidió quitar sus datos, si aceptó los términos
+
+Se conserva qué términos aceptaste, para qué restaurante y cuándo, porque es la prueba del contrato, hasta el {último día}. No lleva tu nombre, sólo un número de cuenta.

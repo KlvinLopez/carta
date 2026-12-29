@@ -4,6 +4,8 @@ Guía para quien opera Carta. Una persona sola puede seguirla. Cumple los plazos
 
 Cómo se buscan y se quitan los datos en la base, línea por línea: [05 §11](../plan/05_Operacion.md). No hace falta saber programar.
 
+**Cada semana, mira el correo no deseado.** Lo que llega a hola@carta.cooking se reenvía a tu correo de siempre: abre ahí esa carpeta. Los plazos corren desde que el mensaje llegó, no desde que lo viste, y un mensaje con el asunto «Derechos de autor» que nadie abre es una foto que nadie quita.
+
 ## Los pasos
 
 | Paso | Cuándo | Qué haces |
@@ -21,6 +23,7 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 - **Alguien que comió en un restaurante.** Da por buena su identidad si coinciden el restaurante, el día, la hora aproximada, la mesa, el apodo y dos cosas que pidió. Si algo no coincide, pregunta. Si no lo encuentras, contesta el mensaje E. **No le pidas una identificación.** Si te la manda, bórrala y dilo.
 - **El dueño o gerente.** Tiene que escribir desde el correo con que entra al panel. Compáralo en Firebase.
 - **Una persona del personal.** No decides tú: el responsable es su restaurante. Pásale la solicitud al dueño, avísale a la persona y ayuda a cumplirla.
+- **Alguien que reclama una foto o un texto como suyo.** No es una solicitud sobre datos: sigue [`deploy/README.md`](../../deploy/README.md), «Quitar una foto o un texto que alguien reclama como suyo».
 - **Alguien en nombre de otra persona.** Es el único caso con identificación: la de quien escribe, y además la carta poder firmada ante dos testigos o el documento que muestre que es madre, padre o tutor. Lo de la persona representada se comprueba como arriba. Borra los papeles cuando cierres el asunto.
 
 ## Qué se hace según lo que pide
@@ -29,7 +32,7 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 |---|---|---|
 | Ver sus datos | Todo lo que enseña el comando: apodo, lo que pidió, a qué hora llegó cada platillo a su orden y a qué hora la confirmó, notas, cuenta y propina, cuándo cerró, avisó y pagó, cuántas veces llamó al mesero o dio entrada a alguien, y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, sus restaurantes, los aparatos con su nombre (sólo los suyos: el comando enseña todos, y los otros llevan nombres de otras personas) y cuántas acciones firmó. Su carta la descarga en el panel |
 | Corregir | Su apodo lo cambia en su teléfono mientras está en la mesa. Después lo corriges tú, con el comando ([05 §11](../plan/05_Operacion.md)), cuando el restaurante libere la mesa. El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
-| Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y su cuenta, y se borra su usuario de Firebase; los datos de contacto del restaurante, si está dado de baja y no tiene otro dueño. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo |
+| Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y su cuenta, y se borra su usuario de Firebase; los datos de contacto del restaurante, si está dado de baja y no tiene otro dueño. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo: si aceptó los términos, el comando te da la frase para el mensaje C |
 | No contar el uso | Desde ese momento, lo apaga en «Mis ajustes». Lo ya contado se borra, con los minutos que vio el menú, cuando el restaurante libere la mesa. Su apodo, sus notas y su cuenta se quedan. La búsqueda te da la línea y, al terminar, la constancia | No aplica |
 
 **Una cosa que el comando no enseña, y hay que decir:** si alguien de su mesa tocó «No lo conozco» sobre esa persona, o ella sobre alguien. Ese aviso habla de dos personas, y enseñarlo le diría a una qué hizo la otra. No lleva nombres. Si pidió ver sus datos, dile: «También puede haber un aviso de tu mesa sobre quién entró; no te lo damos porque es de otra persona».

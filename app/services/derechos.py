@@ -12,7 +12,7 @@ minutos que vio el menú, su conteo de uso y lo que se guardó para repetir un p
 platillos, los precios, la cuenta, la propina y las horas: su lugar se lee «Comensal». También se puede
 borrar **sólo su conteo de uso** (`uso-…`, AC-48.13), que es lo que promete el aviso. Del personal y
 del dueño: el nombre, con qué entraban y cómo encontrarlos; cada acción conserva su hora y su autor,
-sin nombre. Qué tabla guarda qué está en 03 §5.2, y una prueba falla con una columna sin clasificar.
+sin nombre, y los términos que aceptó un dueño se quedan 10 años (AC-49.22). Qué tabla guarda qué está en 03 §5.2, y una prueba falla con una columna sin clasificar.
 
 **De quien comió nada se quita con su mesa abierta** (AC-48.3), tampoco su conteo, y no hay cómo insistir:
 una nota puede ser una alergia que la cocina todavía lee. Cuenta la mesa y no si la persona sigue en ella.
@@ -63,6 +63,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core import idempotencia
 from app.db.models import (
     SIN_PIN,
+    AceptacionTerminos,
     AparatoPersonal,
     ClaveIdempotencia,
     Comanda,
@@ -90,7 +91,7 @@ from app.schemas.sesion import MAX_ALIAS, Alias
 from app.services import aparatos as servicio_aparatos
 from app.services import avisos, orden, permisos
 from app.services import sesion as servicio_sesion
-from app.services.analitica import ZONA_POR_OMISION, zona_de
+from app.services.analitica import ZONA_POR_OMISION, dia_del_restaurante, zona_de
 from app.services.como_se_agregaron import como_se_agregaron
 from app.services.metricas import limites
 
@@ -224,6 +225,7 @@ class Quitado:
     cuentas: tuple[tuple[str, int], ...]
     avisos: tuple[str, ...] = ()
     aparatos: tuple[str, ...] = ()  # los códigos que se incluyeron a mano
+    aceptaciones: tuple[TerminosAceptados, ...] = ()  # lo que se conserva de un dueño (AC-49.22)
 
     @property
     def para_guardar(self) -> str:
@@ -1152,6 +1154,15 @@ class SuRestaurante:
 
 
 @dataclass(frozen=True, repr=False)
+class TerminosAceptados:
+    """Los términos que aceptó un dueño: es la prueba del contrato, así que se queda (AC-49.22)."""
+
+    restaurante: str
+    version: int
+    dia: date  # en la zona del restaurante
+
+
+@dataclass(frozen=True, repr=False)
 class FichaDueno:
     numero: Numero
     nombre: str | None
@@ -1163,6 +1174,7 @@ class FichaDueno:
     telefonos: int  # los que reciben sus avisos
     hizo: dict[str, int]  # lo que se queda, sin su nombre
     impedimentos: tuple[str, ...]
+    aceptaciones: tuple[TerminosAceptados, ...] = ()
 
     @property
     def aparatos(self) -> Aparatos:
@@ -1288,6 +1300,25 @@ async def _ficha_dueno(
             for r in restaurantes
             if r.se_queda_sin_dueno
         ),
+        aceptaciones=await _lo_que_acepto(sesion, usuario_id),
+    )
+
+
+async def _lo_que_acepto(sesion: AsyncSession, usuario_id: UUID) -> tuple[TerminosAceptados, ...]:
+    filas = await sesion.execute(
+        select(
+            Restaurante.nombre,
+            Restaurante.zona_horaria,
+            AceptacionTerminos.version,
+            AceptacionTerminos.aceptada_en,
+        )
+        .join(Restaurante, Restaurante.id == AceptacionTerminos.restaurante_id)
+        .where(AceptacionTerminos.usuario_id == usuario_id)
+        .order_by(AceptacionTerminos.aceptada_en, Restaurante.id)
+    )
+    return tuple(
+        TerminosAceptados(f.nombre, f.version, dia_del_restaurante(f.aceptada_en, f.zona_horaria))
+        for f in filas
     )
 
 
@@ -1394,6 +1425,7 @@ async def _quitar_dueno(
         )
     )
     await _renombrar(sesion, aparatos.suyos)
+    aceptaciones = await _lo_que_acepto(sesion, usuario_id)
     await sesion.commit()
     for r in restaurantes:
         avisos.memoria_piso.invalidar(r.id)
@@ -1411,6 +1443,7 @@ async def _quitar_dueno(
             *_avisos_del_dueno(restaurantes),
         ),
         tuple(a_mano),
+        aceptaciones,
     )
 
 

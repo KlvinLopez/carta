@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ServicioOp } from './servicio';
 
+import { ErrorApi } from '../compartido/http';
 import { validador } from '../admin/gestion/utilesContrato';
+import { BLOQUES_ROTOS } from '../compartido/textos/bloquesDePrueba';
 import { crearServicioOpSimulado, idMesa, PIN_SIMULADO, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { crearServicioOp, esMesasOp } from './servicio';
 
@@ -33,7 +35,7 @@ describe('el mock del personal cumple el contrato (Ajv contra mocks/openapi.json
       ok('LlamadaOp', await op.servicio.atenderLlamada(comandas.datos.llamadas[0]!.id));
     }
     ok('MesaDetalleOp', await op.servicio.mesa(idMesa(3)));
-    ok('PlatilloOp', (await op.servicio.platillos(''))[0]);
+    for (const p of await op.servicio.platillos('')) ok('PlatilloOp', p);
     ok('ResumenTurno', await op.servicio.resumen());
   });
 
@@ -46,6 +48,47 @@ describe('el mock del personal cumple el contrato (Ajv contra mocks/openapi.json
     expect(op.linea.enviados().length).toBeGreaterThan(1);
     for (const m of op.linea.enviados()) expect(comprobar(m).valido).toBe(true);
     f.close();
+  });
+});
+
+describe('el aviso de privacidad del personal (T-4.115)', () => {
+  // @ac AC-49.13
+  it('el corto y el completo del mock cumplen el contrato, y el completo se pide por su ruta', async () => {
+    const op = crearServicioOpSimulado({ avisoDelEquipo: true });
+    const lista = await op.servicio.personal(SLUG_SIMULADO);
+    const completo = await op.servicio.avisoPersonal(SLUG_SIMULADO);
+    for (const [nombre, valor] of [['PersonalDelRestaurante', lista], ['AvisoPersonal', completo]] as const) {
+      const r = validador(nombre)(valor);
+      expect(r.valido, `${nombre}: ${r.errores}`).toBe(true);
+    }
+    const buscar = vi.fn(async () => json(completo));
+    await crearServicioOp(buscar as unknown as typeof fetch).avisoPersonal('la-ceiba');
+    const [url, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/v1/op/personal/la-ceiba/aviso');
+    expect(init.method).toBe('GET');
+  });
+
+  // @ac AC-49.13
+  it.each([
+    { version: 1 },
+    { version: 1, en_revision: false, bloques: 'no' },
+    'texto',
+    7,
+    ...BLOQUES_ROTOS.map(([, bloques]) => ({ version: 1, en_revision: false, bloques })),
+  ])(
+    'un aviso que no se entiende (%o) se quita y la lista de nombres sale igual',
+    async (aviso) => {
+      const personas = [{ id: '1', nombre: 'Marisol' }];
+      const buscar = vi.fn(async () => json({ restaurante_nombre: 'La Ceiba', personas, aviso }));
+      const lista = await crearServicioOp(buscar as unknown as typeof fetch).personal('la-ceiba');
+      expect(lista).toEqual({ restaurante_nombre: 'La Ceiba', personas });
+    },
+  );
+
+  // @ac AC-49.13
+  it('un completo con un bloque roto es un fallo de lectura, no algo que se pinta', async () => {
+    const buscar = vi.fn(async () => json({ version: 1, en_revision: false, bloques: [{ tipo: 'parrafo' }] }));
+    await expect(crearServicioOp(buscar as unknown as typeof fetch).avisoPersonal('la-ceiba')).rejects.toBeInstanceOf(ErrorApi);
   });
 });
 
@@ -142,6 +185,14 @@ describe('cliente de /api/v1/op', () => {
     expect(urls).toEqual(['/api/v1/op/mesas/..%2Fx%3Fy%3D1', '/api/v1/op/comandas/a%2Fb/atender', '/api/v1/op/platillos?q=poz%20ole']);
   });
 
+  // @ac AC-47.19
+  it('los alérgenos y qué lleva pueden no venir (servidor de antes); con otra forma la respuesta no se cree', async () => {
+    const base = { id: 'p', nombre: 'Mole', disponible: true };
+    const con = (extra: object) => crearServicioOp((async () => json([{ ...base, ...extra }])) as unknown as typeof fetch).platillos('');
+    for (const bien of [{}, { alergenos: null, que_lleva: null }, { alergenos: [], que_lleva: 'chile' }, { alergenos: ['gluten'] }]) await expect(con(bien)).resolves.toHaveLength(1);
+    for (const mal of [{ alergenos: 'gluten' }, { alergenos: [1] }, { alergenos: { gluten: true } }, { que_lleva: ['chile'] }]) await expect(con(mal)).rejects.toBeInstanceOf(ErrorApi);
+  });
+
   it('salir acepta el 204 sin cuerpo y propaga los demás errores', async () => {
     await expect(crearServicioOp((async () => new Response(null, { status: 204 })) as unknown as typeof fetch).salir()).resolves.toBeUndefined();
     const mal = json({ error: { codigo: 'ERROR_INTERNO', mensaje: 'x', detalles: {}, request_id: 'r' } }, 500);
@@ -233,7 +284,7 @@ describe('las 14 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     const metodos = Object.keys(crearServicioOp((async () => json({})) as unknown as typeof fetch)).sort();
     expect(metodos).toEqual(
       [
-        'personal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
+        'personal', 'avisoPersonal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
         'marcarDisponible', 'resumen', 'pedirCodigoAparato', 'consultarCodigoAparato', 'mirarPase', 'canjearPase', 'abrirLinea', 'darEntrada',
         // Las 14 acciones de arriba.
         'cerrarCuentasMesa', 'mesaLimpia', 'reabrirMesa', 'liberar', 'todoBien', 'mandarRonda', 'cambiarEntrada',

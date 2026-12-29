@@ -42,7 +42,8 @@ function montar(opciones: OpcionesAjustesSimulado = {}, sim: AjustesSimulado = c
     irse = () => setEnAjustes(false);
     volver = () => setEnAjustes(true);
     if (!enAjustes) return null;
-    return <PantallaAjustesConServicio key={restaurante.id} servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />;
+    return <PantallaAjustesConServicio
+      avisoEquipo={null} key={restaurante.id} servicio={sim.servicio} restaurante={restaurante} alGuardar={setRestaurante} />;
   }
   const vista = render(
     <MemoryRouter>

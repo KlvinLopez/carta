@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los once `verificar-*`, cinco a la vez (tres en WebKit) y la letra sola al final: los trabajos «Guiones de Chromium» y
+ * Los doce `verificar-*`, cinco a la vez (tres en WebKit) y la letra sola al final: los trabajos «Guiones de Chromium» y
  * «Guiones de WebKit» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
@@ -29,7 +29,7 @@ const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 /** En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. */
 const TODOS = [
   'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
-  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-alergenos',
+  'verificar-legales', 'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-alergenos',
   'verificar-letra',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
@@ -193,6 +193,8 @@ function informarDePasos(resultados) {
     for (const linea of resumen.saltos) console.log(linea);
     // En qué se le fue el tiempo, si lo dice: el que corre solo es el que llega al plazo.
     for (const [linea] of readFileSync(r.registro, 'utf8').matchAll(/^Tiempos sumados: .*$/gm)) console.log(`${r.nombre}: ${linea}`);
+    // Y lo que midió, si mide algo: en WebKit es la única forma de tener sus cifras (`medir-menu-viejo.mjs`). Sólo números.
+    for (const [linea] of readFileSync(r.registro, 'utf8').matchAll(/^RESULTADO .*$/gm)) console.log(`${r.nombre}: ${linea}`);
     corridos += resumen.corridos;
     saltados += resumen.saltados;
   }

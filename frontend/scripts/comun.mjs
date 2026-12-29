@@ -234,6 +234,14 @@ const EN_BLANCO = [
   'LEGAL_PUBLICAR', 'LEGAL_NOMBRE', 'LEGAL_DOMICILIO', 'LEGAL_LUGAR',
 ];
 
+/** Los textos legales encendidos, con datos de quien opera Carta inventados y evidentes: va en `entorno`. */
+export const TEXTOS_ENCENDIDOS = {
+  LEGAL_PUBLICAR: 'si',
+  LEGAL_NOMBRE: 'Persona de Prueba Zzyzx',
+  LEGAL_DOMICILIO: 'Calle de Ejemplo 404, Colonia Inventada',
+  LEGAL_LUGAR: 'Ciudad Ficticia, Estado Imaginario',
+};
+
 /**
  * El entorno de la app de los guiones. Lo de fuera va **vacío, no borrado**: `Settings` lee `.env` de la raíz para toda
  * variable que no esté en el entorno, y una variable vacía manda sobre el archivo. `puerto` es el de uvicorn: va en

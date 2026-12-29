@@ -116,6 +116,8 @@ export interface paths {
          *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
          *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
          *     lugar de la llave ni crear otro comensal.
+         *
+         *     `X-Carta-Conteo` dice qué versión del aviso de privacidad vio. Nunca decide si entra.
          */
         post: operations["entrar_api_v1_p_sesion_entrar_post"];
         delete?: never;
@@ -757,9 +759,31 @@ export interface paths {
          * Nombres activos para la pantalla de entrada (sin PIN)
          * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1), sólo en un aparato
          *     autorizado para **este** restaurante (AC-41.3, AC-41.9; enmienda de AC-26.1): si no, el 403
-         *     `APARATO_NO_AUTORIZADO`, también si el `slug` no existe.
+         *     `APARATO_NO_AUTORIZADO`, también si el `slug` no existe. Con los textos legales publicados
+         *     lleva además el aviso corto del personal (AC-49.13).
          */
         get: operations["personal_del_restaurante_api_v1_op_personal__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/personal/{slug}/aviso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El aviso de privacidad completo del personal
+         * @description El completo, al tocarlo (ADR-027 §4): lleva el correo del restaurante, así que pide lo mismo
+         *     que la lista de nombres. Con los textos sin publicar, 404.
+         */
+        get: operations["aviso_completo_del_personal_api_v1_op_personal__slug__aviso_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1446,6 +1470,9 @@ export interface paths {
          * Crear Restaurante
          * @description Alta: crea el restaurante y al operador como `propietario`, con `slug` único. Si trae un correo
          *     que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1).
+         *
+         *     Con `X-Carta-Acepto`, además guarda que aceptó los términos, o no guarda nada (AC-49.17). Sin ella
+         *     se crea igual y queda pendiente (AC-49.18).
          */
         post: operations["crear_restaurante_api_v1_admin_restaurantes_post"];
         delete?: never;
@@ -1866,6 +1893,23 @@ export interface paths {
          *     lo que quedó guardado; repetir el mismo valor no cambia nada.
          */
         put: operations["cambiar_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aviso-del-equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El aviso de privacidad que leerá el personal */
+        get: operations["aviso_del_equipo_api_v1_admin_restaurantes__rid__aviso_del_equipo_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2575,6 +2619,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/aceptacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acepta los términos por mi restaurante
+         * @description Repetirla devuelve la primera, con su hora. Sin la cabecera también es 409: aquí no hay nada más que
+         *     hacer que aceptar una versión.
+         */
+        post: operations["aceptar_terminos_api_v1_admin_restaurantes__rid__aceptacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/correo": {
         parameters: {
             query?: never;
@@ -2994,6 +3059,19 @@ export interface components {
             en: string;
             por: components["schemas"]["Autor"];
         };
+        /**
+         * AceptacionDeTerminos
+         * @description Qué versión se aceptó y cuándo, con la hora de la base. No dice quién.
+         */
+        AceptacionDeTerminos: {
+            /** Version */
+            version: number;
+            /**
+             * Aceptada En
+             * Format: date-time
+             */
+            aceptada_en: string;
+        };
         /** AcuseEntrada */
         AcuseEntrada: {
             /**
@@ -3130,6 +3208,42 @@ export interface components {
         AvisoCorto: {
             /** Version */
             version: number;
+            /** Bloques */
+            bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
+        };
+        /**
+         * AvisoDelEquipo
+         * @description `GET /admin/restaurantes/{rid}/aviso-del-equipo`: lo que leerá su personal (AC-49.15). Con
+         *     los textos sin publicar, `publicados` es `false` y lo demás va vacío.
+         */
+        AvisoDelEquipo: {
+            /** Publicados */
+            publicados: boolean;
+            /** En Revision */
+            en_revision: boolean;
+            /** Corto */
+            corto: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[] | null;
+            /** Completo */
+            completo: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[] | null;
+            /**
+             * Falta
+             * @description Lo que el dueño no ha escrito y el aviso de su equipo necesita (AC-49.14).
+             */
+            falta: ("domicilio" | "correo")[];
+        };
+        /**
+         * AvisoPersonal
+         * @description El aviso de privacidad del personal, con los datos de su restaurante (T-4.115): el corto o el
+         *     completo. Lleva el domicilio y, el completo, el correo: sólo para un aparato autorizado.
+         */
+        AvisoPersonal: {
+            /** Version */
+            version: number;
+            /**
+             * En Revision
+             * @description Una copia sin fecha (nunca en producción): la pantalla dice «Texto en revisión: todavía no vale».
+             */
+            en_revision: boolean;
             /** Bloques */
             bloques: (components["schemas"]["BloqueTitulo"] | components["schemas"]["BloqueParrafo"] | components["schemas"]["BloqueCita"] | components["schemas"]["BloqueLista"] | components["schemas"]["BloqueTabla"])[];
         };
@@ -5414,6 +5528,8 @@ export interface components {
             restaurante_nombre: string;
             /** Personas */
             personas: components["schemas"]["PersonaParaEntrar"][];
+            /** @description El aviso corto del personal. No viene con los textos sin publicar ni si no se pudo armar. */
+            aviso?: components["schemas"]["AvisoPersonal"] | null;
         };
         /** PersonalRespuesta */
         PersonalRespuesta: {
@@ -5673,7 +5789,8 @@ export interface components {
         };
         /**
          * PlatilloOp
-         * @description Búsqueda rápida de «Agotado» (US-27).
+         * @description Búsqueda rápida de «Agotado» (US-27), con lo que el personal contesta sobre alérgenos
+         *     (AC-47.19). Lo que el dueño contestó «No lo lleva» no sale aquí.
          */
         PlatilloOp: {
             /**
@@ -5700,6 +5817,21 @@ export interface components {
              * @example Marisol
              */
             no_disponible_por?: string | null;
+            /**
+             * Alergenos
+             * @description Los marcados. Vacía: el restaurante no dijo cuáles lleva. Ausente o `null`: no se sabe (un servidor anterior a T-4.83).
+             * @example [
+             *       "frutos_secos",
+             *       "cacahuate"
+             *     ]
+             */
+            alergenos?: string[] | null;
+            /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
         };
         /**
          * PlatilloPublico
@@ -6149,6 +6281,8 @@ export interface components {
             variante_entrada: "segura" | "comoda";
             /** @description Los tiempos de amarillo, rojo, revisar y cerrar primero, y qué zonas suenan (T-4.55, AC-30.15). El servidor siempre los manda; opcional en el contrato. */
             mesas_sin_movimiento?: components["schemas"]["MesasSinMovimiento"] | null;
+            /** @description Si le falta aceptar los términos (T-4.116, AC-49.19). Sólo va si quien pregunta es su propietario y los textos están publicados; si no, el campo no está. */
+            terminos?: components["schemas"]["TerminosDelRestaurante"] | null;
             /**
              * Enlace Personal
              * @description `https://{DOMINIO}/staff/{slug}`: la entrada del personal, en la dirección de la carta. El panel la enseña y la copia tal cual: vive en otra dirección (AC-43.9).
@@ -6393,6 +6527,24 @@ export interface components {
              * @description La última vez que enseñó un aviso. Cambia cuando llega la de prueba.
              */
             confirmado_en: string | null;
+        };
+        /**
+         * TerminosDelRestaurante
+         * @description Cómo está un restaurante con los términos, para su propietario.
+         */
+        TerminosDelRestaurante: {
+            /**
+             * Falta
+             * @description Falta aceptarlos: ninguno de sus dueños aceptó una versión igual o más nueva que la última que lo pide. No detiene nada (AC-49.19).
+             */
+            falta: boolean;
+            /**
+             * Version
+             * @description La que vale hoy: la que se manda en `X-Carta-Acepto: terminos/<version>`.
+             */
+            version: number;
+            /** @description La más nueva que aceptó alguno de sus dueños. Mientras `falta`, es la que le sigue valiendo (AC-49.25); `null` si nadie ha aceptado ninguna. */
+            aceptada: components["schemas"]["AceptacionDeTerminos"] | null;
         };
         /**
          * TextosComensal
@@ -6720,6 +6872,8 @@ export interface operations {
             header?: {
                 /** @description Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con `Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva en cada intento nuevo (otras cifras u otra llave). */
                 "Idempotency-Key"?: string | null;
+                /** @description `aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) se le contesta igual y no se guarda nada que la cuente: ni su llegada desde la red del local, ni cuánto miró el menú. Con los textos sin publicar no se mira. */
+                "X-Carta-Conteo"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -7725,7 +7879,10 @@ export interface operations {
     eventos_api_v1_p_eventos_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `aviso/<n>`: la versión del aviso corto (`GET /p/textos`) que este teléfono le enseñó a la persona. Con los textos publicados y sin ella (o con otra cosa) se le contesta igual y no se guarda nada que la cuente: ni su llegada desde la red del local, ni cuánto miró el menú. Con los textos sin publicar no se mira. */
+                "X-Carta-Conteo"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9939,6 +10096,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonalDelRestaurante"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aviso_completo_del_personal_api_v1_op_personal__slug__aviso_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoPersonal"];
                 };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
@@ -13250,7 +13483,10 @@ export interface operations {
     crear_restaurante_api_v1_admin_restaurantes_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `terminos/<versión>`: la que se le enseñó a quien tocó el botón. Si no es la que vale en ese momento, 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles.vigente`, y no se escribe nada. Se ignora mientras los textos no estén publicados. */
+                "X-Carta-Acepto"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -16373,6 +16609,100 @@ export interface operations {
                 };
             };
             /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aviso_del_equipo_api_v1_admin_restaurantes__rid__aviso_del_equipo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDelEquipo"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20476,6 +20806,121 @@ export interface operations {
                 };
             };
             /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez) o `BASE_NO_DISPONIBLE` (se perdió la conexión). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aceptar_terminos_api_v1_admin_restaurantes__rid__aceptacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `terminos/<versión>`: la que se le enseñó a quien tocó el botón. Si no es la que vale en ese momento, 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles.vigente`, y no se escribe nada. Se ignora mientras los textos no estén publicados. */
+                "X-Carta-Acepto"?: string | null;
+            };
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AceptacionDeTerminos"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description `BASE_NO_DISPONIBLE`: se perdió la conexión con la base y no se sabe si se hizo. Revisa cómo quedó antes de repetir; va sin `Retry-After`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description De la base, con `Retry-After` (espera lo que pide y repite): `SERVICIO_OCUPADO` (mucha gente a la vez). */
             503: {
                 headers: {
                     [name: string]: unknown;

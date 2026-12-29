@@ -24,6 +24,7 @@ from app.schemas.comun import Entrada, Esquema, Precio
 from app.schemas.orden import EstadoComanda
 from app.schemas.sesion import ColorAvatar
 from app.schemas.sin_movimiento import SonidosPorZona
+from app.schemas.textos import BloqueTexto
 
 RolPersonal = Literal["mesero", "capitan"]
 # Spec 001 §5 (fija en la v1, salvo `liberar_con_cargos` del capitán: AC-36.8). El dueño los tiene
@@ -59,11 +60,41 @@ class PersonaParaEntrar(Esquema):
     nombre: str = Field(examples=["Marisol"])
 
 
+class AvisoPersonal(Esquema):
+    """El aviso de privacidad del personal, con los datos de su restaurante (T-4.115): el corto o el
+    completo. Lleva el domicilio y, el completo, el correo: sólo para un aparato autorizado."""
+
+    version: int = Field(ge=1)
+    en_revision: bool = Field(
+        description="Una copia sin fecha (nunca en producción): la pantalla dice «Texto en "
+        "revisión: todavía no vale»."
+    )
+    bloques: list[BloqueTexto]
+
+
 class PersonalDelRestaurante(Esquema):
     """`GET /op/personal/{slug}`: los nombres activos para la pantalla de entrada (sin PIN)."""
 
     restaurante_nombre: str = Field(examples=["La Ceiba"])
     personas: list[PersonaParaEntrar]
+    aviso: AvisoPersonal | None = Field(
+        default=None,
+        description="El aviso corto del personal. No viene con los textos sin publicar ni si no se "
+        "pudo armar.",
+    )
+
+
+class AvisoDelEquipo(Esquema):
+    """`GET /admin/restaurantes/{rid}/aviso-del-equipo`: lo que leerá su personal (AC-49.15). Con
+    los textos sin publicar, `publicados` es `false` y lo demás va vacío."""
+
+    publicados: bool
+    en_revision: bool
+    corto: list[BloqueTexto] | None
+    completo: list[BloqueTexto] | None
+    falta: list[Literal["domicilio", "correo"]] = Field(
+        description="Lo que el dueño no ha escrito y el aviso de su equipo necesita (AC-49.14)."
+    )
 
 
 class EntrarPersonal(Entrada):
@@ -392,7 +423,8 @@ class MesaDetalleOp(Esquema):
 
 
 class PlatilloOp(Esquema):
-    """Búsqueda rápida de «Agotado» (US-27)."""
+    """Búsqueda rápida de «Agotado» (US-27), con lo que el personal contesta sobre alérgenos
+    (AC-47.19). Lo que el dueño contestó «No lo lleva» no sale aquí."""
 
     id: UUID
     nombre: str = Field(examples=["Pozole rojo"])
@@ -400,6 +432,17 @@ class PlatilloOp(Esquema):
     disponible: bool
     no_disponible_desde: datetime | None = None
     no_disponible_por: str | None = Field(default=None, examples=["Marisol"])
+    alergenos: list[str] | None = Field(
+        default=None,
+        description="Los marcados. Vacía: el restaurante no dijo cuáles lleva. Ausente o `null`: "
+        "no se sabe (un servidor anterior a T-4.83).",
+        examples=[["frutos_secos", "cacahuate"]],
+    )
+    que_lleva: str | None = Field(
+        default=None,
+        description="«Algo de lo que lleva», con las palabras del restaurante. Nunca es todo.",
+        examples=["almendra, cacahuate, ajonjolí, chocolate"],
+    )
 
 
 class DisponibleCuerpo(Entrada):

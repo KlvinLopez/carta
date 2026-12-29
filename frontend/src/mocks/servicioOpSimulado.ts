@@ -1,5 +1,6 @@
 import { ErrorApi } from '../compartido/http';
 import type {
+  AvisoPersonal,
   ComandaOp,
   ComandasOp,
   LlamadaOp,
@@ -24,6 +25,39 @@ import { SIN_MOVIMIENTO_DE_FABRICA } from './sinMovimientoSimulado';
 /** PIN de las personas simuladas (sólo de pruebas y capturas; el real sólo existe como hash Argon2id). */
 export const PIN_SIMULADO = '1234';
 export const SLUG_SIMULADO = 'la-ceiba';
+
+const parrafo = (texto: string): AvisoPersonal['bloques'][number] => ({ tipo: 'parrafo', trozos: [{ texto, negrita: false, enlace: null }] });
+const titulo = (nivel: number, texto: string): AvisoPersonal['bloques'][number] => ({
+  tipo: 'titulo',
+  nivel,
+  trozos: [{ texto, negrita: false, enlace: null }],
+});
+/**
+ * La forma de un aviso del personal como lo manda el servidor (T-4.115), con texto y datos inventados: las frases legales
+ * viven sólo en `docs/legal/` y ninguna se copia al código.
+ */
+export const AVISO_SIMULADO: { corto: AvisoPersonal; completo: AvisoPersonal } = {
+  corto: {
+    version: 1,
+    en_revision: true,
+    bloques: [
+      { tipo: 'parrafo', trozos: [{ texto: 'Aviso corto de mentira', negrita: true, enlace: null }] },
+      parrafo('La Ceiba, en Calle Inventada 1: párrafo corto que inventan las pruebas.'),
+    ],
+  },
+  completo: {
+    version: 1,
+    en_revision: true,
+    bloques: [
+      titulo(1, 'Aviso completo de mentira'),
+      parrafo('Versión 1 de mentira.'),
+      titulo(3, '1. Primera sección inventada'),
+      parrafo('La Ceiba, en Calle Inventada 1: párrafo largo que inventan las pruebas.'),
+      titulo(3, '2. Segunda sección inventada'),
+      parrafo('Correo de ejemplo: caja@laceiba.example.'),
+    ],
+  },
+};
 
 /** Un `ETag` corto y siempre igual para lo mismo, como el del servidor de verdad: el canal no admite más de 200 caracteres. */
 function huella(texto: string): string {
@@ -87,6 +121,10 @@ export interface OpcionesOpSimulado {
   servidorDeAntes?: boolean;
   /** Un servidor anterior a T-4.87: las comandas no dicen de qué versión del piso son. */
   comandasSinVersion?: boolean;
+  /** Los textos legales publicados (T-4.115): la lista de nombres trae el aviso corto y hay completo. Por omisión, no. */
+  avisoDelEquipo?: boolean;
+  /** `false`: el aviso es de una versión con fecha, sin «Texto en revisión». */
+  avisoEnRevision?: boolean;
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -151,9 +189,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return opciones.servidorDeAntes ? de_siempre : { ...de_siempre, revisar_min, sonidos };
   }
   const platillos: PlatilloOp[] = [
-    { id: idPlatillo(1), nombre: 'Cochinita pibil', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
-    { id: idPlatillo(2), nombre: 'Pozole rojo', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
-    { id: idPlatillo(3), nombre: 'Flan de cajeta', categoria: 'Postres', disponible: true, no_disponible_desde: null, no_disponible_por: null },
+    { id: idPlatillo(1), nombre: 'Cochinita pibil', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: ['frutos_secos', 'cacahuate', 'hoja_santa'], que_lleva: 'achiote, naranja agria\ncebolla morada,' },
+    { id: idPlatillo(2), nombre: 'Pozole rojo', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: [], que_lleva: null },
+    { id: idPlatillo(3), nombre: 'Flan de cajeta', categoria: 'Postres', disponible: true, no_disponible_desde: null, no_disponible_por: null, alergenos: ['lacteos', 'huevo'], que_lleva: null },
   ];
 
   const servidor = crearServidorDeLineas(() => etagMesas(), opciones.linea);
@@ -327,11 +365,22 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return x;
   };
 
+  const avisoDe = (cual: 'corto' | 'completo'): AvisoPersonal => ({
+    ...structuredClone(AVISO_SIMULADO[cual]),
+    en_revision: opciones.avisoEnRevision ?? true,
+  });
+
   const servicio: ServicioOp = {
     async personal(slug) {
       await entrar('personal', slug);
       if (slug !== SLUG_SIMULADO) throw new ErrorApi(404, 'RESTAURANTE_NO_ENCONTRADO', 'No encontrado.');
-      return { restaurante_nombre: 'La Ceiba', personas: structuredClone(personas) };
+      const aviso = opciones.avisoDelEquipo ? { aviso: avisoDe('corto') } : {};
+      return { restaurante_nombre: 'La Ceiba', personas: structuredClone(personas), ...aviso };
+    },
+    async avisoPersonal(slug) {
+      await entrar('avisoPersonal', slug);
+      if (slug !== SLUG_SIMULADO || !opciones.avisoDelEquipo) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No existe.');
+      return avisoDe('completo');
     },
     async entrar(slug, personalId, pin) {
       await entrar('entrar', slug, personalId, '***');

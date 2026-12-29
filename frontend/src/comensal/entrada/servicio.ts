@@ -242,6 +242,8 @@ export function crearServicioEntrada(
   buscar: typeof fetch = (...args) => fetch(...args),
   // Los minutos que miró el menú son parte del conteo: lo decide la cola, al mandarlos (AC-48.9).
   minutosQueSalen: (vistos: number) => number | undefined = (vistos) => analiticaDelComensal().minutos(vistos),
+  // También si su llegada se cuenta (AC-49.11). Va en una cabecera, no en el cuerpo: un servidor anterior la ignora.
+  conteoQueSale: () => string | undefined = () => analiticaDelComensal().conteo(),
 ): ServicioEntrada {
   const pedir = crearPeticion(buscar);
   return {
@@ -262,7 +264,10 @@ export function crearServicioEntrada(
         if (cifras !== undefined) cuerpo.cifras = cifras;
       }
       if (cambiarme) cuerpo.cambiarme = true;
-      const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras: { 'Idempotency-Key': clave }, signal });
+      const cabeceras: Record<string, string> = { 'Idempotency-Key': clave };
+      const conteo = conteoQueSale();
+      if (conteo !== undefined) cabeceras['X-Carta-Conteo'] = conteo;
+      const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras, signal });
       return r!.datos;
     },
     async agregar(signal) {

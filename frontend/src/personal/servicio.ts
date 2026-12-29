@@ -1,9 +1,11 @@
 import type { components } from '../compartido/api';
 import type { FuenteEventos } from '../compartido/eventos/canal';
 import { CABECERA_VERSION, ErrorApi, type LecturaConVersion } from '../compartido/http';
+import { sonBloquesDeTexto } from '../compartido/textos/sonBloquesDeTexto';
 import { crearPeticion, esObjetoJson, esTextoJson } from '../comensal/entrada/servicio';
 
 export type PersonalDelRestaurante = components['schemas']['PersonalDelRestaurante'];
+export type AvisoPersonal = components['schemas']['AvisoPersonal'];
 export type PersonaParaEntrar = components['schemas']['PersonaParaEntrar'];
 export type SesionPersonal = components['schemas']['SesionPersonal'];
 export type MesasOp = components['schemas']['MesasOp'];
@@ -36,6 +38,8 @@ export type Leida<T> = LecturaConVersion<T>;
 /** Lo que la app del personal necesita de `/api/v1/op` (la cookie viaja sola; nunca `Authorization`). */
 export interface ServicioOp {
   personal(slug: string, signal?: AbortSignal): Promise<PersonalDelRestaurante>;
+  /** El aviso de privacidad completo del personal (T-4.115): se pide al tocarlo. */
+  avisoPersonal(slug: string, signal?: AbortSignal): Promise<AvisoPersonal>;
   /** El PIN sólo viaja en este cuerpo: nunca se guarda ni se registra. */
   entrar(slug: string, personalId: string, pin: string, signal?: AbortSignal): Promise<SesionPersonal>;
   salir(signal?: AbortSignal): Promise<void>;
@@ -131,6 +135,17 @@ export function esPersonalDelRestaurante(v: unknown): v is PersonalDelRestaurant
   );
 }
 
+export function esAvisoPersonal(v: unknown): v is AvisoPersonal {
+  return esObjetoJson(v) && typeof v.version === 'number' && typeof v.en_revision === 'boolean' && sonBloquesDeTexto(v.bloques);
+}
+
+/** El aviso nunca detiene la lista de nombres (ADR-027 §4): si no se entiende, se entra sin él. */
+function sinAvisoRoto(datos: PersonalDelRestaurante): PersonalDelRestaurante {
+  if (datos.aviso === undefined || datos.aviso === null || esAvisoPersonal(datos.aviso)) return datos;
+  const { aviso: _roto, ...resto } = datos;
+  return resto;
+}
+
 export function esSesionPersonal(v: unknown): v is SesionPersonal {
   return (
     esObjetoJson(v) &&
@@ -180,7 +195,14 @@ export function esMesaDetalleOp(v: unknown): v is MesaDetalleOp {
   );
 }
 
-const esPlatillo = (p: unknown): p is PlatilloOp => esObjetoJson(p) && esTextoJson(p.id) && esTextoJson(p.nombre) && typeof p.disponible === 'boolean';
+/** Los alérgenos y qué lleva pueden no venir (un servidor anterior a T-4.83); si vienen, con su forma: se leen para contestar por una alergia. */
+const esPlatillo = (p: unknown): p is PlatilloOp =>
+  esObjetoJson(p) &&
+  esTextoJson(p.id) &&
+  esTextoJson(p.nombre) &&
+  typeof p.disponible === 'boolean' &&
+  (p.alergenos == null || (esLista(p.alergenos) && p.alergenos.every(esTextoJson))) &&
+  (p.que_lleva == null || esTextoJson(p.que_lleva));
 const esListaDePlatillos = (v: unknown): v is PlatilloOp[] => esLista(v) && v.every(esPlatillo);
 
 export function esResumenTurno(v: unknown): v is ResumenTurno {
@@ -263,7 +285,8 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     (await pedir(metodo, ruta, valido, { cuerpo, signal }))!.datos;
   const accion = (ruta: string, cuerpo?: unknown) => dato('POST', ruta, esMesaDetalleOp, cuerpo);
   return {
-    personal: (slug, signal) => dato('GET', `/personal/${id(slug)}`, esPersonalDelRestaurante, undefined, signal),
+    personal: async (slug, signal) => sinAvisoRoto(await dato('GET', `/personal/${id(slug)}`, esPersonalDelRestaurante, undefined, signal)),
+    avisoPersonal: (slug, signal) => dato('GET', `/personal/${id(slug)}/aviso`, esAvisoPersonal, undefined, signal),
     entrar: (slug, personalId, pin, signal) => dato('POST', '/entrar', esSesionPersonal, { slug, personal_id: personalId, pin }, signal),
     async salir(signal) {
       // 204 sin cuerpo: la petición común lo ve como «sin JSON» y lo avisa con ese mismo estado.

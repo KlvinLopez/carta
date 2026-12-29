@@ -9,8 +9,10 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import AfterValidator, Field, StringConstraints, computed_field, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.core.enlaces import url_del_personal
+from app.core.markdown_legal import un_renglon
 from app.schemas.comun import (
     SIN_CONTROL,
     SIN_CONTROL_SALVO_SALTOS,
@@ -24,6 +26,7 @@ from app.schemas.sin_movimiento import (
     MesasSinMovimientoCambios,
     sin_default,
 )
+from app.schemas.terminos import TerminosDelRestaurante
 
 Tema = Literal["vino", "verde", "azul", "ocre", "cafe"]
 # Cómo se entra a una mesa (T-4.22, Spec 004, AC-42.13, AC-42.14).
@@ -60,6 +63,15 @@ class RestauranteRespuesta(Esquema):
         ),
         json_schema_extra=sin_default,
     )
+    terminos: TerminosDelRestaurante | None = Field(
+        default=None,
+        description=(
+            "Si le falta aceptar los términos (T-4.116, AC-49.19). Sólo va si quien pregunta es su "
+            "propietario y los textos están publicados; si no, el campo no está."
+        ),
+        json_schema_extra=sin_default,
+        exclude_if=lambda valor: valor is None,
+    )
 
     @computed_field(  # type: ignore[prop-decorator]
         description=(
@@ -77,14 +89,14 @@ class RestauranteRespuesta(Esquema):
         """El modelo ORM guarda `horarios` (JSONB) y `zona_horaria` sueltos: se agrupan en
         `horario` (T-3.19); `fuera_de_horario` ya no se publica (T-4.26). Un JSON ilegible se
         muestra como sin horario (la evaluación al escanear hace lo mismo).
-        `mesas_sin_movimiento` vive en otra tabla (`ajuste_restaurante`): la pone la ruta."""
+        `mesas_sin_movimiento` y `terminos` viven en otras tablas: los pone la ruta."""
         if isinstance(datos, dict) or not hasattr(datos, "horarios"):
             return datos
         try:
             horario = Horario.model_validate(datos.horarios) if datos.horarios else None
         except ValueError:
             horario = None
-        de_otro_sitio = {"horario", "mesas_sin_movimiento"}
+        de_otro_sitio = {"horario", "mesas_sin_movimiento", "terminos"}
         campos = {
             nombre: getattr(datos, nombre)
             for nombre in cls.model_fields
@@ -123,6 +135,7 @@ SLUGS_RESERVADOS = frozenset(
         "acerca",
         "privacidad",
         "terminos",
+        "derechos-de-autor",
     }
 )
 
@@ -193,10 +206,24 @@ Direccion = Annotated[
 ]
 
 
+def _que_se_lea(nombre: str) -> str:
+    """Un nombre de sólo comas queda vacío donde se escribe en un renglón: el aviso del personal no
+    se puede armar y su equipo se queda sin él (T-4.115). Sólo en la entrada."""
+    if not un_renglon(nombre):
+        raise PydanticCustomError(
+            "nombre_sin_letras",
+            "Escribe el nombre de tu restaurante: con sólo comas se queda vacío.",
+        )
+    return nombre
+
+
+NombreDeRestaurante = Annotated[Nombre200, AfterValidator(_que_se_lea)]
+
+
 class RestauranteCrear(Entrada):
     """`POST /admin/restaurantes`. Sin `slug`, se deriva del nombre (único, con sufijo)."""
 
-    nombre: Nombre200
+    nombre: NombreDeRestaurante
     slug: Slug | None = Field(
         default=None, description="Si ya existe, 409 `CONFLICTO`. Sin él se deriva del nombre."
     )
@@ -209,7 +236,7 @@ class RestauranteCrear(Entrada):
 class RestauranteCambios(Entrada):
     """`PATCH /admin/restaurantes/{rid}`: sólo los campos enviados cambian."""
 
-    nombre: Nombre200 | None = None
+    nombre: NombreDeRestaurante | None = None
     slug: Slug | None = None
     direccion: Direccion | None = None
     telefono: Telefono | None = None

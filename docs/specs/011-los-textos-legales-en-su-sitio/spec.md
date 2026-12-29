@@ -236,7 +236,7 @@ Van aprobadas con ella (B54). La revisión de los 30 días en el despliegue a pr
 10. **La nota para la cocina también espera al interruptor,** porque el encargo pide que nada cambie antes. Podría salir sola desde hoy: no lleva ningún dato tuyo. Si la quieres ya, dilo.
 11. **En la versión anterior de un texto no sale tu nombre ni tu domicilio,** sino a dónde pedirlos: el de entonces pudo cambiar, y Carta sólo tiene el de ahora. El de entonces lo tienes tú: cada vez que publicas o cambias uno de esos datos, guardas en PDF, fuera del repositorio, las páginas y las tres pantallas con aviso corto.
 12. **La página para reclamar una foto usa el mismo interruptor,** así que puede no estar el 2 de febrero de 2027 si legal no ha contestado. Ningún restaurante real entra antes de publicar, y sin él no hay fotos de nadie más. Que entonces no obligue es [supuesto]: se le pregunta a legal.
-13. **En staging se ven con datos inventados** y la frase «Texto en revisión: todavía no vale».
+13. **En staging se ven con datos inventados.** Mientras un texto no tenga ninguna versión congelada, con la frase «Texto en revisión: todavía no vale»; en cuanto la tiene, con la primera que va a empezar, su número y su fecha.
 14. **Si te mudas o cambias de nombre,** todo sale con el dato nuevo en cuanto lo cambias en Railway, y la guía te pide sacar ese día una versión nueva del aviso. Los términos no cambian de versión: su texto es el mismo y sólo cambia el dato, así que no esperan 30 días. A legal se le pregunta.
 15. **Cualquiera puede leer el aviso del personal** en una página, sin los datos de ningún restaurante. Los términos lo enlazan, y hoy ese enlace no llevaría a ninguna parte.
 
@@ -260,7 +260,7 @@ Lo que dependía de una respuesta quedó escrito con la que dio Calvin: los reng
 ## Impacto en el plan
 
 - **[ADR-027](../../mvp/adr/ADR-027-los-textos-legales.md)** (aceptado): de dónde sale el texto, dónde viven los datos, las versiones y la aceptación. Enmienda la lista de rutas sin token de `/admin` (ADR-023 y ADR-025). No cambia ninguna regla dura.
-- **03:** una tabla nueva, con candado de §5.1, en la migración `0028`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
+- **03:** una tabla nueva, con candado de §5.1, en la migración `0032`. **02 §4, §5 y §12:** cuatro páginas y las rutas de los textos. Los cambia cada tarea en su PR.
 - **Tareas en 04 §8:** T-4.112 a T-4.119. T-4.5 queda como publicar.
 
 | Tarea | Qué | Carril | Criterios |
