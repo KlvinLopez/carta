@@ -629,19 +629,38 @@ def test_estado_avisa_de_lo_que_no_esta_como_dice_la_guia() -> None:
 @pytest.mark.parametrize(
     ("variables", "linea", "avisa"),
     [
-        ({}, "textos legales: apagados · no existe LEGAL_NOMBRE, LEGAL_DOMICILIO, LEGAL_LUGAR", False),
         (
-            {"LEGAL_PUBLICAR": "si", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": "", "LEGAL_LUGAR": None},
+            {},
+            "textos legales: apagados · no existe LEGAL_NOMBRE, LEGAL_DOMICILIO, LEGAL_LUGAR",
+            False,
+        ),
+        (
+            {
+                "LEGAL_PUBLICAR": "si",
+                "LEGAL_NOMBRE": None,
+                "LEGAL_DOMICILIO": "",
+                "LEGAL_LUGAR": None,
+            },
             "textos legales: encendidos · no existe LEGAL_DOMICILIO",
             True,
         ),
         (
-            {"LEGAL_PUBLICAR": "si", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": None, "LEGAL_LUGAR": None},
+            {
+                "LEGAL_PUBLICAR": "si",
+                "LEGAL_NOMBRE": None,
+                "LEGAL_DOMICILIO": None,
+                "LEGAL_LUGAR": None,
+            },
             "textos legales: encendidos",
             False,
         ),
         (
-            {"LEGAL_PUBLICAR": "no", "LEGAL_NOMBRE": None, "LEGAL_DOMICILIO": None, "LEGAL_LUGAR": None},
+            {
+                "LEGAL_PUBLICAR": "no",
+                "LEGAL_NOMBRE": None,
+                "LEGAL_DOMICILIO": None,
+                "LEGAL_LUGAR": None,
+            },
             "textos legales: apagados",
             False,
         ),
