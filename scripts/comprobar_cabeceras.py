@@ -32,6 +32,12 @@ de empezar, porque justo al desplegar todavía puede contestar la versión anter
   `no-cache` (visto el 12 de noviembre de 2026): no se piden. `/sw.js` sí, porque tiene su regla.
 - Guarda un año lo inmutable con las cabeceras de entonces: se pide con una consulta nueva.
 
+**Las páginas de los textos legales** (T-4.113) valen publicadas o apagadas (`LEGAL_PUBLICAR`),
+con las mismas cabeceras de seguridad, y todas igual: unas sí y otras no es un rojo. Publicadas, se
+piden las cinco y su hoja de estilo en las dos direcciones, y cada una tiene que llegar hasta su
+cierre, sin un hueco por llenar y, la del reclamo, con sus dos correos escritos. Llevan el nombre y el
+domicilio de una persona, así que de ellas nunca se imprime lo que llegó.
+
 `--local` es para la API de esta máquina (CI y desarrollo): por HTTP, sin HSTS, y la API del
 comensal en el panel contesta nuestro 404. Sin él (staging y producción) se exige HTTPS y HSTS, y
 ahí contesta el 403 del borde (regla `la-carta-no-en-el-panel`, `deploy/railway/README.md`).
@@ -55,7 +61,8 @@ import zlib
 from base64 import b64encode
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from urllib.parse import unquote, urlsplit
+from html import unescape
+from urllib.parse import parse_qs, unquote, urlsplit
 
 TODO_COINCIDE, NO_COINCIDE, NO_SE_PUDO = 0, 1, 2
 
@@ -124,6 +131,9 @@ NUNCA = ("Access-Control-Allow-Origin",)
 
 SIN_GUARDAR = "no-store"
 REVALIDAR = "no-cache"
+# Sin `no-transform`, Cloudflare cambia los correos de la página por un script suyo (ADR-027 §1).
+REVALIDAR_TAL_CUAL = "no-cache, no-transform"
+SIN_BUSCADORES = "noindex, noarchive"
 INMUTABLE = "public, max-age=31536000, immutable"
 
 SIGNIFICA = {
@@ -139,6 +149,7 @@ SIGNIFICA = {
     "Strict-Transport-Security": "el navegador podría volver a entrar sin HTTPS",
     "Access-Control-Allow-Origin": "otro sitio podría leer respuestas de Carta",
     "Cache-Control": "el borde o el navegador guardarían lo que no deben (o dejarían de guardar)",
+    "X-Robots-Tag": "un buscador guardaría el nombre y el domicilio de quien opera Carta",
     "Location": "la mudanza manda a otro sitio o pierde la ruta",
     "Content-Type": "no es la respuesta que se pidió, o el navegador no sabe cuál creer",
 }
@@ -331,6 +342,57 @@ def con_texto(*trozos: str, sin: str = "") -> Cuerpo:
     return mirar
 
 
+# Lo que un texto lleva mientras nadie lo llena: `[NOMBRE DEL RESPONSABLE]`, `{qué cambia}`.
+_POR_LLENAR = re.compile(r"\[[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ ]+\]|\{[^{}]*\}")
+_HOJA_LEGAL = r'<link rel="stylesheet" href="(/privacidad/estilo-[0-9a-f]+\.css)">'
+
+
+def texto_legal(titulo: str, *articulos: str, correos: int = 0) -> Cuerpo:
+    """La página entera: su título, sus artículos, su hoja y sus correos ya escritos."""
+
+    def mirar(respuesta: Respuesta) -> str | None:
+        texto = respuesta.cuerpo.decode("utf-8", "replace")
+        if "/cdn-cgi/" in texto:
+            return "el borde cambió la página: metió un script suyo donde había un correo"
+        if f"<title>{titulo} · Carta</title>" not in texto:
+            return f"no es «{titulo}»: {len(respuesta.cuerpo)} bytes (no se imprimen)"
+        if not texto.rstrip().endswith("</html>"):
+            return f"llegó cortada: {len(respuesta.cuerpo)} bytes, sin su cierre"
+        if faltan := [a for a in articulos if f'<article id="{a}">' not in texto]:
+            return f"le falta el texto de {', '.join(faltan)}"
+        if _POR_LLENAR.search(texto):
+            return "se lee un hueco sin llenar, entre corchetes o llaves"
+        if not re.search(_HOJA_LEGAL, texto):
+            return "no pide su hoja de estilo"
+        escritos = re.findall(r'href="(mailto:[^"]*\?[^"]*)"', texto)
+        if len(escritos) != correos:
+            return f"trae {len(escritos)} correos ya escritos, y son {correos}"
+        return "; ".join(p for p in map(_correo_escrito, escritos) if p) or None
+
+    return mirar
+
+
+def _correo_escrito(enlace: str) -> str | None:
+    """Qué le falta al enlace que abre el correo del reclamo."""
+    partes = urlsplit(unescape(enlace))
+    campos = parse_qs(partes.query)
+    if partes.path != "hola@carta.cooking":
+        return "un correo ya escrito no va a hola@carta.cooking"
+    if not "".join(campos.get("subject", [])).strip():
+        return "un correo ya escrito no trae asunto"
+    cuerpo = "".join(campos.get("body", []))
+    if len(cuerpo.splitlines()) < 2:
+        return "un correo ya escrito no trae su texto"
+    return "un correo ya escrito trae un hueco sin llenar" if _POR_LLENAR.search(cuerpo) else None
+
+
+def hoja_legal(respuesta: Respuesta) -> str | None:
+    texto = respuesta.cuerpo.decode("utf-8", "replace").strip()
+    if texto.startswith("/*") and "\nbody {" in texto and texto.endswith("}"):
+        return None
+    return f"no es la hoja de estilo entera: {_muestra(respuesta)}"
+
+
 def archivo(comienzo: bytes = b"") -> Cuerpo:
     def mirar(respuesta: Respuesta) -> str | None:
         cuerpo = respuesta.cuerpo
@@ -362,7 +424,7 @@ def _sin_imprimir(respuesta: Respuesta) -> str:
 @dataclass(frozen=True)
 class Fila:
     sitio: str
-    ruta: str  # puede llevar `{carta_js}`, `{panel_js}` o `{fuente}`, que salen de los documentos
+    ruta: str  # puede llevar `{carta_js}`, `{fuente}`…, que salen de los documentos
     estado: int = 200
     tipo: str = ""  # el `Content-Type` contiene esto
     cache: str = SIN_GUARDAR
@@ -371,6 +433,9 @@ class Fila:
     destino: str = ""  # `Location`; `{panel}` es la dirección del panel
     borde: bool = False  # lo contesta el 403 del borde: no se miran cabeceras
     hallar: tuple[tuple[str, str], ...] = ()  # (nombre, patrón) a sacar del cuerpo
+    robots: str = ""  # `X-Robots-Tag`
+    apagada: Fila | None = None  # lo que también vale, con los textos legales sin publicar
+    si_no_se_hallo: str = ""  # qué pedir si ningún documento dijo cuál
 
 
 def filas(local: bool) -> list[Fila]:
@@ -396,6 +461,44 @@ def filas(local: bool) -> list[Fila]:
 
     def estatico(sitio: str, ruta: str, tipo: str, cuerpo: Cuerpo) -> Fila:
         return Fila(sitio, ruta, tipo=tipo, cache=INMUTABLE, cuerpo=cuerpo)
+
+    def legales(sitio: str) -> list[Fila]:
+        """Las cinco páginas y, al final, la hoja de estilo que dijo la primera."""
+        paginas = {
+            "/privacidad": texto_legal("Aviso de privacidad", "privacidad"),
+            "/privacidad/personal": texto_legal("Aviso de privacidad para el personal", "personal"),
+            "/terminos": texto_legal("Condiciones y términos", "comensal", "restaurantes"),
+            "/acerca": texto_legal("Acerca de Carta", "acerca"),
+            "/derechos-de-autor": texto_legal(
+                "Reclamar una foto o un texto", "reclamos", correos=2
+            ),
+        }
+        la_hoja = f"{sitio}_estilo"
+        return [
+            *(
+                Fila(
+                    sitio,
+                    ruta,
+                    tipo=html,
+                    cache=REVALIDAR_TAL_CUAL,
+                    cuerpo=cuerpo,
+                    robots=SIN_BUSCADORES,
+                    hallar=((la_hoja, _HOJA_LEGAL),) if ruta == "/privacidad" else (),
+                    apagada=error(sitio, ruta, 404, "RECURSO_NO_ENCONTRADO"),
+                )
+                for ruta, cuerpo in paginas.items()
+            ),
+            Fila(
+                sitio,
+                f"{{{la_hoja}}}",
+                tipo="text/css",
+                cache=INMUTABLE,
+                cuerpo=hoja_legal,
+                robots=SIN_BUSCADORES,
+                apagada=error(sitio, f"{{{la_hoja}}}", 404, "RECURSO_NO_ENCONTRADO"),
+                si_no_se_hallo="/privacidad/estilo-comprobacion.css",
+            ),
+        ]
 
     def de_la_carta_en_el_panel(ruta: str) -> Fila:
         if local:
@@ -432,6 +535,7 @@ def filas(local: bool) -> list[Fila]:
             302,
             destino="{panel}/admin/personal?comprobacion=1",
         ),
+        *legales(CARTA),
         salud(PANEL),
         Fila(PANEL, "/", 302, destino="/admin"),
         documento(PANEL, "/admin", panel, documento=True, hallar=del_panel),
@@ -455,6 +559,7 @@ def filas(local: bool) -> list[Fila]:
             cache=REVALIDAR,
             cuerpo=con_texto("notificationclick"),
         ),
+        *legales(PANEL),
         de_la_carta_en_el_panel("/m/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel("/staff/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel(menu),
@@ -692,6 +797,8 @@ def comparar(
     for nombre in NUNCA:
         mirada.igual(nombre, None)
     mirada.igual("Cache-Control", fila.cache)
+    if fila.robots:
+        mirada.igual("X-Robots-Tag", fila.robots)
     if fila.destino:
         mirada.igual("Location", fila.destino.format(panel=panel.base))
     return mirada.diferencias
@@ -718,6 +825,8 @@ class Informe:
     comprobadas: int = 0
     diferencias: list[Diferencia] = field(default_factory=list)
     sin_comprobar: list[str] = field(default_factory=list)
+    # De cada página de los textos legales, su dirección y su ruta, y si está publicada.
+    textos: list[tuple[str, str, bool]] = field(default_factory=list)
 
     @property
     def salida(self) -> int:
@@ -727,6 +836,25 @@ class Informe:
         if self.sin_comprobar or not self.pedidas or self.comprobadas != self.pedidas:
             return NO_SE_PUDO
         return TODO_COINCIDE
+
+
+def _textos_a_medias(textos: Sequence[tuple[str, str, bool]]) -> list[Diferencia]:
+    """Las que no van con las demás: si faltan en una dirección, quien está en ella no las lee."""
+    publicadas = sum(publicada for _, _, publicada in textos)
+    casi_todas = publicadas * 2 > len(textos)
+    como = {True: "publicada", False: "sin publicar"}
+    return [
+        Diferencia(
+            direccion,
+            ruta,
+            "estado",
+            f"{como[casi_todas]}, como las demás páginas de los textos legales",
+            como[publicada],
+            "un enlace a los textos legales da 404",
+        )
+        for direccion, ruta, publicada in textos
+        if publicada is not casi_todas
+    ]
 
 
 def dominio_comun(carta: str, panel: str) -> str:
@@ -776,10 +904,12 @@ def comprobar(
         try:
             ruta = fila.ruta.format(**halladas)
         except KeyError:
-            informe.sin_comprobar.append(
-                f"{direccion.base} {fila.ruta}: el documento no dijo qué archivo pedir"
-            )
-            continue
+            if not fila.si_no_se_hallo:
+                informe.sin_comprobar.append(
+                    f"{direccion.base} {fila.ruta}: el documento no dijo qué archivo pedir"
+                )
+                continue
+            ruta = fila.si_no_se_hallo
         if fila.sitio in caidas:
             informe.sin_comprobar.append(f"{direccion.base}{ruta}: {caidas[fila.sitio]}")
             continue
@@ -796,6 +926,10 @@ def comprobar(
             informe.sin_comprobar.append(f"{direccion.base}{ruta}: {motivo}")
             continue
         informe.comprobadas += 1
+        if fila.apagada is not None:
+            publicada = respuesta.estado != fila.apagada.estado
+            informe.textos.append((direccion.base, ruta, publicada))
+            fila = fila if publicada else fila.apagada
         nuevas = comparar(
             fila,
             direccion,
@@ -815,6 +949,7 @@ def comprobar(
                 )
         informe.diferencias += nuevas
         decir(f"  {'ROJO' if nuevas else 'bien'}  {direccion.base}{ruta}")
+    informe.diferencias += _textos_a_medias(informe.textos)
     return informe
 
 
@@ -834,6 +969,8 @@ def informar(informe: Informe, decir: Callable[[str], None] = print) -> None:
         f"{len(informe.diferencias)} diferencias · {len(informe.sin_comprobar)} sin comprobar"
     )
     if informe.salida == TODO_COINCIDE:
+        publicados = informe.textos and informe.textos[0][2]
+        decir(f"Textos legales: {'publicados' if publicados else 'sin publicar'}.")
         decir("Las cabeceras y el reparto de las dos direcciones coinciden.")
         return
     decir(

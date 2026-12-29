@@ -233,6 +233,12 @@ uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o 
 
 **En la CI va en dos máquinas** (T-4.74): los trabajos «Pruebas, parte 1 de 2» y «parte 2 de 2» corren `--parte K/2` (cada uno recoge la suite entera y corre la mitad por peso), y «Lint, tipos, pruebas y auditoría», el que exige la regla de `master`, las junta con `--reunir`: corre siempre y es rojo si una parte falló, se canceló o se saltó, o si la unión de lo corrido no es, por id, lo recogido. El porqué de un rojo está en el trabajo de la parte. Lint, tipos y la vigilancia de `app/services/` corren en la parte 1. En local no hacen falta las partes.
 
+**Si una orden tuya no puede pasar de 10 minutos** (T-4.113), córrela por cuartos, uno detrás de otro: `--parte 1/4 --carpeta X/p1` … `4/4`, de 3 a 7 min cada uno en 4 núcleos. Para `--reunir`, copia sólo los cuatro `X/pN/parte.json` a una carpeta limpia: en `X` quedan también los de juguete que dejan las pruebas del propio guion, y sale rojo.
+
+**Una prueba que corre otras pruebas en un subproceso** (T-4.113) lleva su propio `@pytest.mark.timeout`: cortada a los 60 s de siempre, la de dentro deja en la base las filas que confirmó, y fallan otras que no tienen nada que ver. Si varias pruebas fallan juntas y solas pasan, mira primero `SELECT count(*) FROM restaurante`; tu base nueva se crea, no se borra.
+
+**Una sentencia que alguien pega a mano** (T-4.113) se prueba con lo que de verdad se pega mal —un espacio o una comilla delante, cortada por el final, `?v=2`, la del renglón de al lado— cruzado con los estados de la base, y se pregunta una sola cosa: ¿manda a hacer algo sobre lo que todavía se usa? Con los casos sueltos estaba en verde y fallaban 36 de 270.
+
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
 Desde una sesión de agente la suite entera no cabe en los 10 minutos de una llamada en primer plano: córrela en cuatro, `--parte 1/4` a `--parte 4/4` (juntas son todo, con sus grupos; T-4.115).
@@ -304,7 +310,7 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 
 ## Los guiones de `frontend/scripts/` (T-4.34)
 
-`node frontend/scripts/verificar-{eventos,pwa,personal,camara,correo,baja,panel,textos,google,alergenos,letra}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los once `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local) y ocho de ellos otra vez en el motor de Safari (trabajo «Guiones de WebKit»); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras, la pantalla del personal o el enlace de un correo** (T-4.24 rompió dos y nadie lo vio en tres días). **Si cambias un simulado de `src/mocks/`, busca con `grep` qué `capturas-*.mjs` lo usa y córrelo:** esos no corren en la CI, y uno se detenía con un 404 nuevo del simulado mientras vitest estaba en verde (T-4.46).
+`node frontend/scripts/verificar-{eventos,pwa,personal,camara,correo,baja,panel,textos,google,alergenos,letra,legales}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los doce `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local) y nueve de ellos otra vez en el motor de Safari (trabajo «Guiones de WebKit»); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras, la pantalla del personal o el enlace de un correo** (T-4.24 rompió dos y nadie lo vio en tres días). **Si cambias un simulado de `src/mocks/`, busca con `grep` qué `capturas-*.mjs` lo usa y córrelo:** esos no corren en la CI, y uno se detenía con un 404 nuevo del simulado mientras vitest estaba en verde (T-4.46).
 
 **Lo que piden los que levantan servidor** (se comprueba antes de crear nada y el mensaje dice cuál falta; sólo Linux o WSL): `playwright` localizable desde Node, `psql`, `DATABASE_URL_SYNC` con un PostgreSQL de esta máquina (sin parámetros tras `?`) y el build (`npm --prefix frontend run build`).
 
@@ -667,3 +673,5 @@ async with async_session() as s:
 
 - **Un guion de mutaciones restaura también con `SIGTERM` y corre en segundo plano:** cortado por tiempo deja el archivo mutado. Antes de un commit se comprueba que no quedó ninguna. En una copia de trabajo lleva `PYTHONPATH=<copia>`: sin eso, lo que se lanza como proceso aparte importa el código de `/home/user/carta` y la línea base falla.
 - **Un guion que toca un punto medido espera a que la página se quede quieta** y comprueba que debajo está lo que va a tocar; si no, un toque al aire se lee como un botón que no contesta.
+- **httpx esconde el cuerpo de un `HEAD`** (y uvicorn no lo manda): una prueba con `ASGITransport` no puede fallar por eso. Se mira en el cable, con un `socket` contra uvicorn (T-4.113).
+- **`(cd X && VAR=y nohup prog & echo $! > pid)` guarda el PID del intérprete, no el del programa:** al matarlo, la API sigue viva y su trabajo de fondo corre contra tu base de pruebas. El `cd` va antes, en su propia orden, y después de matar se comprueba con `ps`.

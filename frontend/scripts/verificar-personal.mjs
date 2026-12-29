@@ -276,6 +276,7 @@ async function avisoDelPersonal(navegador) {
     await abrir.click();
     const hoja = pagina.getByRole('dialog', { name: 'Aviso de privacidad' });
     await hoja.getByRole('heading', { name: '1. Quién es responsable' }).waitFor({ timeout: 8000 });
+    await asentada(pagina); // la hoja entra desde 40 px más abajo
     if (/\[|\]/.test(await hoja.innerText())) faltas.push('el completo enseña un hueco sin llenar');
     const revision = await hoja.getByText('Texto en revisión: todavía no vale.').boundingBox();
     const aire = (await hoja.getByRole('heading').nth(1).boundingBox()).y - (revision.y + revision.height);

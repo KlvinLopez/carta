@@ -16,12 +16,12 @@ Seis textos en `docs/legal/` esperan la revisión de legal, que tarda semanas. H
 
 ### 1. Las páginas las arma la API, sin JavaScript
 
-`GET /privacidad`, `/terminos`, `/acerca` y `/derechos-de-autor` son documentos HTML que arma `app/core/textos_legales.py` desde el Markdown. No son rutas de la PWA.
+`GET /privacidad`, `/terminos`, `/acerca` y `/derechos-de-autor` son documentos HTML que arma `app/core/paginas_legales.py` desde el Markdown. No son rutas de la PWA.
 
 - **En las dos direcciones** (`LAS_DOS` en `TABLA` de `app/core/sitios.py`, con prefijo): así cada pantalla usa un enlace relativo, el panel no arma un enlace a la carta y el dueño no sale de la suya. `canonical` apunta a la carta. La regla de borde `la-carta-no-en-el-panel` no cambia: estos prefijos son de las dos.
 - **Pesan lo que el texto.** El Markdown del aviso son 13.9 KB, 5.4 KB con gzip; el de los términos y las condiciones juntos, 15.2 KB y 6.0 KB [medido]. No suman nada a la entrada de la carta ni del panel.
 - **Se leen sin estilo.** La hoja de estilo es propia y va aparte (la CSP es `style-src 'self'`), con su `<link>` **al final del `body`**: en el `head`, una hoja que no contesta deja la página en blanco aunque el texto ya llegó. En Chromium, con la hoja colgada, a los 6 s no se había pintado nada; con el `link` al final, el texto salió en 32 ms [medido].
-- `Cache-Control: no-cache` con `ETag`, `X-Robots-Tag: noindex, noarchive`, y las cabeceras de siempre. Sin cookie, sin base.
+- `Cache-Control: no-cache, no-transform` con `ETag`. Sin `no-transform`, Cloudflare cambia cada correo y cada `mailto:` por un JavaScript suyo ([*Email Address Obfuscation*](https://developers.cloudflare.com/waf/tools/scrape-shield/email-address-obfuscation/), encendida de fábrica; leído el 29 de diciembre de 2026), y sin JavaScript nadie podría escribir su reclamo. A cambio salen sin comprimir. Además, `X-Robots-Tag: noindex, noarchive`, y las cabeceras de siempre. Sin cookie, sin base.
 - **El *service worker* no se toca:** su lista de navegaciones es `/`, `/m…` y `/staff…`, así que éstas van a la red. Lo fija una prueba.
 - `/terminos` lleva primero las condiciones de quien come y después los términos para restaurantes (`#comensal`, `#restaurantes`), cada uno con su versión y su fecha: los dos textos dicen que viven en `carta.cooking/terminos`.
 - `/privacidad/personal` es el aviso del personal sin los datos de ningún restaurante («El restaurante donde trabajas»). Ahí lleva el enlace de `terminos.md` §7.2, que hoy apunta a un archivo.
@@ -44,9 +44,9 @@ El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De
 
 `LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR` (ciudad y estado, para `terminos.md` §15) y `LEGAL_PUBLICAR`, que sólo vale `si`. Las pone Calvin en Railway. Los tres datos, **sellados**: la API de Railway no los entrega y `scripts/railway.py` sólo dice si están puestos, no si valen. El interruptor no se sella: no es secreto, y así se puede leer. Si algo está mal lo dice el registro de la API, y se comprueba abriendo `/privacidad`.
 
-**Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó. Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
+**Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó **y** con la que se arman todas sus páginas y sus avisos cortos (T-4.113). Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
 
-Fuera de producción se admite un texto sin fecha y sale con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
+Fuera de producción, un texto sin ninguna versión en vigor enseña la primera que va a empezar, con su número y su fecha: quien la acepta ahí queda con la huella de una que existe. Si no tiene ninguna congelada, sale la copia de trabajo con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
 
 ### 4. Los avisos cortos llegan por la API, cada audiencia por su puerta
 

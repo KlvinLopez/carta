@@ -377,6 +377,11 @@ def registrar_manejadores(app: FastAPI) -> None:
     app.add_exception_handler(Exception, manejar_no_controlada)
 
 
+def error_ya_registrado(request: Request) -> JSONResponse:
+    """El 500 de `manejar_no_controlada`, sin otra línea en el registro ni otro evento de Sentry."""
+    return _respuesta(request, 500, "ERROR_INTERNO", MENSAJE_ERROR_INTERNO)
+
+
 async def responder_error(scope: Scope, receive: Receive, send: Send, exc: ErrorCarta) -> None:
     """Responde `exc` con la envoltura única desde un middleware ASGI (T-4.1).
 
