@@ -31,6 +31,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select, text, update
@@ -39,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enlaces import url_del_personal
 from app.core.errores import ErrorCarta
+from app.core.metricas import metricas
 from app.core.seguridad import VIGENCIA_PERSONAL, CredencialPersonal
 from app.core.webpush import (
     ErrorSuscripcion,
@@ -66,10 +68,6 @@ from app.services.telefonos_comun import (
     suscripcion_no_valida,
     texto_de_comandas,
 )
-
-# Lo que el servicio contestó y no deja esperar que el siguiente le llegue: ese aparato no cuenta como
-# alguien que puede recibir (AC-45.33).
-NO_LE_LLEGAN = frozenset({Que.YA_NO_EXISTE, Que.RECHAZADO})
 
 
 def _pide_el_pin() -> ErrorCarta:
@@ -152,6 +150,30 @@ async def a_quien(
         )
         for f in filas
     ]
+
+
+def alguien_recibe(llave: LlaveDeCarta, restaurante_id: Any) -> ColumnElement[bool]:
+    """¿`a_quien` daría alguno en ese restaurante? Como condición, para preguntarlo de muchos a la vez:
+    `restaurante_id` es un id o la columna de fuera."""
+    return (
+        select(SuscripcionPersonal.id)
+        .where(*_reciben(llave, SuscripcionPersonal.restaurante_id == restaurante_id))
+        .correlate_except(SuscripcionPersonal, AparatoPersonal, PersonalRestaurante, Restaurante)
+        .exists()
+    )
+
+
+async def alguien_recibe_hasta(
+    sesion: AsyncSession, llave: LlaveDeCarta, restaurante_id: UUID
+) -> datetime | None:
+    """Hasta cuándo habría, si nadie hace nada, un aparato que `a_quien` daría en ese restaurante, o `None`
+    si ahora no hay ninguno. La baja de un aparato por no usarse la cuenta quien pregunta."""
+    ultima = await sesion.scalar(
+        select(func.max(AparatoPersonal.sesion_emitida_en)).where(
+            *_reciben(llave, SuscripcionPersonal.restaurante_id == restaurante_id)
+        )
+    )
+    return None if ultima is None else ultima + VIGENCIA_PERSONAL
 
 
 async def recibe(
@@ -333,6 +355,8 @@ async def confirmar(sesion: AsyncSession, texto: str) -> UUID | None:
         .execution_options(synchronize_session=False)
     )
     await sesion.commit()
+    if restaurante_id is not None:
+        metricas.contar_avisos("personal", "confirmadas")
     return restaurante_id
 
 
@@ -431,15 +455,19 @@ class SinAtender:
 
 @dataclass(frozen=True, slots=True)
 class Avisados:
-    # Cuántos aparatos pueden recibir ahora, también los que ya la enseñaron. En 0, el aviso le toca al
-    # dueño en esta misma revisión (AC-45.33).
+    # Cuántos aparatos pueden recibir ahora: los que ya la enseñaron y aquellos a los que les salió. En 0, el
+    # aviso le toca al dueño en esta misma revisión (AC-45.33).
     pueden_recibir: int
     envios: list[Envio]
 
 
 async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAtender) -> Avisados:
     """A los aparatos del personal en turno que no la hayan enseñado (AC-45.30, AC-45.31). **La llama T-4.61**,
-    sin transacción abierta. Que el servicio conteste que salió no dice que alguien lo vio."""
+    sin transacción abierta. Que el servicio conteste que salió no dice que alguien lo vio.
+
+    Si no lo aceptó, o no contestó a tiempo, ese aparato **no cuenta como que puede recibir**, aunque quizá lo
+    recibió: ante la duda, al dueño (AC-45.33). La suscripción se queda y en la revisión siguiente se le vuelve
+    a intentar; sólo la quita un 404 o un 410."""
     restaurante = (
         await sesion.execute(
             select(Restaurante.nombre, Restaurante.slug, Restaurante.zona_horaria).where(
@@ -476,8 +504,8 @@ async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAt
         ),
         faltan,
     )
-    perdidos = sum(e.resultado.que in NO_LE_LLEGAN for e in envios)
-    return Avisados(len(todos) - perdidos, envios)
+    sin_salir = sum(e.resultado.que is not Que.SALIO for e in envios)
+    return Avisados(len(todos) - sin_salir, envios)
 
 
 # ---------------------------------------------------------------------------

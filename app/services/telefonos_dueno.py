@@ -935,8 +935,8 @@ async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Co
     """El teléfono enseñó un aviso. `None` si el acuse no vale: inventado, vencido, de un teléfono quitado,
     que ya no recibe porque cambió la llave, o de quien ya no es dueño de ese restaurante. Quien contesta al
     teléfono dice lo mismo en los dos casos.
-    Con una de prueba conecta al Android que la esperaba. **No marca comandas:** T-4.61 lo hará con lo que
-    devuelve, si es de `Tipo.COMANDAS`."""
+    Con una de prueba conecta al Android que la esperaba. **No marca comandas:** lo hace quien la llama con
+    `alertas.anotar_confirmadas`, si el acuse es de `Tipo.COMANDAS`."""
     acuse = leer_acuse(texto)
     if acuse is None:
         return None

@@ -9,6 +9,7 @@ import ast
 import inspect
 import textwrap
 
+from app.core import webpush
 from app.db import engine
 from app.db.conexion import PLAZOS
 from app.services import alertas, assets, fotos_sin_uso, purga_importaciones, sesion
@@ -35,9 +36,18 @@ def terminos() -> list[tuple[str, float]]:
     un_paso = pool_s + PLAZOS.sentencia_s
     fotos, importaciones = fotos_sin_uso, purga_importaciones
     una_purga = importaciones.PLAZO_VUELTA_S + importaciones.PLAZO_ARCHIVO_S
+    # T-4.61: anotar lo que le toca al dueño; las notificaciones, con el turno que ya había empezado al
+    # cortarse (el personal y el dueño, cada uno con su lectura y su envío); el resumen a Carta y la lectura de
+    # los correos. O bien la ronda se corta con un correo en camino, que lee antes y anota después.
+    las_notificaciones = alertas.PLAZO_DE_LAS_NOTIFICACIONES_S + 2 * (un_paso + webpush.PLAZO_S)
     resto = [
-        ("los avisos de G1", alertas.PLAZO_DE_LA_RONDA_S + 2 * un_paso),
-        ("el correo que ya iba en camino al vencer la ronda", alertas.PLAZO_CORREO_S),
+        (
+            "los avisos de G1 y el correo en camino al vencer la ronda",
+            max(
+                3 * un_paso + las_notificaciones,
+                alertas.PLAZO_DE_LA_RONDA_S + 2 * un_paso + alertas.PLAZO_CORREO_S,
+            ),
+        ),
         ("la lista de respaldos en R2", assets.PLAZO_ALMACEN_SEGUNDOS),
         ("el correo de los respaldos", alertas.PLAZO_CORREO_S),
         ("las fotos sin uso", fotos.PLAZO_VUELTA_S + fotos.PLAZO_ARCHIVO_S + un_paso),
