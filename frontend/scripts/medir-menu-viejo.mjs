@@ -10,9 +10,10 @@
  * nube: sale de la CI, donde `verificar-pwa.mjs` corre una vuelta y `verificar-todo.mjs` copia esa línea.
  *
  * Cada vuelta: un worker arma su copia del menú y el otro la arma 14 s después; el dueño agota un platillo en el primero, que olvida la
- * suya; la del segundo sigue diciendo «disponible» hasta cumplir 30 s. Mientras, cada teléfono vuelve a la pestaña una y otra vez. Los
- * de perfil en disco no deben ver regresar nada. Los de memoria sólo se miden: en WebKit no reúsan el menú y sí lo ven. El último grupo es
- * el control: un navegador que no guarda nada.
+ * suya; la del segundo sigue diciendo «disponible» hasta cumplir 30 s. Mientras, cada teléfono vuelve a la pestaña una y otra vez. A qué
+ * worker le pregunta lo decide el guion, y siempre es el peor caso: al que ya lo sabe hasta que lee «Agotado», y desde ahí al atrasado.
+ * Los de perfil en disco no deben ver regresar nada. Los de memoria sólo se miden: en WebKit no reúsan el menú y sí lo ven. El último
+ * grupo es el control: un navegador que no guarda nada.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, createServer, request } from 'node:http';
@@ -41,7 +42,7 @@ const RUTA_MENU = `/api/v1/p/menu/${SLUG}`;
 const esElMenu = (url) => (url ?? '').startsWith(RUTA_MENU);
 
 /**
- * Una conexión por worker, que se queda con él: así se sabe a cuál se le pregunta. Uvicorn cierra la que calla 5 s, y por eso `latir`.
+ * Una conexión por worker, que se queda con él: así se sabe a cuál se le pregunta. Uvicorn cierra la que calla 5 s, y por eso `latido`.
  */
 async function unaPorWorker(servidor) {
   const mandar = (agente, metodo, ruta, { host = 'localhost', cabeceras = {}, cuerpo } = {}) =>
@@ -74,6 +75,8 @@ async function unaPorWorker(servidor) {
     };
     const latido = setInterval(() => void pedir('GET', '/health').catch(() => undefined), 1_500);
     return {
+      worker,
+      agente,
       menu: async () => (await pedir('GET', RUTA_MENU)).datos,
       /** Lo que hace el dueño en su panel, atendido por este worker: guarda y olvida su copia del menú. */
       guardar: async (id, cambios) => {
@@ -86,34 +89,45 @@ async function unaPorWorker(servidor) {
   });
 }
 
-/** Delante de la API: a los teléfonos del control les llega el menú con `no-cache`. Se conocen por su `User-Agent`. */
+/**
+ * Delante de la API: pasa cada petición del menú al worker que diga `reparto.elegir(telefono)` (al que toque, si no dice), y a los del
+ * control les quita la caché. Los teléfonos se conocen por su `User-Agent`.
+ */
 async function abrirFrente(servidor) {
   const pedidos = new Map();
-  const mirar = (peticion, salida) => {
-    if (!esElMenu(peticion.url)) return;
-    const [, grupo, control] = /guion-(\d+)(-control)?/.exec(peticion.headers['user-agent'] ?? '') ?? [];
-    if (grupo !== undefined) pedidos.set(Number(grupo), (pedidos.get(Number(grupo)) ?? 0) + 1);
-    if (!control) return;
-    const escribir = salida.writeHead.bind(salida);
-    salida.writeHead = (estado, cabeceras) => escribir(estado, { ...cabeceras, 'cache-control': 'no-cache' });
+  const reparto = { elegir: null, seCambio: false };
+  const pasar = (peticion, salida, { elegido = null, control = false } = {}) => {
+    const proto = WEBKIT ? { 'x-forwarded-proto': 'https' } : {};
+    const adentro = request(
+      { host: '127.0.0.1', port: servidor.puerto, path: peticion.url, method: peticion.method, headers: { ...peticion.headers, ...proto }, agent: elegido?.agente ?? false },
+      (r) => {
+        if (elegido && r.headers['x-carta-worker'] !== elegido.worker) reparto.seCambio = true;
+        salida.writeHead(r.statusCode, control ? { ...r.headers, 'cache-control': 'no-cache' } : r.headers);
+        r.pipe(salida);
+        if (elegido) salida.on('close', () => r.resume());
+      },
+    );
+    adentro.on('error', () => salida.destroy());
+    // La conexión de un worker no se corta aunque el teléfono se vaya: la siguiente podría caer en el otro.
+    if (!elegido) salida.on('close', () => adentro.destroy());
+    peticion.pipe(adentro);
+  };
+  /** `true` si la petición es de uno de los teléfonos de la medición y por el menú: la contesta esto. */
+  const elMenu = (peticion, salida) => {
+    const [telefono, grupo, control] = /guion-(\d+)-\d+(-control)?/.exec(peticion.headers['user-agent'] ?? '') ?? [];
+    if (!telefono || !esElMenu(peticion.url)) return false;
+    pedidos.set(Number(grupo), (pedidos.get(Number(grupo)) ?? 0) + 1);
+    pasar(peticion, salida, { elegido: reparto.elegir?.(telefono), control: Boolean(control) });
+    return true;
   };
   if (WEBKIT) {
     const antes = servidor.frente.estado.interceptar;
-    servidor.frente.estado.interceptar = (peticion, salida) => void mirar(peticion, salida);
-    return { origen: servidor.origen, pedidos, cerrar: () => void (servidor.frente.estado.interceptar = antes) };
+    servidor.frente.estado.interceptar = elMenu;
+    return { origen: servidor.origen, pedidos, reparto, cerrar: () => void (servidor.frente.estado.interceptar = antes) };
   }
-  const frente = createServer((peticion, salida) => {
-    mirar(peticion, salida);
-    const adentro = request({ host: '127.0.0.1', port: servidor.puerto, path: peticion.url, method: peticion.method, headers: peticion.headers, agent: false }, (r) => {
-      salida.writeHead(r.statusCode, r.headers);
-      r.pipe(salida);
-    });
-    adentro.on('error', () => salida.destroy());
-    salida.on('close', () => adentro.destroy());
-    peticion.pipe(adentro);
-  });
+  const frente = createServer((peticion, salida) => void (elMenu(peticion, salida) || pasar(peticion, salida)));
   await new Promise((listo) => frente.listen(0, '127.0.0.1', listo));
-  return { origen: `http://localhost:${frente.address().port}`, pedidos, cerrar: () => (frente.closeAllConnections(), frente.close()) };
+  return { origen: `http://localhost:${frente.address().port}`, pedidos, reparto, cerrar: () => (frente.closeAllConnections(), frente.close()) };
 }
 
 const estaAgotado = (menu, id) => menu.categorias.flatMap((c) => c.platillos).find((p) => p.id === id)?.disponible === false;
@@ -138,7 +152,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       const grupo = GRUPOS[g];
       const opciones = {
         locale: 'es-MX',
-        userAgent: `${agenteBase} guion-${g}${grupo.control ? '-control' : ''}`,
+        userAgent: `${agenteBase} guion-${g}-${i}${grupo.control ? '-control' : ''}`,
         serviceWorkers: grupo.worker ? 'allow' : 'block',
         viewport: { width: 390, height: 844 },
       };
@@ -179,6 +193,14 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       await esperar(DESFASE_MS);
       await otro.menu();
       const vistas = telefonos.map(() => []);
+      /** Los que ya preguntaron después de que se agotó: leyeron «Agotado», y desde ahí les contesta el atrasado. */
+      const loSaben = new Set();
+      let salio = 0;
+      frente.reparto.elegir = (telefono) => {
+        if (loSaben.has(telefono)) return otro;
+        if (salio) loSaben.add(telefono);
+        return uno;
+      };
       /** Vuelven a la pestaña todos a la vez, y se anota qué ven. */
       const volver = async () => {
         const hora = Date.now();
@@ -194,7 +216,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       };
       await volver();
       await uno.guardar(id, { disponible: false });
-      const salio = Date.now();
+      salio = Date.now();
       let ultimaVieja = 0;
       const vigilar = setInterval(() => {
         const pedida = Date.now();
@@ -202,6 +224,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
       }, 500);
       while (Date.now() - salio < DURA_MS) await volver();
       clearInterval(vigilar);
+      if (frente.reparto.seCambio) throw new Error('Una conexión cambió de worker: ya no se sabe quién le contestó a cada teléfono.');
       telefonos.forEach(({ g }, i) => {
         const primera = vistas[i].findIndex((v) => v.agotado);
         if (primera < 0) return;
@@ -255,7 +278,7 @@ function informe(motores, ruta) {
 ${filas.join('\n')}
 
 - **Por qué no regresa con el perfil en disco:** la copia del navegador vive lo que le quedaba a la del servidor (\`max-age\` descuenta su edad). Lo que se leyó después caduca después: cuando el teléfono vuelve a pedir, lo de antes ya no existe en ningún worker.
-- **Cómo se provoca:** API local con dos workers y la semilla. Uno arma su copia ${DESFASE_MS / 1000} s después que el otro, y el dueño agota un platillo en el primero: el segundo siguió con lo de antes ${cuanto} s. Cada teléfono vuelve a la pestaña cada ${PASO_MS / 1000} s; uno de verdad pide el menú cada 25 s: aquí se pide mucho más seguido, para dar ocasión.
+- **Cómo se provoca:** API local con dos workers y la semilla. Uno arma su copia ${DESFASE_MS / 1000} s después que el otro, y el dueño agota un platillo en el primero: el segundo siguió con lo de antes ${cuanto} s. A cada teléfono le contesta el que ya lo sabe hasta que lee «Agotado», y desde ahí siempre el atrasado: es el peor caso. Vuelve a la pestaña cada ${PASO_MS / 1000} s; uno de verdad pide el menú cada 25 s: aquí se pide mucho más seguido, para dar ocasión.
 - **La sesión en memoria** es la de \`newContext\` de Playwright. Donde regresó, las peticiones por minuto son las del control: ese navegador no reusó el menú. Apple dice que un almacén así es el de la navegación privada ([documentación](https://developer.apple.com/documentation/webkit/wkwebsitedatastore/nonpersistent%28%29.md), consultada el 29 de diciembre de 2026); que una pestaña privada de Safari haga lo mismo es deducción, no está visto.
 - **La primera versión de esta medición no valía:** daba 0 regresos sin que ningún teléfono hubiera tenido ocasión. Por eso las ocasiones se cuentan y, si a un grupo le faltan, el guion falla.
 - **Lo que no dice:** no es un iPhone ni Safari, y delante no está Cloudflare.
