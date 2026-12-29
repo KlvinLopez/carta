@@ -119,6 +119,8 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     # Sin sesión: la página de avisos del iPhone y su worker. Un acuse o una dirección ajenos o inventados:
     # `test_avisos_dueno.py`.
     ("GET", f"{API}/admin/avisos/llave"): ("propia", "la llave pública de Carta"),
+    ("GET", f"{API}/p/textos"): ("propia", "los textos legales, iguales para todos (T-4.112)"),
+    ("GET", f"{API}/admin/textos"): ("propia", "los textos legales, iguales para todos (T-4.112)"),
     ("POST", f"{API}/admin/avisos/codigo"): ("propia", "el navegador que lo pide"),
     ("POST", f"{API}/admin/avisos/sigo"): ("propia", "el navegador que pregunta"),
     ("POST", f"{API}/admin/avisos/acuse"): ("propia", "el teléfono del acuse, que va firmado"),
@@ -617,6 +619,8 @@ CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
     ("POST", f"{API}/admin/avisos/este"): (200, None),
     ("POST", f"{API}/admin/avisos/salir"): (204, None),
     ("GET", f"{API}/admin/avisos/llave"): (200, None),
+    ("GET", f"{API}/p/textos"): (200, None),
+    ("GET", f"{API}/admin/textos"): (200, None),
     ("POST", f"{API}/admin/avisos/codigo"): (409, "SUSCRIPCION_NO_VALIDA"),
     ("POST", f"{API}/admin/avisos/sigo"): (200, None),
     ("POST", f"{API}/admin/avisos/acuse"): (204, None),
