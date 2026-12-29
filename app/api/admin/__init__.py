@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.admin import (
     aparatos,
+    aviso_equipo,
     avisos,
     bajas,
     correo,
@@ -50,6 +51,8 @@ router.include_router(fotos.router)
 router.include_router(mesas.router)
 router.include_router(importaciones.router)
 router.include_router(personal.router)
+# El aviso de privacidad que leerá el equipo (T-4.115).
+router.include_router(aviso_equipo.router)
 # Aparatos autorizados del personal (T-3.27): sólo el `propietario`.
 router.include_router(aparatos.router)
 # Pedidos en vivo del dueño (T-3.7): mesas, comandas, acciones y el canje del pase de línea.

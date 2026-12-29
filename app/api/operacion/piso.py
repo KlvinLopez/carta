@@ -24,7 +24,8 @@ from app.api.operacion.dependencias import (
 )
 from app.api.operacion.limites import RutaEntrarOp, RutaOp, TopesDeEntrada
 from app.api.publico.limites import ip_de_peticion
-from app.core.errores import ErrorCarta
+from app.core.config import settings
+from app.core.errores import ErrorCarta, mensaje_por_http
 from app.core.seguridad import (
     borrar_cookie_personal,
     credencial_personal_opcional,
@@ -33,9 +34,11 @@ from app.core.seguridad import (
     token_personal_de_peticion,
 )
 from app.db import get_db_session
+from app.db.models import Restaurante
 from app.schemas.comun import error_503, errores
 from app.schemas.linea import MensajeLinea
 from app.schemas.personal_op import (
+    AvisoPersonal,
     ComandaOp,
     ComandasOp,
     DisponibleCuerpo,
@@ -51,6 +54,7 @@ from app.schemas.personal_op import (
 from app.services import aparatos, avisos, comanda
 from app.services import sesion as servicio_sesion
 from app.services.aparatos import AparatoVigente
+from app.services.aviso_del_personal import AvisoDelPersonal, aviso_del_personal
 from app.services.comanda import PersonaActual
 
 SIN_CACHE = "private, no-store"
@@ -110,9 +114,21 @@ async def entrar(
 router.include_router(router_entrar)
 
 
+def _aviso_de(restaurante: Restaurante) -> AvisoDelPersonal | None:
+    return aviso_del_personal(
+        settings,
+        restaurante_id=restaurante.id,
+        nombre=restaurante.nombre,
+        direccion=restaurante.direccion,
+        correo=restaurante.email,
+    )
+
+
 @router.get(
     "/personal/{slug}",
     response_model=PersonalDelRestaurante,
+    # Sin aviso el campo no viaja: con los textos apagados la respuesta es la de siempre (AC-49.5).
+    response_model_exclude_unset=True,
     summary="Nombres activos para la pantalla de entrada (sin PIN)",
     responses=errores(403, 404, 429),
 )
@@ -124,16 +140,45 @@ async def personal_del_restaurante(
 ) -> PersonalDelRestaurante:
     """Los nombres del personal activo para elegir antes del PIN (AC-26.1), sólo en un aparato
     autorizado para **este** restaurante (AC-41.3, AC-41.9; enmienda de AC-26.1): si no, el 403
-    `APARATO_NO_AUTORIZADO`, también si el `slug` no existe."""
+    `APARATO_NO_AUTORIZADO`, también si el `slug` no existe. Con los textos legales publicados
+    lleva además el aviso corto del personal (AC-49.13)."""
     if slug != aparato.restaurante_slug:
         raise aparatos.rechazo()
     restaurante, personas = await comanda.personal_para_entrar(sesion, slug)
     response.headers["Cache-Control"] = SIN_CACHE
-    return PersonalDelRestaurante.model_validate(
-        {
-            "restaurante_nombre": restaurante.nombre,
-            "personas": [{"id": p.id, "nombre": p.nombre} for p in personas],
-        }
+    cuerpo: dict[str, object] = {
+        "restaurante_nombre": restaurante.nombre,
+        "personas": [{"id": p.id, "nombre": p.nombre} for p in personas],
+    }
+    if aviso := _aviso_de(restaurante):
+        cuerpo["aviso"] = AvisoPersonal(
+            version=aviso.version, en_revision=aviso.en_revision, bloques=aviso.corto
+        )
+    return PersonalDelRestaurante.model_validate(cuerpo)
+
+
+@router.get(
+    "/personal/{slug}/aviso",
+    response_model=AvisoPersonal,
+    summary="El aviso de privacidad completo del personal",
+    responses=errores(403, 404, 429),
+)
+async def aviso_completo_del_personal(
+    slug: str,
+    response: Response,
+    aparato: AparatoVigente = Depends(aparato_autorizado),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> AvisoPersonal:
+    """El completo, al tocarlo (ADR-027 §4): lleva el correo del restaurante, así que pide lo mismo
+    que la lista de nombres. Con los textos sin publicar, 404."""
+    if slug != aparato.restaurante_slug:
+        raise aparatos.rechazo()
+    aviso = _aviso_de(await comanda.restaurante_por_slug(sesion, slug))
+    if aviso is None:
+        raise ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
+    response.headers["Cache-Control"] = SIN_CACHE
+    return AvisoPersonal(
+        version=aviso.version, en_revision=aviso.en_revision, bloques=aviso.completo
     )
 
 
