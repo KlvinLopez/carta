@@ -213,14 +213,14 @@ describe('sin una respuesta clara: se lee cómo quedó', () => {
     const m = await montar(t);
     const retenida = retener(m, t.metodo);
     const antes = lecturas(m);
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       tocar(t);
-      await act(() => vi.advanceTimersByTimeAsync(14_000));
+      await act(() => vi.advanceTimersByTimeAsync(14_999));
       expect(lecturas(m)).toBe(antes);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(retenida.senales[0]?.aborted).toBe(false);
-      await act(() => vi.advanceTimersByTimeAsync(1_100));
+      await act(() => vi.advanceTimersByTimeAsync(1));
       expect(retenida.senales[0]?.aborted).toBe(true);
       expect(lecturas(m)).toBeGreaterThan(antes);
     } finally {

@@ -394,6 +394,18 @@ export function sobreElDeHoy(p: Publicado, x: Pregunta, fueDeAqui = false): Preg
   return (fueDeAqui || loNombra(p, x.alergeno)) && sinEnsenar.length === 0 ? { ...x, marcado: loTieneMarcado(p, x.alergeno) } : undefined;
 }
 
+/** Lo que un platillo dice de un alérgeno: sus marcas, se llamen como se llamen, sus «No lo lleva» y las palabras que lo nombran. */
+const loQueDiceDe = (p: Publicado, alergeno: string): string =>
+  JSON.stringify([
+    p.alergenos.filter((x) => opcionesDe(x).includes(alergeno)),
+    (p.no_lo_lleva ?? []).filter((x) => x.alergeno === alergeno).map(llave).sort(),
+    queLoNombran(loEscrito(textosDe(p), marcasDe(p)), alergeno),
+  ]);
+
+/** Si la hoja contestó por ese alérgeno: entre cómo se abrió y cómo se guardó cambió algo suyo. */
+export const contestoPor = (alergeno: string, abierto: Publicado, completo: Publicado): boolean =>
+  loQueDiceDe(abierto, alergeno) !== loQueDiceDe(completo, alergeno);
+
 /** Ya está contestado que no, como se pidió: por una respuesta que se perdió, o desde otra pantalla. */
 export const yaDiceQueNo = (p: Publicado, x: Pregunta): boolean =>
   (x.marcado || loNombra(p, x.alergeno)) && !loTieneMarcado(p, x.alergeno) && !preguntasDe(p).some((y) => y.alergeno === x.alergeno);

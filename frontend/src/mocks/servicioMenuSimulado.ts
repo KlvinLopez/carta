@@ -114,7 +114,9 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
         .filter((p) => p.activo === activo && (!categoriaId || p.categoria_id === categoriaId))
         .sort(
           (a, b) =>
-            (orden.get(a.categoria_id ?? '') ?? 999) - (orden.get(b.categoria_id ?? '') ?? 999) || a.orden - b.orden,
+            (orden.get(a.categoria_id ?? '') ?? 999) - (orden.get(b.categoria_id ?? '') ?? 999) ||
+            a.orden - b.orden ||
+            a.nombre.localeCompare(b.nombre, 'es'),
         )
         .slice(skip, skip + limit)
         .map(copia);
@@ -166,8 +168,9 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
       const demas = platillos
         .filter((p) => p.categoria_id === elegidos[0]!.categoria_id && !elegidos.includes(p))
         .sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : 1));
-      [...elegidos, ...demas].forEach((p, i) => {
+      return [...elegidos, ...demas].map((p, i) => {
         p.orden = i + 1;
+        return copia(p);
       });
     },
     async subirFoto(id, archivo, nombre) {

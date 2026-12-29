@@ -674,6 +674,20 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   // El alta avisa antes de salir de ella; aquí se sale.
   pagina.on('dialog', (d) => void d.accept());
 
+  /** Para entender un rojo que sólo sale en la CI: qué había en la pantalla que no abrió. */
+  const loQueSeVeia = () =>
+    pagina
+      .evaluate(() => {
+        const foco = document.activeElement;
+        return JSON.stringify({
+          texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+          buscador: document.querySelector('input[type="search"]')?.value ?? null,
+          foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
+          filtros: localStorage.getItem('carta:filtros:v1'),
+        });
+      })
+      .catch((e) => `no se pudo leer (${String(e.message).split('\n')[0]})`);
+
   /**
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
    * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
@@ -688,7 +702,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
       (e) => ((error = String(e.message).split('\n')[0]), false),
     );
     tiempos.abrir += Date.now() - alAbrir;
-    comprobar(`${nombre}: se abre`, abrio, error);
+    comprobar(`${nombre}: se abre`, abrio, abrio ? '' : `${error} · Se veía: ${await loQueSeVeia()}`);
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     const enHoja = raiz !== 'main' && !comensal;

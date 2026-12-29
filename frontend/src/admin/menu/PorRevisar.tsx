@@ -6,8 +6,8 @@ import { TOPES } from '../alta/tipos';
 import { Escoger } from './AvisosDeAlergenos';
 import c from './AvisosDeAlergenos.module.css';
 import { loQuePasa, preguntasConSies, preguntasDe, type Pregunta } from './loEscrito';
+import type { SinConstarDe } from './loQueSeManda';
 import type { Platillo } from './tipos';
-import type { SiPendiente } from './useMenu';
 import { useToquePegado } from './useToquePegado';
 
 /** Una vez por platillo: marcar uno agotado no vuelve a leer los textos de toda la carta. */
@@ -17,8 +17,6 @@ function loQueFalta(p: Platillo): Pregunta[] {
   LEIDOS.set(p, leido);
   return leido;
 }
-
-const NINGUNO: SiPendiente[] = [];
 
 /** Por qué no quedó una respuesta. `reciente`: todavía no se ha mirado si su fila sigue ahí. */
 interface Fallo {
@@ -37,7 +35,7 @@ export const PLATILLOS_A_LA_VISTA = 5;
  */
 export function PorRevisar({
   platillos,
-  sinQuedar,
+  sinConstar,
   arriba,
   oculta,
   alContestar,
@@ -45,8 +43,8 @@ export function PorRevisar({
 }: {
   /** Los activos, en el orden del menú. */
   platillos: Platillo[];
-  /** Por platillo, los «sí lo lleva» que no quedaron. */
-  sinQuedar: ReadonlyMap<string, SiPendiente[]>;
+  /** Por platillo, lo que se contestó y no consta: los «sí lo lleva» siguen a la vista. */
+  sinConstar: ReadonlyMap<string, SinConstarDe>;
   /** Lo que se pinta encima: si cambia, esta lista se mueve entera. */
   arriba: string;
   /** Mientras se busca o se ven las bajas: no estorba a quien va a marcar un agotado (AC-47.21). */
@@ -60,15 +58,12 @@ export function PorRevisar({
     () =>
       platillos
         .map((p) => {
-          const sies = sinQuedar.get(p.id) ?? NINGUNO;
-          const preguntas = preguntasConSies(p, sies.map((x) => x.alergeno), loQueFalta(p)).map((x) => ({
-            ...x,
-            si: sies.find((y) => y.alergeno === x.alergeno) ?? null,
-          }));
+          const sies = new Map([...(sinConstar.get(p.id) ?? [])].filter(([, x]) => x.siLoLleva));
+          const preguntas = preguntasConSies(p, [...sies.keys()], loQueFalta(p)).map((x) => ({ ...x, si: sies.get(x.alergeno) ?? null }));
           return { id: p.id, nombre: p.nombre, llenos: p.alergenos.length >= TOPES.sugeridos, preguntas };
         })
         .filter((p) => p.preguntas.length > 0),
-    [platillos, sinQuedar],
+    [platillos, sinConstar],
   );
   /** Hubo algo por revisar desde que se abrió la pantalla: sólo entonces se dice que ya no queda nada (AC-47.10). */
   const [hubo, setHubo] = useState(false);
@@ -94,11 +89,11 @@ export function PorRevisar({
     sinLeer.map((x) => [x.id, x.mensaje]),
   ]);
   const pegado = useToquePegado(`${arriba} ${contenido}`);
-  const visto = useRef({ contenido, oculta });
+  const visto = useRef(contenido);
   useLayoutEffect(() => {
-    // Al ocultarla o enseñarla (se busca, se ven las bajas) lo hizo la persona: no se movió sola.
-    const seMovio = visto.current.contenido !== contenido && !visto.current.oculta && !oculta;
-    visto.current = { contenido, oculta };
+    // Escondida (se busca, se ven las bajas) no mueve nada.
+    const seMovio = visto.current !== contenido && !oculta;
+    visto.current = contenido;
     if (seMovio) alMoverse();
   }, [alMoverse, contenido, oculta]);
 

@@ -22,6 +22,7 @@ import { useFilasMovidas, type Bloque } from './useFilasMovidas';
 import { useFocoAlIrse } from './useFocoAlIrse';
 import { notaDe } from './useInterruptores';
 import { useMenu } from './useMenu';
+import { useToquePegado } from './useToquePegado';
 
 /** Con más platillos que esto, la pantalla arranca con las categorías cerradas salvo la primera. */
 const UMBRAL_COLAPSAR = 60;
@@ -173,6 +174,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     ],
     [arriba, cerradas, grupos, mostrarAyuda, notas, q],
   );
+  /** Al cerrar uno, el de abajo ocupa su lugar: el doble toque se lo llevaría sin leer. */
+  const pegado = useToquePegado(JSON.stringify(arriba));
   /** Cuántas veces movió un platillo: ese orden lo puso la persona. */
   const [movidos, setMovidos] = useState(0);
   const { seMovio, seMovieronTodas } = useFilasMovidas(
@@ -198,20 +201,13 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     }),
     [cerrarNota, editar, poner, reintentar, seMovio],
   );
-  const reordenarGrupo = useMemo(() => {
-    const porCategoria = new Map<string, (ids: string[], agrupar: boolean) => void>();
-    return (clave: string, categoriaId: string | null) => {
-      let fn = porCategoria.get(clave);
-      if (!fn) {
-        fn = (ids: string[], agrupar: boolean) => {
-          setMovidos((n) => n + 1);
-          reordenar(categoriaId, ids, agrupar);
-        };
-        porCategoria.set(clave, fn);
-      }
-      return fn;
-    };
-  }, [reordenar]);
+  const alReordenar = useCallback(
+    (ids: string[], agrupar: boolean) => {
+      setMovidos((n) => n + 1);
+      reordenar(ids, agrupar);
+    },
+    [reordenar],
+  );
 
   const enEdicion = editando?.id ? (platillos.find((p) => p.id === editando.id) ?? null) : null;
   const platilloABaja = aBaja ? (platillos.find((p) => p.id === aBaja) ?? null) : null;
@@ -268,10 +264,10 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           nombre={nombre}
           nota={nota}
           alReintentar={() => reintentar(id)}
-          alCerrar={() => cerrarNota(id, nota.texto)}
+          alCerrar={() => pegado() || cerrarNota(id, nota.texto)}
         />
       ))}
-      {menu.aviso && <AvisoCerrable texto={menu.aviso} alCerrar={menu.descartarAviso} />}
+      {menu.aviso && <AvisoCerrable texto={menu.aviso} alCerrar={() => pegado() || menu.descartarAviso()} />}
     </div>
   );
 
@@ -337,7 +333,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
 
           <PorRevisar
             platillos={enOrden}
-            sinQuedar={menu.sinQuedar}
+            sinConstar={menu.sinConstar}
             arriba={JSON.stringify(arriba)}
             oculta={q !== '' || vista !== 'activos'}
             alContestar={menu.contestarAlergeno}
@@ -373,7 +369,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   noAbrio={menu.sinComprobar.has(noAbrio) ? noAbrio : null}
                   reordenable={vista === 'activos' && !q}
                   alAlternar={alternar}
-                  alReordenar={reordenarGrupo(clave, g.categoriaId)}
+                  alReordenar={alReordenar}
                   acciones={acciones}
                 />
               );

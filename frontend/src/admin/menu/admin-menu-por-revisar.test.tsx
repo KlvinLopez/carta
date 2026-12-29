@@ -130,7 +130,7 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
     const m = await montar(ESQUITES);
     m.sim.platillos[0]!.descripcion = 'Con queso';
     await m.u.click(boton('No lo lleva: Huevo, Esquites'));
-    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.');
     expect(lista()).toHaveTextContent('Dice "queso" y no tiene marcado Lácteos.');
     expect(cambios(m)).toEqual([]);
   });
@@ -147,7 +147,7 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
 
 describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se vio', () => {
   const NO_LO_LLEVA = [{ alergeno: 'huevo', trozo: 'Con mayonesa' }];
-  const cambioEnOtra = (nombre = 'Esquites') => `${nombre}. Este platillo cambió en otra pantalla: míralo otra vez.`;
+  const cambioEnOtra = (nombre = 'Esquites') => `${nombre}. Este platillo cambió: míralo otra vez.`;
 
   // @ac AC-47.9
   it('«No lo lleva» sin respuesta y, tras arrepentirse, «Marcar»: lo marca', async () => {
@@ -201,7 +201,7 @@ describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se 
     const m = await montar(ESQUITES);
     m.sim.platillos[0]!.descripcion = 'Con chile';
     await m.u.click(boton('Marcar Huevo: Esquites'));
-    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió en otra pantalla: míralo otra vez.');
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.');
     expect(lista()).toHaveTextContent('No tiene marcado Huevo.');
     expect(cambios(m)).toEqual([]);
     pasaUnRato();
@@ -215,7 +215,7 @@ describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se 
     const m = await montar(ESQUITES);
     m.sim.platillos[0]!.descripcion = 'Con huevo cocido';
     await m.u.click(boton('No lo lleva: Huevo, Esquites'));
-    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió en otra pantalla: míralo otra vez.');
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.');
     expect(lista()).toHaveTextContent('Dice "huevo" y no tiene marcado Huevo.');
     expect(cambios(m)).toEqual([]);
   });
@@ -256,7 +256,7 @@ describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se 
     const m = await montar(ESQUITES);
     m.sim.platillos[0]!.etiquetas = ['vegano'];
     await m.u.click(boton('Marcar Huevo: Esquites'));
-    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.');
     expect(cambios(m)).toEqual([]);
   });
 });
@@ -447,7 +447,7 @@ describe('T-4.125 · la respuesta contraria, después de una que quizá quedó',
   // @ac AC-47.9
   it('si además lo cambió otra persona, «Lleva huevo» no escribe encima', async () => {
     const m = await contestar(SIN_NOMBRARLO, 'antes', VEGANOS, LLEVA, (p) => void (p.alergenos = ['gluten']));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Este platillo cambió en otra pantalla: míralo otra vez.'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.'));
     expect(m.sim.platillos[0]).toMatchObject({ alergenos: ['gluten'], etiquetas: ['vegano'] });
     expect(boton(LLEVA)).toBeInTheDocument(); // sigue sin constar que lo lleva
   });
@@ -549,7 +549,7 @@ describe('T-4.125 · la respuesta contraria, después de una que quizá quedó',
     const m = await montar(VEGANO);
     Object.assign(m.sim.platillos[0]!, { alergenos: [], descripcion: 'Con chile' });
     await m.u.click(boton(LLEVA));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este platillo cambió en otra pantalla: míralo otra vez.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este platillo cambió: míralo otra vez.');
     expect(cambios(m)).toEqual([]);
     expect(m.sim.platillos[0]).toMatchObject({ alergenos: [], etiquetas: ['vegano'] });
   });
@@ -859,10 +859,11 @@ describe('T-4.125 · un «sí lo lleva» que no quedó no se pierde', () => {
     const m = await montar({ ...VEGANO, descripcion: 'Con cacahuate' });
     await seArrepiente(m);
     await m.u.click(boton('Marcar Cacahuate: Esquites'));
-    // Con «Vegano» puesto, el cacahuate no choca: se guarda solo.
-    await waitFor(() => expect(esquites(m).alergenos).toContain('cacahuate'));
+    // Con «Vegano» puesto, el cacahuate no choca: se guarda solo, con el huevo, que quizá venía en camino.
+    await waitFor(() => expect([...esquites(m).alergenos].sort()).toEqual(['cacahuate', 'huevo']));
     await waitFor(() => expect(boton(LLEVA)).toBeEnabled());
-    if (!esquites(m).alergenos.includes('huevo')) expect(within(lista()!).getByRole('alert')).toBeInTheDocument();
+    expect(esquites(m).etiquetas).toEqual(['vegano']); // falta esto para que «Lleva huevo» conste
+    expect(within(lista()!).getByRole('alert')).toBeInTheDocument();
     pasaUnRato();
     await m.u.click(boton(LLEVA));
     expect(await screen.findByText(CIERRE)).toBeInTheDocument();

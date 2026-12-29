@@ -43,15 +43,21 @@ interface Toque {
   sinLeer: boolean;
 }
 
+/** Lo que se queda como se ve de un platillo que el servidor contestó entero. Se mira **al pintar**: dos respuestas pueden llegar juntas. */
+export type Queda = (visto: Platillo, nuevo: Platillo) => Partial<Platillo>;
+export const NADA: Queda = () => ({});
+/** El lugar. En otra categoría, el que le dieron. */
+export const conSuLugar: Queda = (visto, nuevo) => (visto.categoria_id === nuevo.categoria_id ? { orden: visto.orden } : {});
+
 interface Opciones {
   servicio: ServicioMenu;
   /** Los de la lista ahora mismo. */
   platillos: MutableRefObject<Platillo[]>;
   aplicar: (id: string, parche: Partial<Platillo>) => void;
-  /** Pone el platillo entero en la lista. */
-  reemplazar: (nuevo: Platillo) => void;
-  /** Su lugar en la carta, que uno que vuelve a estar activo pudo cambiar sin verse. */
-  suLugar: (nuevo: Platillo) => Partial<Platillo>;
+  /** Pone el platillo entero en la lista, menos lo que `queda` deje como se ve. */
+  reemplazar: (nuevo: Platillo, queda?: Queda) => void;
+  /** Si el lugar que conteste el servidor para uno de esa categoría puede ser el de antes. */
+  ordenPorGuardarse: (categoriaId: string | null) => boolean;
   releer: (id: string) => Promise<Platillo | undefined>;
 }
 
@@ -65,7 +71,7 @@ interface Opciones {
  *
  * Lo que no cubre: una escritura dada por perdida a los 15 s que entre **después** de la siguiente (cuánto puede tardar: 02 §10.4).
  */
-export function useInterruptores({ servicio, platillos, aplicar, reemplazar, suLugar, releer }: Opciones) {
+export function useInterruptores({ servicio, platillos, aplicar, reemplazar, ordenPorGuardarse, releer }: Opciones) {
   const toques = useRef(new Map<string, Toque>());
   /** Cuántas veces cambió la fila de cada platillo, por un toque o por algo que se guardó: una respuesta que salió antes puede ser vieja. */
   const cambios = useRef(new Map<string, number>());
@@ -137,14 +143,15 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, suL
         anotar(clave, { texto: loDice ? `${mensajeDe(error, '')} ${NO_SE_SABE}` : NO_SE_SABE, sinLeer: true });
         return;
       }
-      const suOrden = campo === 'activo' && cambios.current.get(id) === salio ? suLugar(hoy) : {}; // si no, el orden pudo guardarse entretanto
+      // Mientras no se veía, su lugar pudo cambiar. No, si el orden pudo guardarse después de esta lectura.
+      const conOrden = cambios.current.get(id) === salio && !ordenPorGuardarse(hoy.categoria_id ?? null);
       consta(id, campo);
-      aplicar(id, { [campo]: hoy[campo], ...suOrden });
+      aplicar(id, { [campo]: hoy[campo], ...(conOrden && { orden: hoy.orden }) });
       if (hoy[campo] !== t.pedido) {
         anotar(clave, { texto: loDice ? mensajeDe(error, SIN_CONFIRMAR) : SIN_CONFIRMAR, sinLeer: false });
       }
     },
-    [anotar, aplicar, consta, marcar, releer, suLugar],
+    [anotar, aplicar, consta, marcar, ordenPorGuardarse, releer],
   );
 
   /** Manda lo último que se tocó, hasta que conste o ya no se sepa. */
@@ -180,7 +187,7 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, suL
 
       if (t.enDuda) return aclarar(id, campo, t, porque);
       // Si entretanto cambió algo más de este platillo, la respuesta puede traerlo como estaba: sólo lo suyo.
-      const alDia = respuesta && !rechazado && t.vuelta === vuelta && cambios.current.get(id) === salio;
+      const alDia = !rechazado && cambios.current.get(id) === salio;
       consta(id, campo);
       if (respuesta && alDia && !hayEnCamino(id)) reemplazar(respuesta);
       else aplicar(id, { [campo]: t.confirmado });
@@ -215,25 +222,21 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, suL
   );
 
   /**
-   * Para la respuesta de otro guardado del mismo platillo (la hoja, la foto). Se llama al mandarlo y devuelve lo que se pone en la lista
-   * con lo que contestó: si entretanto se tocó un interruptor o se guardó el orden, puede traerlo como estaba antes.
+   * Para la respuesta de otro guardado del mismo platillo (la hoja, la foto). Se llama al mandarlo, y lo que devuelve, al contestar: dice
+   * qué se queda como se ve. Si entretanto se tocó un interruptor o se guardó el orden, puede traerlo como estaba antes.
    */
   const alGuardarOtraCosa = useCallback(
     (id: string) => {
       const salio = cambios.current.get(id);
-      return (nuevo: Platillo): Platillo => {
+      return (): Queda => {
         const seToco = cambios.current.get(id) !== salio || hayEnCamino(id);
         cambio(id);
-        const p = platillos.current.find((x) => x.id === id);
-        if (seToco && p) {
-          const orden = p.categoria_id === nuevo.categoria_id ? p.orden : nuevo.orden; // en otra categoría, el lugar es el que le dieron
-          return { ...nuevo, disponible: p.disponible, activo: p.activo, orden };
-        }
+        if (seToco) return (visto, nuevo) => ({ disponible: visto.disponible, activo: visto.activo, ...conSuLugar(visto, nuevo) });
         CAMPOS.forEach((campo) => consta(id, campo)); // el servidor acaba de decir cómo están
-        return nuevo;
+        return NADA;
       };
     },
-    [cambio, consta, hayEnCamino, platillos],
+    [cambio, consta, hayEnCamino],
   );
 
   return {

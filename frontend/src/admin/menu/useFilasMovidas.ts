@@ -17,7 +17,7 @@ export interface Bloque {
  *
  * `seMovio(id)` dice si esa fila cambió de lugar hace menos de `ESPERA_TRAS_CAMBIO_MS`: se comparan los bloques de antes y los de ahora,
  * y cuentan las filas desde el primero distinto. Cada fila guarda su hora, así que un segundo aviso no borra lo que movió el primero. La
- * que sigue en su sitio acepta otro toque de inmediato, también si lo que cambió es su propia nota (AC-47.21).
+ * que no cambió de lugar en la lista acepta otro toque de inmediato, también si lo que cambió es su propia nota (AC-47.21).
  *
  * `hecho`: lo que la persona hizo a propósito para que cambie la lista (buscar, abrir una categoría, mover un platillo). Eso no es que se
  * mueva sola, y no hace esperar a nadie.

@@ -67,7 +67,7 @@ export function perder(m: M, seAplica: 'antes' | 'nunca' | 'tarde' = 'antes', er
   };
 }
 
-type Metodo = 'cambiarPlatillo' | 'darDeBaja' | 'reordenarPlatillos' | 'listarPlatillos';
+type Metodo = 'cambiarPlatillo' | 'darDeBaja' | 'reordenarPlatillos' | 'listarPlatillos' | 'quitarFoto';
 /** Qué le pasa a una petición: `real` la hace de verdad. */
 export type Como = (real: () => Promise<unknown>) => Promise<unknown>;
 export const quedoSinRespuesta: Como = async (real) => {
@@ -95,8 +95,8 @@ export function enCamino(antes: Como = (real) => real()): { como: Como; soltar: 
       }),
   };
 }
-/** Lo que le pasa a cada llamada de ese método, en orden; de ahí en adelante, las de verdad. */
-export function laRed(m: M, metodo: Metodo, ...como: Como[]) {
+/** Lo que le pasa a cada llamada de ese método, en orden (`null`: la de verdad); de ahí en adelante, las de verdad. */
+export function laRed(m: M, metodo: Metodo, ...como: (Como | null)[]) {
   const real = m.sim.servicio[metodo].bind(m.sim.servicio) as (...a: unknown[]) => Promise<unknown>;
   Object.assign(m.sim.servicio, {
     [metodo]: (...a: unknown[]) => {
