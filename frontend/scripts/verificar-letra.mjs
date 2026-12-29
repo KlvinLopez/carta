@@ -17,7 +17,7 @@
  * en `letra-comensal.mjs`; una del personal, en `letra-personal.mjs`.
  *
  * **En WebKit** se miden 320 y 390 px (375 lo mide Chromium): los pasos que faltan se saltan diciéndolo, así que el número de
- * pasos es el mismo en los dos motores.
+ * pasos es el mismo en los dos motores. El crecimiento de la letra lo mide ahí sólo a 390 px, por el plazo del guion.
  *
  * Las pantallas van en grupos que corren **a la vez**, cada uno con su contexto y su página: tres del panel contra un
  * servidor y los del comensal contra otro (en fila pasaba del minuto en Chromium). Cada grupo junta sus líneas y las dice al
@@ -44,8 +44,6 @@ const ALTO = 844;
 /** WebKit tarda bastante más que Chromium: mide 320 y 390 en todas las pantallas; 375 lo mide Chromium (T-4.92). */
 const omitido = (ancho) => WEBKIT && ancho === 375;
 const POR_QUE_SIN_375 = 'WebKit mide 320 y 390; 375 lo mide Chromium.';
-/** Con las dos cosas, WebKit pasaba del plazo del guion (383 s antes, más de 600 s después, en la CI del 29 de diciembre). */
-const POR_QUE_EN_CHROMIUM = 'El crecimiento de la letra y las pantallas del personal los mide Chromium: es el mismo CSS.';
 
 const fallos = [];
 let corridos = 0;
@@ -492,25 +490,43 @@ const NO_CRECEN = [
   { selector: '[data-testid="iniciales"]', motivo: 'las iniciales van en un círculo de tamaño fijo (Avatar)' },
 ];
 
-/** Apunta la letra de cada texto y campo a la vista de toda la página, para volver a mirarlos con la letra grande. */
-const anotarLetra = (excepciones) => {
-  const suyos = [...document.body.querySelectorAll('*')].filter(
-    (el) =>
-      !el.closest('svg, [inert]') &&
-      !excepciones.some((selector) => el.matches(selector)) &&
-      (el.matches('input:not([type="hidden"], [type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea, select') || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) &&
-      el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
-      el.getBoundingClientRect().width > 1,
-  );
-  window.letraDeAntes = suyos.map((el) => ({ el, px: parseFloat(getComputedStyle(el).fontSize) }));
+/**
+ * Con la letra al 100 % apunta la de cada texto y campo a la vista de toda la página; con la grande (`crece` contra eso)
+ * dice cuáles no crecieron. Todo en una sola ida a la página, y con todo pintado: lo que `content-visibility` salta
+ * conserva el estilo de la medida anterior.
+ */
+const crecimiento = async ({ excepciones, crece, apuntar }) => {
+  const todo = new CSSStyleSheet();
+  todo.replaceSync('* { content-visibility: visible !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, todo];
+  await new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo))));
+  const letraDe = (el) => parseFloat(getComputedStyle(el).fontSize);
+  let quietos = [];
+  if (apuntar) {
+    const suyos = [...document.body.querySelectorAll('*')].filter(
+      (el) =>
+        !el.closest('svg, [inert]') &&
+        !excepciones.some((selector) => el.matches(selector)) &&
+        (el.matches('input:not([type="hidden"], [type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea, select') || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) &&
+        el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+        el.getBoundingClientRect().width > 1,
+    );
+    window.letraDeAntes = suyos.map((el) => ({ el, px: letraDe(el) }));
+  } else {
+    quietos = (window.letraDeAntes ?? []).flatMap(({ el, px }) => {
+      const ahora = letraDe(el);
+      if (!el.isConnected || ahora >= px * crece) return [];
+      const dice = el.textContent.trim() || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.tagName.toLowerCase();
+      return [`«${dice.replace(/\s+/g, ' ').slice(0, 30)}» ${px}→${ahora} px`];
+    });
+  }
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((otra) => otra !== todo);
+  return quietos;
 };
-const sinCrecer = (crece) =>
-  (window.letraDeAntes ?? []).flatMap(({ el, px }) => {
-    const ahora = parseFloat(getComputedStyle(el).fontSize);
-    if (!el.isConnected || ahora >= px * crece) return [];
-    const dice = el.textContent.trim() || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.tagName.toLowerCase();
-    return [`«${dice.replace(/\s+/g, ' ').slice(0, 30)}» ${px}→${ahora} px`];
-  });
+/** WebKit mide el crecimiento sólo a 390 px (un tope en `vw` a 320 lo ve Chromium): en los tres anchos no cabía en el plazo. */
+const mideElCrecimiento = (ancho) => !WEBKIT || ancho === 390;
+/** Cuánto costó, para saberlo sin adivinar cuando el guion se acerque a su plazo. */
+const costo = { ms: 0, medidas: 0 };
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -659,12 +675,12 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
           continue;
         }
         await acomodar(pagina, ancho, letra);
-        if (!WEBKIT) {
-          // Con todo pintado: lo que `content-visibility` salta conserva el estilo de la medida anterior.
-          await pagina.evaluate(TODO_PINTADO);
-          if (letra === 100) await pagina.evaluate(anotarLetra, NO_CRECEN.map((e) => e.selector));
-          else for (const uno of await pagina.evaluate(sinCrecer, CRECE)) quietos.add(uno);
-          await pagina.evaluate(SIN_TODO_PINTADO);
+        if (mideElCrecimiento(ancho)) {
+          const desde = Date.now();
+          const opciones = { excepciones: NO_CRECEN.map((e) => e.selector), crece: CRECE, apuntar: letra === 100 };
+          for (const uno of await pagina.evaluate(crecimiento, opciones)) quietos.add(uno);
+          costo.ms += Date.now() - desde;
+          costo.medidas += 1;
         }
         const faltas = (await faltasEn(pagina, raiz, comensal)) ?? [`no está ${raiz}`];
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -673,8 +689,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
         if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja, comensal);
       }
     }
-    if (WEBKIT) saltar(`${nombre}: todo texto crece con la letra`, POR_QUE_EN_CHROMIUM);
-    else comprobar(`${nombre}: todo texto crece con la letra`, quietos.size === 0, [...quietos].join(', '));
+    comprobar(`${nombre}: todo texto crece con la letra`, quietos.size === 0, [...quietos].join(', '));
     // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
     if (CAPTURAS) {
       for (const ancho of [430, 768, 1100]) {
@@ -684,12 +699,6 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     }
     await ponerLetra(pagina, 100);
     await pagina.setViewportSize({ width: 390, height: ALTO });
-  }
-  /** Una pantalla que este motor no mide: sus pasos se saltan uno por uno, y el número sigue siendo el mismo. */
-  function saltarPantalla(nombre) {
-    saltar(`${nombre}: se abre`, POR_QUE_EN_CHROMIUM);
-    for (const ancho of ANCHOS) for (const letra of LETRAS) saltar(`${nombre}, ${ancho} px al ${letra} %`, POR_QUE_EN_CHROMIUM);
-    saltar(`${nombre}: todo texto crece con la letra`, POR_QUE_EN_CHROMIUM);
   }
   /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
   async function retratar(archivo, enHoja, comensal) {
@@ -767,7 +776,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   };
   const boton = (nombre) => pagina.getByRole('button', { name: nombre });
 
-  return { pagina, titulo, decirTodo, pantalla, saltarPantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
+  return { pagina, titulo, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
 }
 
 // ── El panel ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -788,7 +797,7 @@ async function main() {
     servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    if (!WEBKIT) servidorPersonal = await prepararServidor({ dist, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -1056,6 +1065,7 @@ async function main() {
     limpiar();
   }
 
+  console.log(`\nEl crecimiento de la letra: ${costo.medidas} medidas, ${(costo.ms / 1000).toFixed(1)} s sumados entre los grupos.`);
   if (fallos.length) {
     console.log(`\n${fallos.length} comprobación(es) fallaron.`);
     process.exitCode = 1;
