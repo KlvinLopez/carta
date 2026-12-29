@@ -264,7 +264,7 @@ const letraDeSafari = async () => {
       await esperar(1200);
     }
     await ver('agrandada');
-    await telefono.tocarEn(200, 200); // fuera del menú, para cerrarlo
+    await telefono.sesion.tocarEn(200, 200); // fuera del menú, para cerrarlo
     const ancho = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: tocado tres veces «agrandar»; la página de control mide ahora ${ancho} de ancho`);
     // El ajuste de Safari es por sitio: la carta y el panel son dos, y cada uno se pone por su lado.
@@ -278,7 +278,7 @@ const letraDeSafari = async () => {
       await esperar(1200);
     }
     await ver('agrandada-panel');
-    await telefono.tocarEn(200, 200);
+    await telefono.sesion.tocarEn(200, 200);
     const panel = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: en el panel la página mide ${panel} de ancho`);
     Object.assign((medidas['ios-safari-aa'] ??= {}), await soloUna('ios-safari-aa', 'menu-panel'));
