@@ -23,6 +23,7 @@ import { useSonidoSinMovimiento } from './sinMovimiento';
 import { UsarEsteTelefono } from './UsarEsteTelefono';
 import { useAhora } from './useAhora';
 import { usePiso } from './usePiso';
+import { QueMesaLlama } from './QueMesaLlama';
 
 const servicioPorOmision = crearServicioOp();
 
@@ -161,7 +162,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   );
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
-  useSonidoSinMovimiento(piso, alerta, ahora);
+  const sonaron = useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const yo = piso.mesas?.yo;
@@ -203,7 +204,8 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   const puedeAgotar = yo?.permisos.includes('marcar_agotado') ?? false;
   return (
     <Pantalla>
-      <header className={estilos.cabecera}>
+      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!esCapitan || pestana === 'mesas'} alIr={() => setPestana('mesas')} />
+      <header className={estilos.cabecera} data-bajo-franja="">
         <div className={estilos.cabeceraFila}>
           <div className={estilos.quien}>
             <Avatar nombre={persona?.nombre ?? yo?.restaurante.nombre ?? 'Carta'} tamano="chico" />
@@ -228,7 +230,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
           </Boton>
         </div>
         {piso.aviso && (
-          <p className={estilos.aviso} role="status">
+          <p className={estilos.aviso} role="status" data-empuja="">
             {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
           </p>
         )}

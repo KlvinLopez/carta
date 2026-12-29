@@ -706,6 +706,7 @@ async function main() {
 
     await mesero.getByRole('button', { name: 'Atender', exact: true }).click();
     await mirar('la comanda atendida', mesero, ['persona', ...loDeLaMesa]);
+    await esperar(700); // al atender, la comanda baja y lo que sube ignora los toques 600 ms (T-4.128)
     await mesero.getByRole('button', { name: /^Correcciones de / }).first().click();
     await mirar('las correcciones', mesero, ['alias']);
     await mesero.keyboard.press('Escape');

@@ -343,11 +343,15 @@ async function servir(persona, numero, n, esperada) {
     );
     const { bien, faltan, sobran } = compararComanda({ vista, esperada });
     const distinta = bien ? null : `mesa ${numero}, comanda ${n} (${persona.quien}): faltan [${faltan.join(' | ')}], sobran [${sobran.join(' | ')}] · captura ${vigia.capturar(p, `comanda-mesa-${numero}-${n}`)}`;
-    await boton(comanda, 'Atender').click();
     const servida = comanda.getByRole('status').filter({ hasText: `Comanda ${n}: Servida` });
-    // «Servida» ignora los toques durante 400 ms tras «Atender», como protección del mesero: se toca hasta que conste.
+    // Lo recién movido (la franja que se fue, «Atender» que pasó a «Servida») ignora el toque, como protección del
+    // mesero: se toca hasta que conste.
     const hecha = await esperarA(async () => {
-      if (await boton(comanda, 'Servida').isVisible()) await boton(comanda, 'Servida').click({ timeout: 2000 });
+      for (const nombre of ['Atender', 'Servida']) {
+        if (!(await boton(comanda, nombre).isVisible())) continue;
+        await boton(comanda, nombre).click({ timeout: 2000 });
+        break;
+      }
       return (await servida.count()) > 0;
     }, { plazo: TOPE_MS, paso: 600 });
     if (!hecha) throw new Error(`La comanda ${n} no quedó «Servida».`);

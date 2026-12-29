@@ -147,8 +147,12 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
     const escondido = (el) => {
       if (comensal && el.closest('[inert]')) return true;
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return true;
-      const caja = el.getBoundingClientRect();
-      return caja.width <= 1 || caja.height <= 1; // lo que sólo oye el lector de pantalla
+      // Lo que sólo oye el lector de pantalla: la caja de 1 px, y lo que va dentro de ella aunque mida más.
+      for (let de = el; de; de = de.parentElement) {
+        const caja = de.getBoundingClientRect();
+        if ((caja.width <= 1 || caja.height <= 1) && (de === el || getComputedStyle(de).overflowX !== 'visible')) return true;
+      }
+      return false;
     };
     const nombreDe = (el) => `«${(el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30)}»`;
     /** La parte de un rectángulo que las cajas que recortan o desplazan dejan ver. */
@@ -229,7 +233,9 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
     const aparte = (a, b) => (barraDe(a) === null) !== (barraDe(b) === null);
     for (const barra of barras) {
       const c = barra.getBoundingClientRect();
-      if (c.top < -1 || c.bottom > innerHeight + 1) noCaben.add(`una barra de ${redondo(c.height)} px («${barra.textContent.trim().slice(0, 30)}»)`);
+      // Una pegada no sale de su caja: si la caja apenas asoma por abajo, la barra asoma con ella y no es que no quepa.
+      const asoma = getComputedStyle(barra).position === 'sticky' && barra.parentElement.getBoundingClientRect().bottom > innerHeight + 1;
+      if (c.top < -1 || (c.bottom > innerHeight + 1 && !asoma)) noCaben.add(`una barra de ${redondo(c.height)} px («${barra.textContent.trim().slice(0, 30)}»)`);
     }
     const trozos = [];
     const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
