@@ -398,6 +398,28 @@ async def test_lo_que_ya_no_hay_se_dice_en_ese_orden(ceiba: Ceiba, carta: dict[s
     assert r.json()["error"]["detalles"]["item_ids"] == [ids[0], ids[2], ids[4]]
 
 
+async def test_lo_que_impide_quitar_a_alguien_se_dice_en_ese_orden(
+    ceiba: Ceiba, carta: dict[str, UUID]
+) -> None:
+    """Las comandas se bloquean por `id`; lo que se dice, como se agregó: por cancelar y ya hecho."""
+    ana, beto = await ceiba.comensales(2)
+    ids = await pide(ceiba, ana, carta, *PEDIDOS)
+    await pide(ceiba, beto, carta, "Agua")
+    for token in (ana, beto):
+        _bien(await confirmar(ceiba.cliente, token))
+
+    async def lo_impide(codigo: str) -> None:
+        r = await ceiba.en_miembro("quitar", ana)
+        assert r.status_code == 409, r.text
+        assert r.json()["error"]["codigo"] == codigo
+        assert r.json()["error"]["detalles"]["items"] == ids
+
+    await lo_impide("CARGOS_POR_CANCELAR")
+    (comanda,) = _bien(await ceiba.cliente.get(f"{OP}/comandas", headers=ceiba.marisol))["comandas"]
+    _bien(await ceiba.cliente.post(f"{OP}/comandas/{comanda['id']}/atender", headers=ceiba.marisol))
+    await lo_impide("CARGOS_VALIDADOS")
+
+
 async def test_la_copia_de_sus_datos_sale_en_ese_orden_y_dice_la_hora(
     ceiba: Ceiba, carta: dict[str, UUID]
 ) -> None:

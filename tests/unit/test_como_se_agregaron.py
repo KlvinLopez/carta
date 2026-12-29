@@ -24,20 +24,32 @@ from app.services.como_se_agregaron import como_se_agregaron, lugar_en_la_lista
 RAIZ = Path(__file__).resolve().parents[2]
 TABLAS = ("ItemOrden", "RepartoCargo")
 
-# (archivo, función) → por qué no usa `como_se_agregaron()`. Una por función: una segunda en la misma falla.
+POR_ITEM = "RepartoCargo.item_id, RepartoCargo.posicion, RepartoCargo.id"
+SUMA = "ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id"
+# Las que no usan `como_se_agregaron()`: cuál, en qué orden va y por qué. Cambiar el orden de una también
+# falla: el de un candado no es una preferencia.
 OTRO_ORDEN = {
-    ("services/correcciones.py", "_en_comandas"): "toma las comandas `FOR SHARE`; ordena al salir",
-    ("services/correcciones.py", "_mover_la_cuenta"): "toma el reparto `FOR UPDATE`",
-    ("services/orden.py", "refrescar_precios"): "escribe cada ítem; ordena al salir",
-    ("services/orden.py", "consumo_por_miembro"): "suma por ítem: nadie ve el orden",
-    ("services/metricas.py", "consulta_cargos"): "suma por ítem: nadie ve el orden",
-    ("services/ciclo.py", "_cuentas"): "el reparto de cada ítem, por posición; se busca por ítem",
-    ("services/derechos.py", "_ficha_comensal"): "como se agregó; lo que no tiene hora, por nombre",
+    # Candados
+    ("correcciones.py", "_en_comandas", "ItemOrden.id"): "comandas `FOR SHARE`; ordena al salir",
+    ("correcciones.py", "_mover_la_cuenta", "RepartoCargo.item_id"): "el reparto, `FOR UPDATE`",
+    ("orden.py", "refrescar_precios", "ItemOrden.id"): "escribe cada ítem; ordena al salir",
+    # Sumas y búsquedas por ítem: nadie ve el orden
+    ("orden.py", "consumo_por_miembro", SUMA): "suma",
+    ("metricas.py", "consulta_cargos", SUMA): "suma",
+    ("ciclo.py", "_cuentas", POR_ITEM): "el reparto de cada ítem, por posición",
+    # Dentro de cada pedido, como se agregó; lo que no tiene hora, por nombre, como salía.
+    (
+        "derechos.py",
+        "_ficha_comensal",
+        "OrdenPersonal.confirmada_en.nulls_last(), agregado_en, Platillo.nombre, "
+        "ItemOrden.notas.nulls_last(), item_id",
+    ): "la copia de sus datos",
 }
 
 
-def otros_ordenes(codigo: str) -> list[str]:
-    """Las funciones que ordenan platillos sin `como_se_agregaron()` ni `lugar_en_la_lista()`."""
+def otros_ordenes(codigo: str) -> list[tuple[str, str]]:
+    """Las que ordenan platillos sin `como_se_agregaron()` ni `lugar_en_la_lista()`: en qué función y con
+    qué orden."""
     arbol = ast.parse(codigo)
     dentro_de = {hijo: nodo for nodo in ast.walk(arbol) for hijo in ast.iter_child_nodes(nodo)}
 
@@ -50,32 +62,32 @@ def otros_ordenes(codigo: str) -> list[str]:
 
     halladas = []
     for nodo in ast.walk(arbol):
+        orden = ""
         if isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
             mal = "FROM item_orden" in nodo.value and "ORDER BY" in nodo.value
         elif not isinstance(nodo, ast.Call):
             continue
         elif isinstance(nodo.func, ast.Attribute) and nodo.func.attr == "order_by":
+            orden = ", ".join(ast.unparse(a) for a in nodo.args)
             # La consulta entera: `order_by` es el último eslabón, o casi, de `select(…).where(…)`.
             de_platillos = any(t in ast.unparse(nodo) for t in TABLAS)
-            mal = de_platillos and not any(
-                "como_se_agregaron()" in ast.unparse(a) for a in nodo.args
-            )
+            mal = de_platillos and "como_se_agregaron()" not in orden
         elif ast.unparse(nodo.func).endswith(("sorted", ".sort")):
             escrito = ast.unparse(nodo)
             mal = "item_id" in escrito and "lugar_en_la_lista" not in escrito
         else:
             continue
         if mal:
-            halladas.append(funcion(nodo))
+            halladas.append((funcion(nodo), orden))
     return halladas
 
 
 def test_toda_lista_de_platillos_va_como_se_agregaron_o_dice_por_que_no() -> None:
     app = RAIZ / "app"
     halladas = [
-        (str(archivo.relative_to(app)), funcion)
+        (str(archivo.relative_to(app)).removeprefix("services/"), *hallada)
         for archivo in app.rglob("*.py")
-        for funcion in otros_ordenes(archivo.read_text(encoding="utf-8"))
+        for hallada in otros_ordenes(archivo.read_text(encoding="utf-8"))
     ]
     assert sorted(halladas) == sorted(OTRO_ORDEN)
 
@@ -99,7 +111,13 @@ def test_toda_lista_de_platillos_va_como_se_agregaron_o_dice_por_que_no() -> Non
     ],
 )
 def test_que_mira_la_regla(linea: str, falla: bool) -> None:
-    assert otros_ordenes(f"def f():\n    {linea}\n") == (["f"] if falla else [])
+    halladas = otros_ordenes(f"def f():\n    {linea}\n")
+    assert [funcion for funcion, _ in halladas] == (["f"] if falla else [])
+
+
+def test_dice_en_que_orden_va_cada_una() -> None:
+    codigo = "def f():\n    select(ItemOrden).order_by(ItemOrden.id, M.id).with_for_update()\n"
+    assert otros_ordenes(codigo) == [("f", "ItemOrden.id, M.id")]
 
 
 def test_sin_hora_va_delante_y_se_desempata_por_id() -> None:
