@@ -30,10 +30,10 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import textos_legales, versiones_legales
+from app.core import paginas_legales, textos_legales, versiones_legales
 from app.core.config import settings
 from app.core.markdown_legal import Elemento, ErrorTexto, un_renglon
-from app.core.textos_legales import fecha_larga
+from app.core.textos_legales import Documento, fecha_larga
 from app.core.versiones_legales import TERMINOS, Version
 from app.db.models import Restaurante, Usuario
 from app.services import aceptaciones
@@ -48,14 +48,16 @@ Tipo = Literal[
     "cambio_un_proveedor",
     "uso_nuevo",
 ]
-# De dónde cuelga cada versión de un texto (`/privacidad/2`, T-4.113). El aviso corto del dueño no tiene página.
-PAGINAS = {
-    TERMINOS: "/terminos/restaurantes",
-    "aviso-de-privacidad": "/privacidad",
-    "aviso-del-personal": "/privacidad/personal",
+# De dónde cuelga cada versión de un texto (`/privacidad/2`). El aviso corto del dueño no tiene página.
+_PAGINAS = {
+    sitio.texto: sitio.versiones
+    for hoja in paginas_legales.HOJAS.values()
+    for sitio in hoja.sitios
+    if sitio.versiones
 }
 # El aviso que habla de los datos de quien tiene o administra un restaurante.
 AVISO_DEL_DUENO = "aviso-del-dueno"
+Cambian = Mapping[str, Sequence[Version]]  # de cada texto, `_que_cambian`
 
 
 @dataclass(frozen=True)
@@ -90,12 +92,13 @@ async def de(sesion: AsyncSession, usuario: Usuario, restaurante: Restaurante) -
         return AvisosLegales(False, ())
     suyos = await aceptaciones.de_sus_restaurantes(sesion, usuario.id, [restaurante.id], terminos)
     versiones = textos_legales.biblioteca(textos_legales.RAIZ_LEGAL).versiones
+    cambian = {t: _que_cambian(versiones, d, dia) for t, d in publicacion.documentos.items()}
     pendientes: list[_Pendiente] = []
     if (estado := suyos.get(restaurante.id)) is not None:  # `None` si no es su propietario
         pendientes += _de_aceptar(versiones, terminos, estado)
-        pendientes += _de_los_terminos(versiones, dia, usuario.id)
-        pendientes += _de_un_proveedor(versiones, dia, usuario.id, restaurante.creado_en)
-    pendientes += _de_un_uso_nuevo(versiones, dia, usuario)
+        pendientes += _de_los_terminos(cambian, dia, usuario.id)
+        pendientes += _de_un_proveedor(cambian, dia, usuario.id, restaurante.creado_en)
+    pendientes += _de_un_uso_nuevo(cambian, dia, usuario)
     datos = {"NOMBRE DEL RESTAURANTE": un_renglon(restaurante.nombre)}
     avisos = []
     for p in pendientes:
@@ -116,8 +119,15 @@ def _que_valen(versiones: Sequence[Version], texto: str) -> list[Version]:
     ]
 
 
+def _que_cambian(versiones: Sequence[Version], leido: Documento, dia: date) -> list[Version]:
+    """Las que son un cambio para quien hoy lee `leido`. Fuera de producción se lee desde ya la primera que va a
+    empezar: ésa no cambia nada, aunque se haya corregido para el mismo día."""
+    primera = leido.desde if leido.desde and leido.desde > dia else None
+    return [v for v in _que_valen(versiones, leido.texto) if v.desde != primera]
+
+
 def _pagina(texto: str, version: int) -> str | None:
-    return f"{PAGINAS[texto]}/{version}" if texto in PAGINAS else None
+    return f"{_PAGINAS[texto]}/{version}" if texto in _PAGINAS else None
 
 
 def _estaba_antes(creado_en: datetime, desde: date) -> bool:
@@ -163,23 +173,21 @@ def _de_aceptar(
     )
 
 
-def _de_los_terminos(
-    versiones: Sequence[Version], dia: date, usuario_id: UUID
-) -> Iterator[_Pendiente]:
-    for v in _que_valen(versiones, TERMINOS):
+def _de_los_terminos(cambian: Cambian, dia: date, usuario_id: UUID) -> Iterator[_Pendiente]:
+    for v in cambian[TERMINOS]:
         if v.desde > dia:
             yield _cambio("antes_de_que_cambien", v, usuario_id, _pagina(v.texto, v.version))
 
 
 def _de_un_proveedor(
-    versiones: Sequence[Version], dia: date, usuario_id: UUID, creado_en: datetime
+    cambian: Cambian, dia: date, usuario_id: UUID, creado_en: datetime
 ) -> Iterator[_Pendiente]:
     """Los términos no entran aquí: un cambio suyo se dice siempre como cambio de los términos."""
     dichos: set[tuple[date, str | None]] = set()
     for texto in versiones_legales.TEXTOS:
         if texto == TERMINOS:
             continue
-        for v in _que_valen(versiones, texto):
+        for v in cambian[texto]:
             # El mismo cambio puede tocar dos textos (el aviso completo y el del personal): se dice una vez.
             if v.motivo != "proveedor" or (v.desde, v.que_cambia) in dichos:
                 continue
@@ -193,13 +201,11 @@ def _de_un_proveedor(
             yield _cambio(tipo, v, usuario_id, _pagina(v.texto, v.version))
 
 
-def _de_un_uso_nuevo(
-    versiones: Sequence[Version], dia: date, usuario: Usuario
-) -> Iterator[_Pendiente]:
+def _de_un_uso_nuevo(cambian: Cambian, dia: date, usuario: Usuario) -> Iterator[_Pendiente]:
     """Sólo los del aviso del dueño: un uso nuevo de los datos de quien come no es de «tus datos». Su plazo no es
     de 30 días (sólo lo tienen los términos y los proveedores), así que sigue ahí después de empezar."""
-    completos = _que_valen(versiones, "aviso-de-privacidad")
-    for v in _que_valen(versiones, AVISO_DEL_DUENO):
+    completos = cambian["aviso-de-privacidad"]
+    for v in cambian[AVISO_DEL_DUENO]:
         if v.motivo != "uso_nuevo" or not _estaba_antes(usuario.creado_en, v.desde):
             continue
         # La frase manda al aviso completo. Antes de ese día, el que ya lo dice es el que viene.

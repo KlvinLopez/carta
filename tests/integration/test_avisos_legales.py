@@ -14,7 +14,8 @@ from httpx import AsyncClient, Response
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import textos_legales
+from app.core import paginas_legales, textos_legales
+from app.core.config import settings
 from app.core.markdown_legal import ErrorTexto, un_renglon
 from app.db.models import OperadorRestaurante, Restaurante, RolOperador, Usuario
 from app.services import aceptaciones, avisos_legales
@@ -206,6 +207,66 @@ async def test_en_revision_lo_dice(escena: Escena, textos: TextosDePrueba) -> No
     cuerpo = (await escena.pedir(escena.lupe)).json()
     assert cuerpo["en_revision"] is True
     assert [(a["tipo"], a["acepta"]) for a in cuerpo["avisos"]] == [("falta_aceptar", 1)]
+
+
+async def test_fuera_de_produccion_la_primera_que_va_a_empezar_no_es_un_cambio(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    """Con todo congelado para más adelante, staging ya enseña ésas (T-4.113): se aceptan y nada «va a cambiar»."""
+    textos.publicar()
+    textos.hoy = PRIMER_DIA - 40 * UN_DIA
+    falta = [(a["tipo"], a["acepta"]) for a in await escena.avisos(escena.lupe)]
+    assert falta == [("falta_aceptar", 1)]
+
+    # Corregidas para el mismo día, con cualquier motivo: siguen siendo las primeras.
+    textos.cambia("terminos", desde=PRIMER_DIA)
+    textos.cambia(PERSONAL, desde=PRIMER_DIA, motivo="proveedor", urgente="No esperaba")
+    textos.cambia(PRIVACIDAD, desde=PRIMER_DIA, motivo="proveedor")
+    textos.cambia(DUENO, desde=PRIMER_DIA, motivo="uso_nuevo")
+    falta = [(a["tipo"], a["acepta"]) for a in await escena.avisos(escena.lupe)]
+    assert falta == [("falta_aceptar", 2)]
+    await escena.aceptar(escena.lupe, 2)
+    assert await escena.avisos(escena.lupe) == []
+
+    # La que viene después de ésas sí es un cambio.
+    textos.cambia("terminos", desde=SEGUNDA, que_cambia="Aclaramos la sección 9.")
+    assert await escena.tipos(escena.lupe) == ["antes_de_que_cambien"]
+
+
+@pytest.mark.ac("AC-49.24")
+@pytest.mark.ac("AC-49.26")
+@pytest.mark.ac("AC-49.27")
+async def test_todo_lo_que_enlaza_la_franja_abre_una_pagina(
+    escena: Escena, textos: TextosDePrueba
+) -> None:
+    textos.publicar()
+    await escena.aceptar(escena.lupe)
+    textos.version(2, desde=SEGUNDA, pide_aceptar=True)
+    textos.cambia("terminos", desde=TERCERA)
+    textos.cambia(PERSONAL, desde=TERCERA, motivo="proveedor", que_cambia="Uno.")
+    textos.cambia(PRIVACIDAD, desde=TERCERA, motivo="proveedor", que_cambia="Otro.")
+    textos.cambia(DUENO, desde=TERCERA, motivo="uso_nuevo")
+    textos.hoy = SEGUNDA
+    avisos = await escena.avisos(escena.lupe)
+    assert {a["tipo"] for a in avisos} == {
+        "nuevos_piden_aceptarse",
+        "antes_de_que_cambien",
+        "cambia_un_proveedor",
+        "uso_nuevo",
+    }
+    rutas = {r for a in avisos for r in (a["pagina"], a["pagina_aceptada"], *enlaces(a)) if r}
+    assert rutas >= {
+        "/terminos/restaurantes/1",
+        "/terminos/restaurantes/2",
+        "/terminos/restaurantes/3",
+        "/privacidad/personal/2",
+        "/privacidad/2",
+    }
+    for ruta in rutas:
+        sola, _, parte = ruta.partition("#")
+        hoja = paginas_legales.pagina(sola, settings)
+        assert hoja is not None, ruta
+        assert not parte or f'id="{parte}"' in hoja.cuerpo.decode(), ruta
 
 
 # ---------------------------------------------------------------------------

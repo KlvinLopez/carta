@@ -136,6 +136,18 @@ export async function altaConTextos({ contexto, pagina, panel, sql, publicar, co
     await p.goto(`${panel}/admin/ajustes`);
     await franja(p).waitFor();
   }
+  // Los del alta, los de la franja y los del pie: cada uno abre una página, y su parte si la nombra.
+  const aqui = await pagina.locator('a[target="_blank"][href^="/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  const sinPagina = [];
+  const hoja = await contexto.newPage();
+  for (const ruta of new Set([...enlaces, ...aqui])) {
+    const estado = (await hoja.goto(`${panel}${ruta}`))?.status();
+    const parte = ruta.split('#')[1];
+    if (estado !== 200 || !(await hoja.locator('h1').count()) || (parte && !(await hoja.locator(`[id="${parte}"]`).count()))) sinPagina.push(`${ruta} (${estado})`);
+  }
+  await hoja.close();
+  // @ac AC-49.4
+  comprobar('todo enlace del panel a un texto legal abre su página', ['/privacidad', '/terminos#restaurantes', '/acerca', '/derechos-de-autor'].every((r) => aqui.includes(r)) && sinPagina.length === 0, sinPagina.join(' ') || aqui.join(' '));
   await esperar(QUIETO_MS);
   await franja(pagina).getByRole('button', { name: 'Acepto' }).dblclick();
   await pagina.getByText('los términos ya constan como aceptados').waitFor();
