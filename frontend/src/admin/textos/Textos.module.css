@@ -1,0 +1,136 @@
+/* Los textos legales en el panel (T-4.117). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px. */
+.aviso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-4) min(var(--esp-5), 5vw);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--carbon);
+}
+
+.enRevision {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--aviso);
+}
+
+.junto {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--carbon-suave);
+}
+
+/* Al crear: el alta compensa sola lo que entra encima del botón. */
+.alCrear {
+  overflow-anchor: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+/* Un párrafo con un solo enlace ya le da 44 px (`TextoLegal`). Con dos (los términos y el aviso) crece el primero hacia
+   arriba y el último hacia abajo: así ninguno tapa al otro. */
+.junto a:first-of-type:not(:only-of-type)::after,
+.franja p a:first-of-type:not(:only-of-type)::after {
+  content: '';
+  position: absolute;
+  inset: -1.625rem 0 0;
+}
+
+.junto a:last-of-type:not(:only-of-type)::after,
+.franja p a:last-of-type:not(:only-of-type)::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1.625rem;
+}
+
+/* Y el botón queda por encima de esa área: su orilla es suya. */
+.alCrear > div,
+.franja section > button {
+  position: relative;
+  z-index: 1;
+}
+
+.enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--esp-5);
+  width: 100%;
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  color: var(--vino);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* La franja. */
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--esp-5);
+}
+
+.franja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+/* En Pedidos: qué hay que leer, y nada más. */
+.renglon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--esp-3);
+  padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+.renglon p {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Fuera del flujo para que no sume un hueco, pero en la página: lo que diga se anuncia. */
+.vacia {
+  position: absolute;
+}
+
+.franja section:focus,
+.dicho:focus {
+  outline: none;
+}
+
+.dicho {
+  margin: 0;
+}
+
+.dicho:empty {
+  position: absolute;
+}
+
+.exito {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--exito-tenue);
+  color: var(--exito);
+}

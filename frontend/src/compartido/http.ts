@@ -55,6 +55,10 @@ export interface OpcionesSolicitud {
   etag?: string | null;
   /** La versión que anunció la línea (`X-Carta-Version`; sólo `leerConVersion`). */
   esperada?: string | null;
+  /** Cabeceras propias de una ruta (`X-Carta-Acepto`, T-4.117). */
+  cabeceras?: Record<string, string>;
+  /** `reload` pasa por encima de la copia del navegador. */
+  cache?: RequestCache;
 }
 
 /**
@@ -117,6 +121,13 @@ function segundosDeEspera(respuesta: Response): number | null {
   return Number.isNaN(fecha) ? null : Math.max(0, Math.ceil((fecha - Date.now()) / 1000));
 }
 
+/** El código de una respuesta sin la envoltura del contrato: no la escribió Carta. */
+const SIN_ENVOLTURA = 'ERROR_INTERNO';
+
+/** Carta contestó que eso no está. El 404 de un proxy no lo dice: ahí no se sabe nada. */
+export const noEstaEnCarta = (error: unknown): boolean =>
+  error instanceof ErrorApi && error.estado === 404 && error.codigo !== SIN_ENVOLTURA;
+
 async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   let cuerpo: unknown = null;
   try {
@@ -138,7 +149,7 @@ async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   }
   return new ErrorApi(
     respuesta.status,
-    'ERROR_INTERNO',
+    SIN_ENVOLTURA,
     MENSAJE_POR_ESTADO[respuesta.status] ?? MENSAJE_GENERICO,
     {},
     respuesta.headers.get('X-Request-ID'),
@@ -177,7 +188,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
   async function enviar(
     metodo: string,
     ruta: string,
-    { cuerpo, consulta, signal, etag, esperada }: OpcionesSolicitud,
+    { cuerpo, consulta, signal, etag, esperada, cabeceras: propias, cache }: OpcionesSolicitud,
     token: string | null,
     archivo = false,
   ): Promise<Response> {
@@ -188,7 +199,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     for (const [clave, valor] of Object.entries(consulta ?? {})) {
       if (valor !== undefined) url.searchParams.set(clave, String(valor));
     }
-    const cabeceras: Record<string, string> = { Accept: archivo ? '*/*' : 'application/json' };
+    const cabeceras: Record<string, string> = { ...propias, Accept: archivo ? '*/*' : 'application/json' };
     if (token) cabeceras.Authorization = `Bearer ${token}`;
     if (etag) cabeceras['If-None-Match'] = etag;
     if (esperada) cabeceras[CABECERA_VERSION] = esperada;
@@ -200,6 +211,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
         headers: cabeceras,
         body: cuerpo === undefined ? undefined : esFormulario ? cuerpo : JSON.stringify(cuerpo),
         signal,
+        ...(cache && { cache }),
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;

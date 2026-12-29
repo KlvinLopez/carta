@@ -124,7 +124,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 
 **Parte 3 · El mesero**
 
-- **AC-47.19** — CUANDO alguien del personal toque un platillo en su app, EL sistema DEBERÁ enseñarle los alérgenos marcados, o que el restaurante no dijo cuáles lleva, junto con qué lleva y que pregunte en la cocina antes de contestar por una alergia.
+- **AC-47.19** — CUANDO alguien del personal toque un platillo en su app, EL sistema DEBERÁ enseñarle los alérgenos marcados, o que el restaurante no dijo cuáles lleva, junto con qué lleva y que pregunte en la cocina antes de contestar por una alergia. *Enmienda del 29 de diciembre de 2026 (decisión B63 de Calvin):* con alguno marcado, DEBERÁ decirle también, en el mismo renglón, que de los demás el restaurante no dijo nada.
 
 ## Escenarios (uno por criterio)
 
@@ -185,7 +185,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 
 - **AC-47.25** · Dado que las propuestas llegan cortadas a la mitad · Cuando termina la lectura · Entonces la revisión trae los 20 platillos, dentro del plazo de siempre (3 minutos, AC-25.2), sin propuestas y sin aviso.
 - **AC-47.26** · Dado un borrador que se leyó antes de este cambio · Cuando Doña Lupe lo abre después · Entonces ve sus platillos, con «¿Qué lleva?» vacío y sin fichas.
-- **AC-47.19** · Dado que Marisol, mesera, abre «Agotado» en su app y busca «mole» · Cuando toca el nombre del platillo (hoy la fila sólo tiene su interruptor, que sigue igual) · Entonces, ahí mismo, ve «Contiene», qué lleva y «Si es por una alergia, pregunta en la cocina antes de contestar.» Si nadie marcó alérgenos, en lugar de «Contiene» lee «El restaurante no dijo qué alérgenos lleva.»
+- **AC-47.19** · Dado que Marisol, mesera, abre «Agotado» en su app y busca «mole» · Cuando toca el nombre del platillo (hoy la fila sólo tiene su interruptor, que sigue igual) · Entonces, ahí mismo, ve «Contiene: … De los demás alérgenos el restaurante no dijo nada.», qué lleva y «Si es por una alergia, pregunta en la cocina antes de contestar.» Si nadie marcó alérgenos, en lugar de «Contiene» lee «El restaurante no dijo qué alérgenos lleva.»
 
 ---
 

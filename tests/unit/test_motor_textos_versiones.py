@@ -263,7 +263,7 @@ def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
 
 
 def _nueva(carpeta: Path, texto: str, dias: int, motivo: str = "cambio", **mas: object) -> Version:
-    poner_numero(carpeta, texto, 2)
+    poner_numero(carpeta, texto, len(versiones_legales.de(indice(carpeta), texto)) + 1)
     return congelar(
         carpeta,
         texto=texto,
@@ -305,6 +305,53 @@ def test_un_proveedor_urgente_vale_el_mismo_dia_y_los_terminos_nunca(carpeta: Pa
         _nueva(carpeta, "terminos", 0, "proveedor", urgente="Porque sí")
     with pytest.raises(ErrorTexto, match="urgente"):
         _nueva(carpeta, "acerca", 0, "cambio", urgente="Porque sí")
+
+
+@pytest.mark.ac("AC-49.26")
+@pytest.mark.ac("AC-49.27")
+@pytest.mark.parametrize(
+    ("texto", "motivo", "otro"),
+    [
+        ("aviso-del-personal", "proveedor", "cambio"),
+        ("aviso-del-personal", "proveedor", "uso_nuevo"),
+        ("aviso-del-dueno", "uso_nuevo", "cambio"),
+    ],
+)
+def test_corregir_una_anunciada_para_el_mismo_dia_no_borra_su_anuncio(
+    carpeta: Path, texto: str, motivo: str, otro: str
+) -> None:
+    congelar_todo(carpeta, HOY)
+    _nueva(carpeta, texto, 40, motivo)
+    antes = _foto(carpeta)
+    salidas = f"«{motivo}», y su plazo, o que empiece al día siguiente"
+    with pytest.raises(ErrorTexto, match=f"{texto} 3: sustituye a la 2 .*{salidas}"):
+        _nueva(carpeta, texto, 40, otro)
+    poner_numero(carpeta, texto, 2)
+    assert _foto(carpeta) == antes  # nada escrito
+
+    # Las dos salidas, y la primera vale también para corregir la corrección.
+    assert _nueva(carpeta, texto, 40, motivo).version == 3
+    with pytest.raises(ErrorTexto, match=f"{texto} 4: sustituye a la 3 "):
+        _nueva(carpeta, texto, 40, otro)
+    assert _nueva(carpeta, texto, 40, motivo).version == 4
+    assert _nueva(carpeta, texto, 41, otro).version == 5
+    # Lo que no se anuncia por su motivo se corrige como siempre, y con otro motivo si resulta que era eso.
+    _nueva(carpeta, texto, 80, "cambio")
+    assert _nueva(carpeta, texto, 80, motivo).version == 7
+
+
+@pytest.mark.ac("AC-49.27")
+def test_un_indice_que_ya_trae_esa_correccion_se_nota(carpeta: Path) -> None:
+    """Lo mira la CI, aunque nadie haya usado el comando."""
+    congelar_todo(carpeta, HOY)
+    for _ in range(2):
+        _nueva(carpeta, "aviso-del-personal", 40, "proveedor")
+    versiones = [
+        replace(v, motivo="cambio") if (v.texto, v.version) == ("aviso-del-personal", 3) else v
+        for v in indice(carpeta)
+    ]
+    [problema] = versiones_legales.problemas(versiones, carpeta)
+    assert problema.startswith("aviso-del-personal 3: sustituye a la 2 el mismo día")
 
 
 @pytest.mark.ac("AC-49.23")

@@ -186,7 +186,7 @@ Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local
 | Errores 5xx en Sentry tras un despliegue | *Rollback* a la imagen anterior | Arreglar en rama, pasar CI, redesplegar |
 | Resumen de comandas sin atender (G1) en varios restaurantes | A cada uno ya le llegó su aviso: no se les llama. Revisar Sentry y `/health`: puede ser un fallo de Carta | Revisar logs de `/op/mesas` y las líneas `G1:` (llevan el `restaurante_id`) |
 | Disco de la base lleno | `deploy/README.md` §8.2, paso 4 (**Live Resize**) | Alerta más temprana |
-| Sospecha de fuga de datos o abuso | Revocar: rotar `SECRET_KEY` (invalida cookies), desactivar al personal afectado, bloquear IP en Cloudflare | Procedimiento de `08_Security_Compliance.md` §8; notificar en ≤ 72 h si hubo datos personales |
+| Sospecha de fuga de datos o abuso | Revocar: rotar `SECRET_KEY` (invalida cookies), desactivar al personal afectado, bloquear IP en Cloudflare | Procedimiento de `08_Security_Compliance.md` §8; si hubo datos personales, avisar en ≤ 72 h con el correo de §12 |
 | Alguien reclama una foto o un texto como suyo | `deploy/README.md`, «Quitar una foto o un texto que alguien reclama como suyo»: se quita del menú, de R2 y de la copia de Cloudflare | Avisar al restaurante; entre 10 y 15 días hábiles para regresarla si contesta |
 | La API de Claude falla | Las importaciones quedan `pendiente` y se reintentan; el resto del sistema no depende de ella | — |
 | Cloudflare caído | La aplicación sigue viva en Railway pero no se alcanza; esperar (histórico: minutos) | — |
@@ -419,8 +419,8 @@ Para tres casos. Los correos los mandas tú, desde hola@carta.cooking (registro 
 | Qué pasó | Cuándo se manda | Qué dice |
 |---|---|---|
 | **Cambian los términos** (§14) | 30 días antes o más, el mismo día en que llega a producción la versión que los anuncia | El correo ya escrito de [`frases-de-las-pantallas.md`](../legal/frases-de-las-pantallas.md), «Correo para cada dueño» |
-| **Cambia un servicio que guarda datos del personal** (Anexo 1) | Igual. Si fue urgente, el día en que cambia | Lo mismo que la franja del panel, en ese archivo |
-| **Una falla afectó los datos de alguien** (§9) | En cuanto se confirme, **72 horas como máximo** | Qué pasó, de quién son los datos, qué hicimos y qué tiene que hacer el restaurante. El texto se prepara con la maestra |
+| **Cambia un servicio que guarda datos del personal** (Anexo 1) | Igual. Si fue urgente, el día en que cambia | El correo ya escrito de [`correos-a-los-duenos.md`](../legal/correos-a-los-duenos.md), 1 |
+| **Una falla afectó los datos de alguien** (§9) | En cuanto se confirme, **72 horas como máximo** | El correo ya escrito de [`correos-a-los-duenos.md`](../legal/correos-a-los-duenos.md), 2, con un texto para el personal y otro para quienes comieron. Lo que va entre llaves se llena con la maestra |
 
 **El día en que mandas los correos es el `--anunciada-el` de esa versión** ([cómo se congela](../legal/LEEME.md)): desde ahí se cuentan los 30 días. Al congelarla deja unos días de más entre esa fecha y `--desde`, por si producción se atrasa. ¿Ya no quedan 30 días completos? No los mandes todavía: avisa a la maestra, que mueve la fecha del cambio.
 

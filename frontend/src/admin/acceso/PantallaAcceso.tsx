@@ -7,6 +7,8 @@ import { Cargando } from '../../compartido/pantalla/Cargando';
 import { guardarCorreoPendiente, leerCorreoPendiente, yaEntroAqui } from '../almacen';
 import { GOOGLE_TARDA, mensajeDeAcceso } from './proveedor';
 import { useSesion } from './Sesion';
+import { AvisoDelDueno } from '../textos/AvisoDelDueno';
+import { useTextosPublicados } from '../textos/textosDelPanel';
 import { SIN_QUITAR_AL_SALIR } from '../../avisos/textos';
 import estilos from './PantallaAcceso.module.css';
 
@@ -48,6 +50,7 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
   const [enlaceCaducado, setEnlaceCaducado] = useState(false);
   // Se mira una vez: entrar lo marca y esta pantalla se va.
   const [estrena] = useState(() => !yaEntroAqui());
+  const textos = useTextosPublicados();
   const revisado = useRef(false);
   // El enlace del correo (con su `oobCode`, de un solo uso) se guarda aquí y se quita de la barra.
   const urlEnlace = useRef<string | null>(null);
@@ -264,6 +267,9 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
           )}
         </>
       )}
+
+      {/* Lo último de la pantalla: llegue cuando llegue, los botones no se mueven (AC-49.16). */}
+      {textos && <AvisoDelDueno textos={textos} />}
     </Pantalla>
   );
 }

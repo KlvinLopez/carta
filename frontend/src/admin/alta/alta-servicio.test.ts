@@ -68,6 +68,19 @@ describe('servicio de alta contra el contrato', () => {
     expect(validador('RestauranteCrear')(cuerpo)).toMatchObject({ valido: true });
   });
 
+  // @ac AC-49.17 AC-49.18
+  it('la versión de los términos viaja en la cabecera del mismo POST, y sin aceptar no va ninguna (T-4.117)', async () => {
+    const { pedir, servicio } = montar([json({ id: RID }, 201), json({ id: RID }, 201)]);
+    await servicio.crearRestaurante({ nombre: 'La Cocina' }, undefined, 4);
+    await servicio.crearRestaurante({ nombre: 'La Cocina' });
+    const cabeceras = pedir.mock.calls.map(([, init]) => new Headers(init!.headers));
+    expect(cabeceras.map((c) => c.get('X-Carta-Acepto'))).toEqual(['terminos/4', null]);
+    // Ni las de siempre se pierden por mandar otra.
+    expect(cabeceras[0]!.get('Authorization')).toBe(cabeceras[1]!.get('Authorization'));
+    expect(cabeceras[0]!.get('Content-Type')).toBe('application/json');
+    expect(pedir.mock.calls[0]![1]!.body).toBe(pedir.mock.calls[1]![1]!.body);
+  });
+
   // @ac AC-48.11
   it('el domicilio y el teléfono van en el mismo POST que crea el restaurante, y sin escribir no viajan (T-4.110)', async () => {
     const creado = json({ id: RID, nombre: 'La Cocina' }, 201);

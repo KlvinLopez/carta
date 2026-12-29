@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 
 import { Boton, Chip } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
+import { AvisoDelEquipo } from '../personal/AvisoDelEquipo';
+import type { ServicioAvisoEquipo } from '../personal/servicioAviso';
 import c from './Alta.module.css';
 import { Campo } from './Campo';
 import type { MiembroEquipo } from './progreso';
@@ -34,12 +36,15 @@ export function soloDigitosAscii(texto: string): string {
  */
 export default function PasoPersonal({
   servicio,
+  avisoEquipo,
   restaurante,
   equipo,
   alAgregar,
   alContinuar,
 }: {
   servicio: ServicioAlta;
+  /** Sin él no hay «El aviso que leerá tu equipo» (AC-49.15). */
+  avisoEquipo?: ServicioAvisoEquipo;
   restaurante: Restaurante;
   equipo: MiembroEquipo[];
   alAgregar: (miembro: MiembroEquipo) => void;
@@ -158,6 +163,8 @@ export default function PasoPersonal({
           {equipo.length > 0 ? 'Continuar' : 'Omitir por ahora'}
         </Boton>
       </div>
+      {/* Al final, como en Personal: llega después que la pantalla y así no mueve lo que se iba a tocar. */}
+      {avisoEquipo && <AvisoDelEquipo servicio={avisoEquipo} restauranteId={restaurante.id} />}
     </section>
   );
 }

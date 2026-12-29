@@ -42,7 +42,7 @@ function comprobarLoQueSeLee(boton: HTMLElement) {
   expect(aviso).toHaveTextContent('Aviso de prueba');
   expect(aviso).toHaveTextContent('Último párrafo de prueba.');
   expect(aviso).not.toHaveTextContent('Nombre del archivo');
-  expect(within(aviso).getByRole('switch', { name: 'Contar cómo uso el menú' })).toBeChecked();
+  expect(within(aviso).getByRole('switch', { name: 'Contar cómo uso el menú y si entro con el wifi' })).toBeChecked();
   const condiciones = within(texto!).getByRole('link', { name: 'condiciones' });
   expect(condiciones).toHaveAttribute('href', '/terminos#comensal');
   expect(condiciones).toHaveAttribute('target', '_blank');
@@ -232,7 +232,7 @@ describe('apagar el conteo ahí mismo, y leer sin perder nada (AC-49.8)', () => 
     await m.u.click(await botonUnirme());
     const campo = screen.getByLabelText('Las seis cifras de la entrada');
     await m.u.type(campo, '482');
-    const interruptor = screen.getByRole('switch', { name: 'Contar cómo uso el menú' });
+    const interruptor = screen.getByRole('switch', { name: 'Contar cómo uso el menú y si entro con el wifi' });
     await m.u.click(interruptor);
     await m.u.click(within(renglones()!).getByRole('link', { name: 'condiciones' }));
     expect(campo).toHaveValue('482');

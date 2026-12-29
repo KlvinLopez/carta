@@ -1,7 +1,8 @@
 /**
  * Lo poco que el panel recuerda en el navegador. El ID token propio NUNCA va aquí (vive en
  * memoria, ver `acceso/Sesion.tsx`); Firebase guarda su sesión en IndexedDB por su cuenta.
- * Todo se borra al cerrar sesión: el siguiente usuario del dispositivo no hereda nada.
+ * Todo se borra al cerrar sesión: el siguiente usuario del dispositivo no hereda nada. Sólo se quedan `CLAVE_ENTRO` y
+ * `CLAVE_LEIDOS`, que no dicen quién entró ni qué leyó.
  */
 
 export const CLAVE_CORREO = 'carta.acceso.correo';
@@ -99,8 +100,73 @@ export function olvidarAltaAMedias(): void {
   }
 }
 
+/**
+ * Los cambios de los textos legales que ya se dieron por leídos aquí (T-4.117): las claves que manda el servidor, que no
+ * dicen quién ni qué. Cada una es de una persona, así que no se borran al salir: otra cuenta no las hereda, y a quien
+ * vuelve no se le repite lo que ya leyó.
+ */
+export const CLAVE_LEIDOS = 'carta.panel.leidos';
+const MAX_LEIDOS = 50;
+/** Lo que no se pudo guardar: vale mientras dure la página. */
+let leidosAqui: string[] = [];
+
+export function leerLeidos(): string[] {
+  try {
+    const guardado: unknown = JSON.parse(window.localStorage.getItem(CLAVE_LEIDOS) ?? '[]');
+    if (Array.isArray(guardado)) return [...new Set([...guardado.filter((c): c is string => typeof c === 'string'), ...leidosAqui])];
+  } catch {
+    // bloqueado o corrupto: queda lo de esta página
+  }
+  return leidosAqui;
+}
+
+export function anotarLeido(clave: string): void {
+  try {
+    window.localStorage.setItem(CLAVE_LEIDOS, JSON.stringify([...new Set([...leerLeidos(), clave])].slice(-MAX_LEIDOS)));
+  } catch {
+    leidosAqui = [...leidosAqui, clave]; // vuelve a salir en la próxima visita
+  }
+}
+
+/**
+ * La versión de los términos que esta pestaña ya le puso delante a quien entró (T-4.117): si se le pide otra, se le dice
+ * que cambiaron (AC-49.20). Sólo el número, y se olvida al salir o al entrar otra cuenta.
+ */
+export const CLAVE_TERMINOS_VISTOS = 'carta.panel.terminos';
+/** La que no se pudo guardar: vale mientras dure la página. */
+let terminosVistosAqui: number | null = null;
+
+export function leerTerminosVistos(): number | null {
+  if (terminosVistosAqui !== null) return terminosVistosAqui;
+  try {
+    const version = Number(window.sessionStorage.getItem(CLAVE_TERMINOS_VISTOS));
+    return Number.isInteger(version) && version >= 1 ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+export function anotarTerminosVistos(version: number): void {
+  try {
+    window.sessionStorage.setItem(CLAVE_TERMINOS_VISTOS, String(version));
+    terminosVistosAqui = null;
+  } catch {
+    terminosVistosAqui = version;
+  }
+}
+
+export function olvidarTerminosVistos(): void {
+  terminosVistosAqui = null;
+  try {
+    window.sessionStorage.removeItem(CLAVE_TERMINOS_VISTOS);
+  } catch {
+    // sin almacenamiento sólo estaba en la página
+  }
+}
+
 /** Cierre de sesión: no sobrevive nada de la cuenta anterior. */
 export function borrarAlmacenDelPanel(): void {
+  olvidarTerminosVistos();
   try {
     window.sessionStorage.removeItem(CLAVE_CORREO);
     window.sessionStorage.removeItem(CLAVE_ALTA);

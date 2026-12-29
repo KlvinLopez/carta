@@ -51,6 +51,24 @@ def test_el_correo_que_cita_existe_y_dice_30_dias() -> None:
     assert "se_conserva_la_aceptacion" in FRASES
 
 
+def test_el_correo_de_una_falla_dice_lo_que_la_ley_pide() -> None:
+    """Reglamento de la ley de datos, art. 65: cinco cosas, como mínimo. Y la guía manda a los dos correos."""
+    correos = (RAIZ / "docs" / "legal" / "correos-a-los-duenos.md").read_text("utf-8")
+    assert GUIA.count("(../legal/correos-a-los-duenos.md)") == 2
+    servicio, falla = correos.split("\n## 1. ", 1)[1].split("\n## 2. ", 1)
+    assert "30 días antes o más" in servicio and "\nAsunto: " in servicio
+    correo = falla.split("\nAsunto: ", 1)[1].split("\n### ", 1)[0]
+    partes = [p.rstrip(".:") for p in re.findall(r"^\*\*(.+?)\*\*", correo, re.M)]
+    assert partes == [
+        "Qué pasó",
+        "Qué datos y de quién",
+        "Qué hicimos",
+        "Qué puedes hacer tú",
+        "Dónde preguntar",
+    ]
+    assert "a más tardar en 72 horas" in falla
+
+
 def test_nadie_ve_el_correo_de_otro_y_se_les_escribe_tambien_a_los_cerrados() -> None:
     assert "**Escribe uno por uno, o a todos en copia oculta (CCO).**" in GUIA
     assert "**con los restaurantes cerrados también**" in GUIA

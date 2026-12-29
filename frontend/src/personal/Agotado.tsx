@@ -215,7 +215,8 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
 
 /**
  * Lo que el personal contesta sobre un platillo (AC-47.19), con los nombres y el orden que lee el comensal. Sin el dato (un
- * servidor de antes) no se dice nada de alérgenos: «el restaurante no dijo» sería afirmar algo que no se sabe.
+ * servidor de antes) no se dice nada de alérgenos: «el restaurante no dijo» sería afirmar algo que no se sabe. Con alguno
+ * marcado, la lista va en el mismo renglón que lo que falta saber: sola parecería completa (B63).
  */
 function Ficha({ platillo: { alergenos, que_lleva } }: { platillo: PlatilloOp }) {
   const queLleva = enUnaFrase(que_lleva);
@@ -224,7 +225,7 @@ function Ficha({ platillo: { alergenos, que_lleva } }: { platillo: PlatilloOp })
       {alergenos && alergenos.length === 0 && <p>El restaurante no dijo qué alérgenos lleva.</p>}
       {alergenos && alergenos.length > 0 && (
         <p>
-          <strong>Contiene:</strong> {alergenos.map(nombreDeClave).join(', ')}
+          <strong>Contiene:</strong> {alergenos.map(nombreDeClave).join(', ')}. De los demás alérgenos el restaurante no dijo nada.
         </p>
       )}
       {queLleva && (

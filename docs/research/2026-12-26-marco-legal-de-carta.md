@@ -43,6 +43,7 @@ Ley = Ley Federal de Protección de Datos Personales en Posesión de los Particu
 | Contestar siempre | También si no hay datos de esa persona, por el mismo medio y con el motivo | Ley, art. 33; Rgto., art. 98 |
 | Costo | Gratis | Ley, art. 34; Rgto., art. 93 |
 | Queja | 15 días desde la respuesta, o desde que vence el plazo sin respuesta | Ley, art. 40 |
+| Falla de seguridad | Si afecta de forma significativa los derechos de alguien, el responsable le informa «de forma inmediata», en cuanto la confirme. Como mínimo: qué pasó, qué datos toca, qué puede hacer la persona, qué se hizo y dónde preguntar (leído el 29 de diciembre de 2026) | Ley, art. 19; Rgto., arts. 63 a 66 |
 | Persona encargada de datos | Hay que nombrar a alguien. Puede ser el propio responsable **[lectura]** | Ley, art. 29 |
 | Fallas de seguridad | Se informa de inmediato si afecta de forma significativa: qué pasó, qué datos, qué hacer, qué se hizo y dónde preguntar | Ley, art. 19; Rgto., art. 65 |
 | Inventario y medidas | Inventario de datos, riesgos, medidas y registro de los medios donde se guardan | Rgto., art. 61 |

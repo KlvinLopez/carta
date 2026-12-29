@@ -30,11 +30,12 @@ import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, 
 import { construir, sustituir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
+import { nadaSeMueve } from './textos-del-panel.mjs';
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 95;
+const PASOS = 103;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -354,11 +355,15 @@ async function main() {
     navegador = await abrirNavegador();
     const ejecuciones = [];
     const avisos = [];
-    const contexto = async (opciones = {}, apuntes = { ejecuciones, avisos }) => {
+    const dondeAviso = [];
+    const contexto = async (opciones = {}, apuntes = { ejecuciones, avisos, dondeAviso }) => {
       const nuevo = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...(WEBKIT && { serviceWorkers: 'block' }), ...opciones });
       nuevo.setDefaultTimeout(20_000);
       await nuevo.exposeBinding('__ejecutado', ({ page }) => void apuntes.ejecuciones.push(new URL(page.url()).pathname.split('/')[1]));
-      await nuevo.exposeBinding('__aviso', (_, regla) => void apuntes.avisos.push(regla));
+      await nuevo.exposeBinding('__aviso', ({ page }, regla) => {
+        apuntes.avisos.push(regla);
+        apuntes.dondeAviso?.push(`${regla} en ${new URL(page.url()).pathname.replace(/^\/(m|staff)\/.*/, '/$1/…')}`);
+      });
       await nuevo.addInitScript(() => {
         window.z = () => window.__ejecutado();
         // El logo de otra página no se carga: `img-src` no lo deja y sale la inicial. Es lo de siempre (`observabilidad/politica.ts`).
@@ -765,6 +770,21 @@ async function main() {
     await mirar('tus restaurantes', duena, ['restaurante', 'otroRestaurante']);
     await duena.getByRole('dialog').getByRole('button', { name: /^Casa / }).click();
     await mirar('el menú', duena, ['restaurante', 'categoria', 'platillo', 'categoriaDelPdf', 'platilloDelPdf']);
+    let avisosLegales;
+    {
+      // Con los textos publicados, la franja nombra al restaurante dentro de una frase que manda el servidor (T-4.117).
+      const franja = duena.getByRole('region', { name: 'Términos por aceptar' });
+      await franja.waitFor();
+      const dice = await franja.innerText();
+      // @ac AC-43.16 AC-49.19
+      comprobar('la franja: el nombre del restaurante se lee tal cual y no se vuelve código', dice.includes(TEXTOS.restaurante) && (await franja.locator('img, script').count()) === 0, dice.slice(0, 200));
+      // Y se acepta: lo que sigue toca otras cosas, y la franja frena los toques al llegar.
+      avisosLegales = await admin('GET', `/restaurantes/${rid}/avisos-legales`);
+      await esperar(700);
+      await franja.getByRole('button', { name: 'Acepto' }).click();
+      await franja.waitFor({ state: 'detached' });
+      await esperar(700);
+    }
     await duena.getByRole('button', { name: /^Editar Mole </ }).click();
     await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
     {
@@ -810,6 +830,12 @@ async function main() {
     // @ac AC-47.24
     comprobar('de lo que contestó el modelo se pinta sólo la palabra de la lista', suposiciones.join() === 'pan' && !(await duena.content()).includes('src=pm'), suposiciones.join());
 
+    console.log('4. Los textos legales que llegan tarde');
+    // En un teléfono: ahí la franja y la frase del alta empujan lo que se iba a tocar.
+    await duena.setViewportSize({ width: 390, height: 844 });
+    await nadaSeMueve({ pagina: duena, panel: origenPanel, textos: await admin('GET', '/textos'), avisos: avisosLegales, comprobar });
+    await duena.setViewportSize({ width: 1100, height: 900 });
+
     // Liberar con consumo sin cobrar deja escrito quién lo hizo.
     await admin('PUT', `/restaurantes/${rid}/capitan-libera-con-cargos`, { activo: true });
     await exigir('servir', sala.http.pedir('POST', `/comandas/${sql('select id from comanda limit 1')}/servir`));
@@ -850,7 +876,7 @@ async function main() {
     await duena.getByRole('dialog').getByRole('button', { name: /^Dos / }).click();
     await mirar('un restaurante dado de baja', duena, ['otroRestaurante']);
 
-    console.log('4. Lo que no se guarda');
+    console.log('5. Lo que no se guarda');
     const codigoMalo = TEXTOS.alias;
     const rechazos = {
       precio: () => servidor.admin('PATCH', `/platillos/${platillo.id}`, { precio: codigoMalo }),
@@ -876,7 +902,7 @@ async function main() {
     }
     comprobar('un logo con otro esquema que https tampoco', (await servidor.admin('PATCH', `/restaurantes/${rid}`, { logo_url: 'javascript:z()' })).estado === 422);
 
-    console.log('5. Todos los campos, y nada corrió');
+    console.log('6. Todos los campos, y nada corrió');
     const delContrato = camposDelContrato();
     const sinClasificar = [...delContrato].flatMap(([ruta, campos]) => [...campos].filter((campo) => !CAMPOS[ruta]?.[campo]).map((campo) => `${ruta} ${campo}`));
     // @ac AC-43.16
@@ -898,7 +924,7 @@ async function main() {
     // @ac AC-43.16
     comprobar('nada se ejecutó', ejecuciones.length === 0, ejecuciones.join(', '));
     // @ac AC-43.16
-    comprobar('y la política no detuvo ni avisó de nada', avisos.length === 0, [...new Set(avisos)].join(', '));
+    comprobar('y la política no detuvo ni avisó de nada', avisos.length === 0, [...new Set(dondeAviso)].join(', '));
   } finally {
     await navegador?.close();
     await servidor?.detener();

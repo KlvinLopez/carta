@@ -8,6 +8,8 @@ import { useSesion } from '../acceso/Sesion';
 import { ToqueDelAviso } from '../avisos/ToqueDelAviso';
 import { YaNoRecibe } from '../avisos/YaNoRecibe';
 import c from '../gestion/Gestion.module.css';
+import { EnlacesDelPanel } from '../textos/EnlacesDelPanel';
+import { FranjaLegal } from '../textos/FranjaLegal';
 import estilos from './Armazon.module.css';
 import { EstadoVacio } from './EstadoVacio';
 import { IconoAjustes, IconoMenu, IconoMesas, IconoPedidos, IconoPersonal } from './iconos';
@@ -90,7 +92,7 @@ function Reapertura({ nombre }: { nombre: string }) {
 }
 
 function Contenido() {
-  const { estado, activo, cerrado, reabierto, olvidarReapertura, reintentar } = useRestauranteActivo();
+  const { estado, activo, cerrado, reabierto, olvidarReapertura, reintentar, reemplazar } = useRestauranteActivo();
   const { salir, saliendo } = useSesion();
   useVueltaDeLaBaja();
   const mirado = activo?.id ?? cerrado?.restaurante_id;
@@ -148,6 +150,7 @@ function Contenido() {
   return (
     <>
       {activo && activo.id === reabierto && <Reapertura nombre={activo.nombre} />}
+      {activo && <FranjaLegal key={activo.id} restaurante={activo} alCambiar={reemplazar} />}
       <YaNoRecibe />
       <Outlet />
     </>
@@ -206,6 +209,7 @@ function Marco() {
         <div className={e.lista}>
           <Contenido />
         </div>
+        <EnlacesDelPanel />
       </main>
     </div>
   );

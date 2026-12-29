@@ -13,7 +13,7 @@ import { leerMarca, quitarEsteTelefono, recordarPorQuitar } from '../../avisos/e
 import { puedeAvisar } from '../../avisos/navegador';
 import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias, olvidarTerminosVistos } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
 import {
   crearProveedorFirebase,
@@ -150,6 +150,7 @@ export function SesionProvider({
               if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) {
                 olvidarLoQueEstaEnDuda();
                 olvidarAltaAMedias();
+                olvidarTerminosVistos();
               }
               ultimaCuenta.current = usuario.correo;
               marcarEntrada();
@@ -158,6 +159,8 @@ export function SesionProvider({
               setError(null);
               // Lo que quedó sin quitar era de antes de entrar: quien entra lo revisa y, si sigue así, lo dice su panel.
               setAvisosSinQuitar(false);
+            } else {
+              olvidarTerminosVistos(); // también si la sesión se cerró en otra pestaña
             }
             setEstado(usuario ? { tipo: 'con-sesion', usuario } : { tipo: 'sin-sesion' });
             prepararGoogle(p);
