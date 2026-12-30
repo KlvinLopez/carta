@@ -10,7 +10,7 @@ import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import type { MiOrden } from './servicioOrden';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from './utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 type Mesa = Awaited<ReturnType<typeof montarMesa>> & { hoja: HTMLElement };
@@ -437,9 +437,10 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await m.u.click(boton(m, 'Llamar al mesero'));
     await aviso(m);
     await avanzar(170_000);
-    esUnaDuda(await aviso(m), true);
+    const duda = await aviso(m);
+    esUnaDuda(duda, true);
     const llamar = boton(m, 'Llamar al mesero');
-    await avanzar(10_500);
+    await hastaQueSeQuite(duda, 15_000);
     fireEvent.click(llamar, { detail: 1 }); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
     await seCalla(m);
     expect(claves(m, 'llamarMesero')).toHaveLength(1);

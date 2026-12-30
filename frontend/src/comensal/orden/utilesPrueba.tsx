@@ -38,6 +38,15 @@ export const avanzar = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
+/**
+ * Avanza de poco en poco hasta que `elemento` se quita, como mucho `tope` ms. Con `shouldAdvanceTime` el reloj simulado corre
+ * también con el de verdad: contar los milisegundos justos falla cuando la máquina va cargada.
+ */
+export async function hastaQueSeQuite(elemento: Element, tope: number) {
+  const limite = Date.now() + tope;
+  while (elemento.isConnected && Date.now() < limite) await avanzar(50);
+}
+
 /** La mesa completa: entrada y canal simulados (línea normal), menú, detalle, orden y almacén en `localStorage`. */
 /** Un almacén de propina por defecto en memoria (el de `localStorage` sirve igual; éste no se pisa entre pruebas). */
 export function almacenPropinaEnMemoria(inicial: number | null = null): AlmacenPropina {

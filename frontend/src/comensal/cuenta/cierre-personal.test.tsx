@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
+import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
 import { crearAlmacenCierre } from './almacenCierre';
 import { laCerroElPersonal } from './HojaCuenta';
 import type { CuentaComensal } from './servicioCuenta';
@@ -38,13 +38,6 @@ const lecturasDeCuenta = (m: Mesa) => m.cuenta.llamadas.filter((l) => l.metodo =
 /** De segundo en segundo: un salto largo dentro de `act` no deja instalar el sondeo del reintento. */
 async function segundoASegundo(segundos: number) {
   for (let i = 0; i < segundos; i += 1) await avanzar(1_000);
-}
-/**
- * Lo mismo hasta una hora: este reloj también corre con el de verdad, y en una máquina cargada 179 pasos de un segundo suman más de
- * 180 (T-4.146: la prueba de abajo salía roja en la CI, y aquí 4 de 4 con carga).
- */
-async function segundoASegundoHasta(hora: number) {
-  while (Date.now() < hora) await avanzar(Math.min(1_000, hora - Date.now()));
 }
 function ocultar(oculto: boolean) {
   // Como el navegador: cambian los dos (el canal mira cualquiera; el sondeo, `visibilityState`).
@@ -814,17 +807,13 @@ describe('con la cuenta cerrada', () => {
     m.cuenta.cerrarPorPersonal('Marisol', 4800);
     await quien();
     m.orden.perderRespuesta('llamarMesero');
-    const boton = await llamar();
-    const alLlamar = Date.now();
-    await m.u.click(boton);
-    await screen.findByText(/no sabemos si/i);
-    const antes = Date.now();
-    await segundoASegundoHasta(alLlamar + 178_000);
+    await m.u.click(await llamar());
     const duda = await screen.findByText(/no sabemos si/i);
+    await avanzar(170_000);
+    expect(duda).toBeInTheDocument();
     const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
     const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
-    // Se quita a los 3 minutos de la llamada, que salió entre esas dos horas.
-    await avanzar(antes + 180_100 - Date.now());
+    await hastaQueSeQuite(duda, 15_000);
     // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
     fireEvent.click(yaPague, { detail: 1 });
     expect(duda).not.toBeInTheDocument();
@@ -833,7 +822,7 @@ describe('con la cuenta cerrada', () => {
     fireEvent.click(yaPague, { detail: 1 });
     await avanzar(50);
     expect(pagos()).toBe(1);
-  }, 20_000);
+  });
 
   // @ac AC-12.3
   it('si la llamada no sale, la hoja lo dice; lo que falló antes en la orden no se le pega', async () => {
