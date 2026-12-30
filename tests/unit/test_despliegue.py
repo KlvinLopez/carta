@@ -237,10 +237,20 @@ PLAZOS_DE_LOS_PROXIES_S = {
 def test_uvicorn_guarda_la_conexion_callada_mas_que_cualquier_proxy() -> None:
     instrucciones = instrucciones_dockerfile(DOCKERFILE.read_text(encoding="utf-8"))
     (cmd,) = [arg for ins, arg in instrucciones if ins == "CMD"]
-    orden = json.loads(cmd)[2].split("exec uvicorn ", 1)[1]
-    plazos = re.findall(r"--timeout-keep-alive[ =](\d+)(?!\S)", orden)
-    assert len(plazos) == 1, "sin el argumento, uvicorn cierra a los 5 s"
-    assert int(plazos[0]) > max(PLAZOS_DE_LOS_PROXIES_S.values()), PLAZOS_DE_LOS_PROXIES_S
+    guion = json.loads(cmd)[2]
+    # Una sola vez: repetido (también con comillas o con una variable) valdría el último.
+    assert guion.count("--timeout-keep-alive") == 1, "sin el argumento, uvicorn cierra a los 5 s"
+    assert guion.count("exec uvicorn") == 1
+    # Y en la orden que de verdad arranca: no en una rama del `case` de antes, ni detrás de un `;`
+    # o de un comentario, donde uvicorn no lo recibe.
+    orden = guion[guion.index("exec uvicorn app.main:app") :]
+    assert ";" not in orden and "#" not in orden
+    plazo = re.search(r"--timeout-keep-alive[ =](\d+)(?!\S)", orden)
+    assert plazo, "el plazo va escrito en el CMD, como número"
+    assert int(plazo[1]) > max(PLAZOS_DE_LOS_PROXIES_S.values()), PLAZOS_DE_LOS_PROXIES_S
+    # En la VM, `api` arranca con el CMD de la imagen: otra orden en el compose lo perdería.
+    api = yaml.safe_load(COMPOSE_VPS.read_text(encoding="utf-8"))["services"]["api"]
+    assert not {"command", "entrypoint"} & api.keys()
     # Con un `keepalive` propio en el Caddyfile, la cifra de Caddy de arriba ya no diría nada.
     caddy = [
         linea

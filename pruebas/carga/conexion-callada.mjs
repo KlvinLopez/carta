@@ -4,8 +4,9 @@
 //   node pruebas/carga/conexion-callada.mjs --informe docs/plan/perf/2026-12-30-conexion-callada.md
 //
 // Termina en 0 **sólo si** con lo de fábrica fallan peticiones a los 5 s, con el valor del `Dockerfile` no falla
-// ninguna, a los 3 s no falla ninguna con ninguno de los dos, y el apagado no tarda más. En 2, si con lo de fábrica
-// no falla ninguna a los 5 s (no hay hallazgo). En 1, cualquier otra cosa. El informe sólo se escribe si termina en 0.
+// ninguna, a los 3 s no falla ninguna con ninguno de los dos, y el apagado no tarda más. En 2, si se midió y lo único
+// que pasa es que con lo de fábrica no falla ninguna a los 5 s (no hay hallazgo). En 1, cualquier otra cosa, incluido
+// no haber podido medir. El informe sólo se escribe si termina en 0.
 //
 // **Qué corre.** La orden del `CMD` del `Dockerfile`, tal cual (`sh -c …`), con dos workers, sobre una base nueva
 // (`carta_conexion_…`, nunca se borra) con la semilla «La Ceiba». «De fábrica» es esa orden **sin**
@@ -20,7 +21,7 @@
 // Sólo en local: `DATABASE_URL_SYNC` de esta máquina (la deja el hook de sesión).
 import { spawn, execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -42,6 +43,12 @@ const CADA_MS = num("cada-ms", 7);
 const JITTER_MS = num("jitter-ms", 20);
 const ESPERAS_MS = [3000, 5000];
 const DE_FABRICA_S = 5; // `timeout_keep_alive` de uvicorn; se comprueba abajo contra la versión instalada
+const WORKERS = 2; // los de fábrica del `CMD`; se cuentan los procesos al arrancar
+// El control de que se midió: en «de fábrica, 5 s» unas segundas peticiones tienen que encontrar la conexión abierta y
+// otras ya cerrada. Si caen todas de un lado, ninguna pasó por el instante del cierre y un 0 no dice nada.
+const REUTILIZADAS_ENTRE = [0.1, 0.9];
+// La fila «de fábrica, 5 s», repetida por la revisión de la maestra B el 30 de diciembre de 2026 (con este guion).
+const DE_LA_REVISION = { veces: 20, minimo: 3, maximo: 20, media: 9.7, segundas: 1600 };
 const CONEXIONES_CALLADAS = 50;
 const VECES_APAGADO = num("apagado-veces", 3);
 const PIN = "1234"; // el PIN de desarrollo de la semilla (`scripts/seed.py`)
@@ -52,7 +59,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── La orden del Dockerfile ──────────────────────────────────────────────────────────────────────────────────────
 
-const RE_KEEP_ALIVE = / --timeout-keep-alive (\d+)/;
+const RE_KEEP_ALIVE = / --timeout-keep-alive[ =](\d+)/; // las dos formas que admite uvicorn (y la prueba)
 
 function ordenDelDockerfile() {
   const linea = readFileSync(join(RAIZ, "Dockerfile"), "utf8")
@@ -62,7 +69,9 @@ function ordenDelDockerfile() {
   const [sh, c, guion] = JSON.parse(linea.slice(4));
   if (sh !== "sh" || c !== "-c" || !guion.includes("exec uvicorn app.main:app")) throw new Error("El CMD no es el esperado.");
   const casa = guion.match(RE_KEEP_ALIVE);
-  return { sinArgumento: guion.replace(RE_KEEP_ALIVE, ""), valorActual: casa ? Number(casa[1]) : null };
+  const sinArgumento = guion.replace(RE_KEEP_ALIVE, "");
+  if (sinArgumento.includes("--timeout-keep-alive")) throw new Error("No pude quitar --timeout-keep-alive del CMD: «de fábrica» no lo sería.");
+  return { sinArgumento, valorActual: casa ? Number(casa[1]) : null };
 }
 
 const conValor = (guion, valor) => guion.replace("exec uvicorn app.main:app", `exec uvicorn app.main:app --timeout-keep-alive ${valor}`);
@@ -82,13 +91,27 @@ function prepararBase(carpeta) {
     DB_MAX_OVERFLOW: "10",
     DOMINIO_PANEL: "panel.localhost",
     SECRETO_DEL_BORDE: borde,
-    WORKERS: "2",
+    WORKERS: String(WORKERS),
     PATH: `${join(RAIZ, ".venv", "bin")}:${process.env.PATH}`,
   };
   for (const args of [["alembic", "upgrade", "head"], ["python", "scripts/seed.py"]]) {
     execFileSync("uv", ["run", ...args], { cwd: RAIZ, env, stdio: ["ignore", "ignore", "ignore"], timeout: 300_000 });
   }
   return { base, env, borde };
+}
+
+/** Los workers de un uvicorn: sus hijos de `multiprocessing` (el rastreador de recursos no cuenta). */
+function workersDe(pid) {
+  return readdirSync("/proc").filter((d) => {
+    if (!/^\d+$/.test(d)) return false;
+    try {
+      const estado = readFileSync(`/proc/${d}/stat`, "utf8");
+      const padre = Number(estado.slice(estado.lastIndexOf(")") + 2).split(" ")[1]);
+      return padre === pid && readFileSync(`/proc/${d}/cmdline`, "utf8").includes("spawn_main");
+    } catch {
+      return false; // el proceso terminó mientras se miraba
+    }
+  }).length;
 }
 
 /** Arranca la orden del Dockerfile en un puerto libre y espera a `/ready`. */
@@ -126,6 +149,11 @@ async function arrancar(guion, env, registro) {
     if (r?.estado === 200) {
       // Los dos workers: el segundo puede tardar un instante más que el primero.
       await espera(1500);
+      const hay = workersDe(proceso.pid) || 1; // con uno solo, uvicorn atiende en el propio proceso
+      if (hay !== WORKERS) {
+        await api.detener();
+        throw new Error(`Se esperaban ${WORKERS} workers y hay ${hay}.`);
+      }
       return api;
     }
     await espera(150);
@@ -342,9 +370,6 @@ const porMil = (fallos, total) => (total ? (1000 * fallos) / total : 0);
 const dec = (x, d = 2) => x.toFixed(d);
 const mediana = (xs) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)];
 
-/** Cuánto dura el instante en que una petición falla: la fracción que falló del intervalo en que se repartieron. */
-const ventanaMs = (m) => (m.fallos502 / m.segundas) * 2 * JITTER_MS;
-
 /** El peor caso de «1 de cada N»: λ = 1/T maximiza λ·e^(−λT)·W, y queda W/(e·T). */
 const unoDeCada = (wMs, tS) => Math.round((Math.E * tS * 1000) / wMs);
 
@@ -352,12 +377,16 @@ function informe({ fecha, valor, filas, apagados, version, maquina }) {
   const fila = (f) =>
     `| ${f.variante} | ${f.m.esperaMs / 1000} s | ${f.m.posts} | ${f.m.reutilizadas} de ${f.m.segundas} | ${f.m.fallos502} | ${dec(porMil(f.m.fallos502, f.m.posts))} | ${dec(porMil(f.m.fallos502, f.m.segundas))} | ${f.m.llegaronALaApi} |`;
   const hoy5 = filas.find((f) => f.clave === "hoy" && f.m.esperaMs === 5000).m;
-  const w = ventanaMs(hoy5);
+  // Un solo conteo no da una cifra: el instante sale de los extremos entre esta corrida y las de la revisión.
+  const fracciones = [hoy5.fallos502 / hoy5.segundas, DE_LA_REVISION.minimo / DE_LA_REVISION.segundas, DE_LA_REVISION.maximo / DE_LA_REVISION.segundas];
+  const [corto, largo] = [Math.min(...fracciones), Math.max(...fracciones)].map((f) => f * 2 * JITTER_MS);
   const redes = [
-    ["la medida aquí (misma máquina)", w],
-    ["la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto]", w + 1],
-    ["la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto]", w + 10],
+    ["la medida aquí (misma máquina)", 0],
+    ["la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto]", 1],
+    ["la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto]", 10],
   ];
+  const unos = (ms) => Number(unoDeCada(ms, DE_FABRICA_S).toPrecision(2)).toLocaleString("es-MX");
+  const cuantos = (red) => (unos(largo + red) === unos(corto + red) ? `unos ${unos(corto + red)}` : `de unos ${unos(largo + red)} a unos ${unos(corto + red)}`);
   const loteMs = constanteDelCliente("comensal/analitica/cola.ts", "INTERVALO_ENVIO_MS");
   const degradadoMs = constanteDelCliente("personal/usePiso.ts", "INTERVALO_DEGRADADO_PERSONAL_MS");
   const lineasApagado = apagados.map(
@@ -392,15 +421,16 @@ que la API **no los recibió** (llegaron = \`POST\` − 502). uvicorn no manda l
 
 ## Cada cuánto pasaría de verdad
 
-Sólo falla la petición que sale en el instante del cierre. De la fila «de fábrica, 5 s»: ${hoy5.fallos502} fallos de ${hoy5.segundas}
-segundas repartidas en ${2 * JITTER_MS} ms dan un instante de **${dec(w)} ms** en esta máquina (reutilizaron la conexión
-${hoy5.reutilizadas}: el corte cae dentro de esos ${2 * JITTER_MS} ms, así que lo cubren entero). Con peticiones al azar (Poisson,
-λ por segundo y por conexión) **[supuesto]**, la probabilidad de que un \`POST\` caiga en él es λ·e^(−λ·${DE_FABRICA_S})·instante; el peor
-caso es λ = 1/${DE_FABRICA_S} (una petición cada ${DE_FABRICA_S} s por esa conexión):
+Sólo falla la petición que sale en el instante del cierre. En esta corrida, la fila «de fábrica, 5 s» dio ${hoy5.fallos502} fallos de
+${hoy5.segundas} segundas (reutilizaron la conexión ${hoy5.reutilizadas}: el cierre cae dentro de los ${2 * JITTER_MS} ms en que se reparten). La
+revisión de la maestra B la repitió ${DE_LA_REVISION.veces} veces y salieron entre ${DE_LA_REVISION.minimo} y ${DE_LA_REVISION.maximo} de ${DE_LA_REVISION.segundas.toLocaleString("es-MX")} (media ${DE_LA_REVISION.media}). Con eso, el instante
+dura **entre ${dec(corto)} y ${dec(largo)} ms** en esta máquina. Con peticiones al azar (Poisson, λ por segundo y por conexión)
+**[supuesto]**, la probabilidad de que un \`POST\` caiga en él es λ·e^(−λ·${DE_FABRICA_S})·instante; el peor caso es λ = 1/${DE_FABRICA_S} (una
+petición cada ${DE_FABRICA_S} s por esa conexión):
 
 | Instante | Dura | Peor caso con llegadas al azar: un \`POST\` de cada |
 |---|---|---|
-${redes.map(([que, ms]) => `| ${que} | ${dec(ms)} ms | ${unoDeCada(ms, DE_FABRICA_S).toLocaleString("es-MX")} |`).join("\n")}
+${redes.map(([que, red]) => `| ${que} | ${dec(corto + red)} a ${dec(largo + red)} ms | ${cuantos(red)} |`).join("\n")}
 
 Con llegadas al azar, fuera de ese λ es más raro. **No lo es para quien pide a intervalos fijos cerca de
 ${DE_FABRICA_S} s**, que cae siempre cerca del cierre: la fila «de fábrica, 5 s», con peticiones a 5 s ± ${JITTER_MS} ms, da ${hoy5.fallos502}
@@ -522,8 +552,14 @@ async function principal() {
     if (f.m.esperaMs === 3000 && f.m.fallos502 > 0) problemas.push(`${donde}: ${f.m.fallos502} fallos en el control de 3 s`);
     if (f.m.esperaMs === 3000 && f.m.reutilizadas < f.m.segundas * 0.9) problemas.push(`${donde}: sólo ${f.m.reutilizadas} reutilizaron la conexión: el control no vale`);
   }
-  const hayHallazgo = de("hoy", 5000).fallos502 > 0;
-  if (!hayHallazgo) problemas.push("con lo de fábrica no falló ninguno a los 5 s: no hay hallazgo");
+  const sinHallazgo = "con lo de fábrica no falló ninguno a los 5 s: no hay hallazgo";
+  const control = de("hoy", 5000);
+  const [minimo, maximo] = REUTILIZADAS_ENTRE.map((f) => f * control.segundas);
+  if (control.reutilizadas < minimo || control.reutilizadas > maximo) {
+    problemas.push(`no se midió: ninguna o casi todas cayeron del mismo lado del cierre (reutilizaron ${control.reutilizadas} de ${control.segundas})`);
+  } else if (control.fallos502 === 0) problemas.push(sinHallazgo);
+  const conCabecera = filas.reduce((s, f) => s + f.m.cabeceraKeepAlive, 0);
+  if (conCabecera > 0) problemas.push(`${conCabecera} respuestas con la cabecera Keep-Alive: el informe afirma que uvicorn no la manda`);
   if (valor === null) problemas.push("el Dockerfile no tiene --timeout-keep-alive (o pasa --valor)");
   else if (de("nuevo", 5000).fallos502 > 0) problemas.push(`el nuevo, 5 s: ${de("nuevo", 5000).fallos502} fallos`);
   if (valor !== null && de("nuevo", 5000).reutilizadas < CLIENTES * 0.9) problemas.push("el nuevo, 5 s: casi nadie reutilizó la conexión, no se probó nada");
@@ -547,7 +583,7 @@ async function principal() {
 
   for (const p of problemas) decir(`✗ ${p}`);
   if (problemas.length === 0) decir("✓ Con lo de fábrica fallan a los 5 s; con el valor nuevo, ninguno; a los 3 s, ninguno; el apagado no tarda más.");
-  process.exit(problemas.length === 0 ? 0 : hayHallazgo ? 1 : 2);
+  process.exit(problemas.length === 0 ? 0 : problemas.length === 1 && problemas[0] === sinHallazgo ? 2 : 1);
 }
 
 await principal();

@@ -20,7 +20,7 @@ eso taparía el corte. Con un proxy en medio el navegador recibe un 502, que es 
 | uvicorn | Espera | `POST` | Segundas por la misma conexión | 502 | por cada mil `POST` | por cada mil segundas | `POST` que llegaron a la API |
 |---|---|---|---|---|---|---|---|
 | de fábrica (5 s) | 3 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
-| de fábrica (5 s) | 5 s | 3200 | 808 de 1600 | 9 | 2.81 | 5.63 | 3191 |
+| de fábrica (5 s) | 5 s | 3200 | 813 de 1600 | 8 | 2.50 | 5.00 | 3192 |
 | el nuevo (130 s) | 3 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
 | el nuevo (130 s) | 5 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
 
@@ -30,20 +30,21 @@ que la API **no los recibió** (llegaron = `POST` − 502). uvicorn no manda la 
 
 ## Cada cuánto pasaría de verdad
 
-Sólo falla la petición que sale en el instante del cierre. De la fila «de fábrica, 5 s»: 9 fallos de 1600
-segundas repartidas en 40 ms dan un instante de **0.22 ms** en esta máquina (reutilizaron la conexión
-808: el corte cae dentro de esos 40 ms, así que lo cubren entero). Con peticiones al azar (Poisson,
-λ por segundo y por conexión) **[supuesto]**, la probabilidad de que un `POST` caiga en él es λ·e^(−λ·5)·instante; el peor
-caso es λ = 1/5 (una petición cada 5 s por esa conexión):
+Sólo falla la petición que sale en el instante del cierre. En esta corrida, la fila «de fábrica, 5 s» dio 8 fallos de
+1600 segundas (reutilizaron la conexión 813: el cierre cae dentro de los 40 ms en que se reparten). La
+revisión de la maestra B la repitió 20 veces y salieron entre 3 y 20 de 1,600 (media 9.7). Con eso, el instante
+dura **entre 0.07 y 0.50 ms** en esta máquina. Con peticiones al azar (Poisson, λ por segundo y por conexión)
+**[supuesto]**, la probabilidad de que un `POST` caiga en él es λ·e^(−λ·5)·instante; el peor caso es λ = 1/5 (una
+petición cada 5 s por esa conexión):
 
 | Instante | Dura | Peor caso con llegadas al azar: un `POST` de cada |
 |---|---|---|
-| la medida aquí (misma máquina) | 0.22 ms | 60,406 |
-| la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto] | 1.23 ms | 11,095 |
-| la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto] | 10.22 ms | 1,329 |
+| la medida aquí (misma máquina) | 0.07 a 0.50 ms | de unos 27,000 a unos 180,000 |
+| la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto] | 1.07 a 1.50 ms | de unos 9,100 a unos 13,000 |
+| la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto] | 10.07 a 10.50 ms | unos 1,300 |
 
 Con llegadas al azar, fuera de ese λ es más raro. **No lo es para quien pide a intervalos fijos cerca de
-5 s**, que cae siempre cerca del cierre: la fila «de fábrica, 5 s», con peticiones a 5 s ± 20 ms, da 9
+5 s**, que cae siempre cerca del cierre: la fila «de fábrica, 5 s», con peticiones a 5 s ± 20 ms, da 8
 de 1600. En Carta hay cadencias así: el lote de la analítica del comensal (`INTERVALO_ENVIO_MS`, 5000 ms: un
 `POST` que sale ese tiempo después del primer evento nuevo) y el modo degradado del personal
 (`INTERVALO_DEGRADADO_PERSONAL_MS`, 5000 ms: lecturas). Les toca si por esa conexión no pasa nada más en medio.
@@ -64,8 +65,8 @@ De `SIGTERM` a que termina el proceso, con 50 conexiones calladas abiertas y una
 
 | uvicorn | Milisegundos | Mediana | Calladas abiertas → cerradas | La línea se cerró |
 |---|---|---|---|---|
-| de fábrica (5 s) | 3744 · 3389 · 3542 | 3542 | 50→50 · 50→50 · 50→50 | sí |
-| el nuevo (130 s) | 3333 · 3476 · 3407 | 3407 | 50→50 · 50→50 · 50→50 | sí |
+| de fábrica (5 s) | 3580 · 3571 · 3610 | 3580 | 50→50 · 50→50 · 50→50 | sí |
+| el nuevo (130 s) | 3568 · 3729 · 3591 | 3591 | 50→50 · 50→50 · 50→50 | sí |
 
 ## Lo que cuesta guardarlas (medido por la revisión, fuera de este guion)
 
