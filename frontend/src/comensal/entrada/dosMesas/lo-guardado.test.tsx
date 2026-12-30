@@ -2,7 +2,7 @@
  * AC-34.7, AC-10.3: lo que el teléfono guarda de una mesa se borra al saberse que ya no está en ella, y nunca por un «ya no estás»
  * que habla de otra. La orden que se arma puede llevar una nota con un dato de salud: ni se pierde ni se queda.
  */
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -174,6 +174,22 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
     expect(nota(d.la5)).toBe(true);
   });
 
+  // @ac AC-34.7
+  it('y si el pase dice que sigue en ella, no se va nada', async () => {
+    const d = await dosMesas();
+    conNotaSinMandar(d.la3);
+    const ver = d.servicio.ver;
+    d.servicio.ver = async (codigo, signal) => ({ ...(await ver(codigo, signal)), soy_comensal: false });
+    const estado = vi.fn(d.servicio.estado);
+    d.servicio.estado = estado;
+    abrirPestana(d, `/m/${CODIGO_DE_LA_3}/menu`);
+    await screen.findByRole('button', { name: /^Unirme/ });
+    await avanzar(1_000);
+    expect(estado).toHaveBeenCalledTimes(1);
+    expect(nota(d.la3)).toBe(true);
+    expect(espejo()?.sesion).toBe(d.la3.entrada.sesion());
+  });
+
   const FALLOS: [string, () => Error][] = [
     ['sin red', () => errorSimulado(0, 'SIN_CONEXION')],
     ['un 503', () => errorSimulado(503, 'SERVICIO_OCUPADO')],
@@ -254,6 +270,15 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
   it.each<[string, (d: DosMesas) => Promise<unknown>]>([
     ['al saberse que otra pestaña la guardó', avisarDelEspejo],
     ['al avisar la línea', async (d) => d.la3.entrada.sentarOtro()],
+    [
+      'al reintentar solo, tras quedarse sin red',
+      async (d) => {
+        d.la5.entrada.fallarUnaVez('estado', errorSimulado(0, 'SIN_CONEXION'));
+        await avisarDelEspejo();
+        await titulo('Sin conexión');
+        await avanzar(30_000);
+      },
+    ],
   ])('con una API de antes, %s, si la de ahora se cerró se olvida cuál era', async (_, enterarse) => {
     const d = await dosMesas({ comparaLaMesa: false });
     await conPlatillo(d);
@@ -265,6 +290,27 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
     await titulo('La mesa se cerró');
     expect(espejo()).toBeNull();
     expect(nota(d.la3)).toBe(false);
+  });
+
+  // @ac AC-10.3 AC-34.7
+  it.each<[string, (d: DosMesas) => void, string]>([
+    ['lo quitaron', (d) => d.la5.entrada.retirar(), 'Ya no estás en la mesa'],
+    ['se cerró', (d) => d.la5.entrada.cerrar(), 'La mesa se cerró'],
+  ])('si la línea se abrió ya con la otra y dice que %s, se olvida cuál era', async (_, pierde, dice) => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    const suya = marcaDeMesa(CODIGO_DE_LA_5);
+    almacenArmadoLocal.marcarVisto('la-ceiba', suya);
+    // Se corta, se lee (todavía la 3) y al segundo se abre otra: entre medias se cambió en otra pestaña.
+    await act(async () => d.la3.entrada.lineas.cortar());
+    d.pasarA(d.la5);
+    d.retenerRespuesta('estado');
+    await avanzar(1_500);
+    expect(d.la5.entrada.lineas.abiertas()).toHaveLength(1);
+    await act(async () => pierde(d));
+    await titulo(dice);
+    expect(espejo()).toBeNull();
+    expect(almacenArmadoLocal.slugVisto(suya)).toBeNull();
   });
 
   // @ac AC-10.3 AC-34.7

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorSimulado } from '../../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../../mocks/servicioOrdenSimulado';
+import { crearTextosSimulados, TEXTOS_PUBLICADOS } from '../../../mocks/textosSimulados';
 import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
 import { ESPERA_TRAS_CAMBIAR_MS } from '../CambioDeMesa';
@@ -485,6 +486,64 @@ describe('preguntar cuál es su mesa y no poder (AC-34.7)', () => {
   });
 });
 
+describe('lo que hubiera encima era de la mesa que se quita (AC-34.7)', () => {
+  const desdeMiOrden = (nombre: string) => async (u: Persona) => {
+    await abrirOrden(u);
+    await tocar(u, nombre)();
+  };
+  const enHoja = (nombre: string) => () => screen.queryByRole('dialog', { name: nombre }) !== null;
+  const buscador = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Buscar en el menú' });
+
+  // @ac AC-34.7
+  it.each<[string, (u: Persona) => Promise<unknown>, () => boolean]>([
+    ['«Mi orden»', abrirOrden, () => screen.queryByRole('dialog') !== null],
+    ['«Agregar a alguien»', desdeMiOrden('Agregar a alguien'), enHoja('Agregar a alguien')],
+    ['«Mis ajustes»', desdeMiOrden('Mis ajustes'), enHoja('Mis ajustes')],
+    ['el aviso de datos', async (u) => u.click(await boton('Leer el aviso')), enHoja('Aviso de prueba')],
+    ['lo que se buscaba', (u) => u.type(buscador(), 'guaca'), () => buscador().value !== ''],
+  ])('%s no vuelve cuando la del código resulta ser la suya', async (_, abrir, aLaVista) => {
+    const d = await dosMesas({ textos: crearTextosSimulados({ respuesta: TEXTOS_PUBLICADOS }).textos });
+    const u = await pestanaEnLa3(d, EN_LA_3);
+    await avanzar(700);
+    await abrir(u);
+    expect(aLaVista()).toBe(true);
+    // La cookie se fue a la 5 y volvió: la línea avisa, se lee la de la 5 y, al preguntar, vuelve a ser la 3.
+    d.cookieDe(d.la5);
+    const leida = d.retenerRespuesta('estado');
+    act(() => void d.la3.entrada.sentarOtro());
+    await avanzar(100);
+    d.cookieDe(d.la3);
+    const decirCual = d.retenerRespuesta('ver');
+    await act(async () => leida());
+    expect(screen.queryByText('Mesa 3')).toBeNull();
+    await act(async () => decirCual());
+    await enLaMesa(3);
+    expect(aLaVista()).toBe(false);
+  });
+});
+
+// @ac AC-34.7
+it('dos «no» de la mesa de antes que llegan juntos hacen una sola pregunta', async () => {
+  const d = await dosMesas();
+  const u = await pestanaEnLa3(d, EN_LA_3);
+  await alDetalle(u);
+  d.pasarA(d.la5);
+  const deAgregar = d.retenerRespuesta('agregar');
+  const deLlamar = d.retenerRespuesta('llamarMesero');
+  await agregar(u);
+  await tocar(u, 'Volver al menú')();
+  await abrirOrden(u);
+  await tocar(u, 'Llamar al mesero')();
+  const antes = preguntas(d);
+  await act(async () => {
+    deAgregar();
+    deLlamar();
+  });
+  await screen.findByRole('heading', { name: YA_ESTAS_EN_LA_5 });
+  expect([d.la5.orden, d.la3.orden].flatMap((o) => o.salidas.map((s) => s.metodo))).toEqual(['agregar', 'llamarMesero']);
+  expect(preguntas(d) - antes).toBe(1);
+});
+
 describe('una pestaña que ya debería saberlo pregunta sin que nadie toque (AC-34.7)', () => {
   // @ac AC-34.7
   it.each<[string, (d: DosMesas) => Promise<unknown>]>([
@@ -650,6 +709,16 @@ describe('el aviso (AC-34.7)', () => {
   });
 
   // @ac AC-34.7
+  it('tocar su texto no lo quita', async () => {
+    const d = await dosMesas();
+    const u = await agregarSinSaberlo(d);
+    await enLaMesa(5);
+    await pasoElFreno();
+    await u.click(screen.getByText(new RegExp(AHORA_EN_LA_5)));
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+  });
+
+  // @ac AC-34.7
   it('recién cambiada, la pantalla no recibe el toque que iba a la otra; con el teclado sí', async () => {
     const d = await dosMesas();
     await conPlatillo(d);
@@ -706,18 +775,44 @@ describe('la mesa de ahora también se cerró (AC-34.7, AC-10.3)', () => {
   });
 
   // @ac AC-34.7
-  it('lo que no se hizo no se dice más tarde, cuando vuelve a haber mesa', async () => {
+  it.each<[string, (d: DosMesas) => void, string]>([
+    ['se cerró', (d) => d.la5.entrada.cerrar(), 'La mesa se cerró'],
+    ['ya no está en ella', (d) => d.la5.entrada.retirar(), 'Ya no estás en la mesa'],
+  ])('si %s, lo que no se hizo no se dice más tarde, cuando vuelve a haber mesa', async (_, pierde, titulo) => {
     const d = await dosMesas();
     const u = await pestanaEnLa3(d);
     await alDetalle(u);
     d.pasarA(d.la5);
-    d.la5.entrada.cerrar();
+    pierde(d);
     await agregar(u);
-    await screen.findByRole('heading', { name: 'La mesa se cerró' });
+    await screen.findByRole('heading', { name: titulo });
     await pasoElFreno();
     d.cookieDe(d.la3);
     await tocar(u, 'Abrir la mesa de nuevo')();
     await enLaMesa(3);
+    expect(aviso()).toBe('');
+  });
+
+  // @ac AC-34.7
+  it('ni lo que se supo ya fuera de la mesa, cuando vuelve a entrar', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d, EN_LA_3);
+    await alDetalle(u);
+    d.cookieDe(d.la5);
+    const contestar = d.retenerRespuesta('agregar');
+    await agregar(u);
+    d.cookieDe(d.la3);
+    await tocar(u, 'Volver al menú')();
+    await abrirOrden(u);
+    await tocar(u, 'Mis ajustes')();
+    await tocar(u, 'Salir de la mesa')();
+    await tocar(u, 'Sí, salir de la mesa')();
+    await screen.findByRole('heading', { name: 'Saliste de la mesa' });
+    await act(async () => contestar());
+    const ver = d.servicio.ver;
+    d.servicio.ver = async (codigo, signal) => ({ ...(await ver(codigo, signal)), soy_comensal: false });
+    await tocar(u, 'Volver a entrar')();
+    await screen.findByRole('button', { name: /^Unirme/ });
     expect(aviso()).toBe('');
   });
 

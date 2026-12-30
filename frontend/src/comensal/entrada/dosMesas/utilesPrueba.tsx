@@ -15,6 +15,7 @@ import { PLATILLO_A } from '../../../mocks/servicioOrdenSimulado';
 import AreaComensal from '../../Area';
 import { almacenEnMemoria, analiticaFalsa } from '../../menu/utilesPrueba';
 import { almacenPropinaEnMemoria, avanzar, conectarServidores } from '../../orden/utilesPrueba';
+import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../../textos/textosDelComensal';
 import { marcaDeMesa } from '../espejo';
 import type { ServicioEntrada } from '../servicio';
 
@@ -56,7 +57,7 @@ interface Camino {
   retenidas: Map<string, Promise<void>>;
 }
 
-export async function dosMesas({ comparaLaMesa = true, cuentaDeLa3, puedeCambiarse = true }: { comparaLaMesa?: boolean; cuentaDeLa3?: OpcionesCuenta; puedeCambiarse?: boolean } = {}) {
+export async function dosMesas({ comparaLaMesa = true, cuentaDeLa3, puedeCambiarse = true, textos = textosDelComensal }: { comparaLaMesa?: boolean; cuentaDeLa3?: OpcionesCuenta; puedeCambiarse?: boolean; textos?: TextosDelComensal } = {}) {
   const la3 = mesa(3, CODIGO_DE_LA_3, 300, comparaLaMesa, cuentaDeLa3);
   const la5 = mesa(5, CODIGO_DE_LA_5, 500, comparaLaMesa);
   /** La que se escanea estando en otra: se une uno sin cifras (variante cómoda). */
@@ -122,6 +123,7 @@ export async function dosMesas({ comparaLaMesa = true, cuentaDeLa3, puedeCambiar
     entradas,
     menu,
     cola,
+    textos,
     /** Lo que recibe la pantalla: los servicios de la cookie y nada de una prueba a otra. */
     props: {
       servicio,
@@ -179,11 +181,13 @@ export function abrirPestana(d: DosMesas, ruta: string, estado: unknown = null) 
   cleanup();
   window.history.replaceState(estado, '', ruta);
   render(
-    <BrowserRouter>
-      <Routes>
-        <Route path="/m/:codigo/*" element={<AreaComensal />} />
-      </Routes>
-    </BrowserRouter>,
+    <ContextoTextos.Provider value={d.textos}>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/m/:codigo/*" element={<AreaComensal />} />
+        </Routes>
+      </BrowserRouter>
+    </ContextoTextos.Provider>,
   );
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 }

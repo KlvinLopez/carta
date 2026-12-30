@@ -1,6 +1,6 @@
 /** AC-34.7: lo que las pantallas no dejan ver de los ganchos cuando la mesa cambia con algo en camino. */
-import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { errorSimulado } from '../../../mocks/servicioEntradaSimulado';
 import { crearServicioCuentaSimulado } from '../../../mocks/servicioCuentaSimulado';
@@ -10,7 +10,7 @@ import { useTomarCuenta } from '../../cuenta/useTomarCuenta';
 import { crearAlmacenOrden } from '../../orden/almacenOrden';
 import type { ServicioOrden } from '../../orden/servicioOrden';
 import { useOrden } from '../../orden/useOrden';
-import { usePorDecir } from '../CambioDeMesa';
+import { usePorDecir, useSinToquesTrasCambiar } from '../CambioDeMesa';
 import { conLaMesaQueSeVe, DE_LA_ORDEN } from '../mesaQueSeVe';
 import type { SesionEstado } from '../servicio';
 
@@ -30,6 +30,26 @@ describe('dos respuestas del mismo cambio de mesa (AC-34.7)', () => {
     act(() => result.current.decir({ sesion: 'B', noSeHizo: true }));
     expect(result.current.porDecir).toEqual({ desde: 'B', noSeHizo: true });
   });
+});
+
+// @ac AC-34.7
+it('tras cambiar de mesa sola, un toque no cuenta hasta los 600 ms', () => {
+  vi.useFakeTimers();
+  const alTocar = vi.fn();
+  document.addEventListener('click', alTocar);
+  onTestFinished(() => {
+    document.removeEventListener('click', alTocar);
+    vi.useRealTimers();
+  });
+  const tocar = () => fireEvent.click(document.body, { detail: 1 });
+  renderHook(() => useSinToquesTrasCambiar('1:0'));
+  tocar();
+  vi.advanceTimersByTime(590);
+  tocar();
+  expect(alTocar).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(20);
+  tocar();
+  expect(alTocar).toHaveBeenCalledTimes(1);
 });
 
 describe('la misma pantalla con otra sesión de su mesa (AC-34.7)', () => {
@@ -55,6 +75,29 @@ describe('la misma pantalla con otra sesión de su mesa (AC-34.7)', () => {
     await act(async () => void (await result.current.agregar(PLATILLO_A, 1, null)));
     expect(agregar).toHaveBeenCalledTimes(2);
     expect(s.orden()?.items).toHaveLength(1);
+  });
+
+  // @ac AC-34.7
+  it('ni la orden de la de antes se pinta o se guarda como la de ahora', async () => {
+    const s = crearServicioOrdenSimulado();
+    let contestar!: () => void;
+    const camino = new Promise<void>((listo) => (contestar = listo));
+    const agregar: ServicioOrden['agregar'] = async (...datos) => {
+      const quedo = await s.servicio.agregar(...datos);
+      await camino;
+      return quedo;
+    };
+    const servicio = { ...s.servicio, agregar };
+    const almacen = crearAlmacenOrden();
+    const { result, rerender } = renderHook((p: { sesionId: string }) => useOrden({ ...p, estado: estadoDe(p.sesionId), servicio, almacen }), { initialProps: { sesionId: 'A' } });
+    let quedo: unknown;
+    act(() => void result.current.agregar(PLATILLO_A, 1, null).then((r) => (quedo = r)));
+    rerender({ sesionId: 'B' });
+    await act(async () => contestar());
+    expect(s.orden()?.items).toHaveLength(1);
+    expect(quedo).toBe(false);
+    expect(result.current.orden).toBeNull();
+    expect(almacen.leer('B')).toBeNull();
   });
 
   // @ac AC-34.7
