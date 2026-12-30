@@ -987,12 +987,23 @@ async function main() {
         };
       };
       const deOtra = (pagina) => pagina.getByText(/Otra casa|^Mesa 903$/).count();
-      /** Cuántas veces se ve algo de la otra casa mirando cada 100 ms: un solo instante no ve lo que vuelve a salir. */
-      const deOtraDurante = async (pagina, ms) => {
-        let veces = 0;
-        for (const fin = Date.now() + ms; Date.now() < fin; await pagina.waitForTimeout(100)) veces += await deOtra(pagina);
-        return veces;
-      };
+      /** Cuántas veces se pinta algo de la otra casa en ese rato: lo mira la propia página en cada cambio, y no se le pasa un parpadeo. */
+      const deOtraDurante = (pagina, ms) =>
+        pagina.evaluate(
+          (plazo) =>
+            new Promise((listo) => {
+              let veces = 0;
+              const mirar = () => (veces += /Otra casa|Mesa 903/.test(document.body.textContent ?? '') ? 1 : 0);
+              const observador = new MutationObserver(mirar);
+              observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+              mirar();
+              setTimeout(() => {
+                observador.disconnect();
+                listo(veces);
+              }, plazo);
+            }),
+          ms,
+        );
       // Quién es y en qué sesión, no sólo de qué restaurante: con la dirección buena y la sesión de la otra casa también estaría mal.
       const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
       const esElSuyo = (g) => Boolean(suEspejo?.miembro && suEspejo.sesion) && suEspejo.slug === SLUG && ['miembro', 'sesion', 'slug'].every((c) => g?.[c] === suEspejo[c]);
