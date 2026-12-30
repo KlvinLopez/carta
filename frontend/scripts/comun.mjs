@@ -163,6 +163,16 @@ export function soloChromium(nombre) {
 
 export const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * `abrir` lleva al piso del personal (cargar la app o entrar con el PIN) y se espera a que deje de moverse: la tarjeta de los
+ * avisos llega después que las mesas, y recién corridas no atienden un toque durante 600 ms (T-4.71). Sin esto, el primer
+ * toque del guion se pierde cuando cae justo ahí.
+ */
+export async function hastaQueSeAsiente(pagina, abrir) {
+  await Promise.all([pagina.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/op/avisos/este'), abrir()]);
+  await esperar(700);
+}
+
 /** `true` en cuanto la condición se cumple; `false` si vence el plazo. Una condición que lanza (la página navega) reintenta. */
 export async function esperarA(condicion, { plazo = 15_000, paso = 100 } = {}) {
   const limite = Date.now() + plazo;

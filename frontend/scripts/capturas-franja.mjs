@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, ComensalHttp, decir, esperar, hastaQueSeAsiente, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-franja');
 mkdirSync(salida, { recursive: true });
@@ -49,7 +49,7 @@ try {
 
   const foto = (nombre) => pagina.screenshot({ path: join(salida, `${nombre}.png`) });
   const abrir = async (mesa) => {
-    await pagina.goto(`${servidor.origen}/staff/${SLUG}`);
+    await hastaQueSeAsiente(pagina, () => pagina.goto(`${servidor.origen}/staff/${SLUG}`));
     await pagina.getByRole('button', { name: new RegExp(`^Mesa ${mesa.numero},`) }).click();
     await pagina.getByRole('button', { name: 'Atender', exact: true }).waitFor();
     await esperar(600);
