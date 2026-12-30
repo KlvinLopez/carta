@@ -18,6 +18,12 @@ import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type Ite
  */
 const REENTRADAS_MAXIMAS = 1;
 
+/**
+ * Pasar de una mesa a otra (T-4.145) cuenta en el mismo tope, y deja de contar cuando la mesa ya duró: tras pasar siempre hay una
+ * lectura buena, así que una sola no prueba que dos pestañas no se estén turnando la cookie. Supuesto: un minuto.
+ */
+export const MESA_ASENTADA_MS = 60_000;
+
 export interface DatosMesa {
   sesion: SesionResumen;
   yo: MiembroRespuesta;
@@ -66,12 +72,22 @@ export interface ArmadoAlUnirse {
 
 /**
  * `/m/mesa` (A5): volver a su mesa **con el pase**, sin código de mesa. `entrada` es lo que ya se sabe (de una entrada recién
- * hecha: no hace falta preguntar); sin ella se lee `GET /p/sesion` con la cookie y el restaurante sale de `restaurante`
- * (de «Seguir en la mesa N») o, si no, del espejo.
+ * hecha: no hace falta preguntar); sin ella se lee `GET /p/sesion` con la cookie, que dice también de qué restaurante es
+ * (T-4.145). `restaurante` (de «Seguir en la mesa N») y el espejo son para una API de antes, que no lo dice.
  */
 export interface PaseInicial {
   entrada?: EntrarRespuesta;
   restaurante?: { nombre: string; slug: string } | null;
+}
+
+/**
+ * Sólo en `/m/mesa` (T-4.145): el servidor dijo que la cookie es de otra mesa que la que se enseña (una pestaña vieja). Quien
+ * tiene la pantalla la monta otra vez con `entrada`, para que nada de la mesa anterior pase a ésta. `cuenta` vive con él, por
+ * encima de lo que se vuelve a montar.
+ */
+export interface PasoDeMesa {
+  cuenta: { seguidas: number; ultimaEn: number };
+  pasar: (entrada: EntrarRespuesta) => void;
 }
 
 export type ResultadoAlias =
@@ -90,26 +106,43 @@ interface EnVuelo {
 const enVuelo = new WeakMap<ServicioEntrada, Map<string, EnVuelo>>();
 const CLAVE_PASE = '\u0000pase';
 
-/** `/m/mesa`: el pase (la cookie) basta para leer la mesa; el restaurante lo trae quien navega o el espejo. */
-async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espejo: Espejo, signal: AbortSignal): Promise<ResultadoEntrada> {
-  if (pase.entrada) return { tipo: 'dentro', respuesta: pase.entrada };
-  const r = await servicio.estado(null, signal);
-  if (r.sinCambios) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
-  const e = r.estado;
+type RestauranteDeLaMesa = SesionResumen['restaurante'];
+
+/** Lo que `entrar` habría contestado, dicho por el estado de la mesa; `null` si no se sabe quién es o de qué restaurante. */
+function entradaDelEstado(e: SesionEstado, restaurante: RestauranteDeLaMesa | null | undefined): EntrarRespuesta | null {
   const yo = e.miembros.find((m) => m.id === e.yo);
+  if (!yo || !restaurante?.slug) return null;
+  return {
+    sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante },
+    miembro: { id: yo.id, alias: yo.alias, color_avatar: yo.color_avatar, rol: yo.rol },
+  };
+}
+
+/** De qué restaurante es la mesa según el teléfono: sólo cuando una API de antes no lo dice. */
+function restauranteRecordado(e: SesionEstado, pase: PaseInicial, espejo: Espejo): RestauranteDeLaMesa {
   // Manda el `slug` guardado, si es de la sesión de la cookie. El del historial (`pase`) queda para cuando no hay espejo de
   // esta sesión: esa pestaña puede ser vieja y de otro restaurante, y lo de aquí se vuelve a guardar.
   const huella = espejo.leer();
   const slug = (huella?.sesion === e.id ? huella.slug : undefined) ?? pase.restaurante?.slug ?? '';
   const nombre = pase.restaurante?.slug === slug ? pase.restaurante.nombre : '';
-  if (!yo || !slug) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
-  return {
-    tipo: 'dentro',
-    respuesta: {
-      sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante: { id: '', nombre, slug, logo_url: null, tema: 'vino' } },
-      miembro: { id: yo.id, alias: yo.alias, color_avatar: yo.color_avatar, rol: yo.rol },
-    },
-  };
+  return { id: '', nombre, slug, logo_url: null, tema: 'vino' };
+}
+
+/** Con el restaurante que dice el servidor; la misma sesión si no cambió nada (o si no lo dice). */
+function conRestaurante(sesion: SesionResumen, dicho: RestauranteDeLaMesa | null | undefined): SesionResumen {
+  const antes = sesion.restaurante;
+  if (!dicho || (antes.id === dicho.id && antes.slug === dicho.slug && antes.nombre === dicho.nombre && antes.logo_url === dicho.logo_url && antes.tema === dicho.tema)) return sesion;
+  return { ...sesion, restaurante: dicho };
+}
+
+/** `/m/mesa`: el pase (la cookie) basta para leer la mesa y su restaurante. */
+async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espejo: Espejo, signal: AbortSignal): Promise<ResultadoEntrada> {
+  if (pase.entrada) return { tipo: 'dentro', respuesta: pase.entrada };
+  const r = await servicio.estado(null, signal);
+  if (r.sinCambios) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
+  const respuesta = entradaDelEstado(r.estado, r.estado.restaurante ?? restauranteRecordado(r.estado, pase, espejo));
+  if (!respuesta) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
+  return { tipo: 'dentro', respuesta };
 }
 
 function entrarUnica(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo): Promise<ResultadoEntrada> {
@@ -159,7 +192,7 @@ const SIN_PASE: PaseInicial = {};
  * si no, queda `viendo` el menú hasta que se una con una llave (`unirse`). Con `codigo = null` (`/m/mesa`, A5) vuelve a su
  * mesa con el pase.
  */
-export function useEntrada(codigo: string | null, servicio: ServicioEntrada, espejo: Espejo = espejoLocal, pase: PaseInicial = SIN_PASE) {
+export function useEntrada(codigo: string | null, servicio: ServicioEntrada, espejo: Espejo = espejoLocal, pase: PaseInicial = SIN_PASE, paso?: PasoDeMesa) {
   const [vista, setVista] = useState<VistaEntrada>({ fase: 'cargando' });
   const [ciclo, setCiclo] = useState(0);
   const vivo = useRef(true);
@@ -184,6 +217,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
   const cambiosAlias = useRef(0);
   const [escrituras] = useState(crearEscrituras);
+  const pasoRef = useRef(paso);
+  pasoRef.current = paso;
+  /** Ya se pidió montar otra vez: lo que siga llegando a esta pantalla no pide otra. */
+  const pasando = useRef(false);
 
   const fallar = useCallback(
     (error: unknown): FalloEntrada => {
@@ -221,11 +258,11 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   );
 
   /** Devuelve el fallo si lo hubo; `null` si entró, quedó viendo u otra entrada más nueva ya la sustituyó. */
-  const entrar = useCallback(async (): Promise<FalloEntrada | null> => {
+  const entrar = useCallback(async (con: PaseInicial = pase): Promise<FalloEntrada | null> => {
     const mio = ++intento.current;
     setVista({ fase: 'cargando' });
     try {
-      const r = await entrarUnica(servicio, codigo, pase, espejo);
+      const r = await entrarUnica(servicio, codigo, con, espejo);
       if (!vivo.current || mio !== intento.current) return null;
       if (r.tipo === 'viendo') {
         restaurante.current = r.mesa.restaurante.nombre;
@@ -285,6 +322,40 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio, codigo, espejo, aplicar, fallar]);
 
+  /**
+   * El estado es de otra sesión que la que se enseña. En `/m/mesa`, si dice quién es y de qué restaurante, se pasa a ésa (lo de
+   * antes se quita con la pantalla entera). `false` si no se puede: sin código, sólo queda que el lugar venció.
+   */
+  const pasarALaDelPase = useCallback((e: SesionEstado): boolean => {
+    const destino = pasoRef.current;
+    const entrada = destino && entradaDelEstado(e, e.restaurante);
+    if (!entrada) return false;
+    if (!vivo.current || pasando.current) return true;
+    const { cuenta } = destino;
+    if (Date.now() - cuenta.ultimaEn >= MESA_ASENTADA_MS) cuenta.seguidas = 0;
+    if (cuenta.seguidas >= REENTRADAS_MAXIMAS) {
+      faseRef.current = 'error';
+      setVista({ fase: 'error', clase: 'credencial', restaurante: null, reintentarEn: null, detalles: null });
+      return true;
+    }
+    cuenta.seguidas += 1;
+    cuenta.ultimaEn = Date.now();
+    pasando.current = true;
+    destino.pasar(entrada);
+    return true;
+  }, []);
+
+  /** El nombre para los avisos y el `slug` guardado de esta sesión, con lo que dice el servidor (el dueño pudo cambiarlos). */
+  const anotarRestaurante = useCallback(
+    ({ id, restaurante: dicho }: SesionEstado) => {
+      if (!dicho) return;
+      restaurante.current = dicho.nombre;
+      const huella = espejo.leer();
+      if (huella?.sesion === id && huella.slug !== dicho.slug) espejo.guardar({ ...huella, slug: dicho.slug });
+    },
+    [espejo],
+  );
+
   // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura
   // `GET /p/sesion` con su ETag sólo cuando la versión anunciada no es la propia. El sondeo vive dentro del
   // canal, como respaldo y modo degradado por fase de la mesa. `private, no-store`: el 304 es cosa nuestra.
@@ -305,8 +376,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
         if (cambiosAlias.current !== versionAlias) return { tipo: 'otra_vez' };
         if (!r.sinCambios && r.estado.id !== clave) {
-          // El servidor nos tiene en otra sesión que la de esta entrada: se vuelve a entrar con el código.
-          void reentrar();
+          // El servidor nos tiene en otra sesión que la de esta entrada: se vuelve a entrar con el código o, en `/m/mesa`, se
+          // pasa a la de la cookie.
+          if (!pasarALaDelPase(r.estado)) void reentrar();
           return { tipo: 'detenida' };
         }
         reentradas.current = 0;
@@ -316,11 +388,12 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           estadoActual = r.estado;
           aMedias = vieja;
           lecturas.current += 1;
+          anotarRestaurante(r.estado);
         }
         setVista((v) => {
           if (v.fase !== 'lista') return v;
           if (r.sinCambios) return v.aviso ? { ...v, aviso: null } : v;
-          return { ...v, estado: vieja ? { ...r.estado, mi_orden: v.estado?.mi_orden } : r.estado, aviso: null };
+          return { ...v, sesion: conRestaurante(v.sesion, r.estado.restaurante), estado: vieja ? { ...r.estado, mi_orden: v.estado?.mi_orden } : r.estado, aviso: null };
         });
         if (vieja) {
           // Se pide otra, sin guardar el ETag de ésta, cuando no quede ninguna en vuelo.
@@ -367,7 +440,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       canalVivo.current = null;
       canal.detener();
     };
-  }, [clave, ciclo, servicio, fallar, reentrar, escrituras]);
+  }, [clave, ciclo, servicio, fallar, reentrar, escrituras, pasarALaDelPase, anotarRestaurante]);
 
   // Si la entrada falló por falta de red, al volver la conexión se reintenta sola.
   const sinConexion = vista.fase === 'error' && vista.clase === 'sin_conexion';
@@ -543,13 +616,18 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const r = await servicio.estado(null, new AbortController().signal, versionPintada.current);
       // Si el canal pintó algo mientras tanto, lo suyo puede ser más nuevo y no volvería a leerlo: ésta se tira.
       if (!vivo.current || r.sinCambios || cambiosAlias.current !== versionAlias || lecturas.current !== antes) return null;
-      if (canalVivo.current?.sesion !== r.estado.id) return null; // de otra sesión, o ya sin mesa a la vista
+      if (!canalVivo.current) return null; // ya sin mesa a la vista
+      if (canalVivo.current.sesion !== r.estado.id) {
+        pasarALaDelPase(r.estado); // con código, lo resuelve el canal
+        return null;
+      }
       // Como en el canal: salió antes de que terminara una escritura de la orden, y puede no traerla (T-4.69).
       if (escrituras.enCurso() || escrituras.terminadas() !== escritas) {
         await escrituras.quietas();
         return await releer();
       }
-      setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, estado: r.estado } : v));
+      anotarRestaurante(r.estado);
+      setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, sesion: conRestaurante(v.sesion, r.estado.restaurante), estado: r.estado } : v));
       // El canal compara con lo que se ve: si ésta es de antes de lo último que anunció, la repite (T-4.87).
       versionPintada.current = r.etag;
       canalVivo.current.canal.pintada(r.etag);
@@ -558,7 +636,15 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.
       return error instanceof ErrorApi ? error.reintentarEn : null;
     }
-  }, [servicio, escrituras]);
+  }, [servicio, escrituras, pasarALaDelPase, anotarRestaurante]);
 
-  return { vista, escrituras, releer, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  /** Lo toca la persona: tras pasar de mesa se pregunta de nuevo cuál es (lo que se sabía ya no vale) y el tope vuelve a cero. */
+  const reintentar = useCallback(() => {
+    const cuenta = pasoRef.current?.cuenta;
+    if (!cuenta?.seguidas) return entrar();
+    cuenta.seguidas = 0;
+    return entrar(SIN_PASE);
+  }, [entrar]);
+
+  return { vista, escrituras, releer, reintentar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

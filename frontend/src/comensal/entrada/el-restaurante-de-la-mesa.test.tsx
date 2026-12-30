@@ -1,0 +1,471 @@
+/**
+ * T-4.145: de qué restaurante es la mesa lo dice el servidor. Mientras conteste, ninguna pestaña vieja enseña la carta de un
+ * restaurante (con sus alérgenos) bajo la mesa de otro. Se entra por donde entra la persona, como en
+ * `recargar-en-la-mesa.test.tsx`: el área real, el historial del navegador y el espejo de verdad. Allá el servidor es el de
+ * antes, que no manda el restaurante; aquí es el de ahora.
+ */
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { validador } from '../../admin/gestion/utilesContrato';
+import { crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
+import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
+import AreaComensal from '../Area';
+import { soltarLlaveDelEnlace } from '../llave/enlace';
+import type { PantallaLlave } from '../llave/PantallaLlave';
+import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
+import type { MenuPublico } from '../menu/servicioMenu';
+import { useControladorMenu } from '../menu/useControladorMenu';
+import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
+import type { MiOrden } from '../orden/servicioOrden';
+import { avanzar } from '../orden/utilesPrueba';
+import type { SesionMesa } from '../SesionMesa';
+import type { EntrarRespuesta, ServicioEntrada, SesionEstado } from './servicio';
+import { MESA_ASENTADA_MS } from './useEntrada';
+
+const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
+vi.mock('../SesionMesa', async (original) => {
+  const real = await original<{ SesionMesa: typeof SesionMesa }>();
+  return { SesionMesa: (props: ComponentProps<typeof SesionMesa>) => <real.SesionMesa {...props} {...simulados.mesa} /> };
+});
+vi.mock('../llave/PantallaLlave', async (original) => {
+  const real = await original<{ PantallaLlave: typeof PantallaLlave }>();
+  return { PantallaLlave: (props: ComponentProps<typeof PantallaLlave>) => <real.PantallaLlave {...props} {...simulados.llave} /> };
+});
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  soltarLlaveDelEnlace();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  soltarLlaveDelEnlace();
+  vi.useRealTimers();
+  window.history.replaceState(null, '', '/');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// El otro restaurante (A), donde este teléfono estuvo antes, y la mesa de ahora (B: «La Ceiba», mesa 7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+const PLATILLO_DE_A = '00000000-0000-4000-8000-0000000aaaa1';
+const SESION_DE_A = '00000000-0000-4000-8000-00000000beef';
+const ESPEJO = 'carta:invitado:v1';
+
+function menuDeA(): MenuPublico {
+  const menu = crearMenuSemilla();
+  const [categoria] = menu.categorias;
+  const [platillo] = categoria!.platillos;
+  return {
+    restaurante: { nombre: 'Otra casa', slug: 'otra-casa', logo_url: null, tema: 'vino' },
+    categorias: [{ ...categoria!, nombre: 'De Otra casa', platillos: [{ ...platillo!, id: PLATILLO_DE_A, nombre: 'Pozole de Otra casa', alergenos: ['cacahuate'], destacado: false }] }],
+    destacados: [],
+    actualizado_en: menu.actualizado_en,
+  };
+}
+
+/** Lo que dejó en el historial la entrada de aquel día. */
+const entradaDeA: EntrarRespuesta = {
+  sesion: {
+    id: SESION_DE_A,
+    estado: 'activa',
+    mesa: { numero: 3, capacidad: 4 },
+    restaurante: { id: '00000000-0000-4000-8000-0000000a0099', nombre: 'Otra casa', slug: 'otra-casa', logo_url: null, tema: 'vino' },
+  },
+  miembro: { id: '00000000-0000-4000-8000-00000000cafe', alias: 'Antes', color_avatar: '#4F1728', rol: 'miembro' },
+};
+
+function servidores(opciones: OpcionesEntradaSimulado = {}) {
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: true, ...opciones });
+  entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
+  const cartas: Record<string, MenuPublico> = { 'la-ceiba': crearMenuSemilla(), 'otra-casa': menuDeA() };
+  const pedidas: string[] = [];
+  let retenida: { slug: string; promesa: Promise<void> } | null = null;
+  const menu = {
+    async menu(slug: string, signal?: AbortSignal) {
+      pedidas.push(slug);
+      if (retenida?.slug === slug) await retenida.promesa;
+      if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
+      if (!cartas[slug]) throw errorSimulado(404, 'RESTAURANTE_NO_ENCONTRADO');
+      return structuredClone(cartas[slug]);
+    },
+  };
+  return {
+    entrada,
+    menu,
+    cartas,
+    pedidas,
+    /** La carta de ese restaurante no llega hasta llamar a lo que devuelve. */
+    retenerCarta(slug: string) {
+      let soltar!: () => void;
+      retenida = { slug, promesa: new Promise<void>((r) => (soltar = r)) };
+      return () => {
+        retenida = null;
+        soltar();
+      };
+    },
+  };
+}
+type Servidores = ReturnType<typeof servidores>;
+
+function conectar({ entrada, menu }: Servidores, servicio: ServicioEntrada = entrada.servicio) {
+  simulados.llave = { servicio };
+  simulados.mesa = { servicio, servicioMenu: menu, servicioOrden: crearServicioOrdenSimulado().servicio, analitica: analiticaFalsa().analitica };
+}
+
+function abrirLaPagina() {
+  return render(
+    <BrowserRouter>
+      <Routes>
+        <Route path="/m/:codigo/*" element={<AreaComensal />} />
+      </Routes>
+    </BrowserRouter>,
+  );
+}
+
+/** Recargar una pestaña de `/m/mesa…` cuyo historial trae `usr`. */
+function abrirPestana(usr: unknown, ruta = '/m/mesa') {
+  cleanup();
+  window.history.replaceState(usr === null ? null : { usr, key: 'vieja', idx: 0 }, '', ruta);
+  return abrirLaPagina();
+}
+
+async function entrarConElQrDelMesero(s: Servidores) {
+  conectar(s);
+  const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  window.history.replaceState(null, '', `/m/llave#${SECRETO}`);
+  abrirLaPagina();
+  await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa' }));
+  await bienvenida();
+  return u;
+}
+
+const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
+const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
+const cartaDeLaCeiba = () => screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+const marca = () => document.querySelector('.marca')!;
+const lugarVencido = () => screen.queryByRole('heading', { name: 'Tu lugar en la mesa venció' });
+const algoDeA = () => screen.queryAllByText(/Otra casa/);
+const espejo = () => JSON.parse(window.localStorage.getItem(ESPEJO) ?? 'null') as Record<string, unknown> | null;
+
+/** La mesa de ahora, entera: su número, su carta y lo guardado; de la otra casa no queda nada. */
+async function enLaCeiba() {
+  await enLaMesa();
+  await cartaDeLaCeiba();
+  expect(screen.getByText('Mesa 7')).toBeInTheDocument();
+  expect(screen.getAllByText('Guacamole de la casa').length).toBeGreaterThan(0);
+  expect(algoDeA()).toEqual([]);
+  expect(lugarVencido()).toBeNull();
+}
+
+describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta mesa (AC-01.4)', () => {
+  // @ac AC-01.4
+  it('las dos pestañas viejas, en ese orden, y después la buena', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const deEstaMesa = espejo();
+    /** Lo que queda en pantalla: qué carta, bajo qué mesa, y lo guardado. */
+    const loQueSeVe = async () => {
+      await avanzar(100);
+      const carta = screen.getByRole('heading', { level: 1 }).textContent;
+      return [carta, screen.queryByText(/^Mesa \d+$/)?.textContent, espejo()?.slug, algoDeA().length > 0 ? 'con algo de la otra' : 'sin nada de la otra'].join(' · ');
+    };
+    const visto: string[] = [];
+    // La que lleva en el historial la entrada de aquel día; la que llegó por «Seguir en la mesa N»; y la de su mesa.
+    for (const usr of [{ entrada: entradaDeA }, { restaurante: { nombre: 'Otra casa', slug: 'otra-casa' } }, null]) {
+      abrirPestana(usr, '/m/mesa/menu');
+      visto.push(await loQueSeVe());
+    }
+    const buena = 'La Ceiba · Mesa 7 · la-ceiba · sin nada de la otra';
+    expect(visto).toEqual([buena, buena, buena]);
+    expect(espejo()).toEqual(deEstaMesa);
+    // Es su lugar de antes, no uno nuevo.
+    expect(s.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
+  });
+
+  // @ac AC-01.4
+  it('la carta que ya se veía se quita en cuanto el servidor contesta, sin esperar a la de esta mesa', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const contestar = s.entrada.retener('estado');
+    const llegaLaCarta = s.retenerCarta('la-ceiba');
+    abrirPestana({ entrada: entradaDeA, noSubieron: ['Flan de Otra casa'], notaLarga: ['Atole de Otra casa'] }, '/m/mesa/menu');
+    // De verdad se veía: su platillo, su número de mesa y lo que se dijo de aquella orden.
+    expect(await screen.findByText('Pozole de Otra casa')).toBeInTheDocument();
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument();
+    expect(screen.getByText(/Flan de Otra casa/)).toBeInTheDocument();
+    expect(espejo()).toMatchObject({ slug: 'otra-casa' });
+
+    const subir = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    await act(async () => contestar());
+    expect(subir).toHaveBeenCalledWith(0, 0); // otra carta empieza por arriba
+    subir.mockRestore();
+    expect(algoDeA()).toEqual([]);
+    expect(screen.queryByText('Mesa 3')).toBeNull();
+    expect(screen.queryByText('Guacamole de la casa')).toBeNull(); // la de esta mesa sigue en camino
+    expect(lugarVencido()).toBeNull();
+    expect(espejo()).toMatchObject({ slug: 'la-ceiba', miembro: s.entrada.yo() });
+
+    await act(async () => llegaLaCarta());
+    await enLaCeiba();
+    // Y no vuelve: ni al recargar ni en el historial queda nada de aquel día.
+    expect(window.history.state?.usr ?? null).toBeNull();
+    cleanup();
+    abrirLaPagina();
+    await enLaCeiba();
+  });
+
+  // @ac AC-01.4
+  it('con un platillo de la otra casa abierto, se cierra y queda la carta de esta mesa', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const contestar = s.entrada.retener('estado');
+    abrirPestana({ entrada: entradaDeA }, `/m/mesa/platillo/${PLATILLO_DE_A}`);
+    expect(await screen.findByRole('heading', { name: 'Pozole de Otra casa' })).toBeInTheDocument();
+    await act(async () => contestar());
+    expect(algoDeA()).toEqual([]);
+    await enLaCeiba();
+    expect(window.location.pathname).toBe('/m/mesa/menu');
+  });
+
+  // @ac AC-01.4
+  it('ni la orden que se armaba ni la hoja abierta pasan a esta mesa', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const deA: MiOrden = {
+      id: '00000000-0000-4000-8000-0000000d00aa',
+      estado: 'armando',
+      items: [{ id: '00000000-0000-4000-8000-0000000e00aa', platillo_id: PLATILLO_DE_A, nombre: 'Pozole de Otra casa', cantidad: 3, notas: null, precio_unitario: 100, subtotal: 300 }],
+      subtotal: 300,
+    };
+    window.localStorage.setItem(`carta:orden:v1:${SESION_DE_A}`, JSON.stringify({ guardado_en: Date.now(), orden: deA }));
+    const contestar = s.entrada.retener('estado');
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    expect(await enLaMesa()).toHaveTextContent('3');
+    await u.click(await enLaMesa());
+    expect(within(await screen.findByRole('dialog')).getByText('Pozole de Otra casa')).toBeInTheDocument();
+    await act(async () => contestar());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await enLaCeiba();
+    expect(await enLaMesa()).not.toHaveTextContent('3');
+    expect(document.documentElement.style.overflow).toBe(''); // la página se mueve otra vez
+  });
+});
+
+describe('mientras la carta de esta mesa no llega (AC-01.4)', () => {
+  // @ac AC-01.4
+  it('con otro restaurante, la de antes no se pinta ni una vez', async () => {
+    const s = servidores();
+    const pintado: string[] = [];
+    const { rerender } = renderHook(
+      ({ slug }: { slug: string }) => {
+        const { estado } = useControladorMenu({ slug, servicio: s.menu, analitica: analiticaFalsa().analitica, almacen });
+        pintado.push(`${slug}: ${estado.fase === 'listo' ? estado.menu.restaurante.slug : estado.fase}`);
+      },
+      { initialProps: { slug: 'otra-casa' } },
+    );
+    await avanzar(0);
+    expect(pintado.at(-1)).toBe('otra-casa: otra-casa');
+    pintado.length = 0;
+    rerender({ slug: 'la-ceiba' });
+    await avanzar(0);
+    expect(new Set(pintado)).toEqual(new Set(['la-ceiba: cargando', 'la-ceiba: la-ceiba']));
+  });
+  const almacen = almacenEnMemoria().almacen;
+});
+
+describe('el lugar vivo no «venció» por lo que el teléfono guarde (AC-01.4)', () => {
+  // @ac AC-01.4
+  it.each([
+    ['borrado', null],
+    ['de otra sesión', { miembro: entradaDeA.miembro.id, sesion: SESION_DE_A, slug: 'otra-casa' }],
+    ['de esta sesión, con la dirección de otro restaurante', 'esta'],
+  ])('con el espejo %s', async (_, guardado) => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const bueno = espejo()!;
+    if (guardado === null) window.localStorage.removeItem(ESPEJO);
+    else window.localStorage.setItem(ESPEJO, JSON.stringify(guardado === 'esta' ? { ...bueno, slug: 'otra-casa' } : guardado));
+    s.pedidas.length = 0;
+    abrirPestana(null, '/m/mesa/menu');
+    await enLaCeiba();
+    expect(s.pedidas).not.toContain('otra-casa');
+    expect(espejo()).toEqual(bueno);
+  });
+
+  // @ac AC-01.4
+  it('y el nombre y el logo no esperan al menú', async () => {
+    const s = servidores({ restaurante: { nombre: 'La Ceiba', logo_url: 'https://fotos.carta.example/la-ceiba/logo.png' } });
+    await entrarConElQrDelMesero(s);
+    s.retenerCarta('la-ceiba');
+    abrirPestana(null);
+    await bienvenida();
+    expect(marca()).toHaveTextContent('La Ceiba');
+    expect(marca().querySelector('img')).toHaveAttribute('src', 'https://fotos.carta.example/la-ceiba/logo.png');
+  });
+});
+
+describe('sin lugar no hay a dónde pasar', () => {
+  // @ac AC-01.4
+  it.each([
+    ['el pase vencido', (s: Servidores) => s.entrada.expirarToken(), 'Tu lugar en la mesa venció'],
+    ['la mesa cerrada', (s: Servidores) => s.entrada.cerrar(), 'La mesa se cerró'],
+    ['fuera de la mesa', (s: Servidores) => s.entrada.retirar(), 'Ya no estás en la mesa'],
+  ])('%s se dice igual en la pestaña vieja', async (_, pasa, titulo) => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    pasa(s);
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    await screen.findByRole('heading', { name: titulo });
+    expect(screen.queryByText('Pozole de Otra casa')).toBeNull();
+  });
+});
+
+describe('dos pestañas que se turnan la cookie (AC-01.4)', () => {
+  /** El servidor contesta cada vez una sesión distinta (la de ahora, la de antes, la de ahora…) hasta `parar`. */
+  function queSeTurna(s: Servidores) {
+    let n = 0;
+    let seguir = true;
+    const servicio: ServicioEntrada = {
+      ...s.entrada.servicio,
+      async estado(...argumentos) {
+        n += 1;
+        const deA = seguir && n % 2 === 0;
+        const r = await s.entrada.servicio.estado(deA ? null : argumentos[0], argumentos[1], argumentos[2]);
+        if (!deA || r.sinCambios) return r;
+        const estado: SesionEstado = { ...r.estado, id: SESION_DE_A, mesa: entradaDeA.sesion.mesa, restaurante: entradaDeA.sesion.restaurante };
+        return { sinCambios: false, estado, etag: `"a-${n}"` };
+      },
+    };
+    return { servicio, lecturas: () => n, parar: () => void (seguir = false) };
+  }
+
+  // @ac AC-01.4
+  it('no dejan a una saltando: pasa una vez, lo dice y espera a que la persona toque', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const turnos = queSeTurna(s);
+    conectar(s, turnos.servicio);
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    await screen.findByRole('heading', { name: 'No pudimos guardar tu lugar' });
+    expect(algoDeA()).toEqual([]);
+    expect(screen.queryByText('Guacamole de la casa')).toBeNull();
+    expect(turnos.lecturas()).toBe(2);
+    await avanzar(120_000);
+    expect(turnos.lecturas()).toBe(2);
+    // Con un toque se pregunta otra vez cuál es la mesa, antes de pintar ninguna.
+    turnos.parar();
+    const contestar = s.entrada.retener('estado');
+    await u.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    await avanzar(0);
+    expect(turnos.lecturas()).toBe(3);
+    expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
+    await act(async () => contestar());
+    await enLaCeiba();
+  });
+
+  // @ac AC-01.4
+  it('una mesa que ya duró no gasta el tope de la siguiente', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    let enA = false;
+    const servicio: ServicioEntrada = {
+      ...s.entrada.servicio,
+      async estado(...argumentos) {
+        const r = await s.entrada.servicio.estado(enA ? null : argumentos[0], argumentos[1], argumentos[2]);
+        if (!enA || r.sinCambios) return r;
+        return { sinCambios: false, etag: '"a"', estado: { ...r.estado, id: SESION_DE_A, mesa: entradaDeA.sesion.mesa, restaurante: entradaDeA.sesion.restaurante } };
+      },
+    };
+    conectar(s, servicio);
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    await enLaCeiba();
+    await avanzar(MESA_ASENTADA_MS);
+    enA = true;
+    await act(async () => s.entrada.cambiarRestaurante({}));
+    expect(await screen.findByText('Pozole de Otra casa')).toBeInTheDocument();
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument();
+  });
+});
+
+describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
+  // @ac AC-01.4
+  it('si lo descubre una acción y no un aviso, también pasa a la mesa de la cookie', async () => {
+    const s = servidores({ linea: { modo: 'normal' } });
+    const u = await entrarConElQrDelMesero(s);
+    // La persona se unió a otra mesa en otra pestaña: esta línea es de la de antes y no dice nada.
+    let enOtra = false;
+    const servicio: ServicioEntrada = {
+      ...s.entrada.servicio,
+      async estado(...argumentos) {
+        const r = await s.entrada.servicio.estado(enOtra ? null : argumentos[0], argumentos[1], argumentos[2]);
+        if (!enOtra || r.sinCambios) return r;
+        return { sinCambios: false, etag: '"otra"', estado: { ...r.estado, id: SESION_DE_A, mesa: { numero: 3, capacidad: 4 }, mi_orden: null, restaurante: entradaDeA.sesion.restaurante } };
+      },
+    };
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => s.entrada.fijarMiOrden(o) });
+    conectar(s, servicio);
+    simulados.mesa.servicioOrden = orden.servicio;
+    await act(async () => void (await orden.servicio.agregar('00000000-0000-4000-8000-000000001001', 1, null, 'clave-de-prueba')));
+    abrirPestana(null, '/m/mesa/menu');
+    await u.click(await enLaMesa());
+    const hoja = await screen.findByRole('dialog');
+    enOtra = true;
+    orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
+    await screen.findByText('Pozole de Otra casa');
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Guacamole de la casa')).toBeNull();
+  });
+});
+
+describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
+  // @ac AC-04.4
+  it('el nombre y el logo nuevos salen en la bienvenida con el aviso, sin esperar al menú', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    await act(async () => s.entrada.cambiarRestaurante({ nombre: 'La Ceiba Nueva', logo_url: 'https://fotos.carta.example/nuevo.png' }));
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
+    expect(marca().querySelector('img')).toHaveAttribute('src', 'https://fotos.carta.example/nuevo.png');
+    // Si el logo de antes no cargó, el nuevo se intenta igual.
+    fireEvent.error(marca().querySelector('img')!);
+    expect(marca().querySelector('img')).toBeNull();
+    await act(async () => s.entrada.cambiarRestaurante({ logo_url: 'https://fotos.carta.example/otro.png' }));
+    await vi.waitFor(() => expect(marca().querySelector('img')).toHaveAttribute('src', 'https://fotos.carta.example/otro.png'));
+  });
+
+  // @ac AC-04.4
+  it('con otra dirección, el menú se pide por la nueva y lo guardado también cambia', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    await u.click(screen.getByRole('button', { name: 'Ver el menú' }));
+    await enLaCeiba();
+    s.cartas['ceiba-centro'] = { ...crearMenuSemilla(), restaurante: { nombre: 'La Ceiba', slug: 'ceiba-centro', logo_url: null, tema: 'vino' } };
+    delete s.cartas['la-ceiba'];
+    s.pedidas.length = 0;
+    await act(async () => s.entrada.cambiarRestaurante({ slug: 'ceiba-centro' }));
+    await enLaCeiba();
+    expect(new Set(s.pedidas)).toEqual(new Set(['ceiba-centro']));
+    expect(espejo()).toMatchObject({ slug: 'ceiba-centro' });
+    // Recargada, también con la entrada de antes en su historial, que trae la dirección vieja.
+    cleanup();
+    abrirLaPagina();
+    await enLaCeiba();
+  });
+});
+
+// @ac AC-02.3
+it('el estado simulado con restaurante cumple el contrato', async () => {
+  const s = servidores();
+  await entrarConElQrDelMesero(s);
+  const r = await s.entrada.servicio.estado(null);
+  if (r.sinCambios) throw new Error('el simulador no dio estado');
+  expect(r.estado.restaurante).toMatchObject({ nombre: 'La Ceiba', slug: 'la-ceiba' });
+  expect(validador('SesionEstado')(r.estado)).toEqual(expect.objectContaining({ valido: true }));
+});

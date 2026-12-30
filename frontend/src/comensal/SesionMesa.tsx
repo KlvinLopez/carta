@@ -11,8 +11,8 @@ import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
 import { CLASES_CON_MENU, pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
-import type { ServicioEntrada } from './entrada/servicio';
-import { useEntrada, type ComoUnirse, type PaseInicial, type ResultadoUnirse } from './entrada/useEntrada';
+import type { EntrarRespuesta, ServicioEntrada } from './entrada/servicio';
+import { useEntrada, type ComoUnirse, type PaseInicial, type PasoDeMesa, type ResultadoUnirse } from './entrada/useEntrada';
 import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
 import { AvisosDeLaMesa } from './llave/AvisosDeLaMesa';
 import { BarraUnirme } from './llave/BarraUnirme';
@@ -90,14 +90,41 @@ export interface PropsSesionMesa {
 }
 
 /**
+ * La mesa de esta pestaña. En `/m/mesa` la mesa es la de la cookie, y una pestaña vieja puede traer en su historial la entrada
+ * de otra (de otro día y de otro restaurante): se pinta mientras no se sabe más y, en cuanto el servidor dice cuál es
+ * (T-4.145), **se monta todo otra vez** con la suya. Así la orden que se armaba, las hojas abiertas, la cuenta, el canal y la
+ * carta de la otra se van juntos, y no hay que acordarse de limpiar cada cosa.
+ */
+export function SesionMesa(props: PropsSesionMesa) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [cuenta] = useState<PasoDeMesa['cuenta']>(() => ({ seguidas: 0, ultimaEn: 0 }));
+  const [pasada, setPasada] = useState<{ n: number; pase: PaseInicial } | null>(null);
+  if (props.codigo !== null) return <MesaMontada {...props} />;
+  const pasar = (entrada: EntrarRespuesta) => {
+    setPasada((antes) => ({ n: (antes?.n ?? 0) + 1, pase: { entrada } }));
+    // Lo que traía el historial era de la otra mesa: sin quitarlo, al recargar se volvería a pintar. Un platillo suyo no está en
+    // esta carta: queda el menú, en el mismo lugar del historial (volver atrás llevaría a la página que sí trae lo de la otra).
+    navigate(pathname.startsWith('/m/mesa/platillo/') ? '/m/mesa/menu' : pathname, { replace: true, state: null });
+  };
+  return <MesaMontada key={pasada?.n ?? 0} {...props} {...(pasada ? { pase: pasada.pase, noSubieron: undefined, trasPasar: true } : {})} paso={{ cuenta, pasar }} />;
+}
+
+interface PropsMesaMontada extends PropsSesionMesa {
+  paso?: PasoDeMesa;
+  /** Se montó al pasar de otra mesa: lo que traía la navegación era de aquélla. */
+  trasPasar?: boolean;
+}
+
+/**
  * La sesión del comensal en esta pestaña. Por encima de las rutas viven **una sola vez** `useEntrada` (el
  * sondeo de la mesa sigue vivo al pasar de la bienvenida al menú y no se crea otro comensal) y el
  * controlador del menú (datos, búsqueda y filtros: volver de «Mi mesa» o del detalle muestra la misma
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
-  const entrada = useEntrada(codigo, servicio, espejo, pase);
+function MesaMontada({ codigo, pase, paso, trasPasar = false, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsMesaMontada) {
+  const entrada = useEntrada(codigo, servicio, espejo, pase, paso);
   const navigate = useNavigate();
   const { vista } = entrada;
   /** `/m/<codigo>` o, con el pase, `/m/mesa`: toda ruta de la mesa cuelga de aquí. */
@@ -110,7 +137,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   /** Lo que `/m/llave` no mandó porque su nota no cabe: llega con la navegación; mal formado se ignora. */
   const ubicacion = useLocation();
   const [notaLarga, setNotaLarga] = useState<string[]>(() => {
-    const v = (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
+    const v = trasPasar ? null : (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
     return Array.isArray(v) && v.every((x): x is string => typeof x === 'string') ? v : [];
   });
   const cerrarLoQueNoSubio = () => {
@@ -341,8 +368,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setAvisoUnirme(null); // lo que explicaba por qué se pidieron ya no viene al caso: manda la respuesta a estas cifras
     return unirse({ cifras });
   };
-  // `/m/mesa` leída sólo con el pase (recarga, otra pestaña) no trae el nombre ni el logo del restaurante: los pone el menú,
-  // que ya se pide. No se guarda nada más en el teléfono.
+  // Con una API de antes, `/m/mesa` leída sólo con el pase (recarga, otra pestaña) no trae el nombre ni el logo del
+  // restaurante: los pone el menú, que ya se pide. No se guarda nada más en el teléfono.
   const entradaConMarca =
     vista.fase === 'lista' && !vista.sesion.restaurante.nombre && menuListo
       ? { ...entrada, vista: { ...vista, sesion: { ...vista.sesion, restaurante: { ...vista.sesion.restaurante, nombre: menuListo.restaurante.nombre, logo_url: menuListo.restaurante.logo_url } } } }
@@ -359,6 +386,11 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       void entrada.reintentar();
     },
   };
+
+  // Otra carta empieza por arriba, no a la altura a la que se había quedado la de la otra mesa.
+  useEffect(() => {
+    if (trasPasar) window.scrollTo?.(0, 0);
+  }, [trasPasar]);
 
   // Al volver del detalle el menú se coloca solo donde estaba: el navegador no debe adelantarse.
   useEffect(() => {
