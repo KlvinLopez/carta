@@ -3,6 +3,9 @@
  * El iPhone como aparato del personal (T-4.100; P1 parte D): el enlace en Safari, el ícono en la pantalla de inicio, qué
  * pasa al abrir Carta desde ahí (si entra directo o pide otro código), la baja con la sesión abierta y «Usar este teléfono»
  * desde el panel en el mismo iPhone. Lo que iOS decide (si el ícono comparte la sesión de Safari) se anota, no se supone.
+ *
+ * `PASOS=mesa` sólo mira el ícono que se pone desde una mesa en la primera visita, con Safari limpio: en la vuelta entera
+ * la carta ya está instalada cuando se llega a la mesa (T-4.159).
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,8 +64,18 @@ async function entrarConPin() {
   await telefono.buscar({ empieza: 'Mesa 1, ' });
 }
 
-try {
-  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+/** Desde una mesa, el ícono es el de quien come: con otro nombre u otra dirección sería el del personal o la página suelta. */
+async function desdeUnaMesa(nombre) {
+  await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
+  // En el árbol de lo que se ve, que es Safari: hasta que la carta de la mesa no está delante, no se agrega nada.
+  await telefono.buscar({ boton: 'Filtros' }, { plazo: 60_000 });
+  await esperar(2000);
+  if (!EN_IPHONE) return;
+  const carta = await paso('desde una mesa, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
+  comprobar(nombre, carta?.nombre === 'Carta' && carta.ruta === '/', loGuardado(carta));
+}
+
+async function todo() {
   await paso('el enlace «Entrada del personal» enseña un código', async () => {
     await telefono.abrir(`${frente.carta}${STAFF}`);
     if (!(await esperarA(async () => Boolean(await pide()), { plazo: 60_000 }))) throw new Error('No enseña ningún código.');
@@ -136,15 +149,17 @@ try {
     const conWorker = await esperarA(async () => (pagina = await telefono.mirar(() => ({ ruta: location.pathname, controlada: Boolean(navigator.serviceWorker?.controller) }))).ruta.startsWith('/staff/') && pagina.controlada, { plazo: 20_000 });
     const segunda = await paso('segunda visita, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
     comprobar('en la segunda visita, con el worker, el ícono guarda la app del personal', Boolean(conWorker) && segunda?.nombre === 'Personal' && segunda.ruta === STAFF && segunda.sinBarra, `${loGuardado(segunda)}${conWorker ? '' : `; el worker no lleva la página (${pagina ? `en ${pagina.ruta.replace(comun.SLUG, '<slug>')}, ${pagina.controlada ? 'con' : 'sin'} worker` : 'no se leyó'})`}`);
-    // Lo que no puede romperse al arreglar lo del personal: desde una mesa, el ícono es el de quien come.
+    // Lo que no puede romperse al arreglar lo del personal.
     await telefono.volverASafari();
-    await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
-    // En el árbol de lo que se ve, que es Safari: hasta que la carta de la mesa no está delante, no se agrega nada.
-    await telefono.buscar({ boton: 'Filtros' }, { plazo: 60_000 });
-    await esperar(2000);
-    const carta = await paso('desde una mesa, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
-    comprobar('desde una mesa, el ícono es el de la carta', carta?.nombre === 'Carta' && carta.ruta === '/', loGuardado(carta));
+    await desdeUnaMesa('desde una mesa, el ícono es el de la carta');
   }
+}
+
+try {
+  if (process.env.PASOS && process.env.PASOS !== 'mesa') throw new Error(`Pasos que este guion no tiene: ${process.env.PASOS}. Los que hay: mesa.`);
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  if (process.env.PASOS === 'mesa') await desdeUnaMesa('en la primera visita, desde una mesa, el ícono es el de la carta');
+  else await todo();
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);

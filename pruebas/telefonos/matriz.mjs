@@ -17,6 +17,13 @@ const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
 const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
 export const TRABAJOS = {
+  // T-4.159: el ícono con el código de su rama, antes de unirla. Van primero en la fila de máquinas.
+  'ios-personal-4159': { que: 'el ícono del personal, con T-4.159', aparte: '1', guion: 'iphone-personal', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_26 },
+  'ios-personal-4159-18': { que: 'iOS 18: el ícono del personal, con T-4.159', aparte: '1', guion: 'iphone-personal', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_18 },
+  'ios-icono-mesa-4159': { que: 'el ícono desde una mesa, en la primera visita, con T-4.159', aparte: '1', guion: 'iphone-personal', pasos: 'mesa', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_26 },
+  'ios-icono-mesa-4159-18': { que: 'iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159', aparte: '1', guion: 'iphone-personal', pasos: 'mesa', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_18 },
+  'android-icono-4159': { que: 'el ícono del personal en la pantalla de inicio, con T-4.159', aparte: '1', guion: 'android-icono', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e' },
+  'android-icono-4159-roto': { que: 'control: el ícono del personal con el manifiesto de la carta, con T-4.159', aparte: '1', guion: 'android-icono', roto: '1', cae: 'el ícono queda en la pantalla de inicio con el nombre «Personal»', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e' },
   'ios-teclado': { que: 'el teclado y las seis cifras', corta: '1', guion: 'teclado', ...IOS_26 },
   'ios-teclado-18': { que: 'el teclado y las seis cifras, en iOS 18', guion: 'teclado', ...IOS_18 },
   'ios-nota': { que: 'la nota', corta: '1', guion: 'nota', ...IOS_26 },
