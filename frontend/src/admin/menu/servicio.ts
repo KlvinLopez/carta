@@ -1,4 +1,4 @@
-import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { ErrorApi, type ClienteHttp, type UnaVez } from '../../compartido/http';
 import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
 
 /**
@@ -15,7 +15,7 @@ export interface ServicioMenu {
     opciones: { activo: boolean; skip: number; limit: number; categoriaId?: string },
     signal?: AbortSignal,
   ): Promise<Platillo[]>;
-  crearPlatillo(rid: string, datos: PlatilloNuevo, signal?: AbortSignal): Promise<Platillo>;
+  crearPlatillo(rid: string, datos: PlatilloNuevo, signal?: AbortSignal, unaVez?: UnaVez): Promise<Platillo>;
   cambiarPlatillo(id: string, cambios: CambiosPlatillo, signal?: AbortSignal): Promise<Platillo>;
   /** Baja lógica (`activo = false`): nunca se borra nada (regla dura 9). */
   darDeBaja(id: string, signal?: AbortSignal): Promise<void>;
@@ -37,8 +37,8 @@ export function crearServicioMenu(api: ClienteHttp): ServicioMenu {
         consulta: { activo, skip, limit, categoria_id: categoriaId },
         signal,
       }),
-    crearPlatillo: (rid, datos, signal) =>
-      api.solicitar<Platillo>('POST', `${base(rid)}/platillos`, { cuerpo: datos, signal }),
+    crearPlatillo: (rid, datos, signal, unaVez) =>
+      api.solicitar<Platillo>('POST', `${base(rid)}/platillos`, { cuerpo: datos, signal, unaVez }),
     cambiarPlatillo: (id, cambios, signal) =>
       api.solicitar<Platillo>('PATCH', platillo(id), { cuerpo: cambios, signal }),
     async darDeBaja(id, signal) {

@@ -102,6 +102,24 @@ describe('servicio de alta contra el contrato', () => {
     expect(cabeceras[0]!.get('X-Carta-Acepto')).toBe('terminos/4');
   });
 
+  // @ac AC-25.1
+  it('la carta sube con la clave del intento; sin el archivo, la misma petición sólo pregunta (T-4.141)', async () => {
+    const importacion = { id: 'c1', estado: 'pendiente' };
+    const { pedir, servicio } = montar([
+      json(importacion, 202),
+      new Response(JSON.stringify(importacion), { status: 202, headers: { 'Content-Type': 'application/json', 'Idempotent-Replay': 'true' } }),
+    ]);
+    const alRepetir = vi.fn();
+    const unaVez = { clave: 'k-1', alRepetir };
+    await servicio.subirCarta(RID, new File(['%PDF-1.4'], 'carta.pdf', { type: 'application/pdf' }), undefined, unaVez);
+    expect(alRepetir).not.toHaveBeenCalled();
+    await servicio.subirCarta(RID, null, undefined, unaVez);
+    expect(alRepetir).toHaveBeenCalledTimes(1);
+    const cuerpos = pedir.mock.calls.map(([, init]) => [...(init!.body as FormData).keys()]);
+    expect(cuerpos).toEqual([['archivo'], []]);
+    expect(pedir.mock.calls.map(([, init]) => new Headers(init!.headers).get('Idempotency-Key'))).toEqual(['k-1', 'k-1']);
+  });
+
   // @ac AC-48.11
   it('el domicilio y el teléfono van en el mismo POST que crea el restaurante, y sin escribir no viajan (T-4.110)', async () => {
     const creado = json({ id: RID, nombre: 'La Cocina' }, 201);

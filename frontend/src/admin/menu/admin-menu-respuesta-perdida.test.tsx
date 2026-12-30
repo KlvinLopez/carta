@@ -728,9 +728,9 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     /** La respuesta de la próxima alta no llega. `cuando`: hasta entonces sigue en camino. */
     function perderElAlta(m: M, seAplica = true, cuando: Promise<void> = Promise.resolve()) {
       const real = m.sim.servicio.crearPlatillo.bind(m.sim.servicio);
-      m.sim.servicio.crearPlatillo = async (rid, datos) => {
+      m.sim.servicio.crearPlatillo = async (...a) => {
         m.sim.servicio.crearPlatillo = real;
-        if (seAplica) await real(rid, datos);
+        if (seAplica) await real(...a);
         await cuando;
         throw SIN_RED();
       };
@@ -764,6 +764,8 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     const precios = (m: M) => m.sim.platillos.map((p) => Number(p.precio));
     const YA_ESTA =
       '«Gringa» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «Agregar platillo» otra vez.';
+    const DADO_DE_BAJA =
+      '«Gringa» ya se había agregado y está dado de baja. Si lo quieres en tu carta, toca «Cancelar» y reactívalo desde «Dados de baja». Si es otro, toca «Agregar platillo» otra vez.';
     const descartar = async (m: M) => {
       await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
       expect(hoja()).toHaveTextContent('No sabemos si se guardó lo que ya mandaste.');
@@ -796,6 +798,110 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
       expect(m.sim.llamadasDe('crearPlatillo')).toHaveLength(1);
       expect(cambios(m)).toEqual([]);
+    });
+
+    const claves = (m: M) => m.sim.llamadasDe('crearPlatillo').map((l) => l.argumentos[2]);
+
+    // @ac AC-16.1
+    it('que el navegador mandó dos veces con un solo toque se crea una vez, y se cierra como siempre', async () => {
+      const m = await montarUno();
+      const real = m.sim.servicio.crearPlatillo;
+      m.sim.servicio.crearPlatillo = async (...a) => {
+        await real(...a);
+        return real(...a);
+      };
+      await llenar(m);
+      await agregar(m);
+      await cerrada();
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
+      expect(claves(m)).toEqual([expect.any(String), claves(m)[0]]);
+    });
+
+    // @ac AC-16.1
+    it('que llega después de haber mirado la carta no se duplica: el toque siguiente lo encuentra', async () => {
+      const m = await montarUno();
+      const real = m.sim.servicio.crearPlatillo;
+      let llega = async () => {};
+      m.sim.servicio.crearPlatillo = async (...a) => {
+        llega = async () => void (await real(...a));
+        m.sim.servicio.crearPlatillo = async (...b) => {
+          await llega(); // confirma entre la lectura de la lista y este envío
+          return real(...b);
+        };
+        throw SIN_RED();
+      };
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await agregar(m);
+      await cerrada();
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
+    });
+
+    // @ac AC-16.1
+    it('y si para entonces la hoja decía otra cosa, dice que ése ya está; otro toque crea el segundo', async () => {
+      const m = await montarUno();
+      const real = m.sim.servicio.crearPlatillo;
+      m.sim.servicio.crearPlatillo = async (...a) => {
+        m.sim.servicio.crearPlatillo = async (...b) => {
+          m.sim.servicio.crearPlatillo = real;
+          await real(...a);
+          return real(...b);
+        };
+        throw SIN_RED();
+      };
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await loDice(YA_ESTA);
+      expect(precios(m)).toEqual([21, 60]);
+      pasaUnRato();
+      await agregar(m);
+      await cerrada();
+      expect(precios(m)).toEqual([21, 60, 65]);
+      expect(new Set(claves(m)).size).toBe(2);
+    });
+
+    // @ac AC-16.1
+    it('que sí se creó y otra pantalla dio de baja no se cierra como si estuviera en la carta', async () => {
+      const m = await crearSinSaber();
+      m.sim.platillos.at(-1)!.activo = false;
+      await agregar(m);
+      await loDice(DADO_DE_BAJA);
+      expect(m.sim.platillos.filter((p) => p.nombre === 'Gringa')).toHaveLength(1);
+      expect(screen.queryByRole('button', EDITAR)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Dados de baja (1)' })).toBeInTheDocument(); // ahí está, como dice el aviso
+      pasaUnRato();
+      await agregar(m); // es otro: otro intento
+      await cerrada();
+      expect(m.sim.platillos.filter((p) => p.nombre === 'Gringa').map((p) => p.activo)).toEqual([false, true]);
+      expect(new Set(claves(m)).size).toBe(2);
+    });
+
+    // @ac AC-16.1
+    it('que Carta rechazó y se corrige es el mismo intento sólo si antes había uno en duda', async () => {
+      const m = await montarUno();
+      m.sim.fallar('crearPlatillo', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa el precio.'));
+      await llenar(m);
+      await agregar(m);
+      await loDice('Revisa el precio.');
+      m.sim.fallar('crearPlatillo', SIN_RED());
+      pasaUnRato();
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      m.sim.fallar('crearPlatillo', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa el precio.'));
+      pasaUnRato();
+      await agregar(m);
+      await loDice('Revisa el precio.');
+      pasaUnRato();
+      await agregar(m);
+      await cerrada();
+      const [una, dos, tres, cuatro] = claves(m);
+      expect(una).not.toBe(dos); // a lo primero le dijeron que no: no queda nada en duda
+      expect([tres, cuatro]).toEqual([dos, dos]);
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
     });
 
     // @ac AC-47.5
