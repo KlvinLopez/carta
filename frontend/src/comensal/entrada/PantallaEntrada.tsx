@@ -58,8 +58,6 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
     };
     return (
       <PantallaOtraMesa
-        // Otra mesa es otra pantalla: «Avisamos al personal de la mesa 3» no se lee en la que dice la 5.
-        key={vista.detalles?.sesion}
         restaurante={vista.restaurante}
         detalles={vista.detalles}
         {...(otraMesa.cambio ?? entrada.cambio)}

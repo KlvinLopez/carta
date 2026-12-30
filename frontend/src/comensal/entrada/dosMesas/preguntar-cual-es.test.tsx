@@ -317,6 +317,19 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
   });
 
   // @ac AC-34.7
+  it('si al preguntar seguía en la 3, cuando de verdad pasa a la 5 vuelve a preguntar', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    d.pasarA(d.la5);
+    d.cookieDe(d.la3); // la cookie había regresado
+    await avisarDelEspejo();
+    await enLaMesa(3);
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+  });
+
+  // @ac AC-34.7
   it('si resultó ser la misma mesa y no había nada que decir, el siguiente cambio sí se dice entero', async () => {
     const d = await dosMesas();
     await conPlatillo(d);

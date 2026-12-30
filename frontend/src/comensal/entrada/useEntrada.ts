@@ -384,7 +384,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       if (r.tipo === 'otra') {
         const suya = r.estado.id;
         // La que se enseñaba se dejó: lo que se armaba en ella no se queda en el teléfono. El espejo ya es de la otra pestaña.
-        if (ensenada.current !== null && ensenada.current !== suya) avisosRef.current.alOlvidarOrden?.(ensenada.current);
+        if (ensenada.current !== null) avisosRef.current.alOlvidarOrden?.(ensenada.current);
         // No se sabe si podría cambiarse ni si ahí debe algo: eso lo dice el servidor al unirse. La única salida segura es la suya.
         const de = r.estado.restaurante;
         const detalles =

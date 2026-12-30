@@ -148,7 +148,6 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   if (fallo?.clase === 'ya_en_otra_mesa') {
     return (
       <PantallaOtraMesa
-        key={fallo.detalles.sesion}
         restaurante={fallo.detalles.restauranteNombre}
         detalles={fallo.detalles}
         cambiarse={cambio.cambiarse}

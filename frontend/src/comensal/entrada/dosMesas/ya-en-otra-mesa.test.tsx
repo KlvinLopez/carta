@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorSimulado } from '../../../mocks/servicioEntradaSimulado';
 import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
-import { avisarDelEspejo, aviso, dosMesas, enLaMesa, loDe, NO_SE_HIZO, ponerVisible, props, tocar, yaEstasEnLa3, type DosMesas } from './utilesPrueba';
+import { abrirPestana, avisarDelEspejo, aviso, CODIGO_DE_LA_3, dosMesas, enLaMesa, loDe, NO_SE_HIZO, ponerVisible, props, tocar, yaEstasEnLa3, type DosMesas } from './utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -92,6 +92,26 @@ describe('«Cambiarme a esta mesa» sólo la saca de la mesa que veía (AC-34.6,
     expect(aviso()).not.toContain(NO_SE_HIZO);
   });
 
+  // @ac AC-34.7
+  it('una llamada que quizá quedó no se niega, y tampoco calla la siguiente, que no se hizo', async () => {
+    const d = await dosMesas({ puedeCambiarse: false });
+    const u = await yaEstasEnLa3(d);
+    const llamar = async () => {
+      await tocar(u, 'Llamar a mi mesero')();
+      await avanzar(700);
+    };
+    d.la3.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_CONEXION'));
+    await llamar();
+    d.la3.orden.fallarUnaVez('llamarMesero', errorSimulado(409, 'SESION_NO_VIGENTE')); // y al preguntar resulta ser la 3
+    await llamar();
+    await titulo('Ya estás en la mesa 3 de La Ceiba');
+    expect(aviso()).toBe('');
+    d.pasarA(d.la5);
+    await llamar();
+    await titulo(EN_LA_5);
+    expect(aviso()).toBe(NO_SE_HIZO);
+  });
+
   // @ac AC-34.6 AC-34.7
   it('sin respuesta se repite el mismo intento con la mesa que se veía, y lo que quizá se hizo no se niega', async () => {
     const d = await dosMesas();
@@ -156,6 +176,20 @@ describe('«Ya estás en la mesa 3» también pregunta sin que nadie toque (AC-3
     d.pasarA(d.la5);
     await avisarDelEspejo();
     await titulo(EN_LA_5);
+  });
+
+  // @ac AC-34.7
+  it('y «Seguir en la mesa 5» la abre sin volver a decirlo', async () => {
+    const d = await dosMesas({ puedeCambiarse: false });
+    const u = abrirPestana(d, `/m/${CODIGO_DE_LA_3}/menu`);
+    await enLaMesa(3);
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await titulo(EN_LA_5);
+    await avanzar(700);
+    await tocar(u, 'Seguir en la mesa 5')();
+    await enLaMesa(5);
+    expect(aviso()).toBe('');
   });
 
   // @ac AC-34.7

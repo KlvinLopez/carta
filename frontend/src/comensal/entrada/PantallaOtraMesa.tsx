@@ -238,8 +238,6 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
         clave.current = null;
         if (onVolverAEntrar) onVolverAEntrar();
         else setAviso('Esa mesa ya no está abierta para ti. Vuelve a escanear el QR.');
-      } else if (clase === 'mesa_cambiada') {
-        clave.current = null; // ya está en otra (AC-34.7): quien pinta esta pantalla dice en cuál
       } else {
         if (dijoQueNo(error)) clave.current = null;
         else setSinSaberHasta(intento.desde + ESPERA_LLAMADA_MS); // otro toque es el mismo intento

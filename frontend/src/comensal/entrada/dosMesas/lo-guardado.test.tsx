@@ -10,7 +10,7 @@ import { almacenArmadoLocal } from '../../armado/almacenArmado';
 import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
 import { marcaDeMesa } from '../espejo';
-import { abrirPestana, CODIGO_DE_LA_3, conPlatillo, dosMesas, ESPEJO, pestanaEnLa3, props, tocar, type DosMesas } from './utilesPrueba';
+import { abrirPestana, avisarDelEspejo, CODIGO_DE_LA_3, conPlatillo, dosMesas, ESPEJO, pestanaEnLa3, props, tocar, type DosMesas } from './utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -94,6 +94,24 @@ describe('un «ya no estás» sólo olvida la mesa de la que habla', () => {
   });
 
   // @ac AC-34.7
+  it('al preguntar por ella con el código de la que se dejó, se olvida la dejada y no la de ahora', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d, `/m/${CODIGO_DE_LA_3}/menu`);
+    conNotaSinMandar(d.la3);
+    conNotaSinMandar(d.la5);
+    d.pasarA(d.la5);
+    d.la3.entrada.retirar();
+    d.cookieDe(d.la3); // regresó a la dejada
+    const ver = d.servicio.ver;
+    d.servicio.ver = async (codigo, signal) => ({ ...(await ver(codigo, signal)), soy_comensal: false });
+    await avisarDelEspejo();
+    await screen.findByRole('button', { name: /^Unirme/ });
+    expect(nota(d.la3)).toBe(false);
+    expect(nota(d.la5)).toBe(true);
+    expect(espejo()?.sesion).toBe(d.la5.entrada.sesion());
+  });
+
+  // @ac AC-34.7
   it('y con su código a la vista, al recargar sin red se sigue viendo su menú', async () => {
     const d = await dosMesas();
     await pestanaEnLa3(d, `/m/${CODIGO_DE_LA_3}/menu`);
@@ -122,6 +140,22 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
     abrirPestana(d, ruta);
     await avanzar(1_000);
     expect(nota(d.la3)).toBe(false);
+    expect(espejo()).toBeNull();
+  });
+
+  // @ac AC-10.3 AC-34.7
+  it('si ya se había cambiado en otra pestaña y también ésa se cerró, no queda ninguna de las dos', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    await pestanaEnLa3(d);
+    conNotaSinMandar(d.la3);
+    conNotaSinMandar(d.la5);
+    d.pasarA(d.la5);
+    d.la5.entrada.cerrar();
+    d.la3.entrada.sentarOtro();
+    await titulo('La mesa se cerró');
+    expect(nota(d.la3)).toBe(false);
+    expect(nota(d.la5)).toBe(false);
     expect(espejo()).toBeNull();
   });
 
