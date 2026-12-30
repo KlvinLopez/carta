@@ -167,6 +167,34 @@ describe('la lista de lo que falta por servir', () => {
   });
 
   // @ac AC-50.31
+  it('lo que contesta «Atender» o «Servida» se pinta sin esperar a la siguiente lectura del piso', async () => {
+    const { op, u } = await enPedidos();
+    op.crearComanda(2, undefined, 1);
+    await avanzar(1000);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    op.retener('mesas'); // el piso no vuelve a contestar
+    await u.click(boton(2, 'Atender'));
+    expect(pedido(2)).toHaveTextContent('En cocina');
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await u.click(boton(2, 'Servida'));
+    expect(orden()).toEqual([]);
+  });
+
+  // @ac AC-50.31
+  it('sólo la primera de la lista deja su «Atender» fijo: más abajo, al asomar, taparía su número de mesa', async () => {
+    const { op, u } = await enPedidos();
+    op.crearComanda(2, undefined, 9);
+    op.crearComanda(3, undefined, 1, false);
+    await avanzar(1000);
+    const fijo = (mesa: number) => boton(mesa, 'Atender').closest('[data-fijo]') !== null;
+    expect([fijo(2), fijo(3)]).toEqual([true, false]);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await u.click(boton(2, 'Atender'));
+    // La primera ya está en cocina: la que sigue sin atender está más abajo y no se fija.
+    expect(fijo(3)).toBe(false);
+  });
+
+  // @ac AC-50.31
   it('tocar el pedido lleva a su mesa', async () => {
     const { op, u } = await enPedidos();
     op.crearComanda(3);
@@ -418,9 +446,9 @@ describe('cuántas mesas están ocupadas y cuánto lleva la gente', () => {
   it('«2 personas · 41 min» desde que se sentó la primera, no desde la última acción; la libre no dice nada', async () => {
     await montar({
       preparar: (o) => {
-        o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }], { abierta_en: hace(41), ultima_accion_en: hace(3) });
-        o.abrirMesa(3, UNA, { abierta_en: hace(65) });
-        o.abrirMesa(4, UNA, { abierta_en: hace(0) });
+        o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }], { abierta_en: hace(41.5), ultima_accion_en: hace(3) });
+        o.abrirMesa(3, UNA, { abierta_en: hace(65.5) });
+        o.abrirMesa(4, UNA, { abierta_en: hace(0.5) });
       },
     });
     expect(texto(2)).toContain('2 personas · 41 min');
@@ -435,7 +463,7 @@ describe('cuántas mesas están ocupadas y cuánto lleva la gente', () => {
     const desfase = 45 * 60_000;
     const { op } = await montar({
       ahora: () => Date.now() - desfase,
-      preparar: (o) => o.abrirMesa(2, UNA, { abierta_en: new Date(Date.now() - desfase - 10 * 60_000).toISOString() }),
+      preparar: (o) => o.abrirMesa(2, UNA, { abierta_en: new Date(Date.now() - desfase - 10.5 * 60_000).toISOString() }),
     });
     expect(texto(2)).toContain('1 persona · 10 min');
     const antes = op.llamadas.length;

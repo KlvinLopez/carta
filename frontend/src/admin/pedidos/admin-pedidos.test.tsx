@@ -73,7 +73,7 @@ describe('las ocupadas y la gente en el panel (T-4.154)', () => {
   // @ac AC-50.33
   // @ac AC-50.34
   it('dice cuántas mesas están ocupadas y quiénes llevan cuánto, sin la pestaña «Pedidos» de la app del personal', async () => {
-    montar((o) => o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }], { abierta_en: new Date(Date.now() - 41 * 60_000).toISOString() }));
+    montar((o) => o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }], { abierta_en: new Date(Date.now() - 41.5 * 60_000).toISOString() }));
     const titulo = (await screen.findByRole('heading', { name: 'Mesas' })).parentElement!;
     expect(within(titulo).getByText('3 de 4 ocupadas')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Mesa 2,/ }).closest('[data-estado]')).toHaveTextContent('2 personas · 41 min');

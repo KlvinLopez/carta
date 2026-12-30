@@ -150,6 +150,6 @@ export function pedidosPorServir(mesas: readonly MesaOp[], comandas: readonly Co
 export function rotuloDeLaGente(personas: number, minutos: number | null): string {
   const quienes = `${personas}\u00a0${personas === 1 ? 'persona' : 'personas'}`;
   if (minutos === null) return quienes;
-  const lleva = minutos < 60 ? `${minutos}\u00a0min` : `${Math.floor(minutos / 60)}\u00a0h ${minutos % 60}\u00a0min`;
+  const lleva = minutos < 60 ? `${minutos}\u00a0min` : `${Math.floor(minutos / 60)}\u00a0h\u00a0${minutos % 60}\u00a0min`;
   return `${quienes}\u00a0· ${lleva}`;
 }

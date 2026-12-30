@@ -46,8 +46,9 @@ export function Pedidos({ servicio, piso, deOtras, ahora, alNoAutorizado }: Prop
     return hecha && PASO[hecha.estado] > PASO[c.estado] ? { ...c, ...hecha } : c;
   });
   const pedidos = pedidosPorServir(piso.mesas?.mesas ?? [], leidas);
-  // La más vieja sin atender lleva su «Atender» a la vista mientras se lee, como en su mesa.
-  const primeraSinAtender = pedidos.find((c) => c.estado === 'abierta')?.id;
+  // Sólo la primera de la lista, si está sin atender, lleva su «Atender» a la vista mientras se lee, como en su mesa
+  // (AC-13.7). Más abajo el botón fijo taparía su número de mesa en cuanto la tarjeta asoma.
+  const fija = pedidos[0]?.estado === 'abierta' ? pedidos[0].id : undefined;
   // Todo lo que mueve una tarjeta o cambia su botón: entra una, sale otra, pasa a «En cocina» o crece. Recién movidas no
   // atienden el toque, para que no caiga en la de al lado (AC-50.32).
   const recienMovidas = useEnfriamientoTrasCambio(
@@ -87,7 +88,7 @@ export function Pedidos({ servicio, piso, deOtras, ahora, alNoAutorizado }: Prop
           <Comanda
             key={c.id}
             comanda={c}
-            fija={c.id === primeraSinAtender}
+            fija={c.id === fija}
             ahora={ahora}
             haciendo={enCamino}
             servicio={servicio}

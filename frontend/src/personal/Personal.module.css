@@ -246,6 +246,8 @@
   z-index: 1;
 }
 .mesaDelPedido {
+  min-height: var(--tactil);
+  justify-content: center;
   font-family: var(--fuente-titulo);
   font-size: 1.25rem;
 }
