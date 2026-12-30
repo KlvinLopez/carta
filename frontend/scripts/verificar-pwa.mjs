@@ -47,8 +47,9 @@
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
  *   n. (T-4.140, AC-10.1) un toque en «Agregar a mi orden» deja un platillo en la base aunque la conexión se corte después
  *      de que la API contestó: Chromium manda otra vez, solo, ese `POST`. El control le quita la clave y deja dos. Sin
- *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos. WebKit no
- *      reenvía: ahí el control se salta.
+ *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
+ *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
+ *      WebKit no reenvía: ahí el control se salta.
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -74,7 +75,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 126;
+const PASOS = 127;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -654,6 +655,25 @@ async function main() {
       const total = enLaBase();
       // @ac AC-10.1
       comprobar('al final hay en la base los que tocaban, ni uno más', total === esperados, `${total} de ${esperados}`);
+
+      // «Quitar» también se manda dos veces: la segunda copia recibe un 404, y el platillo sí se quitó.
+      let borrados = 0;
+      proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
+      await p.getByRole('button', { name: 'Ver mi orden' }).click();
+      const hoja = p.getByRole('dialog');
+      const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
+      const habia = await quitar.count();
+      const termino = new Promise((listo) => {
+        for (const fin of ['requestfinished', 'requestfailed']) p.on(fin, (x) => x.method() === 'DELETE' && listo(true));
+        setTimeout(() => listo(false), 20_000).unref();
+      });
+      await quitar.first().click();
+      // La fila se va de la hoja al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
+      const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
+      const dice = (await hoja.getByRole('alert').allInnerTexts()).join(' ');
+      const copias = WEBKIT ? 1 : 2;
+      // @ac AC-10.2
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === copias && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
