@@ -117,7 +117,7 @@ Convenciones (prefijos, envoltura de error, idempotencia, versionado) como en [`
 | `PATCH /miembro` `{alias}` | Cambiar alias | US-03 |
 | `GET /menu/{slug}` | Menú activo por categorías. Público, cacheable | US-04 |
 | `GET /platillos/{id}` | Detalle | US-04 |
-| `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden | US-10 |
+| `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden; agregar lleva `Idempotency-Key` | US-10 |
 | `POST /orden/confirmar` · `POST /orden/deshacer` | `Idempotency-Key` | US-11, US-12 |
 | `POST /orden/no-voy-a-pedir` | «No voy a pedir» en la ronda 1 (orden confirmada vacía); `Idempotency-Key` | US-11 |
 | `POST /llamar-mesero` | 1 cada 3 minutos por sesión | US-12 |
@@ -333,7 +333,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Consenso distribuido | No aplica (una base) | — |
 | Multi-región y DR | Una región; RPO ≤ 1 h con `pg_dump` cada hora (2 h si falló el último), RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
 | Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
-| Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
+| Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen; la red de Railway olvida una conexión saliente callada sin avisar (contestaba tras 4 min de calma y ya no tras 6 min, medido en staging el 29 y 30 de diciembre de 2026), así que los dos clientes de R2 sueltan las suyas cada 60 s (`VIDA_CONEXIONES_SEGUNDOS`, supuesto) y la de Sentry lleva sondas TCP desde los 45 s (T-4.138) | — |
 | Estructuras probabilísticas | No aplica | — |
 | Idempotencia y reintentos | `Idempotency-Key` 24 h en PostgreSQL; comanda única por `(sesion_id, secuencia)`; el cliente reintenta `POST` sólo con la misma clave. **Chromium también reenvía solo** un `POST` cuya conexión se cae sin contestar (medido el 29 de diciembre de 2026: con la red cortada tras confirmar, un toque en el alta mandó 7 y sin clave quedaron 7 restaurantes; 04 §11, fila T-4.134): un `POST` que crea y no se protege por otro lado puede repetirse sin que nadie toque dos veces | — |
 | Kubernetes | No. Compose en una VM | Nunca en el piloto; Cloud Run/ECS antes que Kubernetes |

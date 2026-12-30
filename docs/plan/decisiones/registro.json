@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, quien ya pidió seguirá viendo qué pidió y sabrá cómo pagar (B59), y la app del mesero dirá cuándo tocar «Servida» (B60). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
-  "edicion": "2026-12-29-2",
+  "actualizado_texto": "29 de diciembre de 2026: no hay preguntas aquí. Entraste a tu panel desde tu iPhone y los avisos le llegan, también bloqueado. Lo que falló es el sonido de las comandas: la v0.3.0 lo espera. De tu lado, lo primero es una prueba de 4 minutos con tu iPhone (P25); con ella lo arreglo y lo vuelves a oír (P1). Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Primero: con tu iPhone en la mano, unos 45 minutos",
+    "telefono": "Primero: con tu iPhone en la mano, 4 minutos hoy y 8 cuando esté el arreglo",
     "navegador": "Cortos y sólo con el navegador",
     "cuentas": "Después: tres cuentas gratis y su prueba",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
@@ -348,9 +348,138 @@
       "tarjeta": "B60",
       "archivo": "frontend/src/personal/Mesas.tsx",
       "contiene": "`Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}`"
+    },
+    {"tarjeta": "B61", "archivo": "frontend/src/compartido/base.css", "contiene": "text-size-adjust: 100%"},
+    {
+      "tarjeta": "B62",
+      "archivo": ".github/workflows/publicar.yml",
+      "contiene": "gh workflow run deploy.yml --ref master"
+    },
+    {
+      "tarjeta": "B63",
+      "archivo": "docs/specs/009-ingredientes-del-platillo/spec.md",
+      "contiene": "Si nadie marcó alérgenos, en lugar de «Contiene» lee «El restaurante no dijo qué alérgenos lleva.»"
     }
   ],
   "tarjetas": [
+    {
+      "id": "B63", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "Alérgenos: lo que lee el mesero",
+      "titulo": "El mesero también lee que de los demás alérgenos el restaurante no dijo nada",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
+      "escena": {
+        "titulo": "Ana pregunta por el cacahuate",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, alérgica al cacahuate",
+            "t": "En el mole lee «Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada: pregunta.» Llama a Marisol."
+          },
+          {"a": "mesero", "como": "Marisol", "t": "Abre el mole en su teléfono y lee sólo «Contiene: Gluten»."},
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Entiende que ésa es la lista completa y contesta que no lleva cacahuate.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Ana", "t": "Lo pide. Nadie le preguntó a la cocina.", "tipo": "alerta"}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El mole, en el teléfono del mesero",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Como estaba",
+              "nota": "Parece la lista completa",
+              "tarjetas": [
+                {"t": "Mole de la casa", "d": "Disponible"},
+                {"t": "Contiene: Gluten", "color": "rojo"},
+                {"t": "Si es por una alergia, pregunta en la cocina antes de contestar."}
+              ]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Como queda",
+              "nota": "Dice que falta saber",
+              "tarjetas": [
+                {"t": "Mole de la casa", "d": "Disponible"},
+                {"t": "Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada.", "color": "verde"},
+                {"t": "Si es por una alergia, pregunta en la cocina antes de contestar."}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "El 25 de diciembre aprobaste que el mesero vea los alérgenos marcados y qué lleva cada platillo. Así se construyó, y todavía no está en staging.",
+        "Al revisarlo salió que el comensal lee una advertencia que el mesero no: que de los demás alérgenos no se sabe nada. Y es al mesero a quien le preguntan.",
+        "La línea de la cocina sí le sale siempre. El riesgo es que lea «Contiene: Gluten» y no siga leyendo.",
+        "Era agregar una frase. Cambió un ejemplo que ya habías aprobado, y por eso te lo pregunté."
+      ],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (AC-47.19 y su escenario); frontend/src/personal/Agotado.tsx y frontend/src/comensal/platillo/Platillo.tsx (rama agente/T-4.83-mesero-alergenos, 29 de diciembre de 2026). El caso de Ana es un supuesto: nadie lo ha probado con meseros",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "Con algún alérgeno marcado, el mesero lee en el mismo renglón «Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada.», y debajo que pregunte en la cocina antes de contestar.",
+      "quien": "La maestra. Ya está construido en la rama de prueba y sale con lo que va después de la v0.3.0.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B62", "seccion": "por_hacer", "grupo": "datos",
+      "corto": "Qué versión se publicó",
+      "titulo": "Cada publicación de Carta anota en GitHub qué versión exacta salió",
+      "cuando": "Después de la v0.3.0, antes de publicar los textos legales",
+      "escena": {
+        "titulo": "Un cambio de los términos que nadie vio",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "En febrero algo sale mal y regresas a la versión anterior de Carta."},
+          {
+            "a": "carta",
+            "como": "GitHub",
+            "t": "Anota lo último que hay en el repositorio, no la versión que pusiste. Ahí ya estaban unos términos nuevos.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "La revisión de los 30 días",
+            "t": "En marzo cree que esos términos ya estuvieron a la vista un mes y los deja salir.",
+            "tipo": "alerta"
+          },
+          {"a": "dueno", "como": "Doña Lupe", "t": "Se encuentra con términos nuevos sin que nadie le avisara antes."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que lee la revisión de los 30 días",
+          "columnas": ["Hoy", "Con el cambio"],
+          "filas": [
+            [
+              "Publicas una versión nueva",
+              "Lo último del repositorio, que casi siempre es lo mismo",
+              "La versión que salió"
+            ],
+            [
+              "Regresas a una anterior",
+              "Lo último del repositorio, que no es lo que quedó puesto",
+              "La versión que quedó puesta"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Ya aprobaste que la publicación revise los 30 días de un cambio de términos. La revisión de seguridad encontró que, tal como quedó, lee un dato equivocado.",
+        "El arreglo es un renglón en el flujo que publica a producción. No cambia qué se publica ni cuándo, y tu aprobación se sigue pidiendo igual.",
+        "Lo único que verías distinto: en GitHub, el enlace de cada publicación termina con el código de la versión. Abre la misma página de siempre.",
+        "No detiene la v0.3.0. Hoy no hay ningún texto legal publicado, así que no ha pasado nada."
+      ],
+      "fuente": "scripts/guarda_plazos_legales.py y .github/workflows/deploy.yml (rama agente/integracion-tras-v0.3.0); .github/workflows/publicar.yml, que lanza el despliegue sobre master; GitHub, historial del Environment produccion leído el 29 de diciembre de 2026: 3 de sus 4 despliegues quedaron anotados sobre master",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "La publicación a producción escribe en GitHub el código de la versión que subió. La revisión de los 30 días de un cambio de términos lee ese dato y no lo último del repositorio.",
+      "quien": "La maestra. Ya está construido en la rama de prueba y sale con los textos legales, después de la v0.3.0.",
+      "tu_parte": "Nada. Tu aprobación de cada publicación se sigue pidiendo igual."
+    },
     {
       "id": "B59", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Lo que ve quien ya pidió, y cómo paga",
@@ -752,6 +881,43 @@
       "relacion": ["B53", "B55"]
     },
     {
+      "id": "B61", "seccion": "se_queda", "grupo": "detalles",
+      "corto": "La letra grande del teléfono",
+      "titulo": "La letra grande del teléfono se queda sin seguir hasta el piloto",
+      "escena": {
+        "titulo": "Don Luis tiene la letra de su teléfono al máximo",
+        "pasos": [
+          {"a": "comensal", "como": "Don Luis", "t": "Escanea el código de la mesa 4. Sus mensajes se leen enormes."},
+          {"a": "carta", "como": "Carta en su teléfono", "t": "Sale con la letra de siempre.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Don Luis",
+            "t": "Si agranda la página desde el navegador, sí la ve grande, y nada se sale de la pantalla."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que se midió en un iPhone y un Android simulados",
+          "columnas": ["iPhone", "Android"],
+          "filas": [
+            ["La letra de los ajustes del teléfono", "No le llega a Carta", "No le llega a Carta"],
+            ["El tamaño que se cambia en el navegador", "Todo crece y cabe", "Todo crece y cabe"]
+          ]
+        }
+      ],
+      "problema": [
+        "En el iPhone las páginas web no siguen la letra del teléfono, a menos que la página la pida. Carta no la pide.",
+        "En Android es Carta quien la frena, con una regla de su diseño. Sin esa regla, el texto crecería hasta el doble, pero los botones y las tarjetas no, y habría que revisar pantalla por pantalla.",
+        "Nadie sabe todavía cuántos comensales usan la letra grande. En el piloto se puede ver."
+      ],
+      "fuente": "docs/research/2026-12-29-letra-grande-en-telefonos.md (rama agente/integracion-tras-v0.3.0, 29 de diciembre de 2026: iOS 26, iOS 18 y Android 16 con Chrome 133, simulados); frontend/src/compartido/base.css (text-size-adjust)",
+      "tu_respuesta": "Sí a las tres.",
+      "decision": "Carta no sigue la letra de los ajustes del teléfono; la del navegador, sí. En el piloto se pregunta a los meseros si alguien no podía leer la carta, y con ese dato se decide.",
+      "fecha": "2026-12-29"
+    },
+    {
       "id": "B49", "seccion": "se_queda", "grupo": "mesa",
       "corto": "Los teléfonos simulados y 20 minutos tuyos",
       "titulo": "Para la v0.3.0 bastan los teléfonos simulados y 20 minutos con tu iPhone",
@@ -810,7 +976,7 @@
       ],
       "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §1 a §7 y §9, 26 de diciembre de 2026; .github/workflows/telefonos.yml; docs/plan/04_Fases_y_Tareas.md §8 (T-4.100)",
       "tu_respuesta": "Sí, así, y sin el complemento.",
-      "decision": "Los teléfonos simulados corren solos antes de cada versión, y tú haces P11 y P1 con tu iPhone. El complemento de D14 no se corre: su paso ya salió de tu lista.",
+      "decision": "Los teléfonos simulados corren solos antes de cada versión, y tú pruebas lo que sólo tu iPhone sabe: entrar a tu panel, hecho el 29 de diciembre, y oír una comanda (P1). El complemento de D14 no se corre: su paso ya salió de tu lista.",
       "fecha": "2026-12-27"
     },
     {
@@ -863,7 +1029,7 @@
         "El ajuste no lo hace inmediato siempre: en una corrida los avisos llegaron al instante, y en la otra el teléfono sólo recibía de Google cada 3 minutos. No sabemos por qué unas veces sí y otras no.",
         "Es una regla de Android, no de Carta: con la pantalla apagada y sin cargador, a los pocos minutos sólo deja salir avisos de rato en rato. Conectado al cargador no se duerme.",
         "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
-        "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
+        "En tu iPhone, bloqueado, la prueba llegó casi al instante (29 de diciembre). Con el teléfono guardado mucho rato no está medido."
       ],
       "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100); T-4.126 y docs/specs/007-avisos-al-dueno/spec.md §15 (AC-45.38)",
       "tu_respuesta": "Que Carta lo pida al activar los avisos.",
@@ -1411,9 +1577,9 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra. Todo entra apagado. El servidor del dueño (T-4.59) y sus pantallas (T-4.60) están en master, y el servidor del personal (T-4.70) entra con el siguiente PR. T-4.61 (la que los hace sonar) está en revisión y T-4.71 (la app del personal), hecha: las dos esperan tu prueba con los teléfonos (P22).",
+      "quien": "La maestra. El servidor (T-4.59 y T-4.70) y las pantallas del dueño (T-4.60) están en staging y encendidos: el 29 de diciembre la prueba llegó a tu iPhone casi al instante. T-4.61, que los hace sonar por una comanda olvidada, y T-4.71, la app del personal, están hechas y entran después de la v0.3.0.",
       "cuando": "Antes del piloto",
-      "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
+      "tu_parte": "Nada por ahora. Tu prueba en el iPhone salió bien. En producción se encienden después, con otra llave, y yo te aviso.",
       "relacion": ["B21", "B17"],
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md §15; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.59 a T-4.61, T-4.70 y T-4.71); prototipo/js/admin-ops.jsx (P13 · Configuración, «Demoras en cocina»)"
     },
@@ -1696,7 +1862,7 @@
       "titulo": "Teléfonos simulados antes de tu prueba, sin el complemento",
       "tu_respuesta": "Primero las dos cosas: el motor de Safari y web-agent-testers en tu laptop. El 27 de diciembre, en B49: «sin el complemento».",
       "decision": "Las pasadas de navegador corren también en el motor de Safari, en cada cambio. Un Safari de iPhone y un Chrome de Android simulados recorren una mesa completa antes de cada versión. Los agentes de web-agent-testers no se corren.",
-      "problema": ["Ninguno es un iPhone de verdad: la cámara, el sonido y los avisos sólo se ven en el tuyo (P1 y P22)."],
+      "problema": ["Ninguno es un iPhone de verdad: la cámara, el sonido y los avisos sólo se ven en el tuyo."],
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.51 y T-4.100); docs/research/2026-12-26-pruebas-sin-telefono.md; github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026)",
       "fecha": "2026-12-27",
       "relacion": ["B49"]
@@ -1809,10 +1975,10 @@
         "Al dueño le avisa sólo en teléfonos, no en computadoras.",
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra. T-4.59 (el servidor de avisos), T-4.60 (activar y conectar los teléfonos del dueño) y T-4.70 (el servidor de los del personal) están hechas, apagadas hasta que pongas la llave. T-4.71 (las pantallas del personal) está hecha y T-4.61 (las comandas sin atender), en revisión; las dos esperan tu prueba con los teléfonos (P22).",
+      "quien": "La maestra. T-4.59 (el servidor de avisos), T-4.60 (activar y conectar los teléfonos del dueño) y T-4.70 (el servidor de los del personal) están en staging, encendidas. T-4.71 (las pantallas del personal) y T-4.61 (las comandas sin atender) están hechas y entran después de la v0.3.0.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
-      "tu_parte": "P22: la llave en Railway y la prueba con tus teléfonos, en staging.",
+      "tu_parte": "Hecha tu parte en staging el 29 de diciembre: pusiste la llave y la prueba llegó a tu iPhone.",
       "tambien": ["B25"]
     },
     {
@@ -2215,7 +2381,7 @@
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
       "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están en staging desde el 24 de diciembre. La última, que un texto nunca se convierta en código (T-4.42), está en staging desde el 25 de diciembre.",
-      "tu_parte": "P11: entrar a tu panel con tu cuenta, desde tu iPhone. La víspera de publicar v0.3.0, lo mismo en producción.",
+      "tu_parte": "En staging ya está: entraste a tu panel con tu cuenta desde tu iPhone el 29 de diciembre. Falta lo mismo en producción, la víspera de publicar la v0.3.0.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "v0.3.0 espera a esta mudanza (P5).",
@@ -3128,71 +3294,37 @@
   ],
   "pasos": [
     {
-      "id": "P11",
+      "id": "P25",
       "tanda": "telefono",
-      "corto": "entrar a tu panel desde tu iPhone",
-      "titulo": "Entrar a tu panel desde tu iPhone, en staging",
-      "tiempo": "5 min",
-      "con": "Tu iPhone",
-      "por_que": "El panel ya vive en su dirección nueva en staging. Lo demás lo comprobó un iPhone simulado: que la dirección de antes te lleve, el enlace del personal, el código escrito a mano y que la comanda aparezca sola. Falta lo que ninguna máquina tiene: tu cuenta de Google. Ningún restaurante lo nota.",
-      "sirve": "Va antes de {P1} y de {P5}.",
+      "corto": "la prueba de sonido",
+      "titulo": "Cuatro minutos para saber por qué tu iPhone no suena",
+      "tiempo": "4 min",
+      "con": "Tu iPhone, sin audífonos",
+      "por_que": "Las comandas llegan a tu iPhone y no suenan. Los iPhone simulados no sacan ningún sonido, así que ninguna máquina mía lo puede averiguar. Esta página toca los mismos dos tonos de tres maneras, recién tocada la pantalla y después de 30 segundos quieta, y dice cuál se oye.",
+      "sirve": "Con tu respuesta arreglo el sonido. La v0.3.0 espera ese arreglo.",
       "pasos": [
-        "En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Debe llevarte a panel-staging.carta.cooking.",
-        "Entra con Google. Debes ver tu menú. Si dice «The requested action is invalid», apúntalo y sigue.",
-        "Ve a **Ajustes** y, hasta abajo, toca **Salir**. Entra otra vez, ahora con el enlace que llega a tu correo. Debes ver tu menú otra vez.",
-        "Escribe «panel listo». Si algo no salió: «panel falló», con cuál de los dos y qué decía la pantalla."
+        "En el iPhone abre con Safari [la prueba de sonido](https://klvinlopez.github.io/carta/docs/piloto/prueba-de-sonido.html).",
+        "Haz lo que dice. Son nueve sonidos, y después de cada uno te pregunta si lo oíste. Tres veces te pide dejar el teléfono quieto medio minuto, y al final, ponerlo en silencio.",
+        "Toca **Copiar** y pégame aquí lo que copió."
       ]
     },
     {
       "id": "P1",
       "tanda": "telefono",
-      "antes": ["P11"],
-      "corto": "lo que sólo tu iPhone sabe",
-      "titulo": "Lo que sólo tu iPhone sabe, en staging",
-      "tiempo": "15 min",
+      "antes": ["P25"],
+      "corto": "oír la comanda en tu iPhone",
+      "titulo": "Oír la comanda en tu iPhone, en staging",
+      "tiempo": "8 min",
       "con": "Tu iPhone y tu computadora",
-      "por_que": "Unos teléfonos simulados ya se sentaron, pidieron, pagaron y liberaron la mesa. No tienen tu cámara, tu bocina ni tu bolsillo. Con esto y los simulados basta para la v0.3.0 (B49).",
+      "por_que": "El sonido es lo único de tu iPhone que falló. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
       "sirve": "Va antes de {P5}.",
       "pasos": [
-        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → **Descargar QR (PDF)** y deja el PDF en pantalla. En otra pestaña del panel, abre **Pedidos**.",
-        "Con la cámara del iPhone lee el QR de la primera mesa. Debe abrirse el menú. En la computadora, en **Pedidos**, abre esa mesa y toca **Dar entrada**. En el iPhone toca **Unirme a la mesa** y escribe las seis cifras: debes verlas mientras las escribes, y quedar sentado.",
-        "Agrega un platillo y abre «Mi orden». Desliza hacia arriba con el pulgar en la orilla de abajo de la hoja: el menú de atrás no debe moverse. Escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. En **Pedidos** debe verse «sin cebolla». Cierra la hoja: el menú debe estar donde lo dejaste.",
-        "Ahora el iPhone va a ser el del mesero. Abre en él [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. Debes ver la lista de nombres. Elige uno y escribe su PIN.",
-        "Con la lista de mesas a la vista, sube el volumen y toca una vez la palabra **Mesas**, arriba. No pasa nada que se vea: con ese toque Safari permite que la página suene.",
-        "En la computadora vas a hacer de cliente en otra mesa. **Mesas** → la última mesa → **Regenerar código**, y sale su dirección nueva. Usa la última porque su QR de antes deja de servir. Abre esa dirección en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras. Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
-        "Pon el interruptor de silencio, toca **Mesas** otra vez en el iPhone y pide otra cosa desde la computadora. Apunta si suena: no sé qué va a pasar, por eso la pregunta.",
-        "Bloquea el iPhone 5 minutos. Mientras, pide algo más desde la computadora. Desbloquéalo: en 3 segundos debe verse lo nuevo.",
-        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si un toque no hizo nada y el segundo sí, dime en qué botón: el iPhone simulado lo hizo 2 veces de 50 en «Unirme a la mesa». Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
-      ]
-    },
-    {
-      "id": "P22",
-      "tanda": "telefono",
-      "antes": ["P11"],
-      "corto": "los avisos en tu iPhone",
-      "titulo": "Que tu iPhone suene con la app cerrada, en staging",
-      "tiempo": "25 min",
-      "con": "Computadora con PowerShell y tu iPhone",
-      "por_que": "El servidor y las pantallas de los avisos ya están en staging, apagados. En Android ya se probó con los avisos de Google de verdad. Falta el iPhone: Apple sólo se los manda a uno real.",
-      "sirve": "Con esto enciendo lo que sigue: que una comanda olvidada le suene al personal y después al dueño.",
-      "pasos": [
-        {"parte": "A · La llave de los avisos (10 min)"},
-        {
-          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una línea de 44 caracteres que termina en =. Ésa es la llave: cópiala entera, con el =, y guárdala en tu gestor de contraseñas como «Carta AVISOS_LLAVE staging». No me la mandes.",
-          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
-        },
-        {
-          "t": "[railway.com](https://railway.com) → **carta** → arriba, **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la llave → **Add** → **⋮** → **Seal**. La franja de arriba debe hablar sólo de api. **Deploy**.",
-          "copia": "AVISOS_LLAVE"
-        },
-        "En **Deployments**, espera a que el de más arriba diga **Active**. Si sale en rojo, sigue corriendo lo de antes y lo más probable es que la llave quedara incompleta: **⋮** → **Edit**, pégala otra vez y **Deploy**. Si vuelve a salir en rojo, escríbeme «llave en rojo».",
-        {"parte": "B · El iPhone (15 min)"},
-        "Quita el modo silencio y «No molestar». En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Conectar un iPhone**: sale un QR.",
-        "Léelo con la cámara del iPhone y ábrelo en Safari → **Compartir** → **Agregar a Inicio** → **Agregar**. Si ves **Abrir como app web**, déjalo encendido. Debe quedar el ícono «Carta Avisos».",
-        "Ábrelo desde el ícono → **Activar** → **Permitir**. Sale un código de 8: escríbelo en la computadora. En unos segundos le llega al iPhone una notificación con un número de 2 cifras: escríbelo también. La computadora debe decir «Activado».",
-        "Bloquea el iPhone. En la computadora toca **Mandar una de prueba**: debe sonar en menos de un minuto. Apunta si se lee con el teléfono bloqueado o sólo cuando reconoce tu cara.",
-        "Toca la notificación y ahí **Abrir mi panel**. Apunta si se abre ya con tu cuenta o te pide entrar.",
-        "Escribe «avisos del iPhone listos», con en cuántos segundos sonó, si se leía con el teléfono bloqueado y si al tocarla se abrió con tu cuenta o te pidió entrar. Si no llegó: «avisos del iPhone fallaron», con qué decía la pantalla de avisos."
+        "Espera a que te escriba «sonido listo».",
+        "En el iPhone abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. Elige un nombre y escribe su PIN.",
+        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → la última mesa → **Regenerar código**, y abre su dirección nueva en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras.",
+        "Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
+        "Pon el iPhone en silencio, toca **Mesas** en él y pide otra cosa desde la computadora. Apunta si suena.",
+        "Escribe «iPhone listo», con si se oiría con ruido y si suena en silencio. Si no sonó: «iPhone sigue callado»."
       ]
     },
     {
@@ -3227,7 +3359,6 @@
       "titulo": "La prueba final de los avisos, en staging",
       "tiempo": "20 min",
       "con": "Computadora con PowerShell y tu teléfono",
-      "antes": ["P11"],
       "por_que": "Que un error en los teléfonos le llega a Sentry ya lo comprobé yo. Falta ver que también llega uno del servidor, y que una caída te avisa al teléfono.",
       "sirve": "Cierra los avisos de staging. En producción se encienden en {P5}.",
       "pasos": [
@@ -3433,7 +3564,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P11", "P1", "P6"],
+      "antes": ["P1", "P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",

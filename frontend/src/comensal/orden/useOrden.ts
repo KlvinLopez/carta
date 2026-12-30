@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "../../compartido/http";
+import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
+import { crearClavesDeAgregar } from "./clavesDeAgregar";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type { Escrituras } from "./escrituras";
 import { notaALaVista, sobranEnLaNota, type NotasEscritas, limpiarNota, notaParaEnviar } from "./nota";
@@ -53,6 +55,8 @@ export interface PropsUseOrden {
   mesaCerrada?: boolean;
   /** Las escrituras de la orden, que `useEntrada` mira para no pintar una lectura vieja. Sin mesa, no hace falta. */
   escrituras?: Escrituras;
+  /** Pide la mesa otra vez: un 404 al quitar dice que lo que se ve ya es viejo (T-4.140). Sin mesa, no hace falta. */
+  releer?: () => Promise<unknown>;
 }
 
 /** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
@@ -82,8 +86,8 @@ export function recalcular(orden: MiOrden, items: ItemDeOrden[]): MiOrden {
   };
 }
 
-function preciosCambiados(antes: MiOrden | null, ahora: MiOrden) {
-  if (!antes) return [];
+function preciosCambiados(antes: MiOrden | null, ahora: MiOrden | null) {
+  if (!antes || !ahora) return [];
   const previos = new Map(antes.items.map((i) => [i.id, i]));
   return ahora.items.flatMap((i) => {
     const p = previos.get(i.id);
@@ -99,14 +103,6 @@ function preciosCambiados(antes: MiOrden | null, ahora: MiOrden) {
   });
 }
 
-/** `Idempotency-Key`: `randomUUID`, o 128 bits de `getRandomValues` (nunca `Math.random`). */
-const nuevaClave = () => {
-  const c = globalThis.crypto;
-  if (typeof c.randomUUID === 'function') return c.randomUUID();
-  const bytes = c.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-};
-
 /**
  * La orden del comensal. La verdad está en el servidor: llega con el estado de la mesa (`mi_orden`, por el canal) y
  * con la respuesta de cada acción. La copia en `localStorage` sólo cubre recargar o perder la red (AC-10.3), por sesión.
@@ -120,6 +116,7 @@ export function useOrden({
   alSalirDeLaMesa,
   mesaCerrada = false,
   escrituras,
+  releer,
 }: PropsUseOrden) {
   const [orden, setOrden] = useState<MiOrden | null>(() =>
     sesionId ? almacen.leer(sesionId) : null,
@@ -220,6 +217,7 @@ export function useOrden({
   const cola = useRef<Promise<unknown>>(Promise.resolve());
   const ultimaSesion = useRef<string | null>(sesionId);
   if (sesionId) ultimaSesion.current = sesionId;
+  const clavesDeAgregar = useRef(crearClavesDeAgregar());
   const claveConfirmar = useRef<string | null>(null);
   /** La clave de «No voy a pedir» es de un intento, como la de confirmar. */
   const claveNoVoy = useRef<string | null>(null);
@@ -243,6 +241,8 @@ export function useOrden({
     almacen.purgarOtras(sesionId);
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
+    clavesDeAgregar.current = crearClavesDeAgregar();
+    clavesDeAgregar.current.ver(guardada);
     setOrden(guardada);
     dejarNotas(almacen.leerNotas(sesionId));
     setPorPedir([]);
@@ -296,6 +296,7 @@ export function useOrden({
       if (terminada.current) return;
       anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
+      clavesDeAgregar.current.ver(nueva);
       setOrden(nueva);
       anotarPorPedir(nueva);
       // Lo escrito se va con su platillo, con la orden confirmada o cuando el servidor ya lo tiene tal cual.
@@ -348,7 +349,7 @@ export function useOrden({
   const aplicarCanal = useCallback(
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
-      const cambios = nueva ? preciosCambiados(ordenRef.current, nueva) : [];
+      const cambios = preciosCambiados(ordenRef.current, nueva);
       poner(nueva);
       // El servidor enseña que lo que se dio por fallido sí quedó: el aviso ya no es verdad (T-4.69).
       if (porComprobar.current?.(nueva)) {
@@ -445,7 +446,7 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden } = {}): Promise<boolean> => {
       // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
       const sola = enVuelo.current === 0;
       enVuelo.current += 1;
@@ -470,6 +471,7 @@ export function useOrden({
           const cambios = preciosCambiados(alTocar ?? servidorRef.current, nueva);
           anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
           servidorRef.current = nueva;
+          clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
           if (enVuelo.current === 1) {
@@ -508,14 +510,17 @@ export function useOrden({
   );
 
   const agregar = useCallback(
-    (platilloId: string, cantidad = 1, notas: string | null = null) =>
-      accion(() => servicio.agregar(platilloId, cantidad, notas), undefined, {
+    (platilloId: string, cantidad = 1, notas: string | null = null) => {
+      const intento = clavesDeAgregar.current.para(platilloId, cantidad, notas);
+      return accion(() => servicio.agregar(platilloId, cantidad, notas, intento.clave), undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
+          clavesDeAgregar.current.fallo(intento, error);
           if (error instanceof ErrorApi && error.codigo === 'CUENTA_CERRADA') setPerdidos((n) => n + 1);
         },
         quedo: (antes) => (ahora) => piezasDe(ahora, platilloId) >= piezasDe(antes, platilloId) + cantidad,
-      }),
+      });
+    },
     [accion, servicio],
   );
 
@@ -604,20 +609,29 @@ export function useOrden({
   const quitar = useCallback(
     (itemId: string) => {
       if (congeladaRef.current > 0) return Promise.resolve(false);
-      const previa = ordenRef.current;
-      const optimista = previa
-        ? recalcular(
-            previa,
-            previa.items.filter((i) => i.id !== itemId),
-          )
-        : undefined;
-      return accion(() => servicio.quitar(itemId), optimista, {
+      const sinEl = (o: MiOrden | null) => o && recalcular(o, o.items.filter((i) => i.id !== itemId));
+      let yaNoEstaba = false;
+      const llamar = async () => {
+        try {
+          return await servicio.quitar(itemId);
+        } catch (error) {
+          // Ya no está, que es lo que se quería: el navegador mandó dos veces el `DELETE`, o se quitó en otra pestaña (T-4.140).
+          if (!(error instanceof ErrorApi) || error.estado !== 404) throw error;
+          yaNoEstaba = true;
+          return sinEl(servidorRef.current);
+        }
+      };
+      return accion(llamar, sinEl(ordenRef.current) ?? undefined, {
         sobrePlatillo: true,
         // Sin orden viva tampoco está: quitar lo último puede hacer salir la ronda de los demás.
         quedo: () => (ahora) => !ahora?.items.some((i) => i.id === itemId),
+      }).then((ok) => {
+        // Lo demás que cambió sin que este teléfono se enterara lo dice la mesa.
+        if (yaNoEstaba && !terminada.current) void releer?.();
+        return ok;
       });
     },
-    [accion, servicio],
+    [accion, servicio, releer],
   );
 
   const mandarConfirmacion = useCallback(async (alTocar?: MiOrden) => {

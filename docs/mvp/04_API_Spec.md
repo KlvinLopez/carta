@@ -54,7 +54,9 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 
 ### 1.3 Idempotencia
 
-Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/llamar-mesero`) aceptan la cabecera `Idempotency-Key`. La clave se guarda 24 h junto a la respuesta en la tabla `clave_idempotencia` (sin Redis, [02 §5](../plan/02_Arquitectura_v1.md); sólo su SHA-256, por comensal); una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
+Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/orden/no-voy-a-pedir`, `/p/llamar-mesero`), unirse a una mesa (`/p/sesion/entrar`) y agregar un platillo (`/p/orden/items`) aceptan la cabecera `Idempotency-Key`. La clave se guarda 24 h junto a la respuesta en la tabla `clave_idempotencia` (sin Redis, [02 §5](../plan/02_Arquitectura_v1.md); sólo su SHA-256, por comensal); una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
+
+**Agregar un platillo es distinto (T-4.140):** con la clave se guarda sólo el id de la orden, y la repetición no agrega nada y devuelve la orden **como está ahora**, porque el teléfono la pinta. No es una repetición si lo agregado se descartó (cerrar la cuenta con «descartar», liberar la mesa) o si la persona ya no está en la mesa: recibe el 409, el 410 o el 403 de siempre y, reabierta la cuenta, el platillo se agrega. Sólo se recuerdan las tres últimas claves: con cuatro respuestas perdidas, repetir la primera agrega otro. Una petición puede llegar dos veces sin que nadie toque dos veces: Chromium manda otra vez, solo, un `POST` cuya conexión se cae sin contestar.
 
 **Las altas del panel (T-4.134).** `POST /admin/restaurantes` y `POST /admin/restaurantes/{rid}/mesas` también la aceptan, opcional: sin ella, cada petición crea, como antes. La clave vale por cuenta en la primera y por restaurante en la segunda, 24 h y mientras sea una de las tres últimas. Es de lo que se pide crear **una vez**, no de su contenido:
 
@@ -176,6 +178,7 @@ Detalle con URLs de modelo. Devuelve `modelo_3d: { glb_url, usdz_url, poster_url
 
 #### `POST /p/orden/items`
 **Body:** `{ "platillo_id": "uuid", "cantidad": 2, "notas": "sin cebolla" }`
+**Cabecera:** `Idempotency-Key`, una por toque (≤ 200 caracteres). Es opcional: sin ella cada petición agrega, como hace la app de antes. Mientras sea una de las tres últimas del comensal y tenga menos de 24 h, repetirla no agrega otro, aunque la orden ya se haya confirmado, enviado o deshecho: responde 201 con la orden que se arma o ya se confirmó (si no hay, la que recibió el platillo) y con `Idempotent-Replay: true`. Un rechazo no se guarda.
 **Errores:** 403 `ORDEN_BLOQUEADA`, 403 `FUERA_DE_LA_MESA`, 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante, dado de baja o fuera del menú: categoría de baja o sin categoría), 409 `PLATILLO_NO_DISPONIBLE`, 409 `TOPE_DE_PIEZAS` (la orden pasaría de 40 piezas [supuesto]: «Para un pedido así, habla con tu mesero», AC-42.22, T-4.23), 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`, 422 `NOTAS_MUY_LARGAS` (>140), 422 `TOTAL_FUERA_DE_RANGO` (la cuenta del comensal pasaría de 2 000 000 000 centavos, T-3.8). Servicio: `app/services/orden.py` (T-3.1).
 **Cubre:** AC-10.1, AC-10.2, AC-04.4.
 
