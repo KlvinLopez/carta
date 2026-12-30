@@ -56,7 +56,6 @@ export const TRABAJOS = {
   'icono-B-18': { que: 'temporal: iOS 18: el ícono, ya en el HTML, y en la segunda visita', aparte: '1', guion: 'icono', pasos: 'forma-B', ...IOS_18 },
   'icono-C': { que: 'temporal: el ícono, lo pone el JS en un HTML sin manifiesto, y desde una mesa', aparte: '1', guion: 'icono', pasos: 'forma-C', ...IOS_26 },
   'icono-C-18': { que: 'temporal: iOS 18: el ícono, lo pone el JS en un HTML sin manifiesto, y desde una mesa', aparte: '1', guion: 'icono', pasos: 'forma-C', ...IOS_18 },
-  'ios-personal-html': { que: 'temporal: el ícono, con el manifiesto ya en el HTML', aparte: '1', guion: 'iphone-personal', pasos: 'manifiesto-en-el-html', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel', ...IOS_26 },
