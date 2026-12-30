@@ -27,6 +27,20 @@ export async function abrirTelefono(frente, { udid = process.env.UDID, ...opcion
 }
 
 /**
+ * Espera a que el botón lleve 700 ms quieto. Cuando el aviso de la red o la franja llegan, se van y mueven la pantalla,
+ * Carta no cuenta ningún toque durante 600 ms (T-4.128): una persona no toca un botón que acaba de saltar.
+ */
+export async function quietoUnRato(telefono, que) {
+  let y = null;
+  let desde = 0;
+  await esperarA(async () => {
+    const r = await telefono.buscar(que);
+    if (y === null || Math.abs(r.y - y) >= 1) [y, desde] = [r.y, Date.now()];
+    return Date.now() - desde >= 700;
+  }, { plazo: 15_000, paso: 100 });
+}
+
+/**
  * Escanear el QR de una mesa: su dirección en el navegador, hasta que se ve «Unirme a la mesa N». Un simulador recién
  * encendido puede tardar más de los 15 s que Carta espera; entonces se toca «Reintentar», como una persona, y se dice.
  */
