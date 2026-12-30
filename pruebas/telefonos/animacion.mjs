@@ -40,6 +40,13 @@ function quieta(t) {
   const m = t.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
   return [1, 0, 0, 1, 0, 0].every((x, i) => Math.abs(m[i] - x) < 0.01);
 }
+/** «min a max» de una lista, o el único valor. */
+function entre(valores) {
+  const v = valores.filter((x) => x !== null && x !== undefined).map(Number);
+  if (!v.length) return 'sin dato';
+  const [a, b] = [Math.min(...v), Math.max(...v)];
+  return a === b ? String(a) : `${a} a ${b}`;
+}
 /** Lo justo para leer un PNG de 8 o 16 bits sin entrelazar, en RGB o RGBA. */
 function leerPng(datos) {
   let p = 8;
@@ -117,7 +124,7 @@ const capturar = async (nombre) => {
 async function medirRejilla() {
   for (const ms of DURACIONES) {
     for (const [id, caso] of Object.entries(CASOS)) {
-      const suyo = (rejilla[`${id} ${ms} ms`] = { que: caso.que, ms, cajas: 0, calculadoMal: 0, pintadoMal: 0, noCoinciden: 0, sinTerminar: 0, cargasSinLeer: 0, porCarga: [] });
+      const suyo = (rejilla[`${id} ${ms} ms`] = { que: caso.que, ms, cajas: 0, calculadoMal: 0, pintadoMal: 0, noCoinciden: 0, sinTerminar: 0, cargasSinLeer: 0, porCarga: [], todas: [], malas: [] });
       for (let vez = 1; vez <= VECES; vez += 1) {
         const ruta = `/anim-${id}-${ms}-${vez}`;
         frente.paginas.set(ruta, pagina(caso, ms));
@@ -138,18 +145,22 @@ async function medirRejilla() {
           continue;
         }
         const calculado = leido.estilos.map(([v, o, t]) => (caso.seVe ? v === 'visible' && Number(o) > 0.99 && quieta(t) : v === 'hidden'));
-        const malas = leido.estilos.filter((_, i) => !calculado[i]).map((e) => e[3]);
         const pintado = leido.estilos.map((_, i) => oscuro(img, donde, sitio(i).x + 12, sitio(i).y + 9) === caso.seVe);
-        const carga = { calculadoMal: calculado.filter((b) => !b).length, pintadoMal: pintado.filter((b) => !b).length, noCoinciden: calculado.filter((b, i) => b !== pintado[i]).length, avanceDeLasMalas: malas.length ? [Math.min(...malas), Math.max(...malas)] : null };
+        suyo.todas.push(...leido.estilos);
+        suyo.malas.push(...leido.estilos.filter((_, i) => !calculado[i]));
+        const carga = { calculadoMal: calculado.filter((b) => !b).length, pintadoMal: pintado.filter((b) => !b).length, noCoinciden: calculado.filter((b, i) => b !== pintado[i]).length };
         suyo.cajas += N;
         suyo.calculadoMal += carga.calculadoMal;
         suyo.pintadoMal += carga.pintadoMal;
         suyo.noCoinciden += carga.noCoinciden;
         suyo.sinTerminar += leido.sinTerminar;
         suyo.porCarga.push(carga);
-        suyo.avanceDeLasMalas ??= carga.avanceDeLasMalas;
       }
-      decir(`TABLA ${caso.que} · ${ms} ms: cargas ${VECES - suyo.cargasSinLeer}/${VECES}, cajas ${suyo.cajas}; calculado mal ${suyo.calculadoMal}; pintado mal ${suyo.pintadoMal}; no coinciden ${suyo.noCoinciden}; sin terminar ${suyo.sinTerminar}${suyo.avanceDeLasMalas ? `; avance de las mal ${suyo.avanceDeLasMalas.join(' a ')}` : ''}`);
+      const columna = (filas, k) => entre(filas.map((e) => e[k]));
+      Object.assign(suyo, { opacidad: columna(suyo.todas, 1), avance: columna(suyo.todas, 3), visibilidadDeLasMalas: [...new Set(suyo.malas.map((e) => e[0]))].join(','), opacidadDeLasMalas: columna(suyo.malas, 1), avanceDeLasMalas: columna(suyo.malas, 3) });
+      delete suyo.todas;
+      decir(`TABLA ${caso.que} · ${ms} ms: cargas ${VECES - suyo.cargasSinLeer}/${VECES}, cajas ${suyo.cajas}; calculado mal ${suyo.calculadoMal}; pintado mal ${suyo.pintadoMal}; no coinciden ${suyo.noCoinciden}; sin terminar ${suyo.sinTerminar}; opacidad ${suyo.opacidad}; avance ${suyo.avance}${suyo.malas.length ? `; las mal: visibility ${suyo.visibilidadDeLasMalas}, opacidad ${suyo.opacidadDeLasMalas}, avance ${suyo.avanceDeLasMalas}` : ''}`);
+      delete suyo.malas;
     }
   }
 }
@@ -171,14 +182,17 @@ async function medirAyuda(como) {
       if (!caja || !boton) return null;
       const s = getComputedStyle(caja);
       const r = boton.getBoundingClientRect();
-      return { visibility: s.visibility, opacity: s.opacity, x: r.left + 20, y: r.top + r.height / 2, menosMovimiento: matchMedia('(prefers-reduced-motion: reduce)').matches };
+      const a = caja.getAnimations()[0];
+      return { avance: a?.effect.getComputedTiming().progress ?? null, estado: a?.playState ?? null, visibility: s.visibility, opacity: s.opacity, x: r.left + 20, y: r.top + r.height / 2, menosMovimiento: matchMedia('(prefers-reduced-motion: reduce)').matches };
     });
-    suyas.push(v && donde ? { calculado: v.visibility === 'visible' && v.opacity === '1', pintado: oscuro(img, donde, v.x, v.y), menosMovimiento: v.menosMovimiento } : null);
+    suyas.push(v && donde ? { calculado: v.visibility === 'visible' && v.opacity === '1', pintado: oscuro(img, donde, v.x, v.y), menosMovimiento: v.menosMovimiento, opacidad: v.opacity, visibility: v.visibility, avance: v.avance, estado: v.estado } : null);
   }
   const leidas = suyas.filter(Boolean);
   const fila = { como, veces: VECES_E, leidas: leidas.length, pintado: leidas.filter((x) => x.pintado).length, calculado: leidas.filter((x) => x.calculado).length, menosMovimiento: leidas.filter((x) => x.menosMovimiento).length };
   ayuda.push(fila);
-  decir(`TABLA e) «Volver a intentar», ${como}: leídas ${fila.leidas}/${VECES_E}; a la vista en la captura ${fila.pintado}; estilo calculado visible ${fila.calculado}; la página dice menos movimiento ${fila.menosMovimiento}`);
+  const de = (k) => [...new Set(leidas.map((x) => String(x[k])))].join(',');
+  Object.assign(fila, { opacidad: de('opacidad'), visibility: de('visibility'), avance: de('avance'), estado: de('estado') });
+  decir(`TABLA e) «Volver a intentar», ${como}: leídas ${fila.leidas}/${VECES_E}; a la vista en la captura ${fila.pintado}; estilo calculado visible ${fila.calculado}; visibility ${fila.visibility}; opacidad ${fila.opacidad}; avance ${fila.avance}; animación ${fila.estado}; la página dice menos movimiento ${fila.menosMovimiento}`);
 }
 
 let fallo = null;
