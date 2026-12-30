@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
+import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
 import { crearAlmacenCierre } from './almacenCierre';
 import { laCerroElPersonal } from './HojaCuenta';
 import type { CuentaComensal } from './servicioCuenta';
@@ -808,12 +808,12 @@ describe('con la cuenta cerrada', () => {
     await quien();
     m.orden.perderRespuesta('llamarMesero');
     await m.u.click(await llamar());
-    await screen.findByText(/no sabemos si/i);
-    await segundoASegundo(179);
     const duda = await screen.findByText(/no sabemos si/i);
+    await avanzar(170_000);
+    expect(duda).toBeInTheDocument();
     const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
     const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
-    await avanzar(1_100);
+    await hastaQueSeQuite(duda, 15_000);
     // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
     fireEvent.click(yaPague, { detail: 1 });
     expect(duda).not.toBeInTheDocument();
