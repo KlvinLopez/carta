@@ -25,6 +25,9 @@
  *      la API que no sea el menú, ni ninguna ruta /m/…;
  *   k. (T-4.34) quien entra con el QR de la llave (`/m/llave#…`) queda como comensal; el secreto sale de la barra antes
  *      de pintar, ni él ni las cifras van en la URL de ninguna petición y sus cachés tampoco los guardan, ni el código;
+ *   r. (T-4.144, AC-01.4) ese mismo teléfono, con su pase de verdad: recargar en /m/mesa/menu y abrir /m/mesa en otra
+ *      pestaña lo dejan en su mesa, con el nombre del restaurante. El control: sin el pase sí dice que su lugar venció. Y
+ *      liberada la mesa dice que se cerró;
  *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, ese 404 no queda en la caché, y
  *      `/wp-admin`, `/index` y `/health` llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
@@ -100,7 +103,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 205;
+const PASOS = 210;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1222,6 +1225,38 @@ async function main() {
       comprobar('con la llave hay cachés y copia del menú', hayCopia && suyas.length > 10, `copia ${hayCopia}, ${suyas.length} entradas`);
       comprobar('ninguna clave contiene el secreto de la llave ni el código de mesa', llevaAlguna(suyas, [llave.clave, mesaDos.codigo, llave.cifras]) === 0, `${suyas.length} entradas`);
       comprobar('con la llave, ninguna petición lleva en la URL las cifras ni el secreto', pedidas.length > 0 && llevaAlguna(pedidas, [llave.cifras, llave.clave]) === 0, `${llevaAlguna(pedidas, [llave.cifras, llave.clave])} de ${pedidas.length}`);
+
+      // ── r. recargar no le quita su lugar a quien entró con el QR (T-4.144) ──
+      decir('r. recargar y otra pestaña, con el pase de la llave');
+      const seVe = (l) => l.first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      const vencio = (pagina) => pagina.getByRole('heading', { name: 'Tu lugar en la mesa venció' });
+      // Se espera lo que toque o la pantalla del lugar vencido: en rojo no se agota el plazo, y se dice cuál salió.
+      const sigue = async (pagina, ...esperados) => {
+        await seVe(esperados[0].or(vencio(pagina)));
+        if (await vencio(pagina).count()) return false;
+        for (const l of esperados) if (!(await seVe(l))) return false;
+        return true;
+      };
+      const enSuMenu = async () => {
+        await p.reload({ waitUntil: 'load' });
+        return (await sigue(p, p.getByRole('button', { name: /^Mi orden/ }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
+      };
+      comprobar('recargar en /m/mesa/menu lo deja en su mesa', await enSuMenu());
+      const otra = await conQr.newPage();
+      await otra.goto(`${ORIGEN}/m/mesa`, { waitUntil: 'load' });
+      const suMesa = otra.getByRole('heading', { name: `Estás en la mesa ${mesaDos.numero}`, exact: true });
+      comprobar('abrir /m/mesa en otra pestaña también, con el nombre del restaurante', await sigue(otra, suMesa, otra.getByText('La Ceiba', { exact: true })));
+      // Control: lo mismo sin el pase sí dice que venció; sin esto, los pasos de arriba no probarían que se puede ver.
+      const pase = await conQr.cookies();
+      await conQr.clearCookies();
+      await p.reload({ waitUntil: 'load' });
+      comprobar('sin el pase, sí dice que su lugar venció', await seVe(vencio(p)));
+      await conQr.addCookies(pase);
+      comprobar('con su pase de vuelta, sigue en su mesa', await enSuMenu());
+      await personal.liberar(mesaDos.numero);
+      await p.reload({ waitUntil: 'load' });
+      const seCerro = await seVe(p.getByRole('heading', { name: 'La mesa se cerró' }));
+      comprobar('liberada la mesa dice que se cerró, no que venció', seCerro && (await vencio(p).count()) === 0);
       await conQr.close();
     }
 
