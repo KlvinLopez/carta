@@ -30,6 +30,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { AGENTE_ANDROID, yaRecibeEnAndroid } from './avisos-de-guion.mjs';
 import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, TEXTOS_ENCENDIDOS, WEBKIT } from './comun.mjs';
 import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
@@ -54,7 +55,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 941;
+const PASOS = 957;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1119,6 +1120,15 @@ async function main() {
         await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
       });
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
+      // Los ajustes de un Android que ya recibe, con los dos renglones de la batería (T-4.126). Va al final: el teléfono
+      // simulado se queda puesto en esta página.
+      await pagina.evaluate(() => sessionStorage.removeItem('carta.alta.progreso'));
+      await pagina.addInitScript(yaRecibeEnAndroid, AGENTE_ANDROID);
+      await pagina.route('**/api/v1/admin/avisos/este', (ruta) => ruta.fulfill({ json: { conectado: true, telefono_id: null } }));
+      await pantalla('los ajustes, con avisos en un Android', async () => {
+        await ajustes();
+        await pagina.getByText(/Batería → Sin restricciones/).waitFor();
+      });
     };
 
     const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];

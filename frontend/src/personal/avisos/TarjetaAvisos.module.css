@@ -1,4 +1,6 @@
 .tarjeta {
+  /* Con la letra grande, «Mandar una de prueba» no cabe en un renglón: dentro de un contenedor el botón parte su rótulo. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);

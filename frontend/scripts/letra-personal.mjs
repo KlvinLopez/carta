@@ -3,6 +3,7 @@
  *
  * **Una pantalla u hoja nueva del personal entra aquí.**
  */
+import { AGENTE_ANDROID, yaRecibeEnAndroid } from './avisos-de-guion.mjs';
 import { ComensalHttp, PIN_DESARROLLO, PersonalDeGuion, secreto, SLUG } from './comun.mjs';
 
 export function escenariosDelPersonal(servidor) {
@@ -101,6 +102,14 @@ export function escenariosDelPersonal(servidor) {
       await mesas();
       await boton('Turno').click();
       await pagina.getByRole('heading', { name: 'Turno de hoy' }).waitFor();
+    });
+    // Ya activados en un Android, la tarjeta lleva los dos renglones de la batería (T-4.126). Va al final: el teléfono
+    // simulado se queda puesto en esta página.
+    await pagina.addInitScript(yaRecibeEnAndroid, AGENTE_ANDROID);
+    await pagina.route('**/api/v1/op/avisos/este', (ruta) => ruta.fulfill({ json: { recibe: true, llave_publica: 'AAAA' } }));
+    await medir('las mesas del personal, con avisos en un Android', async () => {
+      await mesas();
+      await pagina.getByText(/Batería → Sin restricciones/).waitFor();
     });
   };
 
