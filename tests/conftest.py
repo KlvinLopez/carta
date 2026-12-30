@@ -77,7 +77,7 @@ from app.db.models import (  # noqa: E402
     Usuario,
 )
 from app.main import app  # noqa: E402
-from app.services import analitica, avisos, tope_entradas  # noqa: E402
+from app.services import analitica, avisos, orden, tope_entradas  # noqa: E402
 from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
 from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
@@ -199,6 +199,24 @@ def memoria_del_piso_sin_vida() -> Iterator[None]:
     yield
     avisos.memoria_piso.vida = 0.0
     avisos.memoria_piso.vaciar()
+
+
+# Más que cualquier parada vista de la base de la CI (3.4 s el 30 de diciembre de 2026) y menos que
+# `carreras_pruebas.PLAZO`: un cuelgue de verdad sale con el error de la base y no como «se agotó».
+PLAZO_DEL_COMENSAL_EN_PRUEBAS_MS = 12_000
+
+
+@pytest.fixture(autouse=True)
+def plazo_del_comensal_holgado() -> Iterator[None]:
+    """El plazo de candado del comensal (T-4.4, 3 s en el producto) no decide una carrera: si la
+    base se para más que eso, la escritura que espera se rinde, que es lo correcto en la mesa, y
+    una prueba de quién gana salía en rojo sin que nadie se hubiera equivocado. Las que prueban el
+    plazo ponen el suyo; `test_el_plazo_del_candado_del_comensal_es_el_medido` lee el del producto,
+    y las que levantan uvicorn aparte corren con él."""
+    del_producto = orden.PLAZO_CANDADO_COMENSAL_MS
+    orden.PLAZO_CANDADO_COMENSAL_MS = PLAZO_DEL_COMENSAL_EN_PRUEBAS_MS
+    yield
+    orden.PLAZO_CANDADO_COMENSAL_MS = del_producto
 
 
 @pytest.fixture(autouse=True)

@@ -69,6 +69,11 @@ jobs:
           POSTGRES_USER: carta
           POSTGRES_PASSWORD: carta_ci
           POSTGRES_DB: carta_test
+          # Una base que se tira al terminar no espera al disco: con `NOTIFY`, el `COMMIT` retiene un
+          # candado que es uno para todo el servidor, y una parada del disco de la máquina llegaba a
+          # las demás bases como «lock timeout» (30 de diciembre de 2026, dos rojos). Lo demás deja
+          # escrito en el registro quién retiene un candado más de 1 s y qué sentencia tardó.
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c log_lock_waits=on -c log_min_duration_statement=1000"
         ports:
           - 5432:5432
         options: >-
@@ -228,6 +233,7 @@ jobs:
           POSTGRES_USER: carta
           POSTGRES_PASSWORD: carta_ci
           POSTGRES_DB: carta_test
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c log_lock_waits=on -c log_min_duration_statement=1000"
         ports:
           - 5432:5432
         options: >-
@@ -596,6 +602,7 @@ jobs:
           POSTGRES_USER: carta
           POSTGRES_PASSWORD: carta_ci
           POSTGRES_DB: carta_api
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c log_lock_waits=on -c log_min_duration_statement=1000"
         ports:
           - 5432:5432
         options: >-
@@ -670,6 +677,7 @@ jobs:
           POSTGRES_USER: carta
           POSTGRES_PASSWORD: carta_ci
           POSTGRES_DB: carta_test
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c log_lock_waits=on -c log_min_duration_statement=1000"
         ports:
           - 5432:5432
         options: >-
@@ -763,6 +771,7 @@ jobs:
           POSTGRES_USER: carta
           POSTGRES_PASSWORD: carta_ci
           POSTGRES_DB: carta_test
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c log_lock_waits=on -c log_min_duration_statement=1000"
         ports:
           - 5432:5432
         options: >-

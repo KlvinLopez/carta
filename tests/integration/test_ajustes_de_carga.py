@@ -35,11 +35,14 @@ from app.services import avisos, comanda, orden
 from app.services import sesion as servicio_sesion
 from tests.auth_pruebas import cabecera_de as cabecera_admin
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar, esperar
+from tests.carreras_pruebas import PLAZO
 from tests.conftest import Fabrica
 from tests.personal_pruebas import cabecera_de
 from tests.sitios_pruebas import SITIO_CARTA
 
 OP = "/api/v1/op"
+# Se lee al importar: en cada prueba, `tests/conftest.py` pone uno holgado.
+PLAZO_DEL_PRODUCTO_MS = orden.PLAZO_CANDADO_COMENSAL_MS
 
 
 @pytest.fixture
@@ -714,7 +717,9 @@ async def _un_platillo(restaurante_id: UUID) -> UUID:
 
 
 def test_el_plazo_del_candado_del_comensal_es_el_medido() -> None:
-    assert orden.PLAZO_CANDADO_COMENSAL_MS == 3000
+    assert PLAZO_DEL_PRODUCTO_MS == 3000
+    # Y el de las pruebas deja pasar una parada de la base sin tapar un cuelgue.
+    assert 3 * PLAZO_DEL_PRODUCTO_MS < orden.PLAZO_CANDADO_COMENSAL_MS < PLAZO * 1000
 
 
 # ---------------------------------------------------------------------------
