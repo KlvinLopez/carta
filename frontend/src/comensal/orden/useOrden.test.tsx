@@ -468,3 +468,40 @@ describe('«Confirmar» con la orden que se fue mientras preparaba', () => {
   });
 });
 
+describe('un 404 al cambiar un platillo, leído cuando esta mesa ya no es la de antes (T-4.142)', () => {
+  /** El cambio dio 404 y la mesa todavía no contesta. */
+  async function esperandoALaMesa() {
+    const m = servicioManual();
+    const almacen = crearAlmacenOrden();
+    const lectura = diferido<void>();
+    const h = renderHook((p: { estado: SesionEstado; sesionId: string; mesaCerrada: boolean }) => useOrden({ ...p, servicio: m.servicio, almacen, releer: () => lectura.promesa }), {
+      initialProps: { estado: estadoCon(orden(1)), sesionId: 'S', mesaCerrada: false },
+    });
+    await asentar();
+    await act(async () => void h.result.current.cambiar('i1', { cantidad: 2 }));
+    await act(async () => m.de('cambiar')[0]!.d.rechazar(error(404, 'ITEM_NO_ENCONTRADO')));
+    await asentar();
+    return { ...h, contesta: () => act(async () => lectura.resolver()) };
+  }
+  const SIN_EL = { ...orden(1), items: [] };
+
+  // @ac AC-10.2
+  it('en la misma mesa lo dice (control)', async () => {
+    const h = await esperandoALaMesa();
+    h.rerender({ estado: estadoCon(SIN_EL), sesionId: 'S', mesaCerrada: false });
+    await h.contesta();
+    expect(h.result.current.aviso).toMatchObject({ tipo: 'ya_no_esta', nombre: 'Guacamole' });
+  });
+
+  // @ac AC-10.2
+  it.each([
+    ['en otra mesa', { sesionId: 'OTRA', mesaCerrada: false }],
+    ['con la mesa ya cerrada', { sesionId: 'S', mesaCerrada: true }],
+  ])('%s: no dice nada', async (_caso, ahora) => {
+    const h = await esperandoALaMesa();
+    h.rerender({ estado: estadoCon(SIN_EL), ...ahora });
+    await h.contesta();
+    await asentar();
+    expect(h.result.current.aviso).toBeNull();
+  });
+});

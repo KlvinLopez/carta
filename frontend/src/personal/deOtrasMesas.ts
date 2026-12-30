@@ -12,12 +12,9 @@ interface DichoConTexto {
   sobra?: (mesa: MesaOp) => boolean;
 }
 
-/** ¿La mesa ya enseña que lo dicho sobra, o ya no existe? */
-export function yaSobra(dicho: Dicho, mesas: readonly MesaOp[]): boolean {
-  if (dicho.tipo === 'pago' || !dicho.sobra) return false;
-  const mesa = mesas.find((m) => m.id === dicho.mesaId);
-  return mesa === undefined || dicho.sobra(mesa);
-}
+/** ¿La mesa ya enseña que lo dicho sobra? */
+export const yaSobra = (dicho: Dicho, mesas: readonly MesaOp[]): boolean =>
+  dicho.tipo !== 'pago' && mesas.some((m) => m.id === dicho.mesaId && dicho.sobra?.(m));
 
 /**
  * Lo que se dice de una mesa que ya no se ve (T-4.71). Vive por encima de las rutas y sólo en memoria: se olvida al abrir su

@@ -11,8 +11,8 @@ const SIN_SABER: Record<"confirmar" | "no_voy" | "llamar", { sinRed: string; con
     conRed: "No sabemos si tu orden quedó confirmada. Confírmala otra vez; no se manda dos veces.",
   },
   no_voy: {
-    sinRed: "Sin conexión: no sabemos si quedó que no vas a pedir. Toca otra vez «No voy a pedir» cuando vuelva la red; cuenta una sola vez.",
-    conRed: "No sabemos si quedó que no vas a pedir. Toca otra vez «No voy a pedir»; cuenta una sola vez.",
+    sinRed: "Sin conexión: no sabemos si quedó tu «No voy a pedir». Tócalo otra vez cuando vuelva la red; cuenta una sola vez.",
+    conRed: "No sabemos si quedó tu «No voy a pedir». Tócalo otra vez; cuenta una sola vez.",
   },
   llamar: {
     sinRed: "Sin conexión: no sabemos si tu mesero recibió el aviso. Llámalo otra vez cuando vuelva la red; no le llega dos veces.",

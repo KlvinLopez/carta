@@ -241,8 +241,8 @@ export function useOrden({
     [claveLlamadaGuardada],
   );
   const [porAclarar, setPorAclarar] = useState<(PorAclarar & { antes: SesionEstado | null; sesion: string | null })[]>([]);
-  /** Cuántos 404 esperan a que la mesa los aclare: mientras, nadie pone otro aviso en su lugar. */
-  const aclarando = useRef(0);
+  /** Los platillos cuyo 404 espera a que la mesa lo aclare: mientras, nadie pone otro aviso en su lugar. */
+  const aclarando = useRef(new Set<string>());
   const estadoRef = useRef(estado);
   estadoRef.current = estado;
   const enVuelo = useRef(0);
@@ -582,15 +582,15 @@ export function useOrden({
   // En un efecto y no al volver de `releer`: lo que leyó llega aquí con el siguiente pintado.
   useEffect(() => {
     if (porAclarar.length === 0) return;
-    aclarando.current -= porAclarar.length;
     setPorAclarar([]);
     const mia = estado?.mi_orden;
     for (const { id, nombre, conNota, antes, sesion } of porAclarar) {
+      aclarando.current.delete(id);
       if (terminada.current || sesion !== sesionId) continue;
       if (estado === antes || mia === undefined || nombre === null) setAviso({ tipo: "generico" }); // no se pudo leer
       else if (mia === null) setAviso(null); // la ronda ya salió, o ya no hay orden: lo dice la pantalla
       else if (mia.items.some((i) => i.id === id)) setAviso({ tipo: "no_disponible" });
-      else setAviso((a) => ({ tipo: "ya_no_esta", id, nombre, conNota: conNota || (a?.tipo === "ya_no_esta" && a.id === id && a.conNota) }));
+      else setAviso({ tipo: "ya_no_esta", id, nombre, conNota });
     }
   }, [porAclarar]); // eslint-disable-line react-hooks/exhaustive-deps -- se decide una vez, con lo leído
 
@@ -624,7 +624,7 @@ export function useOrden({
       if (enCamino && enCamino.texto === nota && cambios.cantidad === undefined) return enCamino.turno;
       const alEnviar = nota === undefined ? undefined : notasRef.current[itemId];
       if (nota !== undefined) ultima.current.set(itemId, nota);
-      let porAclarar: PorAclarar | null = null;
+      let sinAclarar: PorAclarar | null = null;
       const salida = accion(() => servicio.cambiar(itemId, cambios), optimista, {
         sobrePlatillo: true,
         alFallar: (error) => {
@@ -632,8 +632,8 @@ export function useOrden({
           if (!(error instanceof ErrorApi) || error.estado !== 404) return false;
           // Antes de que la mesa enseñe que ya no está: con el platillo se van su nombre y lo escrito en su nota.
           const escrita = notasRef.current[itemId];
-          porAclarar = { id: itemId, nombre: servidorRef.current?.items.find((i) => i.id === itemId)?.nombre ?? null, conNota: escrita !== undefined && notaParaEnviar(escrita) !== "" };
-          aclarando.current += 1;
+          sinAclarar = { id: itemId, nombre: servidorRef.current?.items.find((i) => i.id === itemId)?.nombre ?? null, conNota: escrita !== undefined && notaParaEnviar(escrita) !== "" };
+          aclarando.current.add(itemId);
           return true;
         },
         quedo: () => (ahora) => {
@@ -646,7 +646,7 @@ export function useOrden({
         },
       });
       // Fuera de la acción: `releer` espera a que no quede ninguna escritura en curso.
-      void salida.then(() => porAclarar && aclarar(porAclarar));
+      void salida.then(() => sinAclarar && aclarar(sinAclarar));
       if (nota === undefined) return salida;
       const turno: Promise<boolean> = salida.then((ok) => {
         if (notasEnCamino.current.get(itemId)?.turno === turno) notasEnCamino.current.delete(itemId);
@@ -724,8 +724,6 @@ export function useOrden({
       confirmando: true,
       alTocar,
       que: "confirmar",
-      // Confirmada, o ya sin orden porque la ronda salió.
-      quedo: () => (ahora) => ahora === null || ahora.estado === "confirmada",
       // Sólo un «no» suelta la clave: con cualquier otra respuesta pudo quedar, y repetirla es el mismo intento.
       alFallar: (error) => {
         if (dijoQueNo(error)) claveConfirmar.current = null;
@@ -756,7 +754,7 @@ export function useOrden({
     const antes = fallosDeCambio.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
     const noLista = () => {
-      if (!terminada.current && aclarando.current === 0 && servidorRef.current?.estado === "armando") {
+      if (!terminada.current && aclarando.current.size === 0 && servidorRef.current?.estado === "armando") {
         porComprobar.current = null;
         setAviso((a) => a ?? { tipo: "generico" });
       }
@@ -816,7 +814,6 @@ export function useOrden({
     const ok = await accion(() => servicio.noVoyAPedir(clave), undefined, {
       reinicia: false,
       que: "no_voy",
-      quedo: () => (ahora) => ahora === null || (ahora.estado === "confirmada" && ahora.items.length === 0),
       alFallar: (error) => {
         if (dijoQueNo(error)) claveNoVoy.current = null; // como la de confirmar
       },
@@ -866,9 +863,8 @@ export function useOrden({
         setLlamadaHasta(Date.now() + espera);
         setAviso(sinLoDeLaLlamada); // si quedaba un «Sin conexión» del intento anterior, ya no dice nada
       } else {
-        const fallo = falloDeLaLlamada(error);
-        setFalloDeLlamada(fallo);
-        if (fallo === "sin_red" || fallo === "sin_saber") setDudaDeLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
+        setFalloDeLlamada(falloDeLaLlamada(error));
+        if (!dijoQueNo(error)) setDudaDeLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
         fallar(error, { que: "llamar" });
       }
       return false;

@@ -838,6 +838,22 @@ describe('con la cuenta cerrada', () => {
   });
 
   // @ac AC-12.3
+  it('un «no» que llega después de la duda no se va con el plazo de ella (T-4.142)', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(await llamar());
+    await screen.findByRole('alert');
+    await avanzar(100_000);
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(422, 'VALIDACION'));
+    await m.u.click(await llamar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
+    await avanzar(82_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
+  });
+
+  // @ac AC-12.3
   it('el fallo de una llamada no sigue ahí al volver a abrir la hoja', async () => {
     const m = await montarMesa(RUTA);
     m.cuenta.cerrarPorPersonal('Marisol');

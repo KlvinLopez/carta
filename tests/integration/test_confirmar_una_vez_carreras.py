@@ -8,6 +8,7 @@ mesa. Con dos conexiones de verdad (`tests/carreras_pruebas.py`).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.services import ciclo, orden
+from tests import carreras_pruebas
 from tests.carreras_pruebas import corre, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
 
@@ -158,3 +160,17 @@ async def test_tocar_otra_vez_no_lo_manda_dos_veces(
         )
     ahora = (await escena.cuantas("comanda", ana), await escena.cuantas("orden_personal", ana))
     assert ahora == antes
+
+
+@pytest.mark.ac("AC-11.1")
+@pytest.mark.ac("AC-11.5")
+@ACCIONES
+async def test_la_repeticion_no_espera_a_la_mesa(escena: Escena, que: str) -> None:
+    """Con la mesa tomada por otra persona, quien repite recibe ya lo que se guardó."""
+    ana = await escena.ana(que, es_la_ultima=False)
+    primera = await escena.una(_toca(que, ana))
+    async with carreras_pruebas.testigo(
+        escena, "SELECT 1 FROM sesion_grupal WHERE id = :s FOR UPDATE", s=ana.sesion_id
+    ):
+        repetida = await asyncio.wait_for(escena.una(_toca(que, ana)), timeout=3)
+    assert repetida == orden.Confirmacion(primera.cuerpo, repetida=True)

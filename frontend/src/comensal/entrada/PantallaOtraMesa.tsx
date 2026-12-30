@@ -232,10 +232,9 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
         if (onVolverAEntrar) onVolverAEntrar();
         else setAviso('Esa mesa ya no está abierta para ti. Vuelve a escanear el QR.');
       } else {
-        const fallo = falloDeLaLlamada(error);
-        if (dijoQueNo(error)) clave.current = null; // si no, otro toque es el mismo intento
-        else if (fallo !== 'limite') setSinSaberHasta(intento.desde + ESPERA_LLAMADA_MS);
-        setAviso(textoDeFalloDeLlamada(fallo));
+        if (dijoQueNo(error)) clave.current = null;
+        else setSinSaberHasta(intento.desde + ESPERA_LLAMADA_MS); // otro toque es el mismo intento
+        setAviso(textoDeFalloDeLlamada(falloDeLaLlamada(error)));
       }
     } finally {
       llamandoYa.current = false;

@@ -266,10 +266,14 @@ describe('la lista del panel, al lado de la mesa abierta', () => {
     op.silenciarAvisos();
     op.perderRespuesta('todoBien', sinSaber());
     await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    let dicho = false; // ni un momento: un lector de pantalla lo leería
+    const mira = new MutationObserver(() => void (dicho ||= screen.queryByText(/No sabemos/) !== null));
+    mira.observe(document.body, { childList: true, subtree: true, characterData: true });
     await u.click(await screen.findByRole('button', { name: 'Todo bien en la mesa 2' }));
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Todo bien en la mesa 2' })).toBeNull());
     await avanzar(3000);
-    expect(screen.queryByText(/No sabemos/)).toBeNull();
+    mira.disconnect();
+    expect(dicho).toBe(false);
   });
 });
 

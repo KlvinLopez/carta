@@ -24,14 +24,13 @@ type Disponible = Pick<PlatilloOp, 'disponible' | 'no_disponible_desde' | 'no_di
 /** Lo único que pinta un interruptor, conteste o falle: lo demás de la fila es de la carta y sale siempre de una búsqueda. */
 const soloDisponible = ({ disponible, no_disponible_desde, no_disponible_por }: PlatilloOp): Disponible => ({ disponible, no_disponible_desde, no_disponible_por });
 
-/** Los interruptores sin respuesta, por platillo. `salio` ordena: sólo una búsqueda que salga después dice cómo quedó. */
-type SinRespuesta = ReadonlyMap<string, PorAclarar & { salio: number }>;
+/** Los interruptores sin respuesta, por platillo. */
+type SinRespuesta = ReadonlyMap<string, PorAclarar>;
 const NINGUNO: SinRespuesta = new Map();
 
-function conLaBusqueda(antes: SinRespuesta, lista: readonly PlatilloOp[], salio: number): SinRespuesta {
+function conLaBusqueda(antes: SinRespuesta, lista: readonly PlatilloOp[]): SinRespuesta {
   const quedan = new Map(antes);
   for (const [id, d] of antes) {
-    if (d.salio > salio) continue;
     const p = lista.find((x) => x.id === id);
     if (p === undefined) quedan.set(id, d.como === 'leyendo' ? { ...d, como: 'sin_leer' } : d); // se buscó otra cosa
     else if (p.disponible === d.disponible) quedan.delete(id);
@@ -80,7 +79,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
             return marcado && marcado.hasta > salio ? { ...p, ...marcado.cambio } : p;
           }),
         );
-        setPorAclarar((antes) => conLaBusqueda(antes, lista, salio));
+        setPorAclarar((antes) => conLaBusqueda(antes, lista));
         anotar(null);
       } catch (error) {
         if (mia !== pedida.current || signal.aborted) return;
@@ -178,8 +177,9 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
         return setRechazo(textoDeFallo(error));
       }
       const sinRed = error instanceof ErrorApi && error.estado === ESTADO_SIN_RED;
-      const duda = { nombre: p.nombre, disponible: enviando.current.get(p.id)!, sinRed, como: 'leyendo' as const, salio: ++reloj.current };
+      const duda = { nombre: p.nombre, disponible: enviando.current.get(p.id)!, sinRed, como: 'leyendo' as const };
       marcados.current.delete(p.id);
+      pedida.current++; // lo que venía en camino salió antes del toque: no dice cómo quedó
       setPorAclarar((antes) => new Map(antes).set(p.id, duda));
       // Con la página oculta no sale nada (AC-40.6): al volver se busca otra vez.
       if (!document.hidden) setVuelta((n) => n + 1);
@@ -240,7 +240,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
                   <span className={estilos.conFlecha}>{p.nombre}</span>
                   <div id={`datos-${p.id}`}>
                     {p.categoria && <small>{p.categoria}</small>}
-                    {!sinSaber(p.id) && !p.disponible && p.no_disponible_por && <small>Lo marcó {p.no_disponible_por}</small>}
+                    {!p.disponible && p.no_disponible_por && <small>Lo marcó {p.no_disponible_por}</small>}
                   </div>
                 </div>
               </div>

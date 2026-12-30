@@ -81,6 +81,20 @@ describe('un 404 al cambiar un platillo', () => {
   });
 
   // @ac AC-10.6
+  it('mientras la mesa no contesta no se dice nada, tampoco «no pudimos»', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    const soltar = m.entrada.retener('estado');
+    fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
+    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await avanzar(1_000);
+    expect(m.orden.llamadas.some((l) => l.metodo === 'cambiar')).toBe(true);
+    expect(within(m.hoja).queryByRole('alert')).toBeNull();
+    soltar();
+    await waitFor(async () => expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA));
+  });
+
+  // @ac AC-10.6
   it('borrar su nota no pierde nada escrito', async () => {
     const m = await conDosPlatillos();
     fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });

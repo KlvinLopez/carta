@@ -125,7 +125,7 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
   };
   const todoBien = (mesa: MesaOp, sesionId: string) => {
     const desde = desdeUltimaAccion(mesa);
-    void hacer(mesa.id, mesa, 'todo_bien', () => servicio.todoBien(mesa.id, sesionId), (m) => m.sesion_id !== sesionId || desdeUltimaAccion(m) !== desde);
+    void hacer(mesa.id, mesa, 'todo_bien', () => servicio.todoBien(mesa.id, sesionId), (m) => desdeUltimaAccion(m) !== desde);
   };
   if (!piso.mesas) return null;
   const { ajustes } = piso.mesas;

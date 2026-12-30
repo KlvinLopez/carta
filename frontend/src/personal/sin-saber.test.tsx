@@ -6,7 +6,7 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
-import type { OpSimulado } from '../mocks/servicioOpSimulado';
+import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
 import { avanzar, montar, ocultar, screen } from './utilesPrueba';
 
@@ -95,6 +95,10 @@ describe('la lista de mesas', () => {
       op.fallarSiguiente(metodo, con500());
       await u.click(elBoton()!);
       esUnaDuda((await screen.findByRole('alert')).textContent!, false);
+      if (metodo === 'todoBien') {
+        await u.click(elBoton()!); // el mensaje corrió las filas: ese toque pudo ir a la de al lado
+        expect(op.cuantas(metodo)).toBe(1);
+      }
       await pasarLaGuarda();
       await u.click(elBoton()!);
       await waitFor(() => expect(elBoton()).toBeNull());
@@ -155,15 +159,63 @@ describe('la lista de mesas', () => {
     op.fallarSiguiente('todoBien', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
     await u.click(screen.getByRole('button', { name: 'Todo bien en la mesa 3' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Mesa 3: Demasiadas acciones seguidas. Espera un momento.');
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await waitFor(() => expect(alerta()).toBeNull()); // otra acción: lo de antes ya se leyó
+  });
+
+  // @ac AC-13.5
+  it('un «no» se dice sin esperar a la relectura', async () => {
+    const { op, u } = await montar({ preparar });
+    const soltar = op.retener('mesas');
+    op.fallarSiguiente('todoBien', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Todo bien en la mesa 3' }));
+    await avanzar(1);
+    expect(alerta()).toHaveTextContent('Demasiadas acciones');
+    await act(async () => soltar());
+  });
+
+  // @ac AC-14.1
+  it('no quedó, y la misma mesa llama otra vez: la primera sigue ahí y el mensaje también', async () => {
+    const { op, u } = await montar({ preparar });
+    op.fallarSiguiente('atenderLlamada', con500());
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await screen.findByRole('alert');
+    op.crearLlamada(2);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Atender la llamada de la mesa 2' })).toHaveLength(2));
+    esUnaDuda(alerta()!.textContent!, false);
+  });
+
+  // @ac AC-14.1
+  it('quitado con otra mesa abierta, no vuelve con la siguiente llamada', async () => {
+    const { op, u } = await montar({ preparar });
+    op.silenciarAvisos();
+    op.fallarSiguiente('mesas', con500());
+    op.perderRespuesta('atenderLlamada', con500());
+    const contesta = op.retener('atenderLlamada');
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    await act(async () => contesta());
+    await screen.findByText(/^Mesa 2: No sabemos/);
+    op.silenciarAvisos(false);
+    op.linea.latir(op.etagMesas());
+    await waitFor(() => expect(screen.queryByText(/^Mesa 2: No sabemos/)).toBeNull());
+    op.crearLlamada(2);
+    await screen.findByRole('button', { name: /^La mesa 2 llama/ });
+    expect(screen.queryByText(/^Mesa 2: No sabemos/)).toBeNull();
   });
 
   // @ac AC-13.5
   it('que la mesa haya cambiado es un aviso, no un error', async () => {
     const { op, u } = await montar({ preparar });
+    op.silenciarAvisos();
+    await op.servicio.todoBien(idMesa(3), op.mesas.find((m) => m.numero === 3)!.sesion_id!); // otro teléfono: al releer se ve
     op.fallarSiguiente('todoBien', new ErrorApi(409, 'SESION_NO_VIGENTE', 'x'));
     await u.click(screen.getByRole('button', { name: 'Todo bien en la mesa 3' }));
     const dicho = await screen.findByText('Mesa 3: Esta mesa cambió mientras la veías. Ya la actualizamos.');
     expect(dicho).toHaveAttribute('role', 'status');
+    await avanzar(1_000);
+    expect(dicho).toBeInTheDocument();
   });
 });
 
@@ -278,6 +330,54 @@ describe('«Agotado»', () => {
   });
 
   // @ac AC-27.1
+  it('si se busca otra cosa antes de verlo, no se calla: dice que no se sabe', async () => {
+    const { op, u } = await abierto();
+    op.perderRespuesta('marcarDisponible', con500());
+    await u.click(interruptor(COCHINITA)!);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'pozole' } });
+    await avanzar(500);
+    expect(interruptor(COCHINITA)).toBeNull();
+    expect(alerta()!.textContent).toBe(`No sabemos si «${COCHINITA}» quedó agotado. Búscalo otra vez para ver cómo está.`);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'cochi' } });
+    await avanzar(500);
+    expect(marcado(COCHINITA)).toBe('true');
+    expect(alerta()).toBeNull();
+  });
+
+  // @ac AC-27.1
+  it('leído que no quedó, buscar otra cosa no lo olvida; cerrar la hoja sí', async () => {
+    const { op, u } = await abierto();
+    op.fallarSiguiente('marcarDisponible', con500());
+    await u.click(interruptor(COCHINITA)!);
+    await avanzar(500);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'pozole' } });
+    await avanzar(500);
+    expect(alerta()!.textContent).toBe(`«${COCHINITA}» sigue disponible. Si lo querías agotado, tócalo otra vez.`);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    await avanzar(500);
+    await u.keyboard('{Escape}');
+    await u.click(screen.getByRole('button', { name: 'Agotado' }));
+    await avanzar(500);
+    expect(marcado(COCHINITA)).toBe('false');
+    expect(alerta()).toBeNull();
+  });
+
+  // @ac AC-27.1
+  it('dos toques: el primero quedó y el segundo es un «no»: se queda en lo que sí quedó', async () => {
+    const { op, u } = await abierto();
+    const primera = op.retener('marcarDisponible');
+    await u.click(interruptor(COCHINITA)!); // agotado: quedó
+    await avanzar(1);
+    await u.click(interruptor(COCHINITA)!); // y de vuelta: no
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    primera();
+    await avanzar(50);
+    expect(op.platillos[0]!.disponible).toBe(false);
+    expect(marcado(COCHINITA)).toBe('true');
+    expect(alerta()).toHaveTextContent('Demasiadas acciones');
+  });
+
+  // @ac AC-27.1
   it('si el servidor lo aplicó más tarde, «sigue disponible» se quita al verlo', async () => {
     const { op, u } = await abierto();
     op.fallarSiguiente('marcarDisponible', con500());
@@ -352,10 +452,33 @@ describe('«Agotado»', () => {
     ocultar(true);
     const antes = op.cuantas('platillos');
     contesta();
+    await avanzar(1); // que se pinte: una búsqueda se programaría después
     await avanzar(5_000);
     expect(op.cuantas('platillos')).toBe(antes);
     ocultar(false);
     await avanzar(400);
+    expect(marcado(COCHINITA)).toBe('true');
+    expect(alerta()).toBeNull();
+  });
+
+  // @ac AC-27.1
+  // @ac AC-40.6
+  it('oculta, la búsqueda que ya venía en camino salió antes del toque: al volver no dice que no quedó', async () => {
+    const { op, u } = await abierto();
+    const viejas = op.retener('platillos');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'co' } });
+    await avanzar(300);
+    op.perderRespuesta('marcarDisponible', con500());
+    const contesta = op.retener('marcarDisponible');
+    await u.click(interruptor(COCHINITA)!);
+    ocultar(true);
+    contesta();
+    await avanzar(1);
+    viejas();
+    await avanzar(1);
+    expect(screen.queryByText(/sigue disponible/)).toBeNull();
+    ocultar(false);
+    await avanzar(500);
     expect(marcado(COCHINITA)).toBe('true');
     expect(alerta()).toBeNull();
   });

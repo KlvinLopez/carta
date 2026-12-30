@@ -131,7 +131,7 @@ try {
   comprobar('comensal-confirmar: al volver la red se quita solo', await seVa(uno.pagina, NO_SABEMOS_LA_ORDEN));
   comprobar('comensal-confirmar: repetirlo no la mandó dos veces', numero(`select count(*) from comanda where ${DE_LA_MESA(1)}`) === 1);
 
-  const NO_SABEMOS_SI_NO_VAS = /no sabemos si quedó que no vas a pedir/i;
+  const NO_SABEMOS_SI_NO_VAS = /no sabemos si quedó tu «No voy a pedir»/i;
   await ComensalHttp.sentar(servidor, personal, mesas[1]);
   const dos = await telefono(2);
   await dos.abrirOrden();

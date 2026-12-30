@@ -367,8 +367,16 @@ describe('lo escrito mientras se guardan las notas también se guarda (AC-10.6)'
   });
 
   // @ac AC-10.6
-  it('tres vueltas como mucho: si se sigue escribiendo, no confirma y lo dice', async () => {
+  it.each([
+    ['', false],
+    [', también después de un 404 ya aclarado (T-4.142)', true],
+  ])('tres vueltas como mucho: si se sigue escribiendo, no confirma y lo dice%s', async (_cuando, con404) => {
     const m = await conPlatillos();
+    if (con404) {
+      m.orden.fallarUnaVez('cambiar', errorSimulado(404, 'PLATILLO_NO_ENCONTRADO', 'x'));
+      mas(m.hoja);
+      await waitFor(() => expect(alertas()).toEqual(['Ese platillo ya no está disponible hoy.']));
+    }
     const abiertas = puertas(m);
     escribir(campo(m.hoja), 'nota 0');
     tocarConfirmar(m.hoja);

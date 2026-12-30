@@ -156,10 +156,27 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     orden.perderRespuesta('llamarMesero');
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
     await screen.findByRole('alert');
-    await avanzar(170_000);
+    await avanzar(100_000);
+    orden.perderRespuesta('llamarMesero'); // repetida y otra vez sin respuesta: cuentan desde la primera
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await avanzar(70_000);
     expect(screen.getByRole('alert')).toHaveTextContent('no le llega dos veces');
     await avanzar(12_000);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('un «no» que llega después no se va con el plazo de la duda', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.perderRespuesta('llamarMesero');
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByRole('alert');
+    await avanzar(100_000);
+    orden.fallarUnaVez('llamarMesero', errorSimulado(422, 'VALIDACION', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
+    await avanzar(82_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
   });
 
   // @ac AC-12.3

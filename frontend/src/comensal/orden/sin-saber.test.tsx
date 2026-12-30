@@ -187,6 +187,67 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   });
 
   // @ac AC-11.5
+  it('lo mismo con «No voy a pedir»: deshecho en otra pestaña, es otro intento', async () => {
+    const m = await enMiOrden();
+    m.orden.perderRespuesta('noVoyAPedir');
+    await m.u.click(boton(m, 'No voy a pedir'));
+    await aviso(m);
+    elCanalLoEnsena(m);
+    await within(m.hoja).findByText(/Listo: no vas a pedir/);
+    await m.orden.servicio.deshacer();
+    elCanalLoEnsena(m);
+    await within(m.hoja).findByRole('button', { name: 'No voy a pedir' });
+    await avanzar(700);
+    await m.u.click(boton(m, 'No voy a pedir'));
+    await within(m.hoja).findByText(/Listo: no vas a pedir/);
+    expect(claves(m, 'noVoyAPedir')[1]).not.toBe(claves(m, 'noVoyAPedir')[0]);
+    expect(m.orden.orden()!.estado).toBe('confirmada');
+  });
+
+  // @ac AC-11.1
+  it('confirmar: si la ronda salió y en otra pestaña ya se arma otra orden, la duda no es de ésa', async () => {
+    const m = await enMiOrden([PLATILLO_A]);
+    m.orden.perderRespuesta('confirmar');
+    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await aviso(m);
+    m.orden.cerrarRonda();
+    await m.orden.servicio.agregar(PLATILLO_B, 1, null);
+    elCanalLoEnsena(m);
+    await within(m.hoja).findByText('Tostadas de atún');
+    await seCalla(m);
+    await avanzar(700);
+    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await within(m.hoja).findByText(/Tu orden está confirmada/);
+    expect(m.orden.orden()!.estado).toBe('confirmada'); // con la clave de la otra, el servidor habría repetido aquella respuesta
+  });
+
+  // @ac AC-11.1
+  it('confirmar: si en otra pestaña se quitó todo, no pide confirmar otra vez', async () => {
+    const m = await enMiOrden([PLATILLO_A]);
+    m.orden.perderRespuesta('confirmar');
+    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await aviso(m);
+    await m.orden.servicio.deshacer();
+    await m.orden.servicio.quitar(m.orden.orden()!.items[0]!.id);
+    elCanalLoEnsena(m);
+    await waitFor(() => expect(within(m.hoja).queryByText('Guacamole de la casa')).toBeNull());
+    await seCalla(m);
+  });
+
+  // @ac AC-11.5
+  it('«No voy a pedir»: si en otra pestaña se deshizo y se agregó algo, ya no se duda', async () => {
+    const m = await enMiOrden();
+    m.orden.perderRespuesta('noVoyAPedir');
+    await m.u.click(boton(m, 'No voy a pedir'));
+    await aviso(m);
+    await m.orden.servicio.deshacer();
+    await m.orden.servicio.agregar(PLATILLO_A, 1, null);
+    elCanalLoEnsena(m);
+    await within(m.hoja).findByText('Guacamole de la casa');
+    await seCalla(m);
+  });
+
+  // @ac AC-11.5
   it('un toque que iba a «No voy a pedir» no cae en el «Deshacer» que ocupó su lugar', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('noVoyAPedir');
@@ -210,12 +271,68 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await aviso(m);
     await avanzar(170_000);
     esUnaDuda(await aviso(m), true);
-    await avanzar(12_000);
+    await avanzar(10_500);
     await seCalla(m);
-    await avanzar(700); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
+    await m.u.click(boton(m, 'Llamar al mesero')); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
+    expect(claves(m, 'llamarMesero')).toHaveLength(1);
+    await avanzar(700);
     await m.u.click(boton(m, 'Llamar al mesero'));
     await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
     expect(m.orden.avisosAlMesero()).toBe(2);
+  });
+
+  // @ac AC-12.3
+  it('repetida a la mitad y otra vez sin respuesta: los 3 minutos cuentan desde la primera', async () => {
+    const m = await enMiOrden();
+    for (const _ of [1, 2]) {
+      m.orden.perderRespuesta('llamarMesero');
+      await m.u.click(boton(m, 'Llamar al mesero'));
+      esUnaDuda(await aviso(m), true);
+      await avanzar(90_500);
+    }
+    await seCalla(m);
+    expect(m.orden.avisosAlMesero()).toBe(1);
+  });
+
+  // @ac AC-12.3
+  it('repetida al final y otra vez sin respuesta: se alcanza a leer, y al mesero no le llega dos veces', async () => {
+    const m = await enMiOrden();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(boton(m, 'Llamar al mesero'));
+    await aviso(m);
+    await avanzar(175_000);
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'x'));
+    await m.u.click(boton(m, 'Llamar al mesero'));
+    await avanzar(6_000);
+    esUnaDuda(await aviso(m), true);
+    expect(claves(m, 'llamarMesero')[1]).not.toBe(claves(m, 'llamarMesero')[0]);
+    expect(m.orden.avisosAlMesero()).toBe(1);
+  });
+
+  // @ac AC-12.3
+  it('un «no» que llega después no se va con el plazo de la duda', async () => {
+    const m = await enMiOrden();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(boton(m, 'Llamar al mesero'));
+    await aviso(m);
+    await avanzar(100_000);
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(422, 'VALIDACION', 'x'));
+    await m.u.click(boton(m, 'Llamar al mesero'));
+    expect(await aviso(m)).toHaveTextContent(/No pudimos/);
+    await avanzar(82_000);
+    expect(await aviso(m)).toHaveTextContent(/No pudimos/);
+  });
+
+  // @ac AC-12.3
+  it('que ya se hubiera llamado tampoco la borra', async () => {
+    const m = await enMiOrden([PLATILLO_A]);
+    m.orden.perderRespuesta('confirmar');
+    await m.u.click(boton(m, 'Confirmar mi orden'));
+    const antes = (await aviso(m)).textContent;
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'x', 60));
+    await m.u.click(boton(m, 'Llamar al mesero'));
+    await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
+    expect(await aviso(m)).toHaveTextContent(antes!);
   });
 
   // @ac AC-12.3
@@ -235,6 +352,7 @@ describe('un «no» del servidor sigue siendo un no', () => {
     ['429', () => errorSimulado(429, 'DEMASIADAS_PETICIONES', 'x', 10), /Vamos un poco rápido/],
     ['401', () => errorSimulado(401, 'SIN_CREDENCIAL', 'x'), /Tu lugar en la mesa venció/],
     ['404', () => errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'x'), /No pudimos/],
+    ['422', () => errorSimulado(422, 'VALIDACION', 'x'), /No pudimos/],
   ] as const;
 
   // @ac AC-11.1
@@ -244,6 +362,17 @@ describe('un «no» del servidor sigue siendo un no', () => {
     await m.u.click(boton(m, 'Confirmar mi orden'));
     expect(await aviso(m)).toHaveTextContent(texto);
     expect(await aviso(m)).not.toHaveTextContent(/no sabemos/i);
+  });
+
+  // @ac AC-11.5
+  it('«No voy a pedir» con un 422: otro toque es otro intento', async () => {
+    const m = await enMiOrden();
+    m.orden.fallarUnaVez('noVoyAPedir', errorSimulado(422, 'VALIDACION', 'x'));
+    await m.u.click(boton(m, 'No voy a pedir'));
+    expect(await aviso(m)).toHaveTextContent(/No pudimos/);
+    await m.u.click(boton(m, 'No voy a pedir'));
+    await within(m.hoja).findByText(/Listo: no vas a pedir/);
+    expect(claves(m, 'noVoyAPedir')[1]).not.toBe(claves(m, 'noVoyAPedir')[0]);
   });
 
   // @ac AC-12.3
