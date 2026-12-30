@@ -145,9 +145,10 @@ export function PlatilloNoExiste({ onVolver }: { onVolver: () => void }) {
         </h1>
         <p className={e.texto}>Puede que el restaurante lo haya quitado. Vuelve al menú para ver lo que hay hoy.</p>
         {/* Sin «Reintentar»: pedirlo otra vez no lo trae de vuelta. */}
-        <Boton onClick={onVolver} data-salida="">
-          Volver al menú
-        </Boton>
+        <Boton onClick={onVolver}>Volver al menú</Boton>
+        {/* Aquí la salida está al centro: se marca el sitio de la fila de arriba, para que los avisos de la mesa queden
+            donde en el platillo. Marcar el botón los mandaba fuera de la pantalla con la ventana baja o la letra grande. */}
+        <span className={estilos.lugarDeLaFila} data-salida="" aria-hidden="true" />
       </div>
     </Pantalla>
   );

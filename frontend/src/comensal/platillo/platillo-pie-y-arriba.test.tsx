@@ -159,7 +159,15 @@ describe('AC-50.6 · la fila de arriba no se va al bajar', () => {
     cargando.unmount();
     montarSesion(rutaPlatillo('00000000-0000-4000-8000-0000000fffff'));
     await screen.findByRole('heading', { name: 'Este platillo ya no está en el menú' });
-    expect(enCapa().getByRole('button', { name: 'Volver al menú' })).toHaveAttribute('data-salida');
+    // Su salida está al centro: se marca el sitio de la fila, no el botón, o el aviso iría debajo del centro.
+    expect(enCapa().getByRole('button', { name: 'Volver al menú' })).not.toHaveAttribute('data-salida');
+    const salidas = capa().querySelectorAll('main [data-salida]');
+    expect(salidas).toHaveLength(1);
+    expect(salidas[0]).toHaveAttribute('aria-hidden', 'true');
+    const lugar = css().match(/\.lugarDeLaFila \{[^}]*\}/)![0];
+    expect(lugar).toContain('position: fixed');
+    expect(lugar).toContain('top: calc(env(safe-area-inset-top, 0px) + var(--esp-3))');
+    expect(lugar).toContain('height: 48px');
   });
 
   // @ac AC-50.6

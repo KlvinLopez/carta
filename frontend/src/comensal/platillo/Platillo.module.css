@@ -40,6 +40,16 @@
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--duracion-corta) var(--resorte);
 }
+/* Donde va la fila de arriba en la pantalla que no la tiene: no se ve ni se toca. */
+.lugarDeLaFila {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--esp-3));
+  left: 0;
+  width: 1px;
+  height: 48px;
+  pointer-events: none;
+}
+
 .redondo:active {
   transform: scale(0.96);
 }
