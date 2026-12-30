@@ -683,6 +683,8 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
         const foco = document.activeElement;
         return JSON.stringify({
           texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+          // Las hojas van al final del documento: en ese texto no salen.
+          hojas: [...document.querySelectorAll('[role="dialog"]')].map((hoja) => hoja.innerText.replace(/\s+/g, ' ').slice(0, 200)),
           buscador: document.querySelector('input[type="search"]')?.value ?? null,
           foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
           filtros: localStorage.getItem('carta:filtros:v1'),
