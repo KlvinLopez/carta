@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { Celebracion } from '../compartido/componentes';
+import { Boton, Celebracion } from '../compartido/componentes';
 import { iniciarSondeo } from '../compartido/eventos/sondeo';
 import { analiticaDelComensal, type Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
@@ -99,7 +99,7 @@ export interface PropsSesionMesa {
 export function SesionMesa(props: PropsSesionMesa) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [cuenta] = useState<PasoDeMesa['cuenta']>(() => ({ seguidas: 0, ultimaEn: 0 }));
+  const [cuenta] = useState<PasoDeMesa['cuenta']>(() => ({ horas: [] }));
   const [pasada, setPasada] = useState<{ n: number; pase: PaseInicial } | null>(null);
   if (props.codigo !== null) return <MesaMontada {...props} />;
   const pasar = (entrada: EntrarRespuesta) => {
@@ -713,6 +713,13 @@ function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, 
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  if (estadoMenu.fase === 'error' && sinCodigo) return <PantallaError clase={estadoMenu.clase} reintentarEn={estadoMenu.reintentarEn} onReintentar={controlador.reintentar} />;
+  if (estadoMenu.fase === 'error' && sinCodigo)
+    return (
+      <PantallaError clase={estadoMenu.clase} reintentarEn={estadoMenu.reintentarEn} onReintentar={controlador.reintentar}>
+        <Boton variante="secundario" onClick={volver}>
+          Volver al menú
+        </Boton>
+      </PantallaError>
+    );
   return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={volver} />;
 }

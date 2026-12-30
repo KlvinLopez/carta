@@ -20,12 +20,13 @@ import type { PantallaLlave } from '../llave/PantallaLlave';
 import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
 import type { MenuPublico } from '../menu/servicioMenu';
 import { useControladorMenu } from '../menu/useControladorMenu';
+import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MS } from '../menu/useReintentoSolo';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
 import { avanzar } from '../orden/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import type { EntrarRespuesta, ServicioEntrada, SesionEstado } from './servicio';
-import { MESA_ASENTADA_MS } from './useEntrada';
+import { PASOS_MAXIMOS, PASOS_VENTANA_MS } from './useEntrada';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -266,6 +267,35 @@ describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta 
   });
 });
 
+describe('la pestaña vieja no borra lo de la mesa buena (AC-10.3)', () => {
+  // @ac AC-10.3
+  it('la nota sin mandar sigue ahí al pasar a esta mesa, y lo de la otra se va', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    await conUnPlatillo(s, s.entrada.servicio);
+    const r = await s.entrada.servicio.estado(null);
+    const mia = r.sinCambios ? null : r.estado.mi_orden!;
+    const clave = `carta:orden:v1:${String(espejo()!.sesion)}`;
+    const notas = { [mia!.items[0]!.id]: 'Soy alérgica al cacahuate' };
+    window.localStorage.setItem(clave, JSON.stringify({ guardado_en: Date.now(), orden: mia, notas }));
+    const deLaOtra = `carta:orden:v1:${SESION_DE_A}`;
+    window.localStorage.setItem(deLaOtra, JSON.stringify({ guardado_en: Date.now(), orden: { ...mia, id: '00000000-0000-4000-8000-0000000d00aa' } }));
+    const guardadas = () => (JSON.parse(window.localStorage.getItem(clave) ?? '{}') as { notas?: unknown }).notas;
+
+    const contestar = s.entrada.retener('estado');
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    expect(await screen.findByText('Pozole de Otra casa')).toBeInTheDocument();
+    expect(guardadas()).toEqual(notas);
+    await act(async () => contestar());
+    await enLaCeiba();
+    expect(guardadas()).toEqual(notas);
+    await u.click(await enLaMesa());
+    expect(within(await screen.findByRole('dialog')).getByDisplayValue('Soy alérgica al cacahuate')).toBeInTheDocument();
+    // Ya contestó: ahora sí se borra lo que quedó de aquella mesa.
+    expect(window.localStorage.getItem(deLaOtra)).toBeNull();
+  });
+});
+
 describe('mientras la carta de esta mesa no llega (AC-01.4)', () => {
   // @ac AC-01.4
   it('con otro restaurante, la de antes no se pinta ni una vez', async () => {
@@ -312,6 +342,54 @@ describe('mientras la carta de esta mesa no llega (AC-01.4)', () => {
     expect(await screen.findByRole('heading', { name: 'Este platillo ya no está en el menú' })).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Volver al menú' }));
     expect(pedidos).toEqual([]);
+  });
+});
+
+/** La capa del platillo ya con el fallo del menú: el esqueleto de antes también tiene su «Volver al menú». */
+async function capaConError() {
+  return vi.waitFor(() => {
+    const capa = within(document.querySelector<HTMLElement>('.capa')!);
+    expect(capa.getByRole('heading').textContent).toMatch(/^(Este menú ya no está disponible|Algo salió mal|Sin conexión)$/);
+    return capa;
+  });
+}
+
+describe('un platillo con el menú en error tiene por dónde salir (AC-01.4)', () => {
+  // @ac AC-01.4
+  it.each(
+    ([['un 404', () => errorSimulado(404, 'RESTAURANTE_NO_ENCONTRADO')], ['un 500', () => errorSimulado(500, 'ERROR_INTERNO')], ['sin red', () => errorSimulado(0, 'SIN_CONEXION')]] as const).flatMap(([nombre, error]) => [
+      [nombre, 'la API de ahora', error, true] as const,
+      [nombre, 'la API de antes', error, false] as const,
+    ]),
+  )('con %s y %s: «Volver al menú» está en la capa, y en el menú está la orden', async (_, __, error, conRestaurante) => {
+    const s = servidores({ conRestaurante });
+    const u = await entrarConElQrDelMesero(s);
+    simulados.mesa.servicioMenu = { menu: () => Promise.reject(error()) };
+    abrirPestana(null, `/m/mesa/platillo/${PLATILLO_DE_A}`);
+    const capa = await capaConError();
+    await u.click(capa.getByRole('button', { name: 'Volver al menú' }));
+    expect(window.location.pathname).toBe('/m/mesa/menu');
+    expect(document.querySelector('.capa')).toBeNull();
+    expect(await enLaMesa()).toBeVisible();
+  });
+});
+
+describe('y se recupera solo (AC-01.4)', () => {
+  // @ac AC-01.4
+  it.each([
+    ['un 500', () => errorSimulado(500, 'ERROR_INTERNO')],
+    ['sin red', () => errorSimulado(0, 'SIN_CONEXION')],
+  ])('con %s: la carta vuelve y el platillo de esta mesa sale sin que nadie toque nada', async (_, error) => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    let falla = true;
+    simulados.mesa.servicioMenu = { menu: (slug: string, senal?: AbortSignal) => (falla ? Promise.reject(error()) : s.menu.menu(slug, senal)) };
+    simulados.mesa.servicioPlatillo = { platillo: () => Promise.reject(error()) };
+    abrirPestana(null, `/m/mesa/platillo/${crearMenuSemilla().categorias[0]!.platillos[0]!.id}`);
+    await capaConError();
+    falla = false;
+    await avanzar(REINTENTO_SOLO_MS * (1 + AZAR_DEL_REINTENTO_SOLO));
+    expect(within(document.querySelector<HTMLElement>('.capa')!).getByRole('heading', { name: 'Guacamole de la casa' })).toBeInTheDocument();
   });
 });
 
@@ -362,7 +440,7 @@ describe('sin lugar no hay a dónde pasar', () => {
   });
 });
 
-describe('dos pestañas que se turnan la cookie (AC-01.4)', () => {
+describe('una cookie que cambia sin parar (AC-01.4)', () => {
   /** El servidor contesta cada vez una sesión distinta (la de ahora, la de antes, la de ahora…) hasta `parar`. */
   function queSeTurna(s: Servidores) {
     let n = 0;
@@ -380,33 +458,59 @@ describe('dos pestañas que se turnan la cookie (AC-01.4)', () => {
     };
     return { servicio, lecturas: () => n, parar: () => void (seguir = false) };
   }
-
-  // @ac AC-01.4
-  it('no dejan a una saltando: pasa una vez, lo dice y espera a que la persona toque', async () => {
-    const s = servidores();
+  type Persona = Awaited<ReturnType<typeof entrarConElQrDelMesero>>;
+  async function hastaElTope(s: Servidores) {
     const u = await entrarConElQrDelMesero(s);
     const turnos = queSeTurna(s);
     conectar(s, turnos.servicio);
     abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
     await screen.findByRole('heading', { name: 'No pudimos guardar tu lugar' });
+    return { u, turnos };
+  }
+
+  // @ac AC-01.4
+  it('no dejan a una saltando sin fin: lo dice y espera a que la persona toque', async () => {
+    const s = servidores();
+    const { u, turnos } = await hastaElTope(s);
     expect(algoDeA()).toEqual([]);
     expect(screen.queryByText('Guacamole de la casa')).toBeNull();
-    expect(turnos.lecturas()).toBe(2);
+    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 1);
     await avanzar(120_000);
-    expect(turnos.lecturas()).toBe(2);
+    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 1);
     // Con un toque se pregunta otra vez cuál es la mesa, antes de pintar ninguna.
     turnos.parar();
     const contestar = s.entrada.retener('estado');
     await u.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
     await avanzar(0);
-    expect(turnos.lecturas()).toBe(3);
+    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 2);
     expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
     await act(async () => contestar());
     await enLaCeiba();
   });
 
   // @ac AC-01.4
-  it('una mesa que ya duró no gasta el tope de la siguiente', async () => {
+  it.each([
+    ['otro toque', (u: Persona) => u.click(screen.getByRole('button', { name: 'Reintentar' }))],
+    ['la red que vuelve', async () => void act(() => window.dispatchEvent(new Event('online')))],
+  ])('si ese toque falla por la red, %s tampoco pinta una mesa sin preguntar', async (_, reintenta) => {
+    const s = servidores();
+    const { u, turnos } = await hastaElTope(s);
+    turnos.parar();
+    s.entrada.fallarUnaVez('estado', errorSimulado(0, 'SIN_CONEXION'));
+    await u.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    await screen.findByRole('heading', { name: 'Sin conexión' });
+    const contestar = s.entrada.retener('estado');
+    s.pedidas.length = 0;
+    await reintenta(u);
+    await avanzar(0);
+    expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
+    expect(s.pedidas).toEqual([]);
+    await act(async () => contestar());
+    await enLaCeiba();
+  });
+
+  /** La persona se cambia de mesa en otra pestaña: ésta recibe un aviso y lee la de la cookie. */
+  async function pestanaQueSigueALaPersona() {
     const s = servidores();
     await entrarConElQrDelMesero(s);
     let enA = false;
@@ -419,13 +523,67 @@ describe('dos pestañas que se turnan la cookie (AC-01.4)', () => {
       },
     };
     conectar(s, servicio);
-    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    abrirPestana(null, '/m/mesa/menu');
     await enLaCeiba();
-    await avanzar(MESA_ASENTADA_MS);
-    enA = true;
-    await act(async () => s.entrada.cambiarRestaurante({}));
-    expect(await screen.findByText('Pozole de Otra casa')).toBeInTheDocument();
-    expect(screen.getByText('Mesa 3')).toBeInTheDocument();
+    return async () => {
+      enA = !enA;
+      await act(async () => s.entrada.cambiarRestaurante({}));
+      await avanzar(500);
+      return screen.queryByText(/^Mesa \d+$/)?.textContent ?? screen.getByRole('heading', { level: 1 }).textContent;
+    };
+  }
+
+  // @ac AC-01.4
+  it('cambiarse de mesa varias veces en un minuto no es eso: la pestaña la sigue', async () => {
+    const seCambia = await pestanaQueSigueALaPersona();
+    const visto = [];
+    for (let i = 0; i < 4; i += 1) visto.push(await seCambia());
+    expect(visto).toEqual(['Mesa 3', 'Mesa 7', 'Mesa 3', 'Mesa 7']);
+  });
+
+  // @ac AC-01.4
+  it.each([
+    ['pasado el minuto', () => avanzar(PASOS_VENTANA_MS)],
+    ['con el reloj del teléfono una hora atrás', async () => void vi.setSystemTime(Date.now() - 3_600_000)],
+  ])('%s, el tope vuelve a empezar', async (_, pasa) => {
+    const seCambia = await pestanaQueSigueALaPersona();
+    for (let i = 0; i < PASOS_MAXIMOS; i += 1) await seCambia();
+    await pasa();
+    const visto = [];
+    for (let i = 0; i < PASOS_MAXIMOS; i += 1) visto.push(await seCambia());
+    expect(visto).toEqual(Array.from({ length: PASOS_MAXIMOS }, (__, i) => ((PASOS_MAXIMOS + i) % 2 === 0 ? 'Mesa 3' : 'Mesa 7')));
+    expect(await seCambia()).toBe('No pudimos guardar tu lugar');
+  });
+
+  // @ac AC-01.4
+  it('y con el toque de la persona también', async () => {
+    const seCambia = await pestanaQueSigueALaPersona();
+    for (let i = 0; i < PASOS_MAXIMOS; i += 1) await seCambia();
+    expect(await seCambia()).toBe('No pudimos guardar tu lugar');
+    fireEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    await enLaCeiba();
+    expect(await seCambia()).toBe('Mesa 3');
+  });
+});
+
+describe('tras un rechazo, el botón pregunta antes de pintar (AC-01.4)', () => {
+  // @ac AC-01.4
+  it.each([
+    ['la mesa cerrada', (s: Servidores) => s.entrada.cerrar(), 'La mesa se cerró'],
+    ['fuera de la mesa', (s: Servidores) => s.entrada.retirar(), 'Ya no estás en la mesa'],
+  ])('con %s, «Abrir la mesa de nuevo» no vuelve a enseñar la carta que traía la pestaña vieja', async (_, pasa, titulo) => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    pasa(s);
+    abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
+    await screen.findByRole('heading', { name: titulo });
+    const contestar = s.entrada.retener('estado');
+    await u.click(screen.getByRole('button', { name: 'Abrir la mesa de nuevo' }));
+    await avanzar(500);
+    expect(algoDeA()).toEqual([]);
+    expect(screen.queryByText('Mesa 3')).toBeNull();
+    await act(async () => contestar());
+    await screen.findByRole('heading', { name: titulo });
   });
 });
 

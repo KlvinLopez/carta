@@ -19,10 +19,12 @@ import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type Ite
 const REENTRADAS_MAXIMAS = 1;
 
 /**
- * Pasar de una mesa a otra (T-4.145) cuenta en el mismo tope, y deja de contar cuando la mesa ya duró: tras pasar siempre hay una
- * lectura buena, así que una sola no prueba que dos pestañas no se estén turnando la cookie. Supuesto: un minuto.
+ * Cuántas veces pasa sola una pestaña de `/m/mesa` a la mesa de la cookie en un minuto (T-4.145). Es sólo un seguro contra una
+ * cookie que cambie sin parar: cambiarse de mesa un par de veces seguidas no debe llegar. No lo borra una lectura buena, porque
+ * tras pasar siempre hay una. Supuesto: 5 (dato por conseguir en el piloto: cuántas veces se cambia de mesa una persona).
  */
-export const MESA_ASENTADA_MS = 60_000;
+export const PASOS_MAXIMOS = 5;
+export const PASOS_VENTANA_MS = 60_000;
 
 export interface DatosMesa {
   sesion: SesionResumen;
@@ -86,7 +88,7 @@ export interface PaseInicial {
  * encima de lo que se vuelve a montar.
  */
 export interface PasoDeMesa {
-  cuenta: { seguidas: number; ultimaEn: number };
+  cuenta: { horas: number[] };
   pasar: (entrada: EntrarRespuesta) => void;
 }
 
@@ -221,6 +223,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   pasoRef.current = paso;
   /** Ya se pidió montar otra vez: lo que siga llegando a esta pantalla no pide otra. */
   const pasando = useRef(false);
+  /** La entrada que esta pantalla traía sabida pinta una sola vez: todo reintento, venga de donde venga, pregunta antes de pintar. */
+  const sabida = useRef(pase.entrada);
 
   const fallar = useCallback(
     (error: unknown): FalloEntrada => {
@@ -258,9 +262,11 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   );
 
   /** Devuelve el fallo si lo hubo; `null` si entró, quedó viendo u otra entrada más nueva ya la sustituyó. */
-  const entrar = useCallback(async (con: PaseInicial = pase): Promise<FalloEntrada | null> => {
+  const entrar = useCallback(async (): Promise<FalloEntrada | null> => {
     const mio = ++intento.current;
     setVista({ fase: 'cargando' });
+    const con = { ...pase, entrada: sabida.current };
+    sabida.current = undefined;
     try {
       const r = await entrarUnica(servicio, codigo, con, espejo);
       if (!vivo.current || mio !== intento.current) return null;
@@ -332,14 +338,15 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     if (!entrada) return false;
     if (!vivo.current || pasando.current) return true;
     const { cuenta } = destino;
-    if (Date.now() - cuenta.ultimaEn >= MESA_ASENTADA_MS) cuenta.seguidas = 0;
-    if (cuenta.seguidas >= REENTRADAS_MAXIMAS) {
+    const ahora = Date.now();
+    // Una hora por delante de la de ahora es de antes de que el reloj del teléfono se moviera: no cuenta.
+    cuenta.horas = cuenta.horas.filter((hora) => hora <= ahora && ahora - hora < PASOS_VENTANA_MS);
+    if (cuenta.horas.length >= PASOS_MAXIMOS) {
       faseRef.current = 'error';
       setVista({ fase: 'error', clase: 'credencial', restaurante: null, reintentarEn: null, detalles: null });
       return true;
     }
-    cuenta.seguidas += 1;
-    cuenta.ultimaEn = Date.now();
+    cuenta.horas.push(ahora);
     pasando.current = true;
     destino.pasar(entrada);
     return true;
@@ -638,12 +645,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio, escrituras, pasarALaDelPase, anotarRestaurante]);
 
-  /** Lo toca la persona: tras pasar de mesa se pregunta de nuevo cuál es (lo que se sabía ya no vale) y el tope vuelve a cero. */
+  /** Lo toca la persona: el tope de pasar de mesa vuelve a cero. */
   const reintentar = useCallback(() => {
-    const cuenta = pasoRef.current?.cuenta;
-    if (!cuenta?.seguidas) return entrar();
-    cuenta.seguidas = 0;
-    return entrar(SIN_PASE);
+    if (pasoRef.current) pasoRef.current.cuenta.horas = [];
+    return entrar();
   }, [entrar]);
 
   return { vista, escrituras, releer, reintentar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
