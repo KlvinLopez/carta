@@ -59,7 +59,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirNavegador } from './comun.mjs';
+import { abrirMiCuenta, abrirMiMesa, abrirNavegador, campana } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-comensal'));
@@ -472,7 +472,7 @@ try {
   await medir('detalle-zoom200');
   await sinDesborde('detalle-zoom200');
 
-  // ── Mi orden (T-3.5): el pie del detalle queda a la vista y la hoja cabe en 320×568, 375×568 y apaisado ──
+  // ── Mi mesa (T-3.5, T-4.147): el pie del detalle queda a la vista y la página cabe en 320×568, 375×568 y apaisado ──
   for (const [ancho, alto] of [[390, 844], [375, 568], [320, 568], [844, 390]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     const etiqueta = `${ancho}×${alto}`;
@@ -484,8 +484,7 @@ try {
     await medir(`orden-detalle ${etiqueta}`);
     await sinDesborde(`orden-detalle ${etiqueta}`);
     await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
-    await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
-    await pagina.getByRole('dialog').waitFor();
+    await abrirMiMesa(pagina);
     // Con una ronda enviada y nada sin enviar ya no sale «N de M listos» (AC-11.6): la mesa se ve por sus avatares.
     await pagina.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(11).waitFor();
     await pagina.waitForTimeout(500);
@@ -496,24 +495,19 @@ try {
   await pagina.setViewportSize({ width: 390, height: 844 });
 
   // ── Cuenta, propina y «ya estás en la mesa» (T-3.15): teléfono y tablet ───────────────────
-  const abrirHojaOrden = async () => {
-    await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
-    await pagina.getByRole('dialog', { name: 'Mi orden' }).waitFor();
-    await pagina.waitForTimeout(400);
-  };
-  const abrirCuentaDesdeOrden = async () => {
-    await abrirHojaOrden();
-    await pagina.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-    await pagina.getByRole('dialog', { name: 'Cerrar mi cuenta' }).waitFor();
-    await pagina.waitForTimeout(500);
+  /** «Mi mesa» o «Mi cuenta», la que esté encima del menú. */
+  const encima = pagina.locator('main[data-pagina]');
+  const abrirCuentaDesdeMiMesa = async () => {
+    await abrirMiMesa(pagina);
+    await abrirMiCuenta(pagina);
   };
   const t315 = {
     'cuenta-checkout': async () => {
-      await abrirCuentaDesdeOrden();
+      await abrirCuentaDesdeMiMesa();
     },
     'cuenta-pendientes': async () => {
-      await abrirCuentaDesdeOrden();
-      await pagina.getByRole('dialog').getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      await abrirCuentaDesdeMiMesa();
+      await encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
       await pagina.getByText(/platillos sin confirmar en tu orden/).waitFor();
     },
     'cuenta-cerrada': async () => {
@@ -527,8 +521,8 @@ try {
       await pagina.waitForTimeout(400);
     },
     ajustes: async () => {
-      await abrirHojaOrden();
-      await pagina.getByRole('dialog').getByRole('button', { name: 'Mis ajustes' }).click(); // el menú de debajo tiene el suyo al pie
+      await abrirMiMesa(pagina);
+      await encima.getByRole('button', { name: 'Mis ajustes' }).click(); // el menú de debajo tiene el suyo al pie
       await pagina.getByRole('dialog', { name: 'Mis ajustes' }).waitFor();
       await pagina.waitForTimeout(500);
     },
@@ -536,22 +530,22 @@ try {
       await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
       await pagina.evaluate(() => window.__armaUnPlatillo());
       await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
-      await abrirHojaOrden();
+      await abrirMiMesa(pagina);
       await pagina.waitForTimeout(400);
     },
     'cierre-solo': async () => {
       await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
       await pagina.evaluate(() => window.__armaUnPlatillo());
       await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
-      await abrirHojaOrden();
+      await abrirMiMesa(pagina);
       await pagina.evaluate(() => window.__cierraElPersonal());
       await pagina.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor();
       await pagina.getByText('Lo que no habías confirmado no se pidió.').waitFor();
-      await pagina.getByRole('button', { name: 'Llamar al mesero' }).waitFor();
+      await campana(encima).waitFor();
       await pagina.waitForTimeout(600);
     },
     'mi-orden-no-voy': async () => {
-      await abrirHojaOrden();
+      await abrirMiMesa(pagina);
       await pagina.getByRole('button', { name: 'No voy a pedir' }).first().click();
       await pagina.getByText(/Listo: no vas a pedir/).waitFor();
     },
@@ -619,7 +613,7 @@ try {
     },
     agregar: async () => {
       await dentroDeLaMesa();
-      await pagina.getByRole('button', { name: /^Mi orden/ }).click();
+      await abrirMiMesa(pagina);
       await pagina.getByRole('button', { name: 'Agregar a alguien' }).click();
       await pagina.getByRole('img', { name: 'Código QR de la llave' }).waitFor();
       await pagina.waitForTimeout(400);
@@ -710,7 +704,7 @@ try {
   };
   const ANA = [['Ana', [{ nombre: 'Cerveza', cantidad: 2, importeCentavos: 13000 }]]];
   const abrirBloqueada = async () => {
-    await abrirCuentaDesdeOrden();
+    await abrirCuentaDesdeMiMesa();
     await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
   };
   const confirmar = async () => {
@@ -742,7 +736,7 @@ try {
   const t453 = {
     'mesa-en-mi-orden': async () => {
       await dejar(LARGOS);
-      await abrirHojaOrden();
+      await abrirMiMesa(pagina);
       await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
     },
     'mesa-al-cerrar': async () => {
@@ -825,15 +819,15 @@ try {
       await pagina.getByText(/Tu pago ya se validó: la puede pagar otra persona/).waitFor();
     },
   };
-  /** Nada de la hoja se sale por los lados (la hoja desplaza por dentro: el documento no lo delata). */
-  const sinDesbordeEnLaHoja = async (etiqueta) => {
+  /** Nada de la hoja o de la página de encima se sale por los lados (desplazan por dentro: el documento no lo delata). */
+  const sinDesbordeEncima = async (etiqueta) => {
     const fuera = await pagina.evaluate(() => {
-      const hoja = document.querySelector('[role="dialog"]');
-      if (!hoja) return ['no hay hoja abierta'];
+      const hoja = document.querySelector('[role="dialog"]') ?? document.querySelector('main[data-pagina]');
+      if (!hoja) return ['no hay nada abierto encima del menú'];
       const borde = hoja.getBoundingClientRect();
       // El encabezado de `HojaInferior` mete su «×» con margen negativo en todas las hojas: no es de esta tarea.
       return [...hoja.querySelectorAll('*')]
-        .filter((el) => el.tagName !== 'HEADER')
+        .filter((el) => el.tagName !== 'HEADER' && !el.closest('[aria-label="Comensales en la mesa"]')) // la fila de personas se desliza de lado
         .filter((el) => {
           const r = el.getBoundingClientRect();
           return r.width > 0 && (r.right > borde.right + 1 || r.left < borde.left - 1 || (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1));
@@ -851,11 +845,11 @@ try {
       await pagina.getByRole('button', { name: /^Mi (orden|cuenta)/ }).first().waitFor();
       await preparar();
       await pagina.waitForTimeout(600);
-      // Lo que se ve en el teléfono y, si la hoja desplaza, lo que queda debajo.
+      // Lo que se ve en el teléfono y, si se desliza, lo que queda debajo.
       await pagina.screenshot({ path: join(salida, `${modo}-${ancho}x${alto}.png`) });
       const desplazo = await pagina.evaluate(() => {
         let desplazo = false;
-        for (const el of document.querySelectorAll('[role="dialog"], [role="dialog"] *')) {
+        for (const el of document.querySelectorAll('[role="dialog"], [role="dialog"] *, main[data-pagina] *')) {
           if (el.scrollHeight > el.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
             el.scrollTop = el.scrollHeight;
             desplazo = true;
@@ -866,7 +860,7 @@ try {
       if (desplazo) await pagina.screenshot({ path: join(salida, `${modo}-${ancho}x${alto}-abajo.png`) });
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
-      if (!modo.endsWith('-menu')) await sinDesbordeEnLaHoja(etiqueta); // en ésas el aviso está sobre el menú
+      if (!modo.endsWith('-menu')) await sinDesbordeEncima(etiqueta); // en ésas el aviso está sobre el menú
     }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });
@@ -914,7 +908,7 @@ try {
       for (const cuantos of ['varios', 'uno']) {
         const etiqueta = `nota-${donde}-${cuantos}-${ancho}x${alto}`;
         await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=' + modo);
-        await abrirHojaOrden();
+        await abrirMiMesa(pagina);
         const campos = pagina.getByRole('textbox', { name: 'Nota para la cocina' });
         await campos.nth(1).waitFor();
         if (cuantos === 'uno') {
@@ -947,7 +941,7 @@ try {
         await pagina.screenshot({ path: join(salida, `${etiqueta}.png`) });
         await medir(etiqueta);
         await sinDesbordeAncho(etiqueta);
-        await sinDesbordeEnLaHoja(etiqueta);
+        await sinDesbordeEncima(etiqueta);
       }
     }
   }

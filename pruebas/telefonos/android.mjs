@@ -261,6 +261,11 @@ export class Android {
     }
   }
 
+  /** El gesto o el botón de atrás del sistema. */
+  atras() {
+    return this.orden('input keyevent 4');
+  }
+
   // ── Bloquear, dormir, avisos ───────────────────────────────────────────────────────────────────────────────────
 
   async bloquear() {

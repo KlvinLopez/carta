@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirNavegador } from './comun.mjs';
+import { abrirCampana, abrirMiMesa, abrirNavegador, volverAlMenu } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-movimiento'));
@@ -237,9 +237,7 @@ if (p === 'personal' || p === 'personal-pin') {
     }, { animacion: /rebota/, cuadros: 6 }));
 
     // 3. Confirmar: el mismo botón cambia de rótulo y aparece la palomita.
-    await pagina.getByRole('button', { name: /^Mi orden/ }).click();
-    await pagina.getByRole('dialog').waitFor();
-    await pagina.waitForTimeout(500);
+    await abrirMiMesa(pagina);
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('rotulo-y-palomita', await correr(pagina, 'rotulo-y-palomita', () => pagina.getByRole('button', { name: 'Confirmar mi orden' }).click(), { animacion: /entra|traza/ }));
     const trazo = await pagina.evaluate(() => window.__animaciones.has('traza') || [...window.__animaciones.keys()].some((k) => /traza/.test(k)));
@@ -247,10 +245,14 @@ if (p === 'personal' || p === 'personal-pin') {
     const rotulo = await pagina.evaluate(() => [...window.__animaciones.keys()].some((k) => /entra$/.test(k) || /_entra_/.test(k)));
     if (!rotulo) falla('rótulo: «Confirmar mi orden» → «Deshacer confirmación» no animó');
 
-    // 4. Llamar al mesero: el anillo late junto al texto de la espera (no sobre el botón).
+    // 4. Llamar al mesero, desde la campana: el anillo late junto al texto de la espera (no sobre el botón).
+    await abrirCampana(pagina);
+    await pagina.waitForTimeout(700);
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('anillo', await correr(pagina, 'anillo', () => pagina.getByRole('button', { name: 'Llamar al mesero' }).click(), { animacion: /anillo/, infinita: true, cuadros: 6 }));
 
+    await pagina.keyboard.press('Escape');
+    await pagina.getByRole('dialog').waitFor({ state: 'detached' });
     // 5. «N de M listos» (rebota): otro comensal confirma. Antes de que salga la ronda: después no se enseña (AC-11.6).
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('listos', await correr(pagina, 'listos', () => pagina.evaluate(() => {
@@ -276,8 +278,7 @@ if (p === 'personal' || p === 'personal-pin') {
     if (eventos === 'none') falla('el body quedó sin toques');
 
     // 7. «validó tu pago»: palomita y confeti, una vez.
-    await pagina.keyboard.press('Escape');
-    await pagina.waitForTimeout(500);
+    await volverAlMenu(pagina);
     await pagina.evaluate(async () => {
       await window.__sim.cuenta.servicio.cerrar(7200, null);
     });
@@ -349,9 +350,7 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.waitForTimeout(600);
     if ((await pagina.getByTestId('confeti').count()) !== 0) falla('reducido: se montó el confeti');
     else bien('reducido: no se monta el confeti');
-    await pagina.getByRole('button', { name: /^Mi orden/ }).click();
-    await pagina.getByRole('dialog').waitFor();
-    await pagina.waitForTimeout(500);
+    await abrirMiMesa(pagina);
     const largas = await pagina.evaluate(() => [...window.__animaciones.values()].filter((x) => Number.isFinite(x.iteraciones) && x.duracion > 1).map((x) => `${x.nombre} ${x.duracion} ms`));
     if (largas.length) falla(`reducido: animaciones de más de 1 ms: ${largas.join(', ')}`);
     else bien('reducido: ninguna animación finita pasa de 1 ms');

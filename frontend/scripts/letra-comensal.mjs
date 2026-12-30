@@ -237,7 +237,8 @@ export function escenariosDelComensal(servidor, textos) {
         const quien = await suCampana.evaluate((salida) => {
           const r = salida.getBoundingClientRect();
           const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          return salida.contains(el) ? '' : `${el?.tagName} «${(el?.textContent ?? '').trim().slice(0, 30)}»`;
+          const donde = `campana de ${Math.round(r.top)} a ${Math.round(r.bottom)}, avisos bajo ${document.documentElement.style.getPropertyValue('--bajo-la-salida') || 'nada'}`;
+          return salida.contains(el) ? '' : `${el?.tagName} «${(el?.textContent ?? '').trim().slice(0, 30)}» (${donde})`;
         });
         if (quien) tapada.push(`${width} px al ${letra} %: ${quien}`);
       }

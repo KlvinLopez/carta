@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, escanear, pasosDe, unirse } from './telefono.mjs';
+import { abrirMiMesa, abrirTelefono, CAMPANA, escanear, pasosDe, unirse } from './telefono.mjs';
 
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Math.min(Number(process.env.VUELTAS ?? '5'), 5);
@@ -48,7 +48,7 @@ try {
       }
       await telefono.tocar({ boton: 'Cambiarme a esta mesa' });
       fue.push(await esperarA(async () => dondeEsta() === String(a.numero), { plazo: 20_000 }));
-      if (fue.at(-1)) await telefono.buscar({ empieza: 'Mi mesa' });
+      if (fue.at(-1)) await telefono.buscar(CAMPANA);
     });
     if (!fue.at(-1)) break;
   }
@@ -61,7 +61,7 @@ try {
     await telefono.tocar({ boton: 'Ver Guacamole de la casa' });
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
-    await telefono.tocar({ empieza: 'Mi orden' });
+    await abrirMiMesa(telefono);
     await telefono.tocar({ boton: 'Confirmar mi orden' });
     if (!(await esperarA(() => servidor.sql('select count(*) from comanda') === '1', { plazo: 15_000 }))) throw new Error('La orden no salió.');
   });

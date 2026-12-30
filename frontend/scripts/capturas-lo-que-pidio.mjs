@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 /**
- * Capturas de T-4.131: «Mi orden» en cada fase y «Mi cuenta» cerrada por la persona y por el personal, contra uvicorn con dos
+ * Capturas de T-4.131: «Mi mesa» en cada fase y «Mi cuenta» cerrada por la persona y por el personal, contra uvicorn con dos
  * workers, base nueva y la semilla.
  *
  *   npm --prefix frontend ci && npm --prefix frontend run build
  *   node frontend/scripts/capturas-lo-que-pidio.mjs <carpeta>
  *
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
- * 390 px con la letra al 100 % y a 320 px al 200 %, de la hoja entera. Además dice cuántas lecturas de la cuenta hizo el
+ * 390 px con la letra al 100 % y a 320 px al 200 %, de la página entera. Además dice cuántas lecturas de la cuenta hizo el
  * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 320×568 y con la red lenta,
- * comprueba contra la base que un toque apuntado antes de que lleguen los renglones no llama al mesero.
+ * comprueba que un toque apuntado a «Mis ajustes» antes de que lleguen los renglones no abre la cuenta.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
+import { abrirMiMesa, abrirNavegador, ComensalHttp, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
 
 if (!process.argv[2]) {
   decir('Falta la carpeta: node frontend/scripts/capturas-lo-que-pidio.mjs <carpeta>');
@@ -66,7 +66,8 @@ try {
       await ver('Guacamole de la casa').waitFor();
     };
     const boton = (name) => pagina.getByRole('button', { name, exact: typeof name === 'string' }).first();
-    const hoja = pagina.getByRole('dialog');
+    /** «Mi mesa» o «Mi cuenta», la que esté encima del menú. */
+    const encima = pagina.locator('main[data-pagina]');
     await menu();
     const { cifras } = await personal.darEntrada(numero);
     await unirseEnPantalla(pagina, cifras);
@@ -89,12 +90,12 @@ try {
       decir(`  lecturas de la cuenta en «${nombre}»: ${lecturas.total - lecturas.contadas}`);
       lecturas.contadas = lecturas.total;
     };
-    return { contexto, pagina, menu, boton, hoja, agregar, paso };
+    return { contexto, pagina, menu, boton, encima, agregar, paso };
   };
 
   /** Espera lo que la pantalla tiene que decir, comprueba lo que no, y la retrata en los dos tamaños. */
   const retratar = async (t, nombre, { hay, no = [], sinRenglonesEn = null }) => {
-    const hoja = t.hoja.last();
+    const hoja = t.encima;
     for (const texto of hay) await hoja.getByText(texto).first().waitFor({ timeout: 20_000 });
     for (const texto of no) {
       await hoja
@@ -122,9 +123,9 @@ try {
     await t.pagina.setViewportSize({ width: 390, height: 844 });
   };
 
-  const miOrden = async (t) => {
-    if ((await t.hoja.count()) === 0) await t.boton(/^Mi orden/).click();
-    await t.hoja.getByRole('region', { name: 'La mesa', exact: true }).waitFor();
+  const miMesa = async (t) => {
+    if ((await t.encima.count()) === 0) await abrirMiMesa(t.pagina);
+    await t.encima.getByRole('region', { name: 'La mesa', exact: true }).waitFor();
   };
 
   // ── La mesa 3: dos comensales, tres rondas, lo cancelado y la cuenta que cierra la persona ──────────────────
@@ -133,7 +134,7 @@ try {
   const platillo = (nombre) => servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = 'la-ceiba' and p.nombre = '${nombre}'`);
   await yo.agregar('Guacamole de la casa');
   await yo.agregar('Chile en nogada');
-  await miOrden(yo);
+  await miMesa(yo);
   await retratar(yo, '01-mi-orden-armando', { hay: ['0 de 2 listos', 'Confirmar mi orden'], no: ['Lo tuyo'] });
   await yo.boton('Confirmar mi orden').click();
   await retratar(yo, '02-mi-orden-confirmada', { hay: ['1 de 2 listos', 'Deshacer confirmación'], no: ['Lo tuyo'] });
@@ -152,14 +153,13 @@ try {
       await retenida;
       await ruta.continue();
     });
-    await miOrden(yo);
-    await yo.hoja.getByText('Lo tuyo').waitFor();
-    await yo.pagina.waitForTimeout(600); // la hoja termina de subir
+    await miMesa(yo);
+    await yo.encima.getByText('Lo tuyo').waitFor();
     const medir = () =>
       yo.pagina.evaluate(() => {
-        const hoja = document.querySelector('[role="dialog"]');
-        const botones = [...hoja.querySelectorAll('button')].map((b) => `${b.textContent.trim()}@${Math.round(b.getBoundingClientRect().top)}`);
-        return `${Math.round(hoja.getBoundingClientRect().height)} px: ${botones.join(', ')}`;
+        const pagina = document.querySelector('main[data-pagina]');
+        const botones = [...pagina.querySelectorAll('button')].map((b) => `${b.getAttribute('aria-label') ?? b.textContent.trim()}@${Math.round(b.getBoundingClientRect().top)}`);
+        return botones.join(', ');
       });
     const antes = await medir();
     const contestada = yo.pagina.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/p/cuenta');
@@ -168,9 +168,9 @@ try {
     await yo.pagina.waitForTimeout(600);
     const despues = await medir();
     await yo.pagina.unroute('**/api/v1/p/cuenta');
-    if (antes !== despues) throw new Error(`Al abrir, la hoja se movió: ${antes} → ${despues}`);
+    if (antes !== despues) throw new Error(`Al abrir, la página se movió: ${antes} → ${despues}`);
     decir(`  al abrir con la lectura ya hecha (390×844) nada cambia de sitio: ${antes}`);
-    yo.paso('volver a abrir «Mi orden» (medida)');
+    yo.paso('volver a abrir «Mi mesa» (medida)');
   }
 
   const mio = (await detalle(3)).miembros.flatMap((m) => m.cuenta.partidas).find((p) => p.nombre === 'Guacamole de la casa');
@@ -183,7 +183,7 @@ try {
 
   await yo.boton('Pedir otra vez').click();
   await yo.agregar('Churros');
-  await miOrden(yo);
+  await miMesa(yo);
   await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', 'Confirmar mi orden', 'Lo tuyo'] });
   await yo.boton('Confirmar mi orden').click();
   await retratar(yo, '08-mi-orden-ronda-2', { hay: ['Ronda 2:', /1 × Churros/], no: [CONTADOR] });
@@ -191,11 +191,12 @@ try {
   await otro.confirmar();
   await retratar(yo, '09-mi-orden-ronda-que-no-pedi', { hay: ['Ronda 3:'], no: [CONTADOR, /2 × Churros/], sinRenglonesEn: 3 });
 
-  await yo.boton('Cerrar mi cuenta').click();
-  await yo.hoja.getByRole('region', { name: 'Desglose' }).waitFor();
-  await yo.hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await yo.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await yo.encima.getByRole('region', { name: 'Desglose' }).waitFor();
+  await yo.pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
+  await yo.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
   await retratar(yo, '10-mi-cuenta-cerrada-por-mi', { hay: ['Cerraste tu cuenta.', FRASE] });
-  await yo.hoja.getByRole('button', { name: 'Ya pagué' }).click();
+  await yo.encima.getByRole('button', { name: 'Ya pagué' }).click();
   await retratar(yo, '11-mi-cuenta-avise-que-pague', { hay: [/Avisamos a tu mesero que ya pagaste/], no: [FRASE] });
   const d3 = await detalle(3);
   const miembro = d3.miembros.find((m) => m.cuenta.aviso_pagado_en);
@@ -206,7 +207,7 @@ try {
   // ── La mesa 4: la cuenta que cierra el personal ─────────────────────────────────────────────────────────────
   const solo = await telefono(4);
   await solo.agregar('Guacamole de la casa');
-  await miOrden(solo);
+  await miMesa(solo);
   await solo.boton('Confirmar mi orden').click();
   await retratar(solo, '13-mi-orden-sola-persona', { hay: ['Ronda 1:', 'Lo tuyo'], no: [CONTADOR] });
   const d4 = await detalle(4);
@@ -217,39 +218,49 @@ try {
   // ── La mesa 5: un toque apuntado antes de que lleguen los renglones, en un teléfono chico ──────────────────
   const chico = await telefono(5);
   await chico.agregar('Guacamole de la casa');
-  await miOrden(chico);
+  await miMesa(chico);
   await chico.boton('Confirmar mi orden').click();
-  await chico.hoja.getByText('Lo tuyo').waitFor();
+  await chico.encima.getByText('Lo tuyo').waitFor();
   await chico.pagina.setViewportSize({ width: 320, height: 568 });
-  // Una red lenta (desde antes de cargar): se abre «Mi orden» antes de que llegue la lectura adelantada.
+  // Una red lenta (desde antes de cargar): se abre «Mi mesa» antes de que llegue la lectura adelantada.
   await chico.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
     await new Promise((r) => setTimeout(r, 3000));
     await ruta.continue();
   });
-  await chico.menu();
-  await miOrden(chico);
-  const apuntado = chico.hoja.getByRole('button', { name: 'Agregar a alguien', exact: true });
-  await apuntado.waitFor();
-  await chico.pagina.waitForTimeout(600); // la hoja ya se asentó y los renglones siguen en camino
-  if ((await chico.hoja.getByText('Lo tuyo').count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
-  const caja = await apuntado.boundingBox();
-  const punto = { x: Math.round(caja.x + caja.width / 2), y: Math.round(caja.y + caja.height / 2) };
-  if (punto.y >= 568) throw new Error(`«Agregar a alguien» no está a la vista (y=${punto.y}): el caso no se reproduce`);
-  const debajo = () => chico.pagina.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent.trim() ?? '', punto);
-  const llamadas = () => String(servidor.sql('select count(*) from llamada_mesero')).trim();
-  await chico.hoja.getByText('Lo tuyo').waitFor();
-  const ahora = await debajo();
-  if (ahora !== 'Llamar al mesero') throw new Error(`En ${punto.x},${punto.y} hay «${ahora}» y no «Llamar al mesero»: el caso no se reproduce`);
+  const cajaDe = (name) => chico.encima.getByRole('button', { name, exact: true }).boundingBox();
+  /** Abre «Mi mesa» sin los renglones, con «Mis ajustes» a la vista; `apuntar` corre ahí, y luego se espera a que lleguen. */
+  const alLlegarLosRenglones = async (apuntar) => {
+    await chico.menu();
+    await miMesa(chico);
+    await chico.encima.getByRole('button', { name: 'Mis ajustes' }).scrollIntoViewIfNeeded();
+    if ((await chico.encima.getByText('Lo tuyo').count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
+    const punto = await apuntar();
+    await chico.encima.getByText('Lo tuyo').waitFor();
+    return punto;
+  };
+  const debajo = ({ x, y }) => chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', { x, y });
+  // Primero, dónde caen los dos: el punto tiene que ser de «Mis ajustes» antes y de «Cerrar mi cuenta» después.
+  const ajustes = await alLlegarLosRenglones(() => cajaDe('Mis ajustes'));
+  const cerrar = await cajaDe('Cerrar mi cuenta');
+  const [arriba, abajo] = [Math.max(ajustes.y, cerrar.y), Math.min(ajustes.y + ajustes.height, cerrar.y + cerrar.height)];
+  if (abajo - arriba < 4) throw new Error(`«Cerrar mi cuenta» (${cerrar.y}) no llega a donde estaba «Mis ajustes» (${ajustes.y}): el caso no se reproduce`);
+  const punto = { x: 160, y: Math.round((arriba + abajo) / 2) };
+  await alLlegarLosRenglones(async () => {
+    const antes = await debajo(punto);
+    if (antes !== 'Mis ajustes') throw new Error(`Antes de los renglones, en ${punto.y} hay «${antes}» y no «Mis ajustes»`);
+  });
+  const ahora = await debajo(punto);
+  if (ahora !== 'Cerrar mi cuenta') throw new Error(`En ${punto.y} hay «${ahora}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
+  const enLaCuenta = () => chico.pagina.evaluate(() => location.pathname.endsWith('/cuenta'));
   await chico.pagina.mouse.click(punto.x, punto.y);
   await chico.pagina.waitForTimeout(1000);
-  if (llamadas() !== '0' || (await chico.hoja.count()) !== 1) throw new Error(`El toque apuntado a «Agregar a alguien» hizo algo: ${llamadas()} llamadas`);
-  decir(`  320×568: el toque en ${punto.x},${punto.y}, apuntado a «Agregar a alguien» y con «Llamar al mesero» ya debajo: 0 llamadas`);
-  // El control: pasado el rato, el mismo punto sí llama.
+  if (await enLaCuenta()) throw new Error('El toque apuntado a «Mis ajustes» abrió la cuenta');
+  decir(`  320×568: el toque en ${punto.x},${punto.y}, apuntado a «Mis ajustes» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
+  // El control: pasado el rato, el mismo punto sí la abre.
   await chico.pagina.mouse.click(punto.x, punto.y);
-  await chico.hoja.getByRole('button', { name: /Llamar al mesero|Mesero avisado|en camino/ }).first().waitFor();
-  await chico.pagina.waitForTimeout(1500);
-  if (llamadas() !== '1') throw new Error(`El control: un segundo después, el mismo toque debía llamar (${llamadas()})`);
-  decir('  y un segundo después, el mismo toque: 1 llamada (el control)');
+  await chico.pagina.waitForTimeout(1000);
+  if (!(await enLaCuenta())) throw new Error('El control: un segundo después, el mismo toque debía abrir la cuenta');
+  decir('  y un segundo después, el mismo toque abre la cuenta (el control)');
   await chico.contexto.close();
 
   decir(`${capturas} capturas en ${salida}`);

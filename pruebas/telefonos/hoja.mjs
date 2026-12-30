@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
+ * Deslizar lo que hay encima del menú en el iPhone (T-4.100): ¿el dedo mueve lo de encima o lo de atrás?
  *
- * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=teclado`: sólo lo que mueve el menú sin deslizar (escribir una nota y cerrar, «Filtros» y volver
- * de un platillo). `PASOS=resto`: lo que va después de los sitios (una hoja que cabe entera, la nota que no cabe y ampliar).
+ * `PASOS=carta`: «Mi mesa» y «Mi cuenta», que son páginas (T-4.147), y «Agregar a alguien», una hoja encima de una página. El
+ * dedo empieza en cada parte, recién abierta, y se mide cuánto se movió cada cosa. `PASOS=teclado`: sólo lo que mueve el menú
+ * sin deslizar (escribir una nota y volver, «Filtros» y volver de un platillo). `PASOS=resto`: lo que va después de los sitios
+ * (una hoja que cabe entera, la nota que no cabe y ampliar).
  * `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y otra con el
  * fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe que el
  * guion distingue.
@@ -13,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
-import { abrirTelefono, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
+import { abrirMiMesa, abrirTelefono, escanear, pasosDe, traerALaVista, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
@@ -21,7 +22,7 @@ const PLATILLO = 'Guacamole de la casa';
 const NOTA = { campo: 'Nota para la cocina' };
 /** Lo que deja un solo platillo de la semilla. */
 const FILTRO = ['Temporada'];
-/** Dónde está la página cuando se abre cada hoja. */
+/** Dónde está el menú cuando se abre lo de encima. */
 const ARRIBA = 300;
 const { frente, servidor, apagar } = await levantar();
 let telefono;
@@ -33,37 +34,45 @@ const comprobar = (nombre, bien, detalle = '') => {
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
 
-/** Lo que hay en la página, en su propia medida. El primer botón con nombre sirve de referencia para pasarlo a la pantalla. */
+/**
+ * Lo que hay encima del menú, en la medida de la página: la hoja o, sin ella, «Mi mesa» o «Mi cuenta». El botón de su
+ * encabezado sirve de referencia para pasarlo a la pantalla.
+ */
 const mide = () =>
   telefono.mirar(() => {
-    const dialogo = document.querySelector('[role="dialog"]');
-    const contenido = [...dialogo.querySelectorAll('*')].find((e) => getComputedStyle(e).overflowY === 'auto');
+    const pagina = document.querySelector('main[data-pagina]');
+    const dialogo = document.querySelector('[role="dialog"]') ?? pagina;
+    const loQueSeDesliza = (e) => (e ? [...e.querySelectorAll('*')].find((x) => getComputedStyle(x).overflowY === 'auto') : null);
+    const contenido = loQueSeDesliza(dialogo);
     const caja = (e) => (e ? (({ top, bottom }) => ({ top, bottom }))(e.getBoundingClientRect()) : null);
     const boton = (texto) => caja([...dialogo.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)));
     return {
       hoja: contenido.scrollTop,
       sobra: contenido.scrollHeight - contenido.clientHeight,
       // Con el cuerpo fijo la página no se desplaza: se mueve si cambia dónde está lo de atrás.
-      menu: -(document.getElementById('app') ?? document.body).getBoundingClientRect().top,
+      // Detrás de una hoja puede haber además una página, con lo suyo.
+      menu: -(document.getElementById('app') ?? document.body).getBoundingClientRect().top + (pagina && pagina !== dialogo ? loQueSeDesliza(pagina).scrollTop : 0),
       vista: window.visualViewport.offsetTop,
       dialogo: caja(dialogo),
       contenido: caja(contenido),
       cerrar: caja(dialogo.querySelector('header button, [aria-label^="Cerrar"]')),
       nota: caja(dialogo.querySelector('input[data-nota], input')),
+      gente: caja(dialogo.querySelector('[aria-label="Comensales en la mesa"]')),
       confirmar: boton('Confirmar mi orden'),
-      llamar: boton('Llamar al mesero'),
+      pie: caja(dialogo.querySelector('[data-pie]')),
     };
   });
 const medio = (c) => (c.top + c.bottom) / 2;
 const enElFinal = () =>
   telefono.mirar(() => {
-    const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
+    const encima = document.querySelector('[role="dialog"]') ?? document.querySelector('main[data-pagina]');
+    const c = [...encima.querySelectorAll('*')].find((e) => getComputedStyle(e).overflowY === 'auto');
     c.scrollTop = c.scrollHeight;
   });
 
 /**
- * Un gesto: `desde` dice dónde empieza el dedo según lo medido, `hacia` cuánto recorre (negativo, sube). `antes` deja la hoja
- * como haga falta. Devuelve cuánto se movió cada cosa.
+ * Un gesto: `desde` dice dónde empieza el dedo según lo medido, `hacia` cuánto recorre (negativo, sube). `antes` deja lo de
+ * encima como haga falta. Devuelve cuánto se movió cada cosa.
  */
 async function unGesto({ referencia, desde, hacia = -220, antes, conTeclado = false }) {
   await antes?.();
@@ -80,7 +89,7 @@ async function unGesto({ referencia, desde, hacia = -220, antes, conTeclado = fa
   return { y, primero, luego, seGuardo, hoja: Math.round(luego.hoja - primero.hoja), menu: Math.round(luego.menu - primero.menu + visible) };
 }
 const cuenta = (lista, cual) => `${lista.filter(cual).length} de ${lista.length}`;
-/** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si la hoja se movió. */
+/** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si lo de encima se movió. */
 const alCerrar = [];
 const dondeEstaElMenu = () => telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top));
 async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...gesto }) {
@@ -95,9 +104,9 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
     await cerrar();
     alCerrar.push({ cual, vez, queda: await dondeEstaElMenu() });
   }
-  decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}${suyos.some((g) => g.seGuardo) ? `; el teclado se guardó solo ${cuenta(suyos, (g) => g.seGuardo)}` : ''}`);
+  decir(`    ${cual}: lo de encima ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}${suyos.some((g) => g.seGuardo) ? `; el teclado se guardó solo ${cuenta(suyos, (g) => g.seGuardo)}` : ''}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
-  if (baja) comprobar(`${cual}: la hoja sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
+  if (baja) comprobar(`${cual}: lo de encima sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
 }
 
 /**
@@ -118,8 +127,8 @@ async function laNotaLarga(orden) {
   await telefono.escribirDeGolpe(NOTA, 'sin cebolla y sin chile '.repeat(7).trim());
   await esperar(1200);
   const { letras, aviso, campo } = await telefono.mirar(() => {
-    const campo = document.querySelector('[role="dialog"] input[data-nota]');
-    const aviso = [...document.querySelectorAll('[role="dialog"] *')].find((e) => !e.children.length && /sobran? \d+/.test(e.textContent));
+    const campo = document.querySelector('main[data-pagina] input[data-nota]');
+    const aviso = [...document.querySelectorAll('main[data-pagina] *')].find((e) => !e.children.length && /sobran? \d+/.test(e.textContent));
     const caja = (e) => (e ? (({ top, bottom }) => ({ top, bottom }))(e.getBoundingClientRect()) : null);
     return { letras: campo.value.length, aviso: aviso ? { dice: aviso.textContent.trim(), ...caja(aviso) } : null, campo: caja(campo) };
   });
@@ -154,15 +163,15 @@ const vigilarElMenu = () =>
 const loQueHizoElMenu = () => telefono.mirar(() => [window.traza, (window.traza = null)][0]);
 
 /**
- * Escribir una nota y cerrar, sin deslizar nada: ¿dónde queda el menú tras cada paso, y sigue ahí dos segundos después? Unos
- * guardan el teclado antes de cerrar y otros cierran con él todavía abierto.
+ * Escribir una nota y volver al menú, sin deslizar nada: ¿dónde queda tras cada paso, y sigue ahí dos segundos después? Unos
+ * guardan el teclado antes de volver y otros vuelven con él todavía abierto.
  */
 async function elTecladoYCerrar(orden) {
   for (const [nombre, guardarlo] of [
-    ['tras escribir una nota y cerrar la hoja, el menú sigue donde estaba', true],
-    ['al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba', false],
+    ['tras escribir una nota y volver, el menú sigue donde estaba', true],
+    ['al volver con el teclado todavía abierto, el menú sigue donde estaba', false],
   ]) {
-    decir(guardarlo ? '▶ Abrir el teclado, guardarlo y cerrar la hoja' : '▶ Abrir el teclado y cerrar la hoja con él abierto');
+    decir(guardarlo ? '▶ Abrir el teclado, guardarlo y volver al menú' : '▶ Abrir el teclado y volver al menú con él abierto');
     const vueltas = [];
     for (let vez = 1; vez <= VUELTAS; vez += 1) {
       await orden.abrir();
@@ -278,31 +287,29 @@ async function sinTeclado() {
  */
 const abajoDeLaHoja = (m) => Math.min(m.contenido.bottom + 14, m.dialogo.bottom - 14);
 
-/** Dónde empieza el dedo, en «Mi orden» y en la cuenta. */
+/** Dónde empieza el dedo, en «Mi mesa» y en la cuenta. */
 async function losSitios(orden, cerrarla) {
-  decir('▶ «Mi orden», con el dedo hacia arriba');
-  await caso('el asa', { ...orden, desde: (m) => m.dialogo.top + 12 });
+  decir('▶ «Mi mesa», con el dedo hacia arriba');
   await caso('el encabezado', { ...orden, desde: (m) => medio(m.cerrar) });
   await caso('la lista', { ...orden, baja: true, desde: (m) => medio(m.contenido) - 40 });
   await caso('el campo de la nota', { ...orden, baja: true, desde: (m) => medio(m.nota) });
-  await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
-  await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
-  await caso('el espacio de abajo de la hoja', { ...orden, desde: abajoDeLaHoja });
-  await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 30, hacia: 200 });
+  await caso('la fila de personas', { ...orden, baja: true, desde: (m) => medio(m.gente) }); // se desliza hacia los lados: hacia arriba, sube la página
+  await caso('el botón «Confirmar»', { ...orden, desde: (m) => medio(m.confirmar) });
+  await caso('junto al botón de abajo', { ...orden, desde: (m) => m.pie.top + 6 });
   decir('▶ En los topes');
   await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
   await caso('la lista, en su principio y con el dedo hacia abajo', { ...orden, desde: (m) => medio(m.contenido) - 60, hacia: 200 });
   decir('▶ Dos gestos seguidos, como quien insiste');
-  await caso('la lista, justo después de uno en el espacio de abajo', {
+  await caso('la lista, justo después de uno en el botón de abajo', {
     ...orden,
     baja: true,
     desde: (m) => medio(m.contenido) - 40,
     antes: async () => {
       const m = await mide();
-      const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(abajoDeLaHoja(m));
+      const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(medio(m.confirmar));
       await telefono.deslizar(y, y - 220);
       await telefono.mirar(() => {
-        const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
+        const c = [...document.querySelectorAll('main[data-pagina] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
         c.scrollTop = 0;
       });
       await esperar(300);
@@ -325,18 +332,23 @@ async function losSitios(orden, cerrarla) {
   await sinTeclado();
   decir('▶ La cuenta');
   const laCuenta = {
-    referencia: { boton: 'Cerrar la hoja de mi cuenta' },
+    referencia: { boton: 'Volver a mi mesa' },
     abrir: async () => {
       await orden.abrir();
+      await traerALaVista(telefono, 'Cerrar mi cuenta');
       await telefono.tocar({ boton: 'Cerrar mi cuenta' });
-      await telefono.buscar({ boton: 'Cerrar la hoja de mi cuenta' });
+      await telefono.buscar({ boton: 'Volver a mi mesa' });
       await esperar(1500);
     },
-    cerrar: cerrarla('Cerrar la hoja de mi cuenta'),
+    cerrar: async () => {
+      await cerrarla('Volver a mi mesa')();
+      await telefono.buscar(orden.referencia);
+      await orden.cerrar();
+    },
   };
   await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
   await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
-  await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: abajoDeLaHoja });
+  await caso('la cuenta, su orilla de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom - 14 });
 }
 
 async function enCarta() {
@@ -356,14 +368,13 @@ async function enCarta() {
     await esperar(900);
   };
   const orden = {
-    referencia: { boton: 'Cerrar mi orden' },
+    referencia: { boton: 'Volver al menú' },
     abrir: async () => {
       await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
-      await telefono.tocar({ empieza: 'Mi orden' });
-      await telefono.buscar({ boton: 'Cerrar mi orden' });
-      await esperar(1200);
+      await abrirMiMesa(telefono);
+      await esperar(400);
     },
-    cerrar: cerrarla('Cerrar mi orden'),
+    cerrar: cerrarla('Volver al menú'),
   };
   if (PASOS.includes('teclado')) {
     await elTecladoYCerrar(orden);
@@ -374,27 +385,31 @@ async function enCarta() {
     referencia: { boton: 'Cerrar' },
     abrir: async () => {
       await orden.abrir();
-      await enElFinal(); // cortado al fondo de la hoja, el centro del botón cae en su orilla y el toque no le llega
-      await esperar(500);
       await telefono.tocar({ boton: 'Agregar a alguien' });
       await telefono.buscar({ boton: 'Cerrar' });
       await esperar(1500);
     },
-    cerrar: cerrarla('Cerrar'),
+    cerrar: async () => {
+      await cerrarla('Cerrar')();
+      await orden.cerrar();
+    },
   };
-  decir('▶ Una hoja que cabe entera');
+  decir('▶ Una hoja que cabe entera, encima de «Mi mesa»');
   await caso('una hoja sin nada que desplazar', { ...corta, desde: (m) => medio(m.contenido) });
+  await caso('la hoja, su asa', { ...corta, desde: (m) => m.dialogo.top + 12 });
+  await caso('la hoja, su espacio de abajo', { ...corta, desde: abajoDeLaHoja });
+  await caso('la hoja, el fondo oscuro', { ...corta, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   // Con el teclado va aparte, en `elTecladoYCerrar`: ahí la página la mueve iOS.
   const deslizando = alCerrar.filter((c) => !/teclado/.test(c.cual));
   const saltos = deslizando.filter((c) => c.queda !== ARRIBA);
-  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${deslizando.length - saltos.length} de ${deslizando.length}${saltos.length ? ` (quedó en ${saltos.map((c) => c.queda).join(', ')} y estaba en ${ARRIBA}: ${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
+  comprobar('al volver al menú, sigue donde estaba', saltos.length === 0, `${deslizando.length - saltos.length} de ${deslizando.length}${saltos.length ? ` (quedó en ${saltos.map((c) => c.queda).join(', ')} y estaba en ${ARRIBA}: ${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
   await laNotaLarga(orden);
   if (telefono.pellizcar) {
     await orden.abrir();
     await telefono.pellizcar();
     const escala = await telefono.mirar(() => window.visualViewport.scale);
     await foto('ampliada');
-    comprobar('con una hoja abierta se puede ampliar con dos dedos', escala > 1.1, `de 1 a ${escala.toFixed(2)}`);
+    comprobar('con «Mi mesa» abierta se puede ampliar con dos dedos', escala > 1.1, `de 1 a ${escala.toFixed(2)}`);
   }
 }
 

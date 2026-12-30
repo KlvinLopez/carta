@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * ¿Llega a Carta el ajuste de letra grande del teléfono? (T-4.130). No comprueba nada: **mide**. Con el ajuste de
- * fábrica y con cada uno de los de letra grande, cuánto mide en la pantalla cada texto a la vista de «Mi orden»,
+ * fábrica y con cada uno de los de letra grande, cuánto mide en la pantalla cada texto a la vista de «Mi mesa»,
  * «Cerrar mi cuenta», las mesas del personal y el menú del panel, en Safari de iOS (`UDID=…`) o en Chrome de Android.
  *
  * Lo que se compara es el alto de la línea contra el ancho de la página (`innerWidth`): un ajuste que amplía la página
@@ -17,7 +17,7 @@ import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './en
 import { compararLetra } from './medidas.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { simctl } from './simulador.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, unirseConElQr } from './telefono.mjs';
+import { A_MI_MESA, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, traerALaVista, unirseConElQr } from './telefono.mjs';
 
 const PLATILLO = 'Guacamole de la casa';
 const { frente, servidor, apagar } = await levantar({ duena: true });
@@ -45,10 +45,10 @@ frente.paginas.set('/letra-sin-pedir', control({}));
 frente.paginas.set('/letra-pidiendo', control({ pide: true }));
 frente.paginas.set('/letra-suelta', control({ ajuste: false }));
 
-/** Corre dentro de la página: cada texto de la hoja abierta (o de la página, sin hoja), con su letra y su alto. */
+/** Corre dentro de la página: cada texto de la hoja abierta, de «Mi mesa» o «Mi cuenta» o, sin ellas, de todo; con su letra y su alto. */
 const medir = () => {
   const hoja = [...document.querySelectorAll('[role="dialog"]')].at(-1);
-  const raiz = hoja ?? document.body;
+  const raiz = hoja ?? document.querySelector('main[data-pagina]') ?? document.body;
   const textos = [];
   const veces = new Map();
   const oculto = (el) => {
@@ -138,11 +138,14 @@ const PANTALLAS = {
   'control-suelta': async () => telefono.abrir(`${frente.carta}/letra-suelta`),
   'mi-orden': async () => {
     await telefono.abrir(`${frente.carta}/m/${codigo}/menu`);
-    await telefono.tocar({ empieza: 'Mi orden' }, { plazo: 60_000 });
+    await telefono.buscar({ empieza: 'Mi orden' }, { plazo: 60_000 });
+    await abrirMiMesa(telefono);
     await telefono.buscar({ boton: 'Cerrar mi cuenta' });
   },
   'cerrar-mi-cuenta': async () => {
+    await traerALaVista(telefono, 'Cerrar mi cuenta');
     await telefono.tocar({ boton: 'Cerrar mi cuenta' });
+    await telefono.buscar(A_MI_MESA);
     await telefono.textoEnLaPagina('Propina');
   },
   'mesas-personal': async () => {
@@ -372,7 +375,7 @@ try {
   codigo = mesa.codigo;
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
 
-  // ── Una mesa con una orden servida y otra por confirmar: así las dos hojas traen de todo ───────────────────────
+  // ── Una mesa con una orden servida y otra por confirmar: así las dos páginas traen de todo ───────────────────────
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${codigo}`, mesa.numero));
   await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   const agregar = async () => {
@@ -383,7 +386,7 @@ try {
   };
   await paso('pedir un platillo, confirmarlo y que lo sirvan', async () => {
     await agregar();
-    await telefono.tocar({ empieza: 'Mi orden' });
+    await abrirMiMesa(telefono);
     await tocarHasta(telefono, { boton: 'Confirmar mi orden' }, () => frente.peticiones.some((p) => p.ruta.endsWith('/orden/confirmar') && p.estado === 200));
     let comandas = [];
     await esperarA(async () => (comandas = (await mesero.http.pedir('GET', '/comandas')).datos.comandas).length > 0, { plazo: 20_000 });
