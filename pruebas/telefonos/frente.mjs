@@ -129,6 +129,8 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
         }
         salida.writeHead(respuesta.statusCode, { ...respuesta.headers, ...(estado.sinCache?.(anotada) && { 'cache-control': 'no-store' }) });
         salida.flushHeaders();
+        // Cuándo salió cada mensaje de una línea en vivo: sirve para saber si tardó Carta o el teléfono.
+        if (anotada.ruta.endsWith('/eventos') && anotada.metodo === 'GET') respuesta.on('data', (trozo) => (anotada.lineas ??= []).push([Date.now(), String(trozo)]));
         respuesta.on('data', (trozo) => estado.callado || salida.write(trozo));
         respuesta.on('close', () => estado.callado || (respuesta.complete ? salida.end() : salida.destroy()));
       },
