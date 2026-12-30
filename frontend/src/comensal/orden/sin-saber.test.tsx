@@ -3,7 +3,7 @@
  * teléfono no puede decir que no; dice que no sabe y que tocar otra vez no lo manda dos veces. Que eso sea cierto se
  * comprueba contra la base en `tests/integration/test_confirmar_una_vez_carreras.py` y `test_llamar_mesero.py`.
  */
-import { waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
@@ -294,7 +294,8 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
     await m.u.click(boton(m, 'No voy a pedir'));
     await aviso(m);
     elCanalLoEnsena(m);
-    await m.u.click(await within(m.hoja).findByRole('button', { name: 'Deshacer' }));
+    // En un solo paso: con la máquina cargada, `userEvent` tarda más que la guarda.
+    fireEvent.click(await within(m.hoja).findByRole('button', { name: 'Deshacer' }), { detail: 1 });
     expect(claves(m, 'deshacer')).toHaveLength(0);
     await avanzar(700);
     await m.u.click(boton(m, 'Deshacer'));
@@ -437,9 +438,10 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await aviso(m);
     await avanzar(170_000);
     esUnaDuda(await aviso(m), true);
+    const llamar = boton(m, 'Llamar al mesero');
     await avanzar(10_500);
+    fireEvent.click(llamar, { detail: 1 }); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
     await seCalla(m);
-    await m.u.click(boton(m, 'Llamar al mesero')); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
     expect(claves(m, 'llamarMesero')).toHaveLength(1);
     await avanzar(700);
     await m.u.click(boton(m, 'Llamar al mesero'));

@@ -2,7 +2,7 @@
  * La cuenta que cierra el personal se abre sola en el teléfono (T-4.57, AC-29.19). Aquí el servidor es simulado; el
  * recorrido con el personal de verdad está en `frontend/scripts/verificar-personal.mjs`.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
@@ -810,14 +810,17 @@ describe('con la cuenta cerrada', () => {
     await m.u.click(await llamar());
     await screen.findByText(/no sabemos si/i);
     await segundoASegundo(179);
-    await screen.findByText(/no sabemos si/i);
-    await avanzar(1_100);
-    expect(screen.queryByText(/no sabemos si/i)).toBeNull();
+    const duda = await screen.findByText(/no sabemos si/i);
+    const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
     const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
-    await m.u.click(screen.getByRole('button', { name: 'Ya pagué' }));
-    expect(pagos()).toBe(0);
+    await avanzar(1_100);
+    // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
+    fireEvent.click(yaPague, { detail: 1 });
+    expect(duda).not.toBeInTheDocument();
     await avanzar(700);
-    await m.u.click(screen.getByRole('button', { name: 'Ya pagué' }));
+    expect(pagos()).toBe(0);
+    fireEvent.click(yaPague, { detail: 1 });
+    await avanzar(50);
     expect(pagos()).toBe(1);
   });
 

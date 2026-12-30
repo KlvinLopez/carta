@@ -189,14 +189,17 @@ describe('la lista de mesas', () => {
     await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await avanzar(3_000);
-    expect(alerta()).not.toBeNull();
+    const duda = alerta();
+    expect(duda).not.toBeNull();
+    const cerrar = screen.getByRole('button', { name: 'Cerrar todas las cuentas' });
     await act(async () => soltar());
-    await waitFor(() => expect(alerta()).toBeNull());
-    const cerrar = () => u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
-    await cerrar();
+    await avanzar(1);
+    // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
+    fireEvent.click(cerrar, { detail: 1 });
+    expect(duda).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     await pasarLaGuarda();
-    await cerrar();
+    fireEvent.click(cerrar, { detail: 1 });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
