@@ -1340,8 +1340,10 @@ async def _una_sola_vez(
     clave nueva sobre una orden ya confirmada no deja fila (revisión A1: la tabla no crece sin tope).
 
     La clave se busca tres veces: antes de todo candado (la repetición no espera a la mesa); con el
-    candado, porque la otra copia pudo ganarlo; y tras un rechazo (T-4.142), porque entre las dos
-    copias el personal pudo cerrar la cuenta. Ese rechazo diría que no se confirmó, y sí."""
+    candado, porque la otra copia pudo ganarlo; y tras un 409 `CUENTA_CERRADA` (T-4.142): si el
+    personal cerró la cuenta entre las dos copias, la orden sigue confirmada y ese rechazo diría que
+    no. Los demás son ciertos y pasan: quien ya no está en la mesa (403), o a quien se la cerraron
+    (410), tiene una orden que nadie va a servir."""
     ambito = idempotencia.ambito(operacion, invitado.miembro_id)
 
     async def ya_quedo() -> Confirmacion | None:
@@ -1365,8 +1367,8 @@ async def _una_sola_vez(
         return repetida
     try:
         resultado = await _una_transaccion(sesion, invitado, cuerpo)
-    except ErrorCarta:
-        repetida = await ya_quedo()
+    except ErrorCarta as error:
+        repetida = await ya_quedo() if error.codigo == "CUENTA_CERRADA" else None
         if repetida is not None:
             return repetida
         raise

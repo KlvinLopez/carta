@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.db.models import (
+    ClaveIdempotencia,
     Comanda,
     ComandaOrden,
     Mesa,
@@ -432,6 +433,33 @@ async def test_la_misma_clave_en_dos_comensales_no_se_cruza(
     assert de_beto.status_code == 200, de_beto.text
     assert "idempotent-replay" not in de_beto.headers
     assert de_beto.json()["id"] != de_ana.json()["id"]
+
+
+@pytest.mark.ac("AC-11.1", "AC-11.5")
+async def test_la_misma_clave_en_no_voy_a_pedir_y_en_confirmar_no_se_cruza(
+    cliente: AsyncClient, mesa: Mesa, platillo: Platillo
+) -> None:
+    """Cada acción tiene su ámbito: si no, confirmar los tacos contestaría la orden vacía de antes."""
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)
+    assert (await no_voy_a_pedir(cliente, ana, clave="misma")).json()["items"] == []
+    assert (await deshacer(cliente, ana)).status_code == 200
+    assert (await agregar(cliente, ana, platillo.id)).status_code == 201
+    confirmada = await confirmar(cliente, ana, "misma")
+    assert "idempotent-replay" not in confirmada.headers
+    assert (confirmada.json()["estado"], len(confirmada.json()["items"])) == ("confirmada", 1)
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_repetirlo_con_otra_clave_no_guarda_nada(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """Sólo guarda su respuesta la petición que cambió la orden: la tabla no crece con cada toque."""
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)
+    for n in range(4):
+        respuesta = await no_voy_a_pedir(cliente, ana, clave=f"toque-{n}")
+        assert (respuesta.status_code, respuesta.json()["estado"]) == (200, "confirmada")
+    claves = select(ClaveIdempotencia.clave)
+    assert len((await sesion.scalars(claves)).all()) == 1
 
 
 @pytest.mark.ac("AC-11.2", "AC-11.5")

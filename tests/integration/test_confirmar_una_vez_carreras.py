@@ -3,7 +3,8 @@
 El navegador manda otra vez, solo, un `POST` cuya conexión se cae sin contestar, y quien no recibió la
 respuesta vuelve a tocar. Aquí, lo que el teléfono promete en ese momento («no se manda dos veces»), contra
 la base, y el cruce que lo rompía: una copia confirma, el personal cierra la cuenta y la otra consigue la
-mesa. Con dos conexiones de verdad (`tests/carreras_pruebas.py`).
+mesa. Un «no» que sí es cierto (ya no está en la mesa, la mesa se cerró) se contesta como tal. Con dos
+conexiones de verdad (`tests/carreras_pruebas.py`).
 """
 
 from __future__ import annotations
@@ -20,10 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
-from app.services import ciclo, orden
+from app.db.models import Mesa
+from app.services import ciclo, correcciones, entrada, llaves, orden
 from tests import carreras_pruebas
 from tests.carreras_pruebas import corre, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
+from tests.fabricas import codigo_de_mesa
 
 CLAVE = "confirmar-9d2c7b14-51ea-4f0b-8c36-0a7e5d1b2f48"
 Hace = Callable[[AsyncSession], Coroutine[Any, Any, orden.Confirmacion]]
@@ -84,50 +87,122 @@ def _toca(que: str, quien: Invitado, clave: str = CLAVE) -> Hace:
 ACCIONES = pytest.mark.parametrize("que", ["confirmar", "no-voy-a-pedir"])
 
 
+async def _se_cruza(
+    escena: Escena,
+    monkeypatch: pytest.MonkeyPatch,
+    toca: Callable[[str], Hace],
+    algo: Callable[[AsyncSession], Coroutine[Any, Any, Any]],
+) -> list[Any]:
+    """Una copia confirma, `algo` consigue la mesa después y la otra copia al final, con un toque
+    nuevo (otra clave) en el mismo sitio. Las respuestas: la primera, la copia y el toque nuevo."""
+    async with (
+        sin_confirmar(escena, monkeypatch, toca(CLAVE)) as una,
+        corre(escena, algo) as cruce,
+    ):
+        await espera_a(escena, cruce.c, una.c)
+        async with (
+            corre(escena, toca(CLAVE)) as copia,
+            corre(escena, toca("otro-toque")) as otro,
+        ):
+            await espera_a(escena, copia.c, una.c, cruce.c, otro.c)
+            await espera_a(escena, otro.c, una.c, cruce.c, copia.c)
+            una.seguir.set()
+            primera, del_cruce, repetida, nuevo = await terminan(una, cruce, copia, otro)
+    assert not isinstance(del_cruce, ErrorCarta)
+    assert primera.repetida is False
+    assert primera.cuerpo["estado"] == "confirmada"
+    return [primera, repetida, nuevo]
+
+
 @pytest.mark.ac("AC-11.1")
 @pytest.mark.ac("AC-11.5")
 @ACCIONES
-@pytest.mark.parametrize("como", ["cierran-la-cuenta", "liberan-la-mesa"])
-async def test_si_el_personal_se_cruza_entre_las_dos_copias_dice_lo_que_paso(
-    escena: Escena, monkeypatch: pytest.MonkeyPatch, que: str, como: str
+async def test_si_le_cierran_la_cuenta_entre_las_dos_copias_dice_que_si_se_confirmo(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, que: str
 ) -> None:
-    """La copia que esperaba la mesa la consigue cuando ya no se puede confirmar, y su orden sí se
-    confirmó: contesta lo mismo que una repetición un instante después. Otra clave, en el mismo sitio,
-    se rechaza."""
+    """La copia que esperaba la mesa la consigue con la cuenta ya cerrada, y su orden sí se confirmó
+    y ahí sigue: contesta lo mismo que una repetición un instante después. Otra clave, en el mismo
+    sitio, se rechaza."""
     ana = await escena.ana(que, es_la_ultima=False)
-    dueno = await escena.dueno()
-    rid = escena.mesa.restaurante_id
-
-    async def personal(s: AsyncSession) -> None:
-        if como == "cierran-la-cuenta":
-            await ciclo.cerrar_cuenta_de_comensal(s, rid, ana.sesion_id, ana.miembro_id, dueno)
-        else:
-            await ciclo.liberar(s, rid, ana.sesion_id, dueno, con_cargos=True)
-
-    async with (
-        sin_confirmar(escena, monkeypatch, _toca(que, ana)) as una,
-        corre(escena, personal) as cierre,
-    ):
-        await espera_a(escena, cierre.c, una.c)
-        async with (
-            corre(escena, _toca(que, ana)) as copia,
-            corre(escena, _toca(que, ana, "otro-toque")) as otro,
-        ):
-            await espera_a(escena, copia.c, una.c, cierre.c, otro.c)
-            await espera_a(escena, otro.c, una.c, cierre.c, copia.c)
-            una.seguir.set()
-            primera, del_personal, repetida, rechazado = await terminan(una, cierre, copia, otro)
-    assert del_personal is None
-    assert primera.repetida is False
-    assert isinstance(rechazado, ErrorCarta)
-    assert rechazado.codigo == (
-        "CUENTA_CERRADA" if como == "cierran-la-cuenta" else "SESION_CERRADA"
+    dueno, rid = await escena.dueno(), escena.mesa.restaurante_id
+    primera, repetida, nuevo = await _se_cruza(
+        escena,
+        monkeypatch,
+        lambda clave: _toca(que, ana, clave),
+        lambda s: ciclo.cerrar_cuenta_de_comensal(s, rid, ana.sesion_id, ana.miembro_id, dueno),
     )
-
+    assert isinstance(nuevo, ErrorCarta)
+    assert (nuevo.http, nuevo.codigo) == (409, "CUENTA_CERRADA")
+    assert repetida == orden.Confirmacion(primera.cuerpo, repetida=True)
     assert repetida == await escena.una(_toca(que, ana))
-    assert repetida.repetida is True
-    assert repetida.cuerpo == primera.cuerpo
-    assert repetida.cuerpo["estado"] == "confirmada"
+
+
+async def _se_cambia(escena: Escena, ana: Invitado, dueno: ciclo.AutorPersonal) -> Any:
+    async with escena.mesa.fabrica() as s:
+        otra = Mesa(
+            restaurante_id=escena.mesa.restaurante_id, numero=2, codigo_publico=codigo_de_mesa()
+        )
+        s.add(otra)
+        await s.commit()
+        dada = await llaves.dar_del_personal(s, escena.mesa.restaurante_id, otra.id, dueno)
+    return lambda s: entrada.entrar(s, None, ana, llave=dada.token, cambiarme=True)
+
+
+@pytest.mark.ac("AC-11.1")
+@pytest.mark.ac("AC-11.5")
+@ACCIONES
+@pytest.mark.parametrize(
+    ("como", "rechazo"),
+    [
+        ("la-quitan", (403, "FUERA_DE_LA_MESA")),
+        ("sale", (403, "FUERA_DE_LA_MESA")),
+        ("se-cambia-de-mesa", (403, "FUERA_DE_LA_MESA")),
+        ("liberan-la-mesa", (410, "SESION_CERRADA")),
+    ],
+    ids=lambda v: v if isinstance(v, str) else str(v[0]),
+)
+async def test_si_deja_de_estar_en_la_mesa_entre_las_dos_copias_se_dice(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, que: str, como: str, rechazo: tuple[int, str]
+) -> None:
+    """Su orden se confirmó y dejó de valer antes de que la copia consiguiera la mesa: nadie la va a
+    servir. Contesta el rechazo, con la misma clave o con otra, no un «confirmada» que ya no es."""
+    ana = await escena.ana(que, es_la_ultima=False)
+    dueno, rid = await escena.dueno(), escena.mesa.restaurante_id
+    algo = {
+        "la-quitan": lambda s: correcciones.quitar(s, rid, ana.sesion_id, ana.miembro_id, dueno),
+        "sale": lambda s: entrada.salir(s, ana),
+        "se-cambia-de-mesa": await _se_cambia(escena, ana, dueno),
+        "liberan-la-mesa": lambda s: ciclo.liberar(s, rid, ana.sesion_id, dueno, con_cargos=True),
+    }[como]
+    _, repetida, nuevo = await _se_cruza(
+        escena, monkeypatch, lambda clave: _toca(que, ana, clave), algo
+    )
+    for respuesta in (repetida, nuevo):
+        assert isinstance(respuesta, ErrorCarta), respuesta
+        assert (respuesta.http, respuesta.codigo) == rechazo
+
+
+@pytest.mark.ac("AC-11.1")
+async def test_si_pierde_su_lugar_entre_las_dos_copias_se_dice(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo mismo con la cuenta que queda en la mesa: para eso ya tiene que haber pedido, así que es la
+    segunda ronda (y «No voy a pedir» es sólo de la primera)."""
+    ana = await escena.ana("confirmar", es_la_ultima=True)
+    assert (await escena.una(_toca("confirmar", ana, "ronda-1"))).cuerpo["estado"] == "enviada"
+    beto = await escena.mesa.comensal()
+    await escena.mesa.agregar(ana)
+    await escena.mesa.agregar(beto)  # la segunda ronda lo espera
+    dueno, rid = await escena.dueno(), escena.mesa.restaurante_id
+    _, repetida, nuevo = await _se_cruza(
+        escena,
+        monkeypatch,
+        lambda clave: _toca("confirmar", ana, clave),
+        lambda s: correcciones.perdio_su_lugar(s, rid, ana.sesion_id, ana.miembro_id, dueno),
+    )
+    for respuesta in (repetida, nuevo):
+        assert isinstance(respuesta, ErrorCarta), respuesta
+        assert (respuesta.http, respuesta.codigo) == (403, "FUERA_DE_LA_MESA")
 
 
 @pytest.mark.ac("AC-11.1")

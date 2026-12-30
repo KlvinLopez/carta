@@ -44,8 +44,9 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   /** Cada `Idempotency-Key` que ya agregó, con la orden que recibió el platillo (T-4.140). */
   const agregadas = new Map<string, MiOrden>();
   const perdidas: Partial<Record<Metodo, ErrorApi[]>> = {};
-  /** Lo que contestó cada `Idempotency-Key` de confirmar: repetirla lo devuelve sin confirmar, aunque se haya deshecho. */
+  /** Lo que contestó cada `Idempotency-Key`: repetirla lo devuelve sin hacer nada, aunque se haya deshecho o se cerrara la cuenta. */
   const confirmadas = new Map<string, MiOrden>();
+  const sinPedir = new Map<string, MiOrden>();
   const avisosAlMesero: { clave: string; hora: number; respuesta: LlamadaRespuesta }[] = [];
   /** La mesa ya mandó una comanda (ronda ≥ 2 para quien pida ahora): «No voy a pedir» da 409. */
   let rondaEnviada = false;
@@ -55,13 +56,19 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   const claves = () => llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0] as string);
   const total = (items: ItemDeOrden[]) => items.reduce((t, i) => t + centavos(i.subtotal), 0) / 100;
   const publicar = () => opciones.alCambiar?.(orden ? structuredClone(orden) : null);
-  async function entrar(metodo: Metodo, ...argumentos: unknown[]) {
+  async function llega(metodo: Metodo, ...argumentos: unknown[]) {
     llamadas.push({ metodo, argumentos });
     await retenidas[metodo];
     const fallo = pendientes[metodo]?.shift();
     if (fallo) throw fallo;
-    // Como `orden.bloquear_para_pedir`: manda el estado al responder, no al pedir.
-    if (cuentaCerrada && metodo !== 'llamarMesero') throw errorSimulado(409, 'CUENTA_CERRADA', 'Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.');
+  }
+  /** Como `orden.bloquear_para_pedir`: manda el estado al responder, no al pedir. */
+  function exigirCuentaAbierta() {
+    if (cuentaCerrada) throw errorSimulado(409, 'CUENTA_CERRADA', 'Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.');
+  }
+  async function entrar(metodo: Metodo, ...argumentos: unknown[]) {
+    await llega(metodo, ...argumentos);
+    exigirCuentaAbierta();
   }
   /** `orden._no_encontrado`: uno solo, sin decir qué falta. */
   const noEncontrado = () => errorSimulado(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
@@ -141,9 +148,10 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       return respuesta();
     },
     async confirmar(clave) {
-      await entrar('confirmar', clave);
+      await llega('confirmar', clave);
       const guardada = confirmadas.get(clave);
       if (guardada) return structuredClone(guardada);
+      exigirCuentaAbierta();
       const o = armada();
       // Ya confirmada, también con «No voy a pedir» (T-3.23) y con otra clave: 200 sin cambios.
       if (o.estado === 'confirmada') return respuesta();
@@ -155,13 +163,17 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       return respuesta();
     },
     async noVoyAPedir(clave) {
-      await entrar('noVoyAPedir', clave);
+      await llega('noVoyAPedir', clave);
+      const guardada = sinPedir.get(clave);
+      if (guardada) return structuredClone(guardada);
+      exigirCuentaAbierta();
       if (rondaEnviada) throw errorSimulado(409, 'RONDA_YA_ENVIADA', 'La mesa ya mandó su primera ronda.');
       const o = armada();
       if (o.estado === 'confirmada' && o.items.length === 0) return respuesta(); // idempotente
       if (o.estado !== 'armando') throw errorSimulado(403, 'ORDEN_BLOQUEADA', 'Tu orden ya no se puede cambiar.');
       if (o.items.length > 0) throw errorSimulado(409, 'ORDEN_CON_PLATILLOS', 'Tu orden tiene platillos: quítalos o confírmala.');
       o.estado = 'confirmada';
+      sinPedir.set(clave, structuredClone(o));
       return respuesta();
     },
     async deshacer() {
@@ -172,7 +184,7 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       return respuesta();
     },
     async llamarMesero(clave): Promise<LlamadaRespuesta> {
-      await entrar('llamarMesero', clave);
+      await llega('llamarMesero', clave);
       const previo = avisosAlMesero.find((a) => a.clave === clave);
       if (previo) return previo.respuesta;
       const ultimo = avisosAlMesero.at(-1);
