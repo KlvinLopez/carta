@@ -128,6 +128,8 @@ export function esSesionEstado(v: unknown): v is SesionEstado {
     esTexto(v.id) &&
     esTexto(v.yo) &&
     typeof v.total_miembros === 'number' &&
+    // Opcional: una API de antes no lo manda (T-4.145).
+    (v.restaurante == null || (esObjeto(v.restaurante) && esTexto(v.restaurante.nombre) && esTexto(v.restaurante.slug))) &&
     Array.isArray(v.miembros) &&
     v.miembros.every((m) => esObjeto(m) && esTexto(m.id) && esTexto(m.alias))
   );
