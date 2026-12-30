@@ -164,6 +164,35 @@ describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
   });
 
   // @ac AC-01.4
+  it('la pestaña que llegó por «Seguir en la mesa N» de otro restaurante, recargada, enseña el de la mesa de ahora', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const pedidas = vi.fn(s.menu.servicio.menu);
+    conectar(s, { menu: pedidas });
+    cleanup();
+    window.history.replaceState({ usr: { restaurante: { nombre: 'Otra casa', slug: 'otra-casa' } }, key: 'vieja', idx: 0 }, '', '/m/mesa');
+    abrirLaPagina();
+    await bienvenida();
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba'));
+    expect(screen.queryByText('Otra casa')).toBeNull();
+    expect(pedidas.mock.calls.map(([slug]) => slug)).not.toContain('otra-casa');
+    expect(window.localStorage.getItem('carta:invitado:v1')).toContain('"slug":"la-ceiba"');
+  });
+
+  // @ac AC-01.4
+  it('sin espejo de esta sesión, el nombre que trae «Seguir en la mesa N» no espera al menú', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    window.localStorage.removeItem('carta:invitado:v1');
+    conectar(s, { menu: () => new Promise(() => undefined) });
+    cleanup();
+    window.history.replaceState({ usr: { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, key: 'seguir', idx: 0 }, '', '/m/mesa');
+    abrirLaPagina();
+    await bienvenida();
+    expect(marca()).toHaveTextContent('La Ceiba');
+  });
+
+  // @ac AC-01.4
   it('mientras el menú no llega no hay nombre ni inicial de relleno, y su lugar ya está apartado', async () => {
     const s = servidores();
     await verElMenu(await entrarConElQrDelMesero(s));
