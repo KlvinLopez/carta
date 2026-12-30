@@ -203,6 +203,27 @@ describe('desde el ícono', () => {
   });
 });
 
+describe('conectado, cómo llegar al panel', () => {
+  // @ac AC-45.20
+  it('aunque no haya llegado ningún aviso de comandas, ofrece abrir el panel', async () => {
+    montar({ suscrito: true, permiso: 'granted' }, { conectado: true });
+
+    expect(await screen.findByText(/Conectado\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Abrir mi panel' })).toHaveAttribute('href', '/admin');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.20
+  it('con un aviso guardado no sale dos veces', async () => {
+    montar({ suscrito: true, permiso: 'granted' }, { conectado: true, avisos: { ultimo: aviso('2 comandas sin atender · La Ceiba') } });
+
+    await screen.findByText('2 comandas sin atender · La Ceiba');
+    await screen.findByText(/Conectado\./);
+
+    expect(screen.getAllByRole('link', { name: 'Abrir mi panel' })).toHaveLength(1);
+  });
+});
+
 describe('el aviso que llegó', () => {
   // @ac AC-45.20
   it('enseña el que se tocó, la hora y cómo llegar al panel', async () => {

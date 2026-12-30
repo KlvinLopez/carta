@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import (
@@ -18,6 +18,7 @@ from app.api.admin.dependencias import (
     platillo_del_operador,
     restaurante_del_operador,
 )
+from app.api.admin.una_vez import ClaveDelIntento, anotar, creado
 from app.db import CategoriaMenu, Platillo, Restaurante, get_db_session
 from app.schemas.comun import Reordenar, errores
 from app.schemas.menu import (
@@ -58,14 +59,22 @@ async def listar_categorias(
     "/restaurantes/{rid}/categorias",
     response_model=CategoriaRespuesta,
     status_code=status.HTTP_201_CREATED,
-    responses=errores(409),  # nombre repetido entre las activas
+    responses={
+        **creado("La categoría creada"),
+        **errores(409),  # nombre repetido entre las activas
+    },
 )
 async def crear_categoria(
     datos: CategoriaCrear,
+    response: Response,
+    clave: ClaveDelIntento = None,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CategoriaMenu:
-    return await menu.crear_categoria(sesion, restaurante.id, datos.nombre)
+    """Con la `Idempotency-Key` de un intento que ya la creó, devuelve ésa y no un 409 (T-4.141)."""
+    alta = await menu.dar_de_alta_categoria(sesion, restaurante.id, datos.nombre, clave=clave)
+    anotar(response, alta.repetida)
+    return alta.creado
 
 
 @router.post("/restaurantes/{rid}/categorias/reordenar", response_model=list[CategoriaRespuesta])
@@ -121,13 +130,19 @@ async def listar_platillos(
     "/restaurantes/{rid}/platillos",
     response_model=PlatilloRespuesta,
     status_code=status.HTTP_201_CREATED,
+    responses=creado("El platillo creado"),
 )
 async def crear_platillo(
     datos: PlatilloCrear,
+    response: Response,
+    clave: ClaveDelIntento = None,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Platillo:
-    return await menu.crear_platillo(sesion, restaurante.id, datos.model_dump())
+    """Con la `Idempotency-Key` de un intento que ya lo creó, devuelve ése y no crea otro (T-4.141)."""
+    alta = await menu.dar_de_alta_platillo(sesion, restaurante.id, datos.model_dump(), clave=clave)
+    anotar(response, alta.repetida)
+    return alta.creado
 
 
 @router.post(

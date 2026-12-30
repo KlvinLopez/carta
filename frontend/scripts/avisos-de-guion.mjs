@@ -11,6 +11,9 @@ import { dirname, join } from 'node:path';
 
 import { esperarA, secreto } from './comun.mjs';
 
+/** Un Chrome en un teléfono Android: con él salen los renglones de la batería (AC-45.38). */
+export const AGENTE_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+
 /** Lo que daría un navegador al suscribirse: una dirección de un servicio de verdad, que nadie llama, y sus llaves. */
 export function suscripcionDeGuion(prefijo) {
   const curva = createECDH('prime256v1');
@@ -59,6 +62,23 @@ export function pushSimulado({ destino, p256dh, auth, iphone }) {
   }
   window.__vetado = [];
   document.addEventListener('securitypolicyviolation', (e) => window.__vetado.push(`${e.effectiveDirective} ${e.blockedURI}`));
+}
+
+/**
+ * En una página, en los dos motores: un Android que ya recibe avisos, sin worker ni servicio de push. Sirve para medir lo
+ * que la pantalla le dice (T-4.126); lo que Carta sabe de él lo contesta quien lo usa, con `route`.
+ */
+export function yaRecibeEnAndroid(agente) {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => agente });
+  window.PushManager ??= class {};
+  window.Notification ??= class {};
+  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+  const suscripcion = { endpoint: 'https://fcm.googleapis.com/fcm/send/de-guion', options: {}, unsubscribe: async () => true };
+  navigator.serviceWorker.getRegistration = async (alcance) => ({
+    scope: new URL(alcance, location.origin).href,
+    pushManager: { getSubscription: async () => suscripcion },
+    getNotifications: async () => [],
+  });
 }
 
 /** En la página: si el navegador sigue suscrito. */

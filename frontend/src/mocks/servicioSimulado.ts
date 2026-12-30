@@ -29,6 +29,10 @@ export const YA_NO_ESTA =
   'Ya no tenemos esta carta: las que nadie confirma se borran a los 30 días de subirlas. Sube tu archivo otra vez.';
 const yaNoEsta = () => new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', YA_NO_ESTA, { motivo: 'carta_borrada' });
 const MAX_CORRIDAS = 3; // como `importaciones.MAX_CORRIDAS`
+/** Como `subidas.campo_invalido`: preguntaron con una clave que no creó ninguna. */
+const SIN_ARCHIVO = new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Falta el archivo.', {
+  errores: [{ campo: 'body.archivo', tipo: 'archivo_requerido', mensaje: 'Falta el archivo.' }],
+});
 
 /**
  * Servicio en memoria con la forma exacta del contrato (`app/schemas/*`): lo usan las pruebas y las
@@ -56,6 +60,12 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   const restaurantes: Restaurante[] = [];
   const altas = crearUnaVezSimulado((ids) => ({ ...restaurantes.find((r) => r.id === ids[0])! }));
   const altasDeMesas = crearUnaVezSimulado((ids) => mesas.filter((m) => ids.includes(m.id)));
+  /** Las que se habrían pagado. */
+  let lecturas = 0;
+  const subidas = crearUnaVezSimulado((ids) => {
+    if (importacion?.id !== ids[0]) throw yaNoEsta();
+    return importacion;
+  });
 
   function anotar<K extends keyof ServicioAlta>(metodo: K, ...argumentos: unknown[]): ErrorApi | undefined {
     llamadas.push({ metodo, argumentos });
@@ -103,18 +113,22 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         return [restaurante.id];
       });
     },
-    async subirCarta(_rid, archivo) {
-      registrar('subirCarta', archivo.name, archivo.type, archivo.size);
-      consultas = 0;
-      importacion = {
-        id: '00000000-0000-4000-8000-0000000000c1',
-        estado: 'pendiente',
-        archivo_tipo: archivo.type,
-        paginas: 2,
-        intentos: 0,
-        creado_en: AHORA,
-      };
-      return importacion;
+    async subirCarta(_rid, archivo, _signal, unaVez) {
+      const fallo = anotar('subirCarta', archivo?.name ?? null, archivo?.type, archivo?.size, unaVez?.clave);
+      return subidas.atender(unaVez, fallo, () => {
+        if (!archivo) throw SIN_ARCHIVO;
+        consultas = 0;
+        lecturas += 1;
+        importacion = {
+          id: `00000000-0000-4000-8000-0000000000c${lecturas}`,
+          estado: 'pendiente',
+          archivo_tipo: archivo.type,
+          paginas: 2,
+          intentos: 0,
+          creado_en: AHORA,
+        };
+        return [importacion.id];
+      });
     },
     async consultarImportacion(_rid, id) {
       registrar('consultarImportacion', id);
@@ -251,8 +265,9 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     restaurantes: () => restaurantes.map((r) => ({ ...r })),
     mesas: () => mesas.map((m) => ({ ...m })),
     /** La próxima alta queda, pero su respuesta no llega. */
-    perderRespuesta: (metodo: 'crearRestaurante' | 'crearMesas', veces = 1) =>
-      (metodo === 'crearRestaurante' ? altas : altasDeMesas).perderRespuesta(veces),
+    perderRespuesta: (metodo: 'crearRestaurante' | 'crearMesas' | 'subirCarta', veces = 1) =>
+      ({ crearRestaurante: altas, crearMesas: altasDeMesas, subirCarta: subidas })[metodo].perderRespuesta(veces),
+    lecturas: () => lecturas,
     veces: (metodo: keyof ServicioAlta) => llamadas.filter((l) => l.metodo === metodo).length,
     ultima: (metodo: keyof ServicioAlta) => [...llamadas].reverse().find((l) => l.metodo === metodo),
   };

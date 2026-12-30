@@ -108,12 +108,16 @@ async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espej
   if (r.sinCambios) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   const e = r.estado;
   const yo = e.miembros.find((m) => m.id === e.yo);
-  const slug = pase.restaurante?.slug ?? espejo.leer()?.slug ?? '';
+  // Manda el `slug` guardado, si es de la sesión de la cookie. El del historial (`pase`) queda para cuando no hay espejo de
+  // esta sesión: esa pestaña puede ser vieja y de otro restaurante, y lo de aquí se vuelve a guardar.
+  const huella = espejo.leer();
+  const slug = (huella?.sesion === e.id ? huella.slug : undefined) ?? pase.restaurante?.slug ?? '';
+  const nombre = pase.restaurante?.slug === slug ? pase.restaurante.nombre : '';
   if (!yo || !slug) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   return {
     tipo: 'dentro',
     respuesta: {
-      sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante: { id: '', nombre: pase.restaurante?.nombre ?? '', slug, logo_url: null, tema: 'vino' } },
+      sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante: { id: '', nombre, slug, logo_url: null, tema: 'vino' } },
       miembro: { id: yo.id, alias: yo.alias, color_avatar: yo.color_avatar, rol: yo.rol },
     },
   };

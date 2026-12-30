@@ -499,6 +499,17 @@ describe('recarga sin red con la copia guardada', () => {
     expect(menu.llamadas).toHaveLength(0);
   });
 
+  // @ac AC-42.1
+  it('un espejo con `slug` y sin huella (entró con el QR del mesero) no abre la copia del menú bajo el QR de una mesa', async () => {
+    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: 'm-1', sesion: 's-1', slug: 'la-ceiba' }));
+    const menu = crearServicioMenuSimulado();
+    menu.servirDeCopia(true);
+    montar(RUTA_MENU, { menu, entrada: { errores: { entrar: errorSimulado(0, 'SIN_RED') } } });
+    await asentar();
+    expect(screen.getByRole('heading', { name: 'Sin conexión' })).toBeInTheDocument();
+    expect(menu.llamadas).toHaveLength(0);
+  });
+
   it.each([
     [404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa'],
     [410, 'SESION_CERRADA', 'La mesa se cerró'],
