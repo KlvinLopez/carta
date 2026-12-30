@@ -118,6 +118,15 @@ function conectar({ entrada, menu }: Servidores, servicio: ServicioEntrada = ent
   simulados.mesa = { servicio, servicioMenu: menu, servicioOrden: crearServicioOrdenSimulado().servicio, analitica: analiticaFalsa().analitica };
 }
 
+/** La mesa con ese servicio y un platillo ya en la orden. */
+async function conUnPlatillo(s: Servidores, servicio: ServicioEntrada) {
+  const orden = crearServicioOrdenSimulado({ alCambiar: (o) => s.entrada.fijarMiOrden(o) });
+  conectar(s, servicio);
+  simulados.mesa.servicioOrden = orden.servicio;
+  await act(async () => void (await orden.servicio.agregar('00000000-0000-4000-8000-000000001001', 1, null)));
+  return orden;
+}
+
 function abrirLaPagina() {
   return render(
     <BrowserRouter>
@@ -396,7 +405,7 @@ describe('dos pestañas que se turnan la cookie (AC-01.4)', () => {
 describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
   // @ac AC-01.4
   it('si lo descubre una acción y no un aviso, también pasa a la mesa de la cookie', async () => {
-    const s = servidores({ linea: { modo: 'normal' } });
+    const s = servidores();
     const u = await entrarConElQrDelMesero(s);
     // La persona se unió a otra mesa en otra pestaña: esta línea es de la de antes y no dice nada.
     let enOtra = false;
@@ -408,10 +417,7 @@ describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
         return { sinCambios: false, etag: '"otra"', estado: { ...r.estado, id: SESION_DE_A, mesa: { numero: 3, capacidad: 4 }, mi_orden: null, restaurante: entradaDeA.sesion.restaurante } };
       },
     };
-    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => s.entrada.fijarMiOrden(o) });
-    conectar(s, servicio);
-    simulados.mesa.servicioOrden = orden.servicio;
-    await act(async () => void (await orden.servicio.agregar('00000000-0000-4000-8000-000000001001', 1, null, 'clave-de-prueba')));
+    const orden = await conUnPlatillo(s, servicio);
     abrirPestana(null, '/m/mesa/menu');
     await u.click(await enLaMesa());
     const hoja = await screen.findByRole('dialog');
@@ -438,6 +444,27 @@ describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
     expect(marca().querySelector('img')).toBeNull();
     await act(async () => s.entrada.cambiarRestaurante({ logo_url: 'https://fotos.carta.example/otro.png' }));
     await vi.waitFor(() => expect(marca().querySelector('img')).toHaveAttribute('src', 'https://fotos.carta.example/otro.png'));
+  });
+
+  // @ac AC-04.4
+  it('y si lo trae la relectura de una acción: su versión ya cuenta como leída y no habría otra', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    let nombre: string | null = null;
+    const servicio: ServicioEntrada = {
+      ...s.entrada.servicio,
+      async estado(...argumentos) {
+        const r = await s.entrada.servicio.estado(nombre ? null : argumentos[0], argumentos[1], argumentos[2]);
+        return !nombre || r.sinCambios ? r : { ...r, estado: { ...r.estado, restaurante: { ...r.estado.restaurante!, nombre } } };
+      },
+    };
+    const orden = await conUnPlatillo(s, servicio);
+    abrirPestana(null);
+    await u.click(await enLaMesa());
+    nombre = 'La Ceiba Nueva';
+    orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar' }));
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
   });
 
   // @ac AC-04.4
