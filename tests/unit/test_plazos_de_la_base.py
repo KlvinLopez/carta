@@ -45,6 +45,9 @@ PONE_UN_PLAZO = re.compile(
     re.IGNORECASE,
 )
 
+# Se lee al importar: en cada prueba, `tests/conftest.py` pone uno holgado.
+PLAZO_DEL_PRODUCTO_MS = orden.PLAZO_CANDADO_COMENSAL_MS
+
 
 def _tablas() -> list[dict[str, str]]:
     """Las dos tablas de §10.4: archivo → su renglón."""
@@ -150,7 +153,7 @@ def test_los_plazos_de_la_lista_son_los_del_codigo() -> None:
     dice = {
         "app/services/avisos.py": (avisos.PLAZO_CONEXION_S, avisos.PLAZO_SONDEO_S),
         "app/services/alertas.py": (alertas.PLAZO_CONEXION_S, alertas.PLAZO_CONSULTA_S),
-        "app/services/orden.py": (orden.PLAZO_CANDADO_COMENSAL_MS / 1000,),
+        "app/services/orden.py": (PLAZO_DEL_PRODUCTO_MS / 1000,),
         "app/services/bajas.py": (bajas.PLAZO_CANDADO_MS / 1000,),
         "app/services/correo_comprobado.py": (correo_comprobado.PLAZO_CANDADO_MS / 1000,),
         "app/services/telefonos_dueno.py": (telefonos_comun.PLAZO_CANDADO_MS / 1000,),
@@ -192,7 +195,7 @@ def test_los_plazos_se_llevan_bien_entre_si() -> None:
     # Una base viva contesta antes: quien no contesta no es lento. Un segundo de margen para que llegue.
     assert PLAZOS.sentencia_base_s + 1 <= PLAZOS.sentencia_s
     # Una escritura del comensal puede esperar su mesa dos veces seguidas (`orden.con_plazo_de_candado`).
-    assert 2 * orden.PLAZO_CANDADO_COMENSAL_MS / 1000 < PLAZOS.sentencia_base_s
+    assert 2 * PLAZO_DEL_PRODUCTO_MS / 1000 < PLAZOS.sentencia_base_s
     # `/ready` cambia una conexión muerta por otra sin dar 503.
     assert PLAZOS.instante_s < salud.READY_TIMEOUT_SEGUNDOS
     # Lo más que retiene una mesa quien murió con ella tomada.
