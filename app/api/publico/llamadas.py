@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.contrato import MAX_IDEMPOTENCY_KEY
 from app.api.publico.tope import RutaComensal
 from app.core import idempotencia
-from app.core.seguridad import Invitado, invitado_actual
+from app.core.seguridad import Invitado, invitado_de_la_mesa
 from app.db import get_db_session
 from app.schemas.comun import ErrorRespuesta, errores
 from app.schemas.orden import LlamadaRespuesta
@@ -37,10 +37,11 @@ router = APIRouter(route_class=RutaComensal)
         "Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también "
         "con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de "
         f"{servicio.ENFRIAMIENTO_MIN} minutos (`Retry-After`; no es el límite general "
-        "`DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`."
+        "`DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 409 `SESION_NO_VIGENTE` si la pantalla "
+        "enseñaba otra mesa (AC-34.7); 410 `SESION_CERRADA`."
     ),
     responses={
-        **errores(401, 403, 410),
+        **errores(401, 403, 409, 410),
         429: {
             "model": ErrorRespuesta,
             "description": (
@@ -63,7 +64,7 @@ router = APIRouter(route_class=RutaComensal)
     },
 )
 async def llamar_mesero(
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
     idempotency_key: Annotated[
         str | None,

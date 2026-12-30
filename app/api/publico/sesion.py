@@ -26,6 +26,7 @@ from app.core.seguridad import (
     Invitado,
     emitir_token_invitado,
     invitado_actual,
+    invitado_de_la_mesa,
     invitado_opcional,
     no_renovar,
     olvidar_anterior,
@@ -318,16 +319,17 @@ async def linea_de_la_mesa(
     return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=soltar)
 
 
-@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 403, 410))
+@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 403, 409, 410))
 async def cambiar_alias(
     cuerpo: MiembroCambios,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiembroRespuesta:
     """Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
-    conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`."""
+    conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`; 409
+    `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7)."""
     miembro = await servicio.cambiar_alias(sesion, invitado, cuerpo.alias)
     response.headers["Cache-Control"] = SIN_CACHE
     return MiembroRespuesta.model_validate(miembro)
@@ -346,7 +348,7 @@ async def cambiar_alias(
 async def no_lo_conozco(
     miembro_id: UUID,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> NoLoConozcoRespuesta:
     """El primer comensal que lo dice avisa al personal de la mesa y pregunta a los demás
@@ -370,7 +372,7 @@ async def no_lo_conozco(
 )
 async def agregar_a_alguien(
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> LlaveDada:
     """**«Agregar a alguien»** (AC-42.5): una llave para una persona, 2 min [supuesto], que el

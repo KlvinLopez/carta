@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico.tope import RutaComensal
-from app.core.seguridad import Invitado, invitado_actual
+from app.core.seguridad import Invitado, invitado_actual, invitado_de_la_mesa
 from app.db import get_db_session
 from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada, TomarCuenta
 from app.schemas.comun import errores
@@ -76,7 +76,7 @@ async def mi_cuenta(
 async def cerrar_mi_cuenta(
     cuerpo: CerrarMiCuenta,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CuentaComensal:
     """Ya no agrego ni confirmo nada. Con platillos sin confirmar, 409 `PENDIENTES_SIN_CONFIRMAR`
@@ -105,7 +105,7 @@ async def cerrar_mi_cuenta(
 async def cambiar_mi_propina(
     cuerpo: PropinaDeclarada,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CuentaComensal:
     """Con la cuenta cerrada y sin pago validado. 409 `CUENTA_ABIERTA` (se declara al cerrar) o
@@ -122,7 +122,7 @@ async def cambiar_mi_propina(
 )
 async def ya_pague(
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CuentaComensal:
     """La cuenta sigue «por pagar» hasta que el personal valide el pago. 409 `CUENTA_ABIERTA` si
@@ -141,7 +141,7 @@ async def tomar_cuenta(
     miembro_id: UUID,
     cuerpo: TomarCuenta,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CuentaComensal:
     """`miembro_id` y el total salen de `cuentas_en_la_mesa` de `GET /p/sesion`. Pasan todos sus

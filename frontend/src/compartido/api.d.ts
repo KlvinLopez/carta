@@ -197,7 +197,8 @@ export interface paths {
          * Cambiar Alias
          * @description Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
          *     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
-         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`.
+         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`; 409
+         *     `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7).
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
         trace?: never;
@@ -471,7 +472,7 @@ export interface paths {
         put?: never;
         /**
          * Llama al mesero (una cada 3 minutos por sesión, `Idempotency-Key`)
-         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 3 minutos (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`.
+         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 3 minutos (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 409 `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7); 410 `SESION_CERRADA`.
          */
         post: operations["llamar_mesero_api_v1_p_llamar_mesero_post"];
         delete?: never;
@@ -7349,6 +7350,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
             410: {
                 headers: {
@@ -8873,6 +8883,15 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
