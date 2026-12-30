@@ -5956,6 +5956,43 @@
   ]
  },
  {
+  "id": "ios-teclado-textos",
+  "que": "iPhone · el teclado, con los renglones legales que llegan tarde",
+  "aparte": false,
+  "corta": true,
+  "sha": "c077d871",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744868",
+  "minutos": 11.6,
+  "guion_s": 226,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "los renglones legales llegan con el teclado ya abierto",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
   "id": "ios-teclado-textos-18",
   "que": "iPhone · iOS 18: el teclado, con los renglones legales",
   "aparte": false,
@@ -5967,6 +6004,43 @@
   "comprobaciones": []
  },
  {
+  "id": "ios-teclado-textos-18",
+  "que": "iPhone · iOS 18: el teclado, con los renglones legales",
+  "aparte": false,
+  "corta": false,
+  "sha": "c077d871",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744519",
+  "minutos": 8.9,
+  "guion_s": 155,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "los renglones legales llegan con el teclado ya abierto",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
   "id": "ios-teclado-textos-chico",
   "que": "iPhone · iPhone chico: el teclado, con los renglones legales",
   "aparte": false,
@@ -5975,6 +6049,43 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047004",
   "minutos": 12,
   "guion_s": 234,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "los renglones legales llegan con el teclado ya abierto",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-textos-chico",
+  "que": "iPhone · iPhone chico: el teclado, con los renglones legales",
+  "aparte": false,
+  "corta": false,
+  "sha": "c077d871",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744352",
+  "minutos": 10.2,
+  "guion_s": 225,
   "comprobaciones": [
    {
     "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
@@ -7812,6 +7923,59 @@
   ]
  },
  {
+  "id": "ios-recarga-145",
+  "que": "iPhone · recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "04806f8e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163097451495",
+  "minutos": 10.1,
+  "guion_s": 197,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
   "id": "ios-recarga-145-18",
   "que": "iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145",
   "aparte": true,
@@ -7865,6 +8029,59 @@
   ]
  },
  {
+  "id": "ios-recarga-145-18",
+  "que": "iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "04806f8e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163097451498",
+  "minutos": 7.7,
+  "guion_s": 152,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
   "id": "android-recarga-145",
   "que": "Android · recargar tras unirse con el QR, con T-4.145",
   "aparte": true,
@@ -7884,6 +8101,59 @@
     "bien": null,
     "sinJuzgar": true,
     "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
+  "id": "android-recarga-145",
+  "que": "Android · recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "04806f8e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163096970872",
+  "minutos": 4.8,
+  "guion_s": 121,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
    },
    {
     "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",

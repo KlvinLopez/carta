@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.87 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 619 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.55 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -283,12 +283,17 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1660 ms cerró · 1616 ms cerró |
 | [Android · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614138) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 180 ms sin efecto · 256 ms sin efecto · 144 ms sin efecto |
 |  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1463 ms cerró · 1489 ms cerró |
-| [iPhone · el teclado, con los renglones legales que llegan tarde](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196133) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+| [iPhone · el teclado, con los renglones legales que llegan tarde](https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744868) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | los renglones legales llegan con el teclado ya abierto | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · iPhone chico: el teclado, con los renglones legales](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047004) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+| [iPhone · iOS 18: el teclado, con los renglones legales](https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744519) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+|  | los renglones legales llegan con el teclado ya abierto | Sí | 5 de 5 |
+|  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+|  | y «Entrar a la mesa» | Sí | 5 de 5 |
+|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
+| [iPhone · iPhone chico: el teclado, con los renglones legales](https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744352) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | los renglones legales llegan con el teclado ya abierto | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
@@ -350,24 +355,24 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [Android · medición: lo mismo, sin la compensación](https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725487) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba) | Sí | 10 de 10 deslizamientos; 5 de 5 arrastres |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.47 s |
-| [iPhone · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808295) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
-|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+| [iPhone · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163097451495) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026 |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
 |  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
 |  | sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta | Sí | 24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba» |
 |  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
 |  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
-| [iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808255) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
-|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+| [iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163097451498) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026 |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
 |  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
 |  | sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta | Sí | 24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba» |
 |  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
 |  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
-| [Android · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090593075) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
-|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+| [Android · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52699895311/job/163096970872) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026 |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
 |  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
@@ -725,8 +730,9 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: el toque pegado, sin la guarda | 11.7 | 3.4 | 2 |
 | Android · el toque pegado en «Mi orden» | 4.5 | 1.4 | 3 |
 | Android · control: el toque pegado, sin la guarda | 4.1 | 1.3 | 3 |
-| iPhone · el teclado, con los renglones legales que llegan tarde | 8.4 | 3.1 | 1 |
-| iPhone · iPhone chico: el teclado, con los renglones legales | 12.0 | 3.9 | 1 |
+| iPhone · el teclado, con los renglones legales que llegan tarde | 11.6 | 3.8 | 2 |
+| iPhone · iOS 18: el teclado, con los renglones legales | 8.9 | 2.6 | 2 |
+| iPhone · iPhone chico: el teclado, con los renglones legales | 10.2 | 3.8 | 2 |
 | iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 10.7 | 3.9 | 1 |
 | iPhone · el pedido que entra mientras el dedo desliza | 13.0 | 6.6 | 5 |
 | iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 13.2 | 8.8 | 7 |
@@ -743,9 +749,9 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · iOS 18: medición, sin la compensación (aparte) | 13.5 | 6.8 | 1 |
 | Android · medición: la inercia cuando entran pedidos (aparte) | 7.7 | 4.6 | 1 |
 | Android · medición: lo mismo, sin la compensación (aparte) | 7.1 | 4.4 | 1 |
-| iPhone · recargar tras unirse con el QR, con T-4.145 (aparte) | 11.2 | 3.3 | 1 |
-| iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145 (aparte) | 10.7 | 3.1 | 1 |
-| Android · recargar tras unirse con el QR, con T-4.145 (aparte) | 5.2 | 2.2 | 1 |
+| iPhone · recargar tras unirse con el QR, con T-4.145 (aparte) | 10.1 | 3.3 | 2 |
+| iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145 (aparte) | 7.7 | 2.5 | 2 |
+| Android · recargar tras unirse con el QR, con T-4.145 (aparte) | 4.8 | 2.0 | 2 |
 | iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144 (aparte) | 11.3 | 2.8 | 4 |
 | Android · recargar tras unirse con el QR, con el arreglo de T-4.144 (aparte) | 5.3 | 1.5 | 5 |
 | Android · un nombre en «Agotado» con el teclado abierto | 4.5 | 1.5 | 2 |
@@ -782,7 +788,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **608** (419 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **619** (429 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -955,9 +961,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.87 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 619 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.55 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
