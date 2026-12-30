@@ -1202,12 +1202,13 @@ async function main() {
       const cerrar = pagina.getByRole('button', { name: 'Cerrar todas las cuentas' });
       await espera(700);
       const boton = await cerrar.boundingBox();
-      // Desde la segunda ronda sólo se espera a quien pidió: cada uno manda la suya, y entran tres seguidas.
-      for (const g of gente.slice(0, 3)) {
+      // Desde la segunda ronda sólo se espera a quien pidió: cada uno manda la suya, y entran tres seguidas. Cada una se
+      // pinta aparte: es el peor caso, porque Safari corta una fracción de píxel en cada desplazamiento y se van sumando.
+      for (const [i, g] of gente.slice(0, 3).entries()) {
         await g.agregar(disponibles[0].id);
         await g.confirmar();
+        await pagina.getByLabel(`Comanda ${i + 2}`, { exact: true }).waitFor({ timeout: 8000 });
       }
-      await pagina.getByLabel('Comanda 4').waitFor({ timeout: 8000 });
       await espera(500);
       const enSuSitio = Math.round(Math.abs((await cerrar.boundingBox()).y - boton.y));
       anotar('T. tres pedidos que entran seguidos no mueven el botón que se iba a tocar', enSuSitio <= 2, `se corrió ${enSuSitio} px`);

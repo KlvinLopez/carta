@@ -93,7 +93,7 @@ async def importacion_del_operador(
         **errores(400, 408, 409, 413, 415, 429),
         **error_503(
             "`IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. `ALMACEN_NO_DISPONIBLE`: "
-            "no se pudo guardar el archivo. `SERVICIO_OCUPADO` sin `Retry-After`: hay demasiados "
+            "no se pudo guardar el archivo. `SERVICIO_OCUPADO`, con `Retry-After`: hay demasiados "
             "archivos procesándose."
         ),
     },

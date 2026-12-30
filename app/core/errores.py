@@ -293,11 +293,25 @@ async def manejar_integridad(request: Request, exc: Exception) -> JSONResponse:
 # Los dos plazos que pone la base. Ella cortó y deshizo: no se hizo nada.
 PLAZO_DE_CANDADO = "55P03"  # `lock_timeout` (T-4.4)
 PLAZO_DE_SENTENCIA = "57014"  # `statement_timeout` (T-4.94)
+# Lo que se pide esperar con un 503 [supuestos, T-4.133]. 2 s donde basta repetir: otra petición tenía
+# lo que hacía falta y ya lo suelta. 5 s donde hay una fila (fotos, archivos, PIN, PDF): volver antes
+# sólo la alarga.
 RETRY_AFTER_OCUPADO_S = 2
+RETRY_AFTER_COLA_S = 5
 MENSAJE_OCUPADO = "Hay otro cambio en curso en tu mesa; inténtalo en un momento."
 MENSAJE_MUCHA_GENTE = "Estamos atendiendo a muchas personas; inténtalo en un momento."
 # Sirve para una lectura y para una escritura: nunca dice que no se hizo, porque no se sabe.
 MENSAJE_SIN_BASE = "Carta tardó demasiado en contestar. Revisa cómo quedó y vuelve a intentarlo."
+
+
+def _cuanto_esperar(segundos: int) -> dict[str, str]:
+    return {"Retry-After": str(segundos)}
+
+
+def servicio_ocupado(mensaje: str, segundos: int) -> ErrorCarta:
+    """El 503 `SERVICIO_OCUPADO` de un servicio: no se hizo, espera `segundos` y repite. Ningún otro
+    archivo de `app/` escribe el código (`tests/unit/test_ocupado_en_un_sitio.py`)."""
+    return ErrorCarta("SERVICIO_OCUPADO", mensaje, 503, cabeceras=_cuanto_esperar(segundos))
 
 
 def se_perdio_la_base(error: DBAPIError) -> bool:
@@ -343,7 +357,7 @@ async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
         log.error("plazo de sentencia vencido en %s %s", *donde, exc_info=exc, extra=extra)
     else:
         return await manejar_no_controlada(request, exc)
-    repetir = {"Retry-After": str(RETRY_AFTER_OCUPADO_S)} if http == 503 else None
+    repetir = _cuanto_esperar(RETRY_AFTER_OCUPADO_S) if http == 503 else None
     return _respuesta(request, http, codigo, mensaje, headers=repetir)
 
 
@@ -363,7 +377,7 @@ async def manejar_pool_lleno(request: Request, exc: Exception) -> JSONResponse:
         503,
         "SERVICIO_OCUPADO",
         MENSAJE_MUCHA_GENTE,
-        headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)},
+        headers=_cuanto_esperar(RETRY_AFTER_OCUPADO_S),
     )
 
 

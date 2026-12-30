@@ -29,7 +29,7 @@ from sentry_sdk.utils import event_from_exception
 from app.core import observabilidad
 from app.core.cabeceras import cabeceras_seguridad
 from app.core.config import Settings
-from app.core.errores import ErrorCarta, registrar_manejadores
+from app.core.errores import ErrorCarta, registrar_manejadores, servicio_ocupado
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import etiquetas_actuales
 from tests.cabeceras_pruebas import CSP_CARTA
@@ -85,7 +85,7 @@ def construir_app() -> TestClient:
 
     @app.get("/servicio-ocupado")
     async def ocupado() -> None:
-        raise ErrorCarta("SERVICIO_OCUPADO", "Ocupado.", 503)
+        raise servicio_ocupado("Ocupado.", 1)
 
     @app.get("/error-registrado")
     async def registrado() -> dict[str, str]:

@@ -51,7 +51,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errores import ErrorCarta, mensaje_por_http, restriccion_de
+from app.core.errores import (
+    RETRY_AFTER_COLA_S,
+    ErrorCarta,
+    mensaje_por_http,
+    restriccion_de,
+    servicio_ocupado,
+)
 from app.db.models import PersonalRestaurante, Restaurante, RolPersonal
 from app.schemas.personal import MAX_PERSONAL_ACTIVO
 from app.services import operadores
@@ -104,8 +110,8 @@ def _tope() -> ErrorCarta:
 
 
 def _ocupado() -> ErrorCarta:
-    return ErrorCarta(
-        "SERVICIO_OCUPADO", "Hay muchos cambios de PIN en curso; inténtalo en un momento.", 503
+    return servicio_ocupado(
+        "Hay muchos cambios de PIN en curso; inténtalo en un momento.", RETRY_AFTER_COLA_S
     )
 
 

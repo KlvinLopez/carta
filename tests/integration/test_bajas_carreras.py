@@ -26,6 +26,7 @@ from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta, mensaje_por_http
+from app.core.firebase import obtener_verificador
 from app.db.models import (
     AparatoPersonal,
     BajaRestaurante,
@@ -46,6 +47,7 @@ from app.db.models import (
     SesionGrupal,
     Usuario,
 )
+from app.main import app
 from app.schemas.importacion import ResultadoImportacion
 from app.services import (
     aparatos,
@@ -66,6 +68,8 @@ from app.services.assets import AlmacenLocal
 from app.services.entrada import AutorPersonal
 from tests import carreras_pruebas  # `testigo` suelto lo tomaría pytest por una prueba
 from tests.aparato_pruebas import autorizar
+from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
+from tests.avisos_pruebas import cliente_confirmado
 from tests.bd_pruebas import RAIZ
 from tests.borrado_pruebas import borrado_fisico
 from tests.carreras_pruebas import corre, detenida, espera_a, sin_confirmar, terminan
@@ -511,6 +515,31 @@ async def test_si_otra_operacion_retiene_el_restaurante_la_baja_contesta_y_no_ca
         await terminan(edita)
     assert (ocupado.value.http, ocupado.value.codigo) == (503, "SERVICIO_OCUPADO")
     assert ocupado.value.cabeceras["Retry-After"]
+    assert await escena.activo()
+
+
+@pytest.mark.ac("AC-44.1")
+async def test_el_503_de_la_baja_dice_cuanto_esperar(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bajas, "PLAZO_CANDADO_MS", 200)
+    monkeypatch.setitem(
+        app.dependency_overrides, obtener_verificador, lambda: VERIFICADOR_DE_PRUEBA
+    )
+    lupe = await escena.leer(select(Usuario.firebase_uid).where(Usuario.id == escena.lupe))
+    async with (
+        await cliente_confirmado() as cliente,
+        carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid) as t,
+    ):
+        respuesta = await cliente.post(
+            f"/api/v1/admin/restaurantes/{escena.rid}/baja",
+            json={"nombre": NOMBRE},
+            headers=cabecera_de(lupe),
+        )
+        await t.s.rollback()
+    assert respuesta.status_code == 503, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "3"
     assert await escena.activo()
 
 

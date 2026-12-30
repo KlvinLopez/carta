@@ -55,7 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.enlaces import url_de_llave
-from app.core.errores import ErrorCarta
+from app.core.errores import RETRY_AFTER_OCUPADO_S, ErrorCarta, servicio_ocupado
 from app.core.seguridad import Invitado, hash_secreto, nuevo_secreto
 from app.db.models import (
     CUPO_MAXIMO_LLAVE,
@@ -234,7 +234,7 @@ async def _insertar(
         if repetida is None:
             break
     else:  # pragma: no cover - con ≤ 13 llaves vigentes por mesa, 10 vueltas no fallan
-        raise ErrorCarta("SERVICIO_OCUPADO", "Intenta otra vez en un momento.", 503)
+        raise servicio_ocupado("Intenta otra vez en un momento.", RETRY_AFTER_OCUPADO_S)
     token = nuevo_secreto()
     # Una sola lectura del reloj de la base: `vence_en - creada_en` es la vigencia exacta.
     ahora: datetime = (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
