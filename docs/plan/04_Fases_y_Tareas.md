@@ -3099,6 +3099,22 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Antes de publicar:** cambia `frontend/src/`, así que se repiten la noche simulada y la vuelta de teléfonos.
 **Marcha atrás:** la versión anterior.
 
+### T-4.140 — Un toque en «Agregar a mi orden» agrega un platillo, no dos (AC-10.1, AC-10.2)
+**Depende de:** nada; la rama de T-4.134 (crear una sola vez, en el panel) lo destapó y comparte con ésta el corte de `frontend/scripts/frente.mjs` · **Carriles:** F (`app/services/orden.py`, `app/api/publico/orden.py`) y E (`frontend/src/comensal/orden/`) · **Cuándo:** antes de la v0.3.0
+**Criterios:** AC-10.1 y AC-10.2 (ninguno nuevo)
+
+**Problema.** Chromium manda otra vez, solo, un `POST` cuya conexión se cae sin contestar, en HTTP/1.1 y en HTTP/2 (medido en T-4.134). `POST /p/orden/items` no lleva `Idempotency-Key`: un toque y un corte dejan dos guacamoles en la orden, y quien no lo nota los paga. `confirmar`, «No voy a pedir», llamar y unirse sí la llevan.
+
+**Entregable**
+1. **Reproducido** en Chromium contra la API local: un toque, el corte después del `commit()` y antes de la respuesta, y las filas de `item_orden`, con su control.
+2. **Servidor:** `POST /p/orden/items` acepta `Idempotency-Key`, opcional (una pestaña abierta con la app de antes no la manda y se porta como hoy), con `app/core/idempotencia.py` y un ámbito propio por comensal. La clave se busca otra vez con el candado tomado y se guarda en la misma transacción que el platillo. Un rechazo no se guarda. El protocolo de candados de `orden.py` no cambia.
+3. **Teléfono:** una clave por intento. Se conserva mientras no se sepa qué pasó (`esTransitorio`) y se vuelve a tocar el mismo platillo, con la misma cantidad y la misma nota; tras una respuesta que sí lo dice, la siguiente es nueva. Dos platillos iguales pedidos a propósito siguen siendo dos.
+4. **Los demás `POST`** del comensal y del personal, en una tabla: qué hace cada uno si llega dos veces, y cómo se sabe.
+
+**Fuera de alcance:** migraciones; los `POST` del panel (T-4.134 y la que siga); cambiar un texto.
+**Verificar:** `uv run pytest tests/integration/test_orden_agregar_una_vez.py`, `npm --prefix frontend test`, el paso con la respuesta cortada en Chromium (`node frontend/scripts/verificar-pwa.mjs`), el presupuesto y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.140 --estricto`. Mutaciones en rojo, y el código de antes.
+**Marcha atrás:** la versión anterior; la cabecera es opcional.
+
 ## 9. Fase 5 — Después (no se construye ahora)
 
 En orden tentativo de valor: ilustración generada por IA para platillos sin foto (servidor, bandera) → experimento de generación local en el dispositivo (WebGPU) → notificaciones push para el personal → asignación de mesas por mesero → cuenta opcional del comensal → analytics del restaurante (P09, P12) → modelo 3D desde fotos generado localmente y revisado (vuelve INV-5) → pagos y propina → multi-sucursal → migración a Cloud Run cuando un disparador de [02 §11.3](02_Arquitectura_v1.md) lo pida.
