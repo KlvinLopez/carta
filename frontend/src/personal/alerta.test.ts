@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { crearAlerta } from './alerta';
+import { crearAlerta, VIBRACION_MS } from './alerta';
 
 function contextoFalso() {
   const osciladores: { start: ReturnType<typeof vi.fn> }[] = [];
@@ -116,5 +116,83 @@ describe('alerta sonora', () => {
     document.dispatchEvent(new Event('keydown'));
     expect(() => alerta.sonar()).not.toThrow();
     alerta.soltar();
+  });
+});
+
+describe('vibración', () => {
+  const conVibracion = (vibrate: unknown) => Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'vibrate');
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  // @ac AC-13.2
+  it('vibra una vez con cada aviso, junto con el sonido, y no antes del primer toque', async () => {
+    const vibrar = vi.fn(() => true);
+    conVibracion(vibrar);
+    const { ctx, osciladores } = contextoFalso();
+    const alerta = crearAlerta({ crearContexto: () => ctx });
+    alerta.sonar();
+    expect(vibrar).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('pointerup'));
+    expect(vibrar).not.toHaveBeenCalled(); // el toque prepara; no avisa de nada
+    await Promise.resolve();
+    alerta.sonar();
+    expect(vibrar).toHaveBeenCalledTimes(1);
+    expect(vibrar).toHaveBeenCalledWith(VIBRACION_MS);
+    expect(osciladores).toHaveLength(2);
+    alerta.sonar();
+    expect(vibrar).toHaveBeenCalledTimes(2);
+    alerta.soltar();
+  });
+
+  // @ac AC-13.2
+  it('con la página oculta no vibra', () => {
+    const vibrar = vi.fn(() => true);
+    conVibracion(vibrar);
+    const alerta = crearAlerta({ crearContexto: () => contextoFalso().ctx });
+    document.dispatchEvent(new Event('pointerup'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    alerta.sonar();
+    expect(vibrar).not.toHaveBeenCalled();
+    alerta.soltar();
+  });
+
+  // @ac AC-13.2
+  it('donde no existe, como en un iPhone, o si falla, suena igual', async () => {
+    const fallar = () => {
+      throw new Error('no se puede');
+    };
+    for (const vibrate of [undefined, fallar]) {
+      conVibracion(vibrate);
+      const { ctx, osciladores } = contextoFalso();
+      const alerta = crearAlerta({ crearContexto: () => ctx });
+      document.dispatchEvent(new Event('pointerup'));
+      await Promise.resolve();
+      expect(() => alerta.sonar()).not.toThrow();
+      expect(osciladores).toHaveLength(2);
+      alerta.soltar();
+    }
+  });
+
+  // @ac AC-13.2
+  it('aunque el teléfono no tenga con qué sonar, vibra', () => {
+    const vibrar = vi.fn(() => true);
+    conVibracion(vibrar);
+    const alerta = crearAlerta({
+      crearContexto: () => {
+        throw new Error('sin audio');
+      },
+    });
+    document.dispatchEvent(new Event('pointerup'));
+    alerta.sonar();
+    expect(vibrar).toHaveBeenCalledTimes(1);
+    alerta.soltar();
+  });
+
+  // Medio segundo: que se note en el bolsillo y no parezca una llamada.
+  it('dura medio segundo', () => {
+    expect(VIBRACION_MS).toEqual([70, 60, 70, 60, 250]);
+    expect(VIBRACION_MS.reduce((a, b) => a + b)).toBe(510);
   });
 });

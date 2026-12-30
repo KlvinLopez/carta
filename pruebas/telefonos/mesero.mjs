@@ -150,6 +150,18 @@ try {
     }
     const vio = [];
     const oyo = [];
+    // La vibración se cuenta donde la página la pide, con lo que contesta Chrome; qué hizo Android con ella, en su registro.
+    const vibra = await telefono.mirar(() => {
+      if (!navigator.vibrate) return false;
+      const deVerdad = navigator.vibrate.bind(navigator);
+      window.vibraciones = [];
+      navigator.vibrate = (patron) => {
+        const acepto = deVerdad(patron);
+        window.vibraciones.push({ patron: patron.join(','), acepto });
+        return acepto;
+      };
+      return true;
+    });
     for (let v = 1; v <= VUELTAS; v += 1) {
       const en = await pedir();
       vio.push(await vigia.tardo(COMANDA, en - 500));
@@ -167,6 +179,13 @@ try {
     }
     comprobar('la comanda se ve en 1 segundo o menos', enMenosDe(vio.map((t) => (t === null ? null : Math.max(0, t - 500))), 1000), lista(vio.map((t) => (t === null ? null : Math.max(0, t - 500)))));
     comprobarSonido('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
+    if (vibra) {
+      const pedidas = await telefono.mirar(() => window.vibraciones);
+      comprobar('y vibra una vez cada una', pedidas.length === VUELTAS && pedidas.every((x) => x.acepto && x.patron === '70,60,70,60,250'), `${pedidas.filter((x) => x.acepto).length} de ${VUELTAS}`);
+      const registro = (await telefono.orden?.('dumpsys vibrator_manager; true').catch(() => '')) ?? '';
+      for (const renglon of registro.split('\n').filter((x) => /chrome/i.test(x)).slice(-VUELTAS)) decir(`    Android: ${renglon.trim().slice(0, 260)}`);
+      if (registro) decir(`    Android: ${/mAllVibratorIds.*|VibratorIds.*|mVibrators.*/.exec(registro)?.[0]?.slice(0, 200) ?? 'no dice qué vibrador tiene'}`);
+    } else decir('    este navegador no sabe vibrar');
     await paso('atender y servir desde el teléfono', async () => {
       await pedir();
       await telefono.tocar({ empieza: COMANDA });

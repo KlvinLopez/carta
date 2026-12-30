@@ -255,7 +255,7 @@ Comensal escanea QR de mesa
 
 #### US-13 — Ver las mesas que están listas para ordenar
 - **AC-13.1** — EL sistema DEBERÁ mostrar las comandas abiertas ordenadas por antigüedad, con número de mesa, hora, número de comensales e ítems por comensal.
-- **AC-13.2** — CUANDO llegue una comanda nueva, EL sistema DEBERÁ emitir una alerta sonora y destacar visualmente la tarjeta durante 10 s.
+- **AC-13.2** — CUANDO llegue una comanda nueva, EL sistema DEBERÁ emitir una alerta sonora y destacar visualmente la tarjeta durante 10 s. *Enmienda del 30 de diciembre de 2026 (T-4.135, pedida por Calvin):* donde el navegador sabe hacerlo, además vibra; en un iPhone no existe.
 - **AC-13.3** — EL sistema DEBERÁ permitir marcar una comanda como `atendida` con un solo toque y registrar quién y cuándo si hay usuario identificado.
 - **AC-13.4** — MIENTRAS la vista esté abierta, EL sistema DEBERÁ refrescar el listado al menos cada 5 s sin intervención del usuario. *Enmienda del 13 de noviembre de 2026 (ADR-018):* se cumple reflejando cada cambio en ≤ 5 s por aviso, sin preguntar periódicamente; preguntar cada 5 s queda como modo degradado (AC-28.3, AC-40.5).
 - **AC-13.5** — SI se pierde la conexión, ENTONCES EL sistema DEBERÁ mostrar un indicador visible de "sin conexión" y reintentar automáticamente.
