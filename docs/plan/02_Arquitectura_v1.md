@@ -319,7 +319,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Consenso distribuido | No aplica (una base) | — |
 | Multi-región y DR | Una región; RPO ≤ 1 h con `pg_dump` cada hora (2 h si falló el último), RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
 | Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
-| Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
+| Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen; la red de Railway olvida una conexión saliente callada sin avisar (contestaba tras 4 min de calma y ya no tras 6 min, medido en staging el 29 y 30 de diciembre de 2026), así que los dos clientes de R2 sueltan las suyas cada 60 s (`VIDA_CONEXIONES_SEGUNDOS`, supuesto) y la de Sentry lleva sondas TCP desde los 45 s (T-4.138) | — |
 | Estructuras probabilísticas | No aplica | — |
 | Idempotencia y reintentos | `Idempotency-Key` 24 h en PostgreSQL; comanda única por `(sesion_id, secuencia)`; el cliente reintenta `POST` sólo con la misma clave | — |
 | Kubernetes | No. Compose en una VM | Nunca en el piloto; Cloud Run/ECS antes que Kubernetes |
