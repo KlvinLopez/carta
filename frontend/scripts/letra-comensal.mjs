@@ -402,8 +402,34 @@ export function escenariosDelComensal(servidor, textos) {
     // vez, como una persona. Sólo en «Mi orden»: la hoja de la cuenta tiene otro botón con ese nombre, que sí la cierra.
     const desglose = g.hoja.getByRole('region', { name: 'Desglose' });
     const cerrar = g.pagina.getByRole('dialog', { name: 'Mi orden' }).getByRole('button', { name: 'Cerrar mi cuenta' });
-    await esperarA(async () => (await desglose.count()) > 0 || (await cerrar.click({ timeout: 1000 }).catch(() => {}), false), { plazo: 5_000 });
-    await desglose.waitFor();
+    // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la hoja lo ignoró o si no abrió nada (T-4.137).
+    const toques = new Map();
+    // Del registro de Playwright, lo que dice por qué no llegó a tocar: sin las líneas de «reintento» y sin repetir.
+    const porQue = (e) => {
+      const lineas = String(e.message).replace(/\x1b\[[\d;]*m/g, '').split('\n').map((l) => l.trim().replace(/^- /, '').replace(/^\d+ × /, ''));
+      const dicen = lineas.filter((l) => l && l !== 'Call log:' && !/^(retrying|waiting \d+ms|attempting)/.test(l));
+      return [...new Set(dicen)].slice(-3).join(', ');
+    };
+    const empezo = Date.now();
+    await esperarA(
+      async () => {
+        if ((await desglose.count()) > 0) return true;
+        const antes = Date.now() - empezo;
+        const como = await cerrar.click({ timeout: 1000 }).then(
+          () => 'dado',
+          (e) => `no dado: ${porQue(e)}`,
+        );
+        const previo = toques.get(como);
+        toques.set(como, { veces: (previo?.veces ?? 0) + 1, primero: previo?.primero ?? antes, ultimo: Date.now() - empezo });
+        return false;
+      },
+      { plazo: 5_000 },
+    );
+    await desglose.waitFor().catch((e) => {
+      const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
+      e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'}`;
+      throw e;
+    });
   };
 
   // ── La cuenta ya cerrada ────────────────────────────────────────────────────────────────────────────────────
