@@ -7,7 +7,7 @@ import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import { apunta, useConservarVista, useRecienMovido } from './conservarVista';
-import type { DeOtrasMesas } from './deOtrasMesas';
+import { yaSobra, type DeOtrasMesas } from './deOtrasMesas';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
@@ -237,7 +237,10 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
   // Lo que se contestó de ésta sin que se viera, o desde la lista del panel, que va al lado: aquí es suyo.
   const { lista: deLasDemas, quitar: quitarDeLasDemas } = deOtras;
   useEffect(() => {
-    for (const d of deLasDemas) if (d.mesaId === mesaId && d.tipo !== 'pago') (d.tipo === 'error' ? setFallo : setAviso)(d.texto);
+    for (const d of deLasDemas) {
+      if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas))) continue;
+      (d.tipo === 'error' ? setFallo : setAviso)(d.texto);
+    }
     quitarDeLasDemas((d) => d.mesaId === mesaId);
   }, [mesaId, deLasDemas, quitarDeLasDemas]);
 

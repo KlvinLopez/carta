@@ -419,6 +419,10 @@
 .interruptor[aria-checked='true']::after {
   transform: translateX(16px);
 }
+/* Ni sí ni no: sin respuesta, hasta leer cómo quedó. */
+.interruptor[data-sin-saber]::after {
+  transform: translateX(8px);
+}
 .lista {
   display: flex;
   flex-direction: column;

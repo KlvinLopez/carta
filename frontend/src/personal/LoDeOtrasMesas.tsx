@@ -3,7 +3,7 @@ import { useMatch, useNavigate } from 'react-router-dom';
 
 import { Boton } from '../compartido/componentes';
 import { useSinMoverLoDeAbajo } from '../compartido/useSinMoverLoDeAbajo';
-import type { DeOtrasMesas, Dicho } from './deOtrasMesas';
+import { yaSobra, type DeOtrasMesas, type Dicho } from './deOtrasMesas';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
@@ -32,11 +32,13 @@ export function LoDeOtrasMesas({ deOtras, pagos, mesas, enLista, clasePagos }: P
   useEffect(() => {
     if (enLaLista) quitar((d) => d.tipo === 'pago');
   }, [enLaLista, lista, quitar]);
+  // Quitado, y no sólo sin pintar: si no, volvería con la siguiente llamada de esa mesa.
+  useEffect(() => quitar((d) => yaSobra(d, mesas)), [lista, mesas, quitar]);
   const caja = useRef<HTMLDivElement>(null);
   useSinMoverLoDeAbajo(caja, JSON.stringify(lista));
 
   const lineas = lista.flatMap((dicho): { dicho: Dicho; texto: string }[] => {
-    if (dicho.mesaId === abierta) return [];
+    if (dicho.mesaId === abierta || yaSobra(dicho, mesas)) return [];
     if (dicho.tipo !== 'pago') return [{ dicho, texto: `Mesa ${dicho.numero}: ${dicho.texto}` }];
     const mesa = mesas.find((m) => m.id === dicho.mesaId);
     const texto = mesa && !enLaLista ? lineaDePagosPorRevisar(mesa, pagos.lista) : null;

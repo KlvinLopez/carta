@@ -37,7 +37,7 @@ const MXN = new Intl.NumberFormat("es-MX", {
 export const pesos = (n: number): string => MXN.format(n);
 
 /** «A», «B» y «C». Un navegador sin `Intl.ListFormat` los separa con comas: el aviso sale igual. */
-function enLista(partes: string[]): string {
+export function enLista(partes: string[]): string {
   try {
     return new Intl.ListFormat("es-MX", { type: "conjunction" }).format(partes);
   } catch {
