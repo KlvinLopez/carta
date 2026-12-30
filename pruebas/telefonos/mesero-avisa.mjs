@@ -372,6 +372,7 @@ export async function pasoDeslice(contexto) {
     salida.writeHead(204).end();
   });
   const vueltas = [];
+  const trazas = [];
   /** Las que llegaron con la lista moviéndose, sin tocar el fondo y sin que el teléfono dejara de pintar. */
   const enMarcha = () => vueltas.filter((v) => v.llego && Math.abs(v.antes) >= 0.15 && !v.alFondo && v.hueco <= 100);
   for (let vez = 1; vez <= Math.min(VUELTAS, 5) && enMarcha().length < 3; vez += 1) {
@@ -391,8 +392,11 @@ export async function pasoDeslice(contexto) {
     const porElDedo = sueltas !== null;
     sueltas ??= soltar();
     await esperar(porElDedo ? 2000 : 3000);
-    const v = { vez, sueltas, porElDedo, ...analizar(await telefono.mirar(loGrabado)) };
+    const cuadros = await telefono.mirar(loGrabado);
+    const v = { vez, sueltas, porElDedo, ...analizar(cuadros) };
     vueltas.push(v);
+    // Los cuadros enteros quedan en la corrida: un rojo se mira ahí antes de repetirlo.
+    trazas.push(cuadros.map(([t, y, movido, alto, ventana]) => [Math.round(t - cuadros[0][0]), Math.round(y), movido === null ? null : redondear(movido), alto, ventana]));
     decir(`    ${JSON.stringify(v)}`);
     if (vez === 1) await foto('tras-deslizar');
     await servirTodo();
@@ -424,7 +428,7 @@ export async function pasoDeslice(contexto) {
   const [atender, leido] = await cuanto();
   await foto('quieta');
 
-  medidas.deslice = { vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio } };
+  medidas.deslice = { vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, trazas };
 
   const conInercia = enMarcha();
   const lista = (f) => vueltas.map(f).join(' · ');
