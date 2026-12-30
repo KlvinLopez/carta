@@ -3170,6 +3170,100 @@ Consecuencias:
 
 **Hecho cuando:** los nueve mandan `Retry-After` por la misma función, con una prueba por cada uno que mira la cabecera en la respuesta HTTP; la prueba del punto 3 cae con el error lanzado a mano en cualquiera de ellos; el contrato no dice «sin `Retry-After`» en ningún sitio, y «Descargar» se apaga y vuelve solo con la espera de verdad.
 
+### T-4.136 — Un pedido no se pierde porque el servidor cerraba la conexión
+**Depende de:** nada · **Carriles:** I, y sólo: `Dockerfile`, `deploy/vps/` si hace falta, `pruebas/carga/` (un guion nuevo), `docs/plan/perf/` (su informe), `tests/unit/test_despliegue.py`, 02 §12 y `deploy/README.md` · **Modelo:** Sonnet `high` · **Cuándo:** después de la v0.3.0, antes del piloto
+**Criterios:** ninguno nuevo; sostiene la regla dura 8 (ninguna comanda se pierde) y la `Idempotency-Key` de 04_API_Spec
+
+**Problema.** uvicorn cierra a los 5 s la conexión que nadie usa (`timeout_keep_alive`, valor de fábrica de la 0.58.0, y el `Dockerfile` no pone otro). El proxy que va delante puede guardar las suyas más tiempo: Railway sólo publica 60 s, los de la conexión con el cliente ([Specs and limits](https://docs.railway.com/networking/public-networking/specs-and-limits), «Edge Traffic»; de la que tiene con la aplicación no dice cuánto la guarda ni si la reutiliza), y Caddy, 2 minutos de fábrica ([reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), que avisa de este mismo fallo: «Caddy will respond with status code 502»). Las dos páginas, leídas el 30 de diciembre. Si el proxy manda una petición por una conexión justo cuando uvicorn la está cerrando, la aplicación no la recibe y quien pide ve un 502. Un `GET` lo suele repetir el proxy; un `POST` (confirmar un pedido, llamar al mesero, «Atender»), no.
+
+**Lo que ya se sabe**
+- La carrera existe: con un uvicorn de juguete de dos workers y un cliente de Node que reutiliza la conexión a los 5 s ± 20 ms, fallaron 16 de 2,400 `POST` (`ECONNRESET`). A los 3 s, 0 de 800. Con `--timeout-keep-alive 75`, 0 de 800. Medido por la maestra el 30 de diciembre; **falta con la aplicación de verdad y con un proxy en medio**.
+- `frontend/scripts/comun.mjs` ya lo esquiva en los guiones: una conexión nueva por petición, por esto mismo.
+- **No está visto en Railway.** En los registros HTTP de 49 despliegues de staging (25 a 29 de diciembre) hay 0 respuestas 502, pero sólo 83 `POST`: no dice nada en ningún sentido.
+
+**Entregable**
+1. **La medición, con la aplicación real** (dos workers y la semilla) y un proxy chico que reutiliza conexiones: cuántos `POST` de cada mil fallan a los 5 s con lo de hoy y con el valor nuevo. Con su control: a los 3 s no falla ninguno con lo de hoy. Si con lo de hoy no falla ninguno a los 5 s, no hay hallazgo: dilo y no cambies nada. El guion va en `pruebas/carga/` y escribe el informe en `docs/plan/perf/`: ninguna cifra a mano. El informe dice también cada cuánto pasaría de verdad (sólo falla lo que cae en el instante del cierre), con la cuenta y sus supuestos.
+2. **El valor nuevo.** Tiene que ser mayor que lo que guarda su conexión **todo** proxy que vaya delante: el Caddy de `deploy/vps/` (2 minutos: el `Caddyfile` no pone otro) y lo que publica Railway (60 s, del tramo con el cliente). Un solo número en el `Dockerfile` que pase de los dos evita tocar el `Caddyfile`, que aquí no se puede validar. Su comentario dice por qué ese número.
+3. **La prueba que ata las cifras** en `tests/unit/test_despliegue.py`: lee el valor del `CMD` y lo compara con los plazos de los proxies, escritos una vez con su fuente. Cae sin el argumento, con 5, con 60 y con 120.
+4. **Los documentos:** 02 §12 (la fila de estrategias de despliegue, donde ya se habla del apagado) y `deploy/README.md`, una línea cada uno.
+
+**Lo que no cambia, y hay que comprobarlo**
+- **El apagado tarda lo mismo.** Con 50 conexiones calladas abiertas y una línea de avisos, de `SIGTERM` a que termina el proceso: antes y después, tres veces cada una. Railway da 5 s (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`).
+- **Un pedido con 502 no se pierde ni se duplica.** Di qué ve hoy quien confirma y el borde contesta 502 (HTML, sin la envoltura), en los dos casos: el servidor no recibió nada y el servidor sí lo hizo. Debería quedar en duda y repetirse con la misma `Idempotency-Key`. Lo mismo, sólo dicho: agregar un platillo, llamar al mesero y «Atender». Si alguno dice «no se pudo» de algo que quizá sí quedó, no lo arregles aquí: anótalo en tu RESULTADO.
+
+**Trampas**
+- Un cliente que abre una conexión por petición no ve nada: comprueba que la conexión se reutilizó (`reusedSocket` en Node) y cuéntalo.
+- El `Agent` de Node puede quitar él mismo la conexión callada si lee la cabecera `Keep-Alive` del servidor: uvicorn no la manda; compruébalo.
+- La API en local contesta sólo a `localhost` o `panel.localhost`, nunca a `127.0.0.1` (ADR-023): el proxy conserva el `Host`.
+- `HEALTHCHECK` abre su propia conexión: no le afecta, pero el job `imagen` de la CI tiene que seguir verde con el `CMD` nuevo.
+
+**Verificar:** `uv run pytest -q tests/unit/test_despliegue.py` y el guion de la medición, que termina en verde sólo si con el valor nuevo no falla ninguno y con el de antes sí.
+
+**Hecho cuando:** el informe trae los cuatro números (antes y después, a los 3 y a los 5 s) sacados por el guion, la prueba cae con cada valor malo, y el apagado tarda lo mismo.
+
+### T-4.137 — Los rojos sueltos de `verificar-letra` en WebKit tienen causa
+**Depende de:** nada · **Carriles:** H, y sólo: `frontend/scripts/{verificar-letra,letra-comensal}.mjs`; `frontend/src/comensal/` únicamente si la causa es de la aplicación, y avisando antes · **Modelo:** Sonnet `high` · **Cuándo:** antes de la v0.3.0 si sale; un rojo así detiene «Publicar versión»
+**Criterios:** ninguno nuevo; el segundo toca AC-31.13 («Yo pago la de Ana»)
+
+**Problema.** Dos pantallas no abren a veces en WebKit, siempre con `locator.waitFor: Timeout 20000ms exceeded` y sin que nadie sepa por qué. Leídas las 156 corridas de WebKit que terminaron entre el 28 y el 29 de diciembre:
+
+| Pantalla | Rojos | Estado |
+|---|---|---|
+| «el menú sin resultados» | `15c70e5d` (T-4.129) y `6f50b281` (T-4.125); y uno antes, en T-4.124 | Ninguno desde `fc196db6`, que cambió el paso: 20 corridas verdes lo llevan |
+| «la cuenta que quedó en la mesa, en mi cuenta» | `26137d30` (T-4.134, 29 de diciembre, 23:25 UTC) | Abierto. Ya llevaba el arreglo de `0be27a31`, que toca otra vez «Cerrar mi cuenta» |
+
+**Entregable**
+1. **Que el rojo se explique solo.** `loQueSeVeia` corta a 300 letras el texto de la página, y una hoja va al final: en el rojo del 29 se lee el menú y no la hoja, que era lo que importaba. Primero lo que dice la hoja abierta (su nombre y su texto), después la página; y las últimas respuestas de la API que recibió esa pantalla (método, ruta y estado, **sin** códigos de mesa, cookies ni cuerpos).
+2. **«La cuenta que quedó en la mesa, en mi cuenta»: la causa.** ¿Se quedó en «Mi orden», se abrió sin el botón «Yo pago la de Ana», o llegó una cuenta de antes? Provócalo: repite sólo esa pantalla muchas veces en WebKit, y en Chromium con el procesador y las respuestas frenados. Si es del guion, se arregla ahí. **Si es de la aplicación, no la toques todavía:** dímelo con los pasos exactos, porque es dinero y T-4.134 y los avisos al día están en vuelo.
+3. **«El menú sin resultados»: confirmar o descartar la hipótesis.** El paso de antes hacía `localStorage.clear()` y volvía a abrir la página para quitar los filtros de la pantalla anterior. Si en WebKit ese borrado se pierde al recargar, quedaba «Lácteos» puesto y la pantalla decía «No hay platillos con esa búsqueda y esos filtros.», que no es el texto que se esperaba. Pero la misma limpieza iba dos pantallas antes y ahí no falló nunca: la explicación tiene que dar cuenta de eso. Repite la forma de antes en WebKit, leyendo `carta:filtros:v1` después de recargar, y con la de ahora como control.
+
+**Cómo se provoca.** WebKit sólo corre en la CI: en tu rama puedes añadir un trabajo y un guion **temporales** que repitan un solo paso, y quitarlos antes de tu última punta. Nada temporal se integra.
+
+**Trampas**
+- **Una espera más larga o un reintento que tapa el fallo no es un arreglo.** El paso vuelve a tocar algo sólo si una persona lo haría y se sabe por qué el primer toque no contó.
+- El número de pasos esperado es `PASOS`, en `verificar-letra.mjs`: si no agregas ninguno, no cambia.
+- Sin la causa a la vista, di «no se pudo provocar en N intentos» y deja sólo el punto 1: es un resultado válido.
+- `verificar-letra.mjs` lo comparten varias ramas: cambia lo mínimo.
+
+**Verificar:** `node frontend/scripts/verificar-letra.mjs` en verde en Chromium y «Guiones de WebKit» en verde en la CI de tu punta.
+
+**Hecho cuando:** un rojo a propósito enseña el texto de la hoja; cada uno de los dos tiene su causa con la corrida que lo provocó, o el número de intentos que no lo consiguieron; y no queda nada temporal.
+
+### T-4.139 — Una vuelta de teléfonos simulados sobre lo que espera a la v0.3.0
+**Depende de:** T-4.61, T-4.71 y T-4.134, ya unidas en la rama de prueba (`68b66b54`) · **Carriles:** I, y sólo `pruebas/telefonos/` y su informe `docs/research/2026-12-26-pruebas-sin-telefono.md` · **Modelo:** Sonnet `high` · **Cuándo:** ahora, antes de que ese código llegue a `master`
+**Criterios:** ninguno nuevo; comprueba en un teléfono lo que las pruebas sólo ven en Chromium y en el WebKit de Playwright
+
+**Problema.** Desde la vuelta de la v0.3.0 (27 de diciembre) se unieron cambios que dependen del dedo, del teclado o del desplazamiento de un teléfono, y ninguno se ha visto en uno. Una vuelta corriente repite lo que ya había; estos cinco no tienen guion.
+
+**Entregable**
+1. **La vuelta entera** sobre la punta de la rama de prueba, comparada con la del 27 de diciembre (25 en verde y 10 en rojo de 35): qué rojos son los mismos, cuáles son nuevos y de quién es cada uno.
+2. **Cinco comprobaciones nuevas, cada una con su control** (`roto` y `cae` en `matriz.mjs`):
+
+| Qué | Dónde | Qué se comprueba | Control |
+|---|---|---|---|
+| El pedido que entra mientras el dedo desliza (T-4.128) | iPhone (26 y 18) y Android, `mesero.mjs` | Con la lista en movimiento por inercia llegan tres pedidos: lo que se leía no salta y la inercia no se corta de golpe. Con la lista quieta, el botón «Atender» no se mueve más de 2 px en total | Sin la compensación de `conservarVista.ts` |
+| El toque pegado en «Mi orden» (T-4.131) | iPhone y Android, `nota.mjs` o `mesa.mjs` | Lo pedido llega y la hoja crece bajo el dedo: un toque antes de 600 ms no hace nada y uno después sí. El botón no se queda muerto | Sin la guarda |
+| Un nombre en «Agotado» con el teclado abierto (T-4.83) | Android, `mesero.mjs` | Se busca, y con el teclado abierto se toca un nombre: la ficha se abre al primer toque. Si el teclado se cierra y la lista se corre, el toque no abre otro platillo | El mismo toque con el teclado cerrado |
+| La tarjeta de los avisos en «Mesas» (T-4.71) | iPhone y Android, `mesero.mjs` o `iphone-personal.mjs`, con `AVISOS_LLAVE` | Llega después de las mesas y encima de ellas: lo que se veía no se mueve (`compartido/useSinMoverLoDeAbajo.ts`), y un toque a una mesa justo en ese momento no cae en «Activar avisos» | Sin esa compensación |
+| La hoja para unirse con el teclado del iPhone (T-4.114) | iPhone (26 y 18), `teclado.mjs` | Con los textos **publicados** (el renglón legal ocupa sitio), las seis cifras y «Entrar a la mesa» quedan a la vista sobre el teclado | El renglón legal llega tarde y nadie vuelve a medir |
+
+3. **Los tres trabajos de letra** (`ios-letra`, `ios-letra-18`, `android-letra`): su resultado, comparado con [el informe del 29 de diciembre](../research/2026-12-29-letra-grande-en-telefonos.md).
+4. **El informe rehecho por `juntar.mjs`**, sin cifras a mano.
+
+**Trampas**
+- Cada push a una rama `agente/telefonos-…` corre otra vuelta entera; una línea `Teléfonos: …` elige cuáles. Hay cinco Macs a la vez para toda la cuenta.
+- **Primero el ensayo** (`ENSAYO=1`), que sólo dice que el guion no tiene errores tontos.
+- `scrollBy` durante la inercia puede cortarla en iOS: se anota desde la página cuadro por cuadro (`vigilarElMenu`, en `hoja.mjs`), no leyendo el final.
+- Un toque puede perderse en una máquina lenta: para saber si un toque **no** cuenta hace falta que el rastro diga que sí le llegó a la página.
+- Los textos publicados se encienden en el servidor de prueba como en `frontend/scripts/textos-publicados.mjs`; nunca con datos de una persona.
+- El sonido de un iPhone no se puede oír ahí: «Comanda en iPhone» es de T-4.135 y de un aparato.
+- La rama de prueba no está en `master`: la rama `agente/telefonos-…` sale de ella y no de `master`, como dice el LEEME.
+- **Si algo es de Carta, no se arregla aquí:** se dice con los pasos y la captura.
+
+**Verificar:** la corrida entera enlazada, con cada comprobación nueva en verde y su control en rojo por lo que se rompió.
+
+**Hecho cuando:** cada uno de los cinco tiene su resultado en al menos dos corridas, y cada rojo de la vuelta tiene dueño.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -3990,3 +4084,5 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-30 | Maestra (T-4.138 aceptada; PR 277 en staging; T-4.140 en marcha) | **PR 277** (`830bb4e3`: la página de la prueba de sonido y documentos): en staging, comprobado a las 23:09Z del 29 de diciembre, sin avisos y con las cabeceras en 27 de 27. **T-4.138:** leída entera; sus pruebas, tres vueltas seguidas en verde y otras tres con el procesador ocupado; de cuatro cambios míos, dos caen y los otros dos no cambian lo que hace (soltarlas antes de la llamada en vez de antes de cada reintento, y devolver algo que `botocore` no mira). Va a `master` antes de la v0.3.0: la primera foto tras un rato de calma podía esperar hasta 11 s (medido en local, no en staging). **Lo que se suma a la v0.3.0:** T-4.134 (panel, en la rama de prueba) midió que Chromium reenvía solo un `POST` cuya conexión se cae sin contestar; por eso un toque en «Agregar a mi orden», que no lleva clave, puede dejar dos platillos. Lo arregla **T-4.140**, en marcha desde `master`; el encargo entra con ella | Falta mirar `/ready` en staging tras 6 y 10 min de calma, con la medición de antes para comparar |
 | 2026-12-30 | T-4.140 (un toque en «Agregar a mi orden» agrega un platillo, no dos) | **Reproducido sobre `830bb4e3`** en Chromium, HTTP/1.1, contra la API local: un toque y un corte después de que la API contestó dejaron 2 peticiones y 2 filas en `item_orden`; cortando todas las respuestas, 6 y 6; sin corte, 1 y 1. **Servidor:** `POST /p/orden/items` acepta `Idempotency-Key`, opcional. Guarda sólo el id de la orden (fila de 208 bytes; con la orden entera, 528 con un platillo y 1,480 con cinco: `pg_column_size`, PostgreSQL 16 local) y la repetición devuelve la orden como está ahora. La clave se busca antes del candado, con él y tras un rechazo. Sin migración. **Teléfono:** cada toque lleva su clave; si terminó sin saberse si quedó, volver a pedir lo mismo la repite, hasta que la orden enseñe ese platillo; entonces se acaban todas las dudas iguales y otro toque es otro. El 401 y un 201 a medias también dejan la duda, aunque `esTransitorio` no los cuenta. **«Quitar»:** un `DELETE` lo mandan dos veces Chromium y WebKit (éste, medido en la CI; un `POST` no lo reenvía); el 404 de la segunda copia ya no dice «Ese platillo ya no está disponible hoy.»: el platillo se ve quitado y se relee la mesa. **Los demás `POST` de `/p` y `/op`**, mandados dos veces, como los manda el teléfono, contra la base: ninguno pide ni cobra dos veces. La segunda copia sí deja algo en «Todo bien» (otra marca en el historial), «Dar entrada» (otra llave, que sustituye a la primera), pedir el código de un aparato (otro código pendiente), la prueba de avisos (suena dos veces) y un PIN equivocado (cuenta dos fallos). **Ronda de revisión (sobre `f088ce2e`):** la repetición contestaba 201 con el platillo ya descartado (cuenta cerrada con «descartar», mesa liberada) o a quien ya salió de la mesa; ahora sigue el camino normal (409, 410 o 403 y, reabierta la cuenta, se agrega). Con dos «Agregar» iguales en duda el teléfono olvidaba la clave equivocada y el siguiente toque no agregaba nada. El paso n no contaba el total y no veía un platillo de más que llegara tarde. **Límites aceptados:** una petición que llegue al servidor después de que la orden enseñó ese platillo deja uno de más, a la vista; con cuatro respuestas perdidas seguidas, repetir la primera agrega otro (tres claves por comensal). **Pendiente, sin tarea:** `confirmar` y «No voy a pedir» no buscan su clave otra vez tras un rechazo: si alguien cierra la cuenta entre las dos copias, podrían decir que no se hizo y sí (leído en el código, sin reproducir); y cambiar la cantidad o la nota de un platillo que ya se quitó en otra pestaña dice «Ese platillo ya no está disponible hoy.» (visto en una prueba; viene de antes y no se tocó) | `app/services/orden.py`, `app/api/publico/orden.py`, `frontend/src/comensal/orden/{clavesDeAgregar,useOrden}.ts`, `frontend/src/comensal/entrada/useEntrada.ts` (`releer`), `frontend/scripts/verificar-pwa.mjs` (paso n); 04_API_Spec §1.3; 03 §2.3 |
 | 2026-12-30 | Maestra (T-4.138 en staging y medida; T-4.140 aceptada) | **T-4.138** (PR 278, `92b4386b`, 25 de 25): en staging desde las 01:43Z del 30 de diciembre, sin avisos y con las cabeceras en 27 de 27. Medido con `/ready`, ocho llamadas por vuelta: tras 6 min de calma la más lenta tardó 0.64 s, tras 10 min 0.70 s y tras otros 6 min 0.72 s; las 24 en 200. El 29 de diciembre, sin el arreglo: 3.58 s a los 6 min, 3.54 s a los 10 y 3 de 8 en 503. Es la conexión con R2, no una foto subida a mano. **T-4.140:** leída entera; una ronda con cinco puntos, cuatro de una lente adversarial (15 copias a la vez dejan un platillo) y uno que vio la propia hija; el que importaba era que, con dos toques iguales sin respuesta, el teléfono podía decir «Agregado a tu orden» sin agregar. Se decidió que manda lo que la persona ve en su orden. Entra a `master` antes de la v0.3.0 | **Para la v0.3.0 falta sólo el sonido en el iPhone** (T-4.135, espera la prueba de Calvin), y después la noche simulada y la vuelta de teléfonos sobre la versión exacta |
+| 2026-12-30 | T-4.136 (un pedido no se pierde porque el servidor cerraba la conexión) | **Había hallazgo.** Con la orden de hoy del `Dockerfile` (dos workers, la semilla) y un proxy que reutiliza su conexión, a los 5 s fallaron con 502 unos 10 de cada 1,600 segundas peticiones (de 3 a 20 en 31 corridas, contando las de la revisión) y la API no las recibió; a los 3 s, ninguna. El `CMD` lleva ahora `--timeout-keep-alive 130`, más que Caddy (120 s) y cloudflared (90 s, la otra salida de la VM), los dos con la aplicación. Railway sólo publica 60 s, los del cliente con su borde: con la aplicación no se sabe, y si guardara más de 130 s el corte seguiría, más raro, sin que nada empeore. Con él, ninguna, y el apagado tarda lo mismo ([`perf/2026-12-30-conexion-callada.md`](perf/2026-12-30-conexion-callada.md), que escribe `pruebas/carga/conexion-callada.mjs`). `test_despliegue.py` ata la cifra a los tres plazos. **No está visto en Railway** y el `Caddyfile` no se tocó. El encargo decía «02 §12»: la fila de despliegue está en §9. **Queda por decidir (no se tocó `frontend/`):** ante un 502 que llega con lo pedido ya hecho, confirmar, llamar al mesero (desde «Mi orden», las hojas de la cuenta y la pantalla de otra mesa) y, en la lista de mesas del personal, atender una llamada y «Todo bien» dicen «no pudimos»; sólo el detalle de la mesa dice «No sabemos si se aplicó». Agregar un platillo también dice «no pudimos» y va sin `Idempotency-Key`: eso es de T-4.140 (y en el panel, T-4.141). **Lección:** un corte que depende del instante en que el servidor cierra una conexión se mide con un cliente que no reenvíe y con un proxy en medio (Chromium vuelve a mandar solo el `POST` y lo tapa), y con suficientes intentos: con un puñado de clientes salían 0 y parecía que no había nada. **Y con un control de que hubo ocasión:** con el cliente 40 ms antes o después daba 0 sin haber medido; ahora, si casi todas las segundas peticiones caen del mismo lado del cierre, el guion dice que no midió | — |
+| 2026-12-30 | Maestra (T-4.136 en la rama de prueba) | **Aceptada en `121544da`** por la segunda maestra. En su punta la CI dio 10 de 11: el rojo fue el paso W de `verificar-personal` en WebKit, que no es de su cambio (sólo toca el arranque de la imagen, documentos y un guion de carga); lo estudia T-4.137. En 02 §9 quedan su fila de despliegue y la de resiliencia de T-4.138. **Entra a `master` después de la v0.3.0.** | Al llegar a staging, comprobar en Railway que `api` no lleve **Custom Start Command**: taparía el plazo nuevo (T-4.143 lo avisará sola) |
