@@ -166,6 +166,21 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-12.3
+  it('«va para allá» es de la llamada que salió bien: con la siguiente en duda no vuelve cuando la duda se quita', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByText(/va para allá/);
+    await avanzar(200_000);
+    orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'x')); // ésta no le llegó
+    await u.click(screen.getByRole('button', { name: 'Volver a llamar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no sabemos si tu mesero recibió el aviso/i);
+    await avanzar(185_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/va para allá/)).toBeNull();
+    expect(orden.avisosAlMesero()).toBe(1);
+  });
+
+  // @ac AC-12.3
   it('un «no» que llega después no se va con el plazo de la duda', async () => {
     const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
     orden.perderRespuesta('llamarMesero');

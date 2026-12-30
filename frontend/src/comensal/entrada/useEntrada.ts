@@ -10,7 +10,7 @@ import { crearClaveDeIntento } from './claveDeIntento';
 import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
-import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
+import { RUTA_EVENTOS_COMENSAL, VERSION_DE_NINGUNA, type DatosUnirse, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type Relectura, type RespuestaEstado, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
 
 /**
  * Una sola reentrada automática tras un 401 (cubre el token de 6 h vencido). Cada `entrar` sin
@@ -18,6 +18,8 @@ import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type Ite
  * insiste sin que la persona toque. Se reinicia cuando una lectura del estado funciona de verdad.
  */
 const REENTRADAS_MAXIMAS = 1;
+/** Cuántas veces seguidas se pide la mesa con `releer` si algo cambió mientras volaba [supuesto]: con más, es que no se pudo. */
+const MAX_RELECTURAS = 5;
 
 export interface DatosMesa {
   sesion: SesionResumen;
@@ -210,7 +212,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const faseRef = useRef<VistaEntrada['fase']>('cargando');
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
   const yoActual = useRef<string | null>(null);
-  /** Sube cada vez que el canal pinta un estado nuevo (`releer` no pisa lo que llegó mientras tanto). */
+  /** Sube cada vez que el canal pinta un estado entero (`releer` no pisa lo que llegó mientras tanto). */
   const lecturas = useRef(0);
   /** La versión de lo último que se pintó. */
   const versionPintada = useRef<string | null>(null);
@@ -355,7 +357,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         if (!r.sinCambios) {
           estadoActual = r.estado;
           aMedias = vieja;
-          lecturas.current += 1;
+          // La de antes no cuenta: no trae mi orden, y ya se pide otra. Contándola, `releer` tiraba la suya, que sí la trae.
+          if (!vieja) lecturas.current += 1;
         }
         setVista((v) => {
           if (v.fase !== 'lista') return v;
@@ -584,34 +587,40 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   }, [fallar]);
 
   /**
-   * Una lectura suelta de la mesa, fuera del canal, cuando una acción supo que lo pintado ya es viejo (404 de «Yo pago la de
-   * Ana»: la cuenta ya no está; 404 de «Quitar»: el platillo ya no está). No programa nada: devuelve el `Retry-After` del
-   * fallo para quien tenga que insistir.
+   * Una lectura suelta de la mesa, fuera del canal, cuando una acción supo que lo pintado ya es viejo o no puede saberlo sola
+   * (404 de «Yo pago la de Ana», de «Quitar» o de cambiar un platillo; confirmar tras una respuesta perdida). No programa nada.
+   *
+   * Devuelve la mesa **que leyó y pintó**, para que se decida con eso y no comparando lo que se ve. La que no se puede pintar
+   * no sirve para decidir, y se pide otra: salió antes de que terminara una escritura de la orden o un cambio de nombre, o
+   * mientras volaba el canal pintó otra versión, sin que se sepa cuál es más nueva.
    */
-  const releer = useCallback(async (): Promise<number | null> => {
-    try {
+  const releer = useCallback(async (): Promise<Relectura> => {
+    for (let vuelta = 0; vuelta < MAX_RELECTURAS && vivo.current; vuelta++) {
       const versionAlias = cambiosAlias.current;
       const escritas = escrituras.terminadas();
       const antes = lecturas.current;
-      // Que no sea más vieja que lo pintado: la contesta cualquier worker, también uno atrasado (T-4.87).
-      const r = await servicio.estado(null, new AbortController().signal, versionPintada.current);
-      // Si el canal pintó algo mientras tanto, lo suyo puede ser más nuevo y no volvería a leerlo: ésta se tira.
-      if (!vivo.current || r.sinCambios || cambiosAlias.current !== versionAlias || lecturas.current !== antes) return null;
-      if (canalVivo.current?.sesion !== r.estado.id) return null; // de otra sesión, o ya sin mesa a la vista
-      // Como en el canal: salió antes de que terminara una escritura de la orden, y puede no traerla (T-4.69).
+      let r: RespuestaEstado;
+      try {
+        r = await servicio.estado(null, new AbortController().signal, VERSION_DE_NINGUNA);
+      } catch (error) {
+        // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.
+        return { estado: null, reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+      }
+      if (!vivo.current || r.sinCambios) break;
+      const { estado, etag } = r;
+      if (canalVivo.current?.sesion !== estado.id) break; // de otra sesión, o ya sin mesa a la vista
       if (escrituras.enCurso() || escrituras.terminadas() !== escritas) {
         await escrituras.quietas();
-        return await releer();
+        continue;
       }
-      setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, estado: r.estado } : v));
+      if (cambiosAlias.current !== versionAlias || (lecturas.current !== antes && versionPintada.current !== etag)) continue;
+      setVista((v) => (v.fase === 'lista' && v.sesion.id === estado.id ? { ...v, estado } : v));
       // El canal compara con lo que se ve: si ésta es de antes de lo último que anunció, la repite (T-4.87).
-      versionPintada.current = r.etag;
-      canalVivo.current.canal.pintada(r.etag);
-      return null;
-    } catch (error) {
-      // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.
-      return error instanceof ErrorApi ? error.reintentarEn : null;
+      versionPintada.current = etag;
+      canalVivo.current.canal.pintada(etag);
+      return { estado, reintentarEnS: null };
     }
+    return { estado: null, reintentarEnS: null };
   }, [servicio, escrituras]);
 
   return { vista, escrituras, releer, reintentar: entrar, ponerCopiaALaVista, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };

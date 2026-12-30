@@ -8,6 +8,7 @@ import {
   Palomita,
   Rebota,
   Rotulo,
+  frenarToques,
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import { fraseDeSobran } from "../../compartido/letras";
@@ -29,7 +30,7 @@ const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pag
  * Cuánto se ignora un toque después de que la hoja creció sola (T-4.131): los renglones llegan con su lectura y empujan los
  * botones, y quien apuntaba a uno tocaba otro. Es la regla del repo para filas que se mueven solas.
  */
-const ESPERA_TRAS_CRECER_MS = 600;
+export const ESPERA_TRAS_CRECER_MS = 600;
 
 export interface PropsHojaOrden {
   abierta: boolean;
@@ -166,12 +167,7 @@ export function HojaOrden({
     >
       <div
         className={estilos.hoja}
-        onClickCapture={(e) => {
-          // Con el teclado `detail` es 0: quien navega así no apunta a un sitio de la pantalla.
-          if (e.detail === 0 || !recienCrecida()) return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
+        onClickCapture={frenarToques(recienCrecida)}
       >
         {aviso && (
           <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>

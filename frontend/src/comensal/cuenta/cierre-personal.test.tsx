@@ -801,6 +801,27 @@ describe('con la cuenta cerrada', () => {
   });
 
   // @ac AC-12.3
+  // @ac AC-37.10
+  it('«no sabemos si le avisamos» se quita solo y sube lo de abajo: un toque pegado no cae en «Ya pagué»', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol', 4800);
+    await quien();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(await llamar());
+    await screen.findByText(/no sabemos si/i);
+    await segundoASegundo(179);
+    await screen.findByText(/no sabemos si/i);
+    await avanzar(1_100);
+    expect(screen.queryByText(/no sabemos si/i)).toBeNull();
+    const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
+    await m.u.click(screen.getByRole('button', { name: 'Ya pagué' }));
+    expect(pagos()).toBe(0);
+    await avanzar(700);
+    await m.u.click(screen.getByRole('button', { name: 'Ya pagué' }));
+    expect(pagos()).toBe(1);
+  });
+
+  // @ac AC-12.3
   it('si la llamada no sale, la hoja lo dice; lo que falló antes en la orden no se le pega', async () => {
     const m = await montarMesa(RUTA);
     const suelta = m.orden.retener('agregar');
@@ -835,6 +856,16 @@ describe('con la cuenta cerrada', () => {
     await avanzar(182_000);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(m.orden.avisosAlMesero()).toBe(1);
+  });
+
+  // @ac AC-12.3
+  it('si el lugar venció, dice eso y no «no sabemos» (T-4.142)', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(401, 'SIN_CREDENCIAL'));
+    await m.u.click(await llamar());
+    expect((await screen.findByRole('alert')).textContent).toBe('Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.');
   });
 
   // @ac AC-12.3

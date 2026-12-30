@@ -187,6 +187,52 @@ try {
     await retratar(seis.pagina, `comensal-ya-no-esta${conNota ? '-con-nota' : ''}`, conNota ? /ya no está en tu orden, y la nota/ : /ya no está en tu orden\.$/);
   }
 
+  // Los dos con su nota sin guardar.
+  {
+    const nombres = ['Flan de cajeta', 'Guacamole de la casa'];
+    let orden;
+    for (const nombre of nombres) orden = await seis.agregar(nombre);
+    const items = nombres.map((nombre) => orden.items.find((i) => i.nombre === nombre));
+    await seis.pagina.route((url) => url.pathname.endsWith(`/orden/items/${items[0].id}`), sinRed, { times: 1 });
+    for (const { id } of items) {
+      await seis.hoja.locator(`[data-nota="${id}"]`).waitFor();
+      await seis.hoja.locator(`[data-nota="${id}"]`).fill('Sin nuez');
+    }
+    for (const { id } of items) await seis.enSuNombre('DELETE', `orden/items/${id}`);
+    await retratar(seis.pagina, 'comensal-ya-no-estan-dos-con-nota', /ya no están en tu orden, y las notas/);
+  }
+
+  // Quedó, y en otra pestaña se deshizo sin que ésta la viera hecha: el 200 al segundo toque es el de entonces.
+  for (const [n, prefijo, fin, rotulo, duda, deshecha, pide] of [
+    [7, 'comensal-confirmacion-deshecha', '/orden/confirmar', 'Confirmar mi orden', NO_SABEMOS_LA_ORDEN, 'Tu confirmación se deshizo. Confirma tu orden otra vez.', true],
+    [8, 'comensal-no-voy-a-pedir-deshecho', '/orden/no-voy-a-pedir', 'No voy a pedir', NO_SABEMOS_SI_NO_VAS, 'Tu «No voy a pedir» se deshizo. Tócalo otra vez.', false],
+  ]) {
+    await ComensalHttp.sentar(servidor, personal, mesas[n - 1]); // con otra persona la ronda no sale
+    const t = await telefono(n);
+    if (pide) await t.agregar('Guacamole de la casa');
+    await t.abrirOrden();
+    const suEstado = () => servidor.sql(`select estado from orden_personal where ${DE_LA_MESA(n)} and ${pide ? '' : 'not '}exists (select 1 from item_orden i where i.orden_id = orden_personal.id)`);
+    const tocar = async () => {
+      await esperar(700); // lo recién movido no atiende el toque
+      await t.hoja.getByRole('button', { name: rotulo }).click();
+    };
+    const soltar = await sinLeer(t.pagina, COMENSAL, con500);
+    const contesto = await perder(t.pagina, fin, con500);
+    await tocar();
+    await contesto();
+    if (deAntes) await t.hoja.getByRole('alert').waitFor();
+    else await t.pagina.getByText(duda).waitFor();
+    comprobar(`${prefijo}: la primera sí quedó`, suEstado() === 'confirmada', suEstado());
+    await t.enSuNombre('POST', 'orden/deshacer');
+    await soltar();
+    await tocar();
+    await retratar(t.pagina, prefijo, deshecha);
+    comprobar(`${prefijo}: es lo que dice la base`, suEstado() === 'armando', suEstado());
+    if (deAntes) continue; // ya decía «confirmada»: no hay qué volver a tocar
+    await tocar();
+    comprobar(`${prefijo}: el siguiente toque sí queda`, await esperarA(() => suEstado() === 'confirmada'), suEstado());
+  }
+
   // ── El personal ──
   const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'es-MX', reducedMotion: 'reduce', serviceWorkers: 'block' });
   const pagina = await contexto.newPage();

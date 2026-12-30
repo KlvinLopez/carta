@@ -636,6 +636,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           almacenPropina={almacenPropina}
           sinPedir={cierre.sinPedir}
           llamarMesero={<LlamarMesero controlador={orden} conFallo />}
+          dudasResueltas={orden.dudasResueltas}
           tomar={tomar}
           nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
           antesDeConfirmar={antesDeConfirmarLoPendiente}

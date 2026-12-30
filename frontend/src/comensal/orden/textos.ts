@@ -20,6 +20,12 @@ const SIN_SABER: Record<"confirmar" | "no_voy" | "llamar", { sinRed: string; con
   },
 };
 
+/** Se había hecho, y al leer la mesa ya no (se deshizo en otra pestaña): hace falta otro toque para que la ronda no lo espere. */
+const DESHECHA: Record<"confirmar" | "no_voy", string> = {
+  confirmar: "Tu confirmación se deshizo. Confirma tu orden otra vez.",
+  no_voy: "Tu «No voy a pedir» se deshizo. Tócalo otra vez.",
+};
+
 /** La última ronda de la mesa y cómo se le dice al comensal (AC-29.2): enviada → en preparación → servida. */
 export function etiquetaDeComanda(estado: ComandaDeSesion["estado"]): string {
   return {
@@ -54,6 +60,12 @@ export function textoFueraDelMenu(nombres: string[]): string {
     : `${cuales} ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.`;
 }
 
+function textoDeLoQueNoEsta(nombres: string[], conNota: boolean): string {
+  const cuales = enLista(nombres.map((n) => `«${n}»`));
+  if (nombres.length === 1) return `${cuales} ya no está en tu orden${conNota ? ", y la nota que escribiste no se guardó" : ""}.`;
+  return `${cuales} ya no están en tu orden${conNota ? ", y las notas que escribiste no se guardaron" : ""}.`;
+}
+
 /** Las notas escritas que no llegaron a tiempo (AC-10.6): puede ser una alergia, así que se manda decirlo en persona. */
 export function textoDeNotasPerdidas(nombres: string[]): string {
   const cuales = enLista([...new Set(nombres)]);
@@ -86,8 +98,10 @@ export function textoDeAviso(a: AvisoOrden): string {
       return "Agrega al menos un platillo antes de confirmar tu orden.";
     case "sin_saber":
       return SIN_SABER[a.que][a.sinRed ? "sinRed" : "conRed"];
+    case "deshecha":
+      return DESHECHA[a.que];
     case "ya_no_esta":
-      return a.conNota ? `«${a.nombre}» ya no está en tu orden, y la nota que escribiste no se guardó.` : `«${a.nombre}» ya no está en tu orden.`;
+      return textoDeLoQueNoEsta([...new Set(a.renglones.map((r) => r.nombre))], a.conNota);
     case "precio":
       return (
         a.cambios

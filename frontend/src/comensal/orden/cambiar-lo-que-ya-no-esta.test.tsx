@@ -137,6 +137,99 @@ describe('un 404 al cambiar un platillo', () => {
     expect(within(m.hoja).queryByRole('alert')).toBeNull();
   });
 
+  // @ac AC-10.6
+  it('con una lectura de antes todavía en camino: decide la que salió después del 404', async () => {
+    const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    const soltar = m.entrada.retener('estado');
+    await quitadoEnOtraPestana(m); // el aviso llega y su lectura queda en camino
+    await avanzar(50);
+    const dichos = new Set<string>();
+    const mira = new MutationObserver(() => void dichos.add(within(m.hoja).queryByRole('alert')?.textContent ?? ''));
+    mira.observe(m.hoja, { childList: true, subtree: true, characterData: true });
+    fireEvent.change(nota(m), { target: { value: 'Alergia al cacahuate' } });
+    fireEvent.blur(nota(m));
+    await avanzar(50);
+    soltar();
+    const soltarLaSiguiente = m.entrada.retener('estado'); // la que el canal pide después: en un solo paso, `act` junta los pintados
+    await avanzar(50);
+    soltarLaSiguiente();
+    await avanzar(500);
+    mira.disconnect();
+    expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA);
+    expect([...dichos].filter(Boolean)).toEqual([NO_ESTA_NI_SU_NOTA]);
+    expect(within(m.hoja).queryByText('Guacamole de la casa')).toBeNull();
+  });
+
+  // @ac AC-10.6
+  it('si la mesa no se pudo leer y el platillo se va después, la nota perdida se dice igual', async () => {
+    const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    await m.orden.servicio.quitar(m.guacamole);
+    m.entrada.fallarUnaVez('estado', errorSimulado(0, 'SIN_RED', 'x'));
+    fireEvent.change(nota(m), { target: { value: 'Alergia al cacahuate' } });
+    fireEvent.blur(nota(m));
+    expect((await alerta(m)).textContent).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+    m.entrada.fijarMiOrden(m.orden.orden());
+    await waitFor(async () => expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA));
+  });
+
+  // @ac AC-10.6
+  it('una nota a medio escribir de un platillo que se quita en otra pestaña: se dice al irse', async () => {
+    const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    fireEvent.change(nota(m), { target: { value: 'Alergia al cacahuate' } });
+    await quitadoEnOtraPestana(m);
+    await waitFor(async () => expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA));
+  });
+
+  // @ac AC-10.6
+  it('dos con su nota sin guardar que se quitan a la vez: se dicen los dos', async () => {
+    const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    m.orden.fallarUnaVez('cambiar', errorSimulado(0, 'SIN_RED', 'x'));
+    const [una, otra] = within(m.hoja).getAllByLabelText(/^Nota/);
+    fireEvent.change(una!, { target: { value: 'Alergia al cacahuate' } });
+    fireEvent.blur(una!);
+    await alerta(m);
+    fireEvent.change(otra!, { target: { value: 'Sin sal' } });
+    for (const { id } of m.orden.orden()!.items) await m.orden.servicio.quitar(id);
+    m.entrada.fijarMiOrden(m.orden.orden());
+    await waitFor(async () =>
+      expect((await alerta(m)).textContent).toMatch(/^«Guacamole de la casa» y «.+» ya no están en tu orden, y las notas que escribiste no se guardaron\.$/),
+    );
+  });
+
+  // @ac AC-10.2
+  it('la primera lectura puede salir de una copia de antes de quitarlo: no dice que se agotó', async () => {
+    const m = await conDosPlatillos();
+    const deAntes = m.orden.orden();
+    await m.orden.servicio.quitar(m.guacamole);
+    m.entrada.fijarMiOrden(deAntes);
+    const soltar = m.entrada.retener('estado');
+    await m.u.click(uno(m));
+    await avanzar(50);
+    soltar();
+    await avanzar(1);
+    expect(within(m.hoja).queryByRole('alert')).toBeNull();
+    m.entrada.fijarMiOrden(m.orden.orden(), false);
+    const dichos = new Set<string>();
+    const mira = new MutationObserver(() => void dichos.add(within(m.hoja).queryByRole('alert')?.textContent ?? ''));
+    mira.observe(m.hoja, { childList: true, subtree: true, characterData: true });
+    await avanzar(500);
+    mira.disconnect();
+    expect([...dichos].filter(Boolean)).toEqual([NO_ESTA]);
+  });
+
+  // @ac AC-10.2
+  it('si lo quitó esta persona, su nota se va sin decir nada, también si la respuesta se perdió', async () => {
+    const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    fireEvent.change(nota(m), { target: { value: 'Alergia al cacahuate' } });
+    m.orden.perderRespuesta('quitar');
+    await m.u.click(within(m.hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await alerta(m); // «Sin conexión»: el platillo vuelve a verse
+    m.entrada.fijarMiOrden(m.orden.orden());
+    await waitFor(() => expect(within(m.hoja).queryByText('Guacamole de la casa')).toBeNull());
+    await avanzar(100);
+    expect(within(m.hoja).queryByRole('alert')).toBeNull();
+  });
+
   // @ac AC-10.2
   it('si la mesa no se puede leer, no inventa cuál de las dos fue', async () => {
     const m = await conDosPlatillos();

@@ -38,6 +38,19 @@ export interface DatosUnirse {
 /** Resultado de `GET /p/sesion`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
 export type RespuestaEstado = { sinCambios: true } | { sinCambios: false; estado: SesionEstado; etag: string | null };
 
+/**
+ * Una versión que ninguna mesa tiene, para pedir la de ahora: con ella el servidor lee la base (o una copia que empezó a leerse
+ * hace menos de 0.25 s, `sesion.Vuelo`) en vez de contestar con la que guarda un worker al que no le ha llegado el aviso.
+ */
+export const VERSION_DE_NINGUNA = '"la-de-ahora"';
+
+/** Lo que trajo una lectura suelta (`useEntrada.releer`). `estado`: la mesa ya pintada, leída después de pedirla; `null`: no se pudo. */
+export interface Relectura {
+  estado: SesionEstado | null;
+  /** El `Retry-After` del fallo, para quien tenga que insistir. */
+  reintentarEnS: number | null;
+}
+
 /** Lo que la pantalla de entrada necesita de la API del comensal (la cookie viaja sola). */
 export interface ServicioEntrada {
   /** Escanear el QR de la mesa (AC-42.1): lee el restaurante y si este teléfono ya es comensal; no escribe nada. */

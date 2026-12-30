@@ -211,6 +211,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     setAviso(null);
     setSinSaberHasta(null);
     setReciente(null);
+    setConfirmado(false); // «va para allá» es de la llamada que salió bien, no de ésta
     const intento = claveDeLlamada(clave.current, nuevaClave);
     clave.current = intento;
     try {
@@ -223,7 +224,6 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);
-        setConfirmado(false);
         const espera = error.reintentarEn;
         setReciente(espera ? { hasta: Date.now() + espera * 1000, minutos: enMinutos(espera) } : { hasta: null, minutos: null });
       } else if (clase === 'cerrada' || clase === 'fuera_de_la_mesa' || clase === 'credencial') {

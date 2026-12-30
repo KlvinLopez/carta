@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { iniciarSondeo } from '../../compartido/eventos/sondeo';
-import type { SesionEstado } from '../entrada/servicio';
+import type { Relectura, SesionEstado } from '../entrada/servicio';
 import { iniciarRepeticion } from '../entrada/repetirCambio';
 import { miNombreRepetido, nombresDeLaMesa, type Nombres } from './nombres';
 import type { Partida } from './servicioCuenta';
@@ -39,7 +39,7 @@ interface Props {
   /** Se está en la mesa: fuera de ella (cerrada, salida) no queda nada a medias ni se repite. */
   enLaMesa: boolean;
   tomar: ControladorCuenta['tomar'];
-  releer: () => Promise<number | null>;
+  releer: () => Promise<Relectura>;
   releerCuenta: () => Promise<unknown>;
   /** Hay un pago sin saber: una lectura fallida de mi cuenta se repite sola. */
   vigilar: (hayDuda: boolean) => void;
@@ -278,7 +278,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
       azar: 0.2,
       primeraLecturaTrasCada: true, // `contestado` acaba de pedirla
       retryAfterComoMinimo: true,
-      leer: async () => ({ tipo: 'fallo', reintentarEnS: await releer() }),
+      leer: async () => ({ tipo: 'fallo', reintentarEnS: (await releer()).reintentarEnS }),
     });
     return () => sondeo.detener();
   }, [sinVer, releer]);
