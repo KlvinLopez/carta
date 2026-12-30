@@ -4,7 +4,7 @@
  * pasa al abrir Carta desde ahí (si entra directo o pide otro código), la baja con la sesión abierta y «Usar este teléfono»
  * desde el panel en el mismo iPhone. Lo que iOS decide (si el ícono comparte la sesión de Safari) se anota, no se supone.
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
@@ -21,7 +21,17 @@ const comprobar = (nombre, bien, detalle = '') => {
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
 /** Lo que ya se sabe roto y qué tarea lo arregla: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
-const CONOCIDOS = { 'el ícono abre la entrada del personal': 'T-4.71' };
+const CONOCIDOS = {};
+// Temporal (T-4.139): el control que dice si iOS toma el manifiesto del HTML que llegó o el que pone el JavaScript.
+const EN_EL_HTML = (process.env.PASOS ?? '').includes('manifiesto-en-el-html');
+const ICONO = EN_EL_HTML ? 'Personal' : 'Carta';
+if (EN_EL_HTML) {
+  const html = readFileSync(join(servidor.dist, 'index.html'), 'utf8')
+    .replace('href="/manifest.webmanifest"', `href="/staff/${comun.SLUG}/app.webmanifest"`)
+    .replace('name="apple-mobile-web-app-title" content="Carta"', 'name="apple-mobile-web-app-title" content="Personal"');
+  if (!html.includes('app.webmanifest') || !html.includes('content="Personal"')) throw new Error('No pude poner el manifiesto del personal en el HTML.');
+  frente.paginas.set(`/staff/${comun.SLUG}`, html);
+}
 let n = 0;
 const ver = async (nombre) => {
   await foto(nombre);
@@ -67,6 +77,8 @@ try {
     await telefono.cerrarConsejo?.();
   });
   comprobar('sin autorizar se ve un código con su QR y ningún nombre', !(await telefono.hay(NOMBRES)));
+  const puesto = await telefono.mirar(() => `manifiesto ${document.querySelector('link[rel="manifest"]')?.getAttribute('href')}, nombre «${document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content')}»`);
+  decir(`  ▪ la página, antes de «Agregar a Inicio», enlaza: ${puesto}`);
   if (EN_IPHONE) {
     await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
     await telefono.volverASafari();
@@ -75,7 +87,7 @@ try {
   const enSafari = await paso('aprobarlo pasa solo a los nombres', () => aprobar('iPhone de prueba'));
   comprobar('en 10 segundos o menos', enSafari.tardo !== null && enSafari.tardo <= 10_000, `${enSafari.tardo} ms`);
   if (EN_IPHONE) {
-    await paso('abrir Carta desde el ícono', () => telefono.abrirIcono('Carta', ver));
+    await paso('abrir Carta desde el ícono', () => telefono.abrirIcono(ICONO, ver));
     await esperar(4000);
     await ver('desde-el-icono');
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
@@ -112,7 +124,7 @@ try {
   comprobar('«Usar este teléfono» lleva a los nombres sin escribir ningún código', servidor.sql('select count(*) from aparato_personal where activo') === '1');
   await foto('sin-codigo');
   if (EN_IPHONE) {
-    await paso('abrir otra vez el ícono', () => telefono.abrirIcono('Carta', ver));
+    await paso('abrir otra vez el ícono', () => telefono.abrirIcono(ICONO, ver));
     await esperar(4000);
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
     decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
