@@ -440,6 +440,22 @@ async function tarjetaQueLlegaTarde(pagina) {
 const ALCANCE = '/staff/_avisos/';
 
 /**
+ * Antes de un toque en `punto`: qué hay ahí y a quién le llegan el `pointerdown` y el `click` de ese toque. Devuelve cómo
+ * decirlo, que sólo se usa si el paso falla: en WebKit hubo 6 toques de 2400 a los que la franja, puesta y quieta, no
+ * respondió, y no se sabe adónde fueron (T-4.137).
+ */
+const seguirElToque = async (pagina, punto) => {
+  await pagina.evaluate(([x, y]) => {
+    const de = (el) => (el?.closest('[data-franja]') ? 'la franja' : `${el?.tagName} «${el?.textContent.trim().slice(0, 30)}»`);
+    const seguido = (window.elToque = { habia: de(document.elementFromPoint(x, y)), llego: [] });
+    for (const tipo of ['pointerdown', 'click']) {
+      document.addEventListener(tipo, (e) => seguido.llego.push(`${tipo}${e.defaultPrevented ? ' frenado' : ''} en ${de(e.target)}`), { capture: true, once: true });
+    }
+  }, punto);
+  return () => pagina.evaluate(([x, y]) => `en ${Math.round(x)},${Math.round(y)} había ${window.elToque.habia}, le llegó ${window.elToque.llego.join(' y ') || 'nada'}`, punto);
+};
+
+/**
  * Espera a que la franja diga `frase` y lleve 700 ms sin cambiar. Puede irse y volver después de verla por primera vez, y
  * recién puesta ignora el toque 600 ms: contando desde que se vio, parte de los toques caía dentro de esa guarda (T-4.137).
  */
@@ -1311,20 +1327,30 @@ async function main() {
       const corrido = Math.round(Math.abs(despues.y - antes.y));
       const franjaArriba = await aLaVista(franja);
       await franjaQuieta(pagina, `La mesa ${mesaT.numero} llama`);
+      const centroDe = async (b) => {
+        const r = await b.boundingBox();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      };
+      const toqueDeIda = await seguirElToque(pagina, await centroDe(franja));
       await franja.click();
+      const ida = await toqueDeIda();
       const fue = await pagina.getByRole('heading', { name: `Mesa ${mesaT.numero}`, exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false);
       // Desde la otra mesa, la franja regresa al pedido que sigue sin atender.
       await franja.filter({ hasText: `La mesa ${mesaS.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
       await franjaQuieta(pagina, `La mesa ${mesaS.numero} mandó su pedido`);
+      const toqueDeVuelta = await seguirElToque(pagina, await centroDe(franja));
       await franja.click();
-      await pagina.getByRole('heading', { name: `Mesa ${mesaS.numero}`, exact: true }).waitFor({ timeout: 6000 });
+      const vuelta = await toqueDeVuelta();
+      await pagina.getByRole('heading', { name: `Mesa ${mesaS.numero}`, exact: true }).waitFor({ timeout: 6000 }).catch((e) => {
+        throw new Error(`S, el toque de vuelta a la mesa ${mesaS.numero}: ${vuelta} · ${e.message}`);
+      });
       await atender.waitFor();
       await espera(400);
       const deVuelta = await aLaVista(atender);
       anotar(
         'S. un pedido de doce platillos va primero con «Atender» a la vista; la franja nombra la otra mesa sin mover lo que se ve, lleva a ella y regresa',
         sinBajar && deDoce === 12 && corrido <= 2 && franjaArriba && fue && deVuelta,
-        `sin bajar ${sinBajar}, renglones ${deDoce}, corrido ${corrido} px, franja arriba ${franjaArriba}, fue ${fue}, de vuelta ${deVuelta}`,
+        `sin bajar ${sinBajar}, renglones ${deDoce}, corrido ${corrido} px, franja arriba ${franjaArriba}, fue ${fue}, de vuelta ${deVuelta}; toque de ida: ${ida}`,
       );
 
       // T. Con el pedido atendido y la mesa a la vista, entra otro mientras se va a tocar «Cerrar todas las cuentas».
@@ -1437,29 +1463,6 @@ async function main() {
       // W. Dos pedidos sin atender otra vez, el segundo fuera de la pantalla: la franja lo dice y el primer toque baja a él.
       const enQueEsta = (punto) => pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', punto);
       const sinAtenderAhora = async () => (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
-      // Un clic que llega con `preventDefault` lo frenó una guarda de la página. Y qué hizo la franja antes: si apareció, cambió
-      // de alto o se fue hace poco, las guardas de 600 ms todavía cuentan.
-      await pagina.evaluate(() => {
-        window.toquesALaFranja = [];
-        window.cambiosDeLaFranja = [];
-        let firma = null;
-        const mirar = () => {
-          const ahora = [...document.querySelectorAll('[data-franja], [data-empuja]')].map((n) => `${n.textContent.slice(0, 30)} ${Math.round(n.getBoundingClientRect().height)} px`).join(' + ') || 'sin franja';
-          if (ahora !== firma) window.cambiosDeLaFranja.push([performance.now(), (firma = ahora)]);
-        };
-        mirar();
-        new MutationObserver(mirar).observe(document.body, { childList: true, subtree: true, characterData: true });
-        for (const tipo of ['pointerdown', 'click']) {
-          document.addEventListener(tipo, (e) => {
-            if (!e.target.closest?.('[data-franja]')) {
-              window.toquesALaFranja.push(`${tipo} fuera de ella, en ${e.target.tagName} «${e.target.textContent.trim().slice(0, 30)}»`);
-              return;
-            }
-            const cambios = window.cambiosDeLaFranja.slice(-3).map(([cuando, que]) => `hace ${Math.round(performance.now() - cuando)} ms «${que}»`);
-            window.toquesALaFranja.push(tipo === 'click' ? `${tipo}${e.defaultPrevented ? ' frenado' : ''} (la franja cambió ${cambios.join(', ')})` : tipo);
-          }, true);
-        }
-      });
       await limpiar();
       for (let ronda = 0; ronda < 2; ronda++) {
         for (const p of disponibles.slice(0, 12)) await sola.agregar(p.id);
@@ -1470,7 +1473,7 @@ async function main() {
       await franjaQuieta(pagina, `La mesa ${mesaU.numero} mandó su pedido`);
       const enLaFranja = await centro(franja);
       // La franja dice lo mismo para los dos pedidos de la mesa: de cuál habla se ve en cuál queda fuera de lo que ella
-      // cuenta como visto (64 px arriba, 24 abajo; `QueMesaLlama`). Y si el toque le llegó (T-4.137).
+      // cuenta como visto (64 px arriba, 24 abajo; `QueMesaLlama`).
       const dondeEstan = () =>
         pagina.evaluate(() => {
           const pedidos = [...document.querySelectorAll('[data-ancla^="comanda:"][data-ancla$=":pendiente"]')].map((el) => {
@@ -1481,17 +1484,13 @@ async function main() {
           const donde = franja ? `en ${Math.round(franja.left)},${Math.round(franja.top)} de ${Math.round(franja.width)}×${Math.round(franja.height)}` : 'quitada';
           return `bajado ${Math.round(scrollY)} px de ${document.documentElement.scrollHeight}, ${pedidos.join(', ')}, ${document.querySelectorAll('[data-ancla^="comanda:"]').length} pedidos en la página, franja ${donde}`;
         });
-      const enElPunto = await pagina.evaluate(([x, y]) => {
-        const el = document.elementFromPoint(x, y);
-        return `${el?.tagName} «${el?.textContent.trim().slice(0, 30)}» en ${Math.round(x)},${Math.round(y)}`;
-      }, enLaFranja);
-      const antesDelToque = `${await dondeEstan()}, en el punto ${enElPunto}`;
+      const antesDelToque = await dondeEstan();
+      const toque = await seguirElToque(pagina, enLaFranja);
       const quedo = await tocarYVerQueQueda(enLaFranja);
-      const trasElToque = `${await dondeEstan()}, le llegó ${(await pagina.evaluate(() => window.toquesALaFranja)).join(' y ') || 'nada'}`;
+      const trasElToque = `${await toque()} · ${await dondeEstan()}`;
       await pagina.mouse.click(...enLaFranja);
       await espera(1500);
       const siguen = await sinAtenderAhora();
-      console.log(`[W] antes: ${antesDelToque}\n[W] después: ${trasElToque}`);
       anotar('W. un doble toque en la franja no atiende el pedido que queda donde ella estaba', quedo === 'Atender' && siguen === 2, `debajo del segundo toque «${quedo}», sin atender ${siguen}; antes: ${antesDelToque}; tras el primer toque: ${trasElToque}`);
 
       // X. Otra persona atiende la llamada con la página bajada: la franja se va y no se corre nada.
