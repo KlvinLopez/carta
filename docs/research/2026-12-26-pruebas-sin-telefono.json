@@ -7681,6 +7681,165 @@
   ]
  },
  {
+  "id": "ios-recarga-145",
+  "que": "iPhone · recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "6e8d173e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808295",
+  "minutos": 11.2,
+  "guion_s": 196,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
+  "id": "ios-recarga-145-18",
+  "que": "iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "6e8d173e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808255",
+  "minutos": 10.7,
+  "guion_s": 187,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
+  "id": "android-recarga-145",
+  "que": "Android · recargar tras unirse con el QR, con T-4.145",
+  "aparte": true,
+  "corta": false,
+  "sha": "6e8d173e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090593075",
+  "minutos": 5.2,
+  "guion_s": 131,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
+    "bien": null,
+    "sinJuzgar": true,
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta",
+    "bien": true,
+    "detalle": "24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba»"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
   "id": "ios-recarga-144",
   "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
   "aparte": true,

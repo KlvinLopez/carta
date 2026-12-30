@@ -350,6 +350,30 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [Android · medición: lo mismo, sin la compensación](https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725487) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba) | Sí | 10 de 10 deslizamientos; 5 de 5 arrastres |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.47 s |
+| [iPhone · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808295) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+|  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
+|  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
+|  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
+|  | sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta | Sí | 24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba» |
+|  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
+|  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
+| [iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090808255) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+|  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
+|  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
+|  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
+|  | sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta | Sí | 24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba» |
+|  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
+|  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
+| [Android · recargar tras unirse con el QR, con T-4.145](https://github.com/KlvinLopez/carta/actions/runs/52698059772/job/163090593075) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | sin red, con el QR del mesero: lo que enseña al recargar el menú | Medido, sin juzgar | «Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba» |
+|  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
+|  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
+|  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
+|  | sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta | Sí | 24 precios a la vista (/m/<codigo>/menu); dice «La Ceiba» |
+|  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
+|  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
 | [iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144](https://github.com/KlvinLopez/carta/actions/runs/52683125072/job/163042132112) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
@@ -719,6 +743,9 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · iOS 18: medición, sin la compensación (aparte) | 13.5 | 6.8 | 1 |
 | Android · medición: la inercia cuando entran pedidos (aparte) | 7.7 | 4.6 | 1 |
 | Android · medición: lo mismo, sin la compensación (aparte) | 7.1 | 4.4 | 1 |
+| iPhone · recargar tras unirse con el QR, con T-4.145 (aparte) | 11.2 | 3.3 | 1 |
+| iPhone · iOS 18: recargar tras unirse con el QR, con T-4.145 (aparte) | 10.7 | 3.1 | 1 |
+| Android · recargar tras unirse con el QR, con T-4.145 (aparte) | 5.2 | 2.2 | 1 |
 | iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144 (aparte) | 11.3 | 2.8 | 4 |
 | Android · recargar tras unirse con el QR, con el arreglo de T-4.144 (aparte) | 5.3 | 1.5 | 5 |
 | Android · un nombre en «Agotado» con el teclado abierto | 4.5 | 1.5 | 2 |
