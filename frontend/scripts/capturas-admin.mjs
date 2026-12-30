@@ -6,7 +6,7 @@
  *   node frontend/scripts/capturas-admin.mjs [carpeta-de-salida]
  *
  * Igual que `capturas-menu.mjs`: levanta Vite con una página temporal (`captura-admin.html` +
- * `src/captura-admin.tsx`, que se borran al terminar) y usa Playwright.
+ * `captura-admin.tsx`, que se borran al terminar) y usa Playwright.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,28 +20,32 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-admin'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-admin.html');
-const tsx = join(frontend, 'src', 'captura-admin.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'admin');
+const html = join(carpetaDelGuion, 'captura-admin.html');
+const tsx = join(carpetaDelGuion, 'captura-admin.tsx');
 
+mkdirSync(carpetaDelGuion, { recursive: true });
 writeFileSync(
   html,
-  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-admin.tsx"></script></body></html>',
+  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-admin.tsx"></script></body></html>',
 );
 writeFileSync(
   tsx,
-  `import './compartido/tokens.css';
-import './compartido/base.css';
+  `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { PantallaAjustesConServicio } from './admin/ajustes/PantallaAjustes';
-import { PantallaMesasConServicio } from './admin/mesas/PantallaMesas';
-import { PantallaPersonalConServicio } from './admin/personal/PantallaPersonal';
-import { Pantalla } from './compartido/pantalla/Pantalla';
-import { crearServicioAjustesSimulado, restauranteSemilla } from './mocks/servicioAjustesSimulado';
-import { crearServicioMesasSimulado } from './mocks/servicioMesasSimulado';
-import { crearServicioPersonalSimulado } from './mocks/servicioPersonalSimulado';
-import { crearServicioAparatosSimulado } from './mocks/servicioAparatosSimulado';
-import { crearServicioCapitanLiberaSimulado } from './mocks/servicioCapitanLiberaSimulado';
+import { PantallaAjustesConServicio } from '../../../src/admin/ajustes/PantallaAjustes';
+import { PantallaMesasConServicio } from '../../../src/admin/mesas/PantallaMesas';
+import { PantallaPersonalConServicio } from '../../../src/admin/personal/PantallaPersonal';
+import { Pantalla } from '../../../src/compartido/pantalla/Pantalla';
+import { crearServicioAjustesSimulado, restauranteSemilla } from '../../../src/mocks/servicioAjustesSimulado';
+import { crearServicioMesasSimulado } from '../../../src/mocks/servicioMesasSimulado';
+import { crearServicioPersonalSimulado } from '../../../src/mocks/servicioPersonalSimulado';
+import { crearServicioAparatosSimulado } from '../../../src/mocks/servicioAparatosSimulado';
+import { crearServicioCapitanLiberaSimulado } from '../../../src/mocks/servicioCapitanLiberaSimulado';
 
 const pantalla = new URLSearchParams(location.search).get('p');
 const r = restauranteSemilla;
@@ -79,7 +83,7 @@ try {
     const guardar = (que, completa = false) => p.screenshot({ path: join(salida, `${nombre}-${que}.png`), fullPage: completa });
     const reposo = () => p.waitForTimeout(500);
 
-    await p.goto(`${origen}/captura-admin.html?p=mesas`);
+    await p.goto(`${origen}/node_modules/.guiones/admin/captura-admin.html?p=mesas`);
     await p.getByRole('heading', { name: 'Mesa 1' }).waitFor();
     await guardar('mesas-lista', true);
     await p.getByRole('button', { name: 'Agregar mesas' }).click();
@@ -92,7 +96,7 @@ try {
     await reposo();
     await guardar('mesas-regenerar');
 
-    await p.goto(`${origen}/captura-admin.html?p=personal`);
+    await p.goto(`${origen}/node_modules/.guiones/admin/captura-admin.html?p=personal`);
     await p.getByRole('heading', { name: 'Valeria Ruiz' }).waitFor();
     await guardar('personal-lista', true);
     await p.getByRole('button', { name: 'Agregar persona' }).click();
@@ -119,7 +123,7 @@ try {
       );
       if (chicos.length > 0) throw new Error(`Aparatos: controles menores de 44 px (${nombre}, ${donde}): ${JSON.stringify(chicos)}`);
     };
-    await p.goto(`${origen}/captura-admin.html?p=aparatos`);
+    await p.goto(`${origen}/node_modules/.guiones/admin/captura-admin.html?p=aparatos`);
     await p.getByRole('heading', { name: 'Tablet de la barra' }).waitFor();
     await reposo();
     await revisar('lista');
@@ -145,7 +149,7 @@ try {
     await guardar('aparatos-baja');
     await p.keyboard.press('Escape');
 
-    await p.goto(`${origen}/captura-admin.html?p=ajustes`);
+    await p.goto(`${origen}/node_modules/.guiones/admin/captura-admin.html?p=ajustes`);
     await p.getByRole('heading', { name: 'Tu restaurante' }).waitFor();
     await p.getByRole('button', { name: 'Copiar entrada del personal' }).waitFor();
     await guardar('ajustes', true);
@@ -180,6 +184,5 @@ try {
 } finally {
   await navegador.close();
   await servidor.close();
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 }

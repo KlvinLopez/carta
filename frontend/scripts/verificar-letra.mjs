@@ -55,7 +55,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 965;
+const PASOS = 968;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -234,6 +234,30 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       return null;
     };
     const aparte = (a, b) => (barraDe(a) === null) !== (barraDe(b) === null);
+    /**
+     * Todas las cajas que desplazan a lo alto y recortan a `el`, de dentro hacia fuera. A un `absolute` o `fixed` sólo lo
+     * recorta la caja que además lo contiene: la que desplaza sin estar colocada lo deja pintarse fuera.
+     */
+    const ventanasDe = (el) => {
+      const ventanas = [];
+      let suelto = null; // cómo salió del flujo lo que se va subiendo, hasta llegar a la caja que lo contiene
+      for (let de = el; de && de !== document.body; de = de.parentElement) {
+        const e = getComputedStyle(de);
+        const contieneTodo = [e.transform, e.translate, e.rotate, e.scale, e.perspective, e.filter, e.backdropFilter].some((v) => v && v !== 'none') || /paint|layout|strict|content/.test(e.contain);
+        if (suelto !== null && !contieneTodo && !(suelto === 'absolute' && e.position !== 'static')) continue;
+        if (['auto', 'scroll'].includes(e.overflowY) && de.scrollHeight > de.clientHeight + 1) ventanas.push(de);
+        suelto = ['absolute', 'fixed'].includes(e.position) ? e.position : null;
+      }
+      return ventanas;
+    };
+    /**
+     * El alto en que dos cajas se pisan. De las ventanas que no comparten, sólo en lo que dejan ver: lo que una hoja subió
+     * por detrás de su encabezado está recortado y no se encima con él (T-4.137).
+     */
+    const altoCompartido = (a, b, unas, otras) => {
+      const marcos = [...unas.filter((v) => !otras.includes(v)), ...otras.filter((v) => !unas.includes(v))].map((v) => v.getBoundingClientRect());
+      return Math.min(a.b, b.b, ...marcos.map((m) => m.bottom)) - Math.max(a.t, b.t, ...marcos.map((m) => m.top));
+    };
     for (const barra of barras) {
       const c = barra.getBoundingClientRect();
       // Una pegada no sale de su caja: si la caja apenas asoma por abajo, la barra asoma con ella y no es que no quepa.
@@ -262,7 +286,8 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
           const deTitulo = el.closest('h1, h2, h3') !== null && palabra[0].length <= 12;
           if (!comensal || (visibles.length > 0 && (deTitulo || anchoDe(el, palabra[0]) <= disponible(el) - 16))) partidos.add(`«${palabra[0]}»`);
         }
-        for (const v of visibles) trozos.push({ nodo, el, texto: palabra[0], ...v });
+        const ventanas = ventanasDe(el);
+        for (const v of visibles) trozos.push({ nodo, el, ventanas, texto: palabra[0], ...v });
       }
     }
     for (let i = 0; i < trozos.length; i++) {
@@ -271,7 +296,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const b = trozos[j];
         if (a.nodo === b.nodo || (comensal && aparte(a.el, b.el))) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        const dy = altoCompartido(a, b, a.ventanas, b.ventanas);
         // Contra el alto entero del texto: el que asoma por el borde de la ventana no se «encima» con el renglón de arriba.
         if (dx > 1 && dy > 0.3 * Math.min(a.alto, b.alto)) mayor(encimados, `«${a.texto}» y «${b.texto}»`, redondo(dx));
       }
@@ -355,7 +380,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const [a, b] = [sueltos[i], sueltos[j]].map((el) => aLaVista(el, el.getBoundingClientRect()));
         if (!a || !b) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        const dy = altoCompartido(a, b, ventanasDe(sueltos[i]), ventanasDe(sueltos[j]));
         if (dx > 1 && dy > 1) pisados.add(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
       }
     }
@@ -627,6 +652,28 @@ const cifrasEnSuSitio = (pagina) =>
     return { columnas, mal };
   }, TABLA);
 
+/**
+ * La medida de lo encimado, sobre una página hecha para eso: sin estos tres casos, un cambio en `ventanasDe` puede callar un
+ * encimado de verdad o inventar uno sin que ninguna pantalla lo diga (T-4.137).
+ */
+async function comprobarLaMedida({ pagina, titulo, comprobar }) {
+  titulo('0. La medida de lo encimado');
+  const medirPagina = async (cuerpo, subir = 0) => {
+    await pagina.setContent(`<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/20px sans-serif"><div id="medida">${cuerpo}</div></body>`);
+    await pagina.evaluate((px) => {
+      for (const caja of document.querySelectorAll('[data-sube]')) caja.scrollTop = px;
+    }, subir);
+    return (await faltasEn(pagina, '#medida', true)).join('; ');
+  };
+  const hoja = (dentro) => `<header style="height:44px"><button style="width:120px;height:44px;border:0">Cerrar</button></header><div data-sube style="overflow-y:auto;height:200px">${dentro}<div style="height:400px"></div></div>`;
+  const subido = await medirPagina(hoja('<p style="margin:0">Subido</p>'), 25);
+  comprobar('lo que una hoja subió detrás de su encabezado no se encima con él', !/encimad/.test(subido), subido);
+  const campo = await medirPagina(hoja('<textarea style="display:block;width:200px;height:60px;margin:0">uno\ndos\ntres\ncuatro\ncinco</textarea>'), 40);
+  comprobar('un campo con desplazamiento propio, subido igual, tampoco', !/encimad/.test(campo), campo);
+  const suelto = await medirPagina('<div style="position:relative"><p style="margin:0;height:30px">Título</p><div style="overflow-y:auto;height:60px"><p style="position:absolute;top:0;left:0;margin:0">Encima</p><div style="height:200px"></div></div></div>');
+  comprobar('un texto absoluto pintado sobre el título, fuera de la caja que desplaza, sí cuenta', /encimados: «Título» y «Encima»/.test(suelto), suelto || 'sin faltas');
+}
+
 // ── Una ventana ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -677,21 +724,58 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   // El alta avisa antes de salir de ella; aquí se sale.
   pagina.on('dialog', (d) => void d.accept());
 
-  /** Para entender un rojo que sólo sale en la CI: qué había en la pantalla que no abrió. */
-  const loQueSeVeia = () =>
-    pagina
+  /** Lo último que la API le contestó a esta página, para el rojo: método, ruta y estado; nunca cuerpos ni cabeceras. */
+  const respuestas = [];
+  const sinContestar = new Map();
+  const deLaApi = (peticion) => {
+    const { pathname } = new URL(peticion.url());
+    return pathname.startsWith('/api/') ? `${peticion.method()} ${pathname}` : null;
+  };
+  const anotar = (peticion, estado) => {
+    const que = deLaApi(peticion);
+    sinContestar.delete(peticion);
+    if (que && respuestas.push({ que, estado, en: Date.now() }) > 12) respuestas.shift();
+  };
+  pagina.on('request', (p) => {
+    const que = deLaApi(p);
+    if (que) sinContestar.set(p, { que, en: Date.now() });
+    // Con la página nueva, lo que pidió la de antes ya no va a contestar; y se apunta, porque parte la lista en dos.
+    else if (p.isNavigationRequest() && p.frame() === pagina.mainFrame()) {
+      sinContestar.clear();
+      if (respuestas.push({ que: 'se cargó la página', estado: '', en: Date.now() }) > 12) respuestas.shift();
+    }
+  });
+  pagina.on('response', (r) => anotar(r.request(), r.status()));
+  pagina.on('requestfailed', (p) => anotar(p, 'falló'));
+
+  /**
+   * Para entender un rojo que sólo sale en la CI: primero lo que dice cada hoja abierta (van al final del `body`: en el
+   * texto de la página no se llega a ellas), después la página y las respuestas, con los segundos que hace de cada una.
+   */
+  const loQueSeVeia = async () => {
+    const enPantalla = await pagina
       .evaluate(() => {
+        const dicho = (el) => (el?.innerText ?? '').replace(/\s+/g, ' ').trim();
         const foco = document.activeElement;
-        return JSON.stringify({
-          texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
-          // Las hojas van al final del documento: en ese texto no salen.
-          hojas: [...document.querySelectorAll('[role="dialog"]')].map((hoja) => hoja.innerText.replace(/\s+/g, ' ').slice(0, 200)),
+        return {
+          hojas: [...document.querySelectorAll('[role="dialog"]')].map((hoja) => {
+            const nombre = hoja.getAttribute('aria-label') ?? dicho(document.getElementById(hoja.getAttribute('aria-labelledby')));
+            const texto = dicho(hoja);
+            return { nombre, texto: texto.length > 900 ? `${texto.slice(0, 600)} … ${texto.slice(-300)}` : texto };
+          }),
+          texto: dicho(document.getElementById('app') ?? document.body).slice(0, 300),
           buscador: document.querySelector('input[type="search"]')?.value ?? null,
           foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
           filtros: localStorage.getItem('carta:filtros:v1'),
-        });
+        };
       })
+      .then(JSON.stringify)
       .catch((e) => `no se pudo leer (${String(e.message).split('\n')[0]})`);
+    const hace = (en) => `${((Date.now() - en) / 1000).toFixed(1)} s`;
+    const lista = respuestas.map(({ que, estado, en }) => `${`${que} ${estado}`.trim()} (hace ${hace(en)})`).join(' · ') || 'ninguna';
+    const pendientes = [...sinContestar.values()].map(({ que, en }) => `${que} (hace ${hace(en)})`).join(' · ') || 'ninguna';
+    return `${enPantalla} · Respuestas de la API: ${lista} · Sin contestar: ${pendientes}`;
+  };
 
   /**
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
@@ -704,7 +788,14 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     const alAbrir = Date.now();
     const abrio = await abrir().then(
       () => true,
-      (e) => ((error = String(e.message).split('\n')[0]), false),
+      (e) => {
+        // La primera línea no dice qué se esperaba: eso va en el registro de la llamada.
+        const [primera, ...resto] = String(e.message).replace(/\x1b\[[\d;]*m/g, '').split('\n');
+        const registro = resto.map((linea) => linea.trim().replace(/^- /, '')).filter((linea) => linea && linea !== 'Call log:');
+        const esperaba = registro.find((linea) => linea.startsWith('waiting for'));
+        error = [primera, ...new Set([esperaba, registro.at(-1)].filter(Boolean))].join(' | ');
+        return false;
+      },
     );
     tiempos.abrir += Date.now() - alAbrir;
     comprobar(`${nombre}: se abre`, abrio, abrio ? '' : `${error} · Se veía: ${await loQueSeVeia()}`);
@@ -821,7 +912,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   };
   const boton = (nombre) => pagina.getByRole('button', { name: nombre });
 
-  return { pagina, titulo, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
+  return { pagina, titulo, comprobar, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
 }
 
 // ── El panel ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -871,6 +962,7 @@ async function main() {
     // El acceso se mide antes de entrar; lo demás, con la sesión de la dueña. El alta va en orden, en su grupo.
     const entradaYMenu = async (g) => {
       const { pagina, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato } = g;
+      await comprobarLaMedida(g);
       g.titulo('1. Entrar');
       await pantalla('el acceso', () => ir('/admin/acceso', pagina.getByRole('region', { name: 'Aviso de privacidad' })));
       await pantalla('el acceso con el enlace enviado', async () => {
@@ -1131,11 +1223,26 @@ async function main() {
       });
     };
 
-    const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];
+    const comensales = escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal));
+    const delComensal = [...comensales, ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.
-    const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));
+    // En WebKit los del comensal van de uno en uno (T-4.137). A la vez, en la CI sus páginas pintaban 2 cuadros por segundo
+    // (mediana) y un toque tardaba 2 s en darse o no llegaba, porque Playwright espera dos cuadros con el botón quieto. En
+    // fila pintan 24, abrir la cuenta baja de 2.3 s a 0.4 y el guion tarda unos 40 s más.
+    let turno = Promise.resolve();
+    const enFila = (correr) => {
+      const suyo = turno.then(correr);
+      turno = suyo.catch(() => {});
+      return suyo;
+    };
+    const finales = await Promise.allSettled(
+      [entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => {
+        const este = () => correr(grupos[i]).finally(grupos[i].decirTodo);
+        return WEBKIT && comensales.includes(correr) ? enFila(este) : este();
+      }),
+    );
     const caidos = finales.filter((final) => final.status === 'rejected');
     for (const { reason } of caidos.slice(1)) console.error(limpio(reason?.stack ?? reason).split('\n').slice(0, 12).join('\n'));
     if (caidos.length) throw caidos[0].reason;

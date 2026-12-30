@@ -6,7 +6,7 @@
  *
  *   node frontend/scripts/capturas-pedidos.mjs [carpeta-de-salida]
  *
- * Como `capturas-personal.mjs`: Vite con una página temporal (`captura-pedidos.html` + `src/captura-pedidos.tsx`, que se
+ * Como `capturas-personal.mjs`: Vite con una página temporal (`captura-pedidos.html` + `captura-pedidos.tsx`, que se
  * borran al terminar) y Playwright. **Falla** (código ≠ 0) si hay scroll horizontal, si un control mide menos de 44 px
  * de alto, o si en 1440×900 la lista de mesas y el detalle de la mesa elegida no están lado a lado o algún botón del
  * detalle queda fuera de la ventana sin desplazar.
@@ -23,11 +23,13 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-pedidos'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-pedidos.html');
-const tsx = join(frontend, 'src', 'captura-pedidos.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'pedidos');
+const html = join(carpetaDelGuion, 'captura-pedidos.html');
+const tsx = join(carpetaDelGuion, 'captura-pedidos.tsx');
 const limpiar = () => {
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 process.on('SIGINT', () => {
   limpiar();
@@ -36,21 +38,22 @@ process.on('SIGINT', () => {
 let servidor;
 let navegador;
 try {
-  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-pedidos.tsx"></script></body></html>');
+  mkdirSync(carpetaDelGuion, { recursive: true });
+  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-pedidos.tsx"></script></body></html>');
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { crearCliente } from './compartido/http';
-import { estilosPantalla as e } from './compartido/pantalla/Pantalla';
-import a from './admin/armazon/Armazon.module.css';
-import { IconoAjustes, IconoMenu, IconoMesas, IconoPedidos, IconoPersonal } from './admin/armazon/iconos';
-import { VistaPedidos } from './admin/pedidos/PantallaPedidos';
-import { crearServicioPedidos } from './admin/pedidos/servicio';
-import { crearServicioOpSimulado, idMesa } from './mocks/servicioOpSimulado';
-import { crearFetchPedidos } from './mocks/servicioPedidosSimulado';
+import { crearCliente } from '../../../src/compartido/http';
+import { estilosPantalla as e } from '../../../src/compartido/pantalla/Pantalla';
+import a from '../../../src/admin/armazon/Armazon.module.css';
+import { IconoAjustes, IconoMenu, IconoMesas, IconoPedidos, IconoPersonal } from '../../../src/admin/armazon/iconos';
+import { VistaPedidos } from '../../../src/admin/pedidos/PantallaPedidos';
+import { crearServicioPedidos } from '../../../src/admin/pedidos/servicio';
+import { crearServicioOpSimulado, idMesa } from '../../../src/mocks/servicioOpSimulado';
+import { crearFetchPedidos } from '../../../src/mocks/servicioPedidosSimulado';
 
 const RID = '00000000-0000-4000-8000-0000000000a1';
 const p = new URLSearchParams(location.search).get('p') ?? 'lista';
@@ -112,7 +115,7 @@ createRoot(document.getElementById('app')!).render(
   for (const [ancho, alto] of [[1440, 900], [375, 667]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const que of ['lista', 'mesa-3']) {
-      await pagina.goto(`${origen}/captura-pedidos.html?p=${que}`);
+      await pagina.goto(`${origen}/node_modules/.guiones/pedidos/captura-pedidos.html?p=${que}`);
       await pagina.getByRole('heading', { name: que === 'lista' ? 'Mesas' : 'Mesa 3' }).waitFor();
       await pagina.waitForTimeout(600);
       await pagina.screenshot({ path: join(salida, `pedidos-${que}-${ancho}x${alto}.png`), fullPage: ancho !== 1440 });
