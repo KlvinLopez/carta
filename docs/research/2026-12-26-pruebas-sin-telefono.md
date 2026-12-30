@@ -255,6 +255,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.41 s · 0.19 s · 0.31 s · 0.25 s · 0.26 s |
 |  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.08 s · 0.11 s · 0.08 s · 0.08 s · 0.06 s |
 |  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 18 ms · Pagando: 70 ms · Por limpiar: 0 ms · Libre: 0 ms |
+| [iPhone · una mesa, con el producto de master (3 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430634) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.17 s · 0.17 s · 0.15 s · 0.16 s · 0.10 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.39 s · 0.21 s · 0.62 s · 0.30 s · 0.23 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.08 s · 0.09 s · 0.15 s · 0.10 s · 0.07 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 70 ms · Pagando: 140 ms · Por limpiar: 139 ms · Libre: 0 ms |
 | [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080830) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
 |  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.11 s · 0.03 s · 0.05 s · 0.11 s · 0.07 s |
 |  | el mesero ve la comanda en 1 segundo o menos | **No** | 0.41 s · 1.54 s · 0.28 s · 0.27 s · 0.35 s |
@@ -544,6 +549,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/52713562139/job/163141889088) | el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 100, 100, 97)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 204, 347, 198)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -180, -180, -185) |
 | [iPhone · control: la mesa sin avisos, con master (1 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910282) | lo que agrega otro se ve en 1 segundo o menos: 1.20 s · 2.18 s · 2.17 s · 2.24 s · 2.21 s<br>el mesero ve la comanda en 1 segundo o menos: 4.90 s · 4.53 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 5.58 s · no |
 | [iPhone · control: la mesa sin avisos, con master (2 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315427) | lo que agrega otro se ve en 1 segundo o menos: 1.55 s · 2.19 s · 2.28 s · 2.31 s · 2.30 s<br>el mesero ve la comanda en 1 segundo o menos: 4.72 s · 2.62 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 2.90 s · no |
+| [iPhone · control: la mesa sin avisos, con master (3 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430588) | lo que agrega otro se ve en 1 segundo o menos: 1.67 s · 2.02 s · 2.14 s · 2.17 s · 2.20 s<br>el mesero ve la comanda en 1 segundo o menos: 5.05 s · 2.19 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.26 s · no |
 | [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | lo que agrega otro se ve en 1 segundo o menos: 2.09 s · 2.11 s · 2.16 s · 2.22 s · 2.27 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 4.54 s · 1.19 s · 3.96 s · 1.67 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.80 s · 6.17 s · 10.67 s · 7.58 s · 9.51 s |
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
@@ -737,6 +743,8 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: la mesa sin avisos, con master (1 de 3) (aparte) | 12.4 | 4.7 | 1 |
 | iPhone · una mesa, con el producto de master (2 de 3) (aparte) | 10.5 | 4.7 | 1 |
 | iPhone · control: la mesa sin avisos, con master (2 de 3) (aparte) | 12.2 | 4.7 | 1 |
+| iPhone · una mesa, con el producto de master (3 de 3) (aparte) | 11.5 | 4.9 | 1 |
+| iPhone · control: la mesa sin avisos, con master (3 de 3) (aparte) | 11.2 | 4.5 | 1 |
 | iPhone · una mesa, y el mesero en un navegador | 11.5 | 5.5 | 9 |
 | iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 4 |
 | iPhone · el panel del dueño | 7.5 | 2.8 | 9 |
