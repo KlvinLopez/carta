@@ -58,7 +58,10 @@ try {
   await paso('confirmar', async () => {
     // Puede pedir elegir «instalar» antes de confirmar, y después el lanzador pregunta por su lado.
     for (let vez = 0; vez < 4; vez += 1) {
-      const uno = (await telefono.pantalla()).find((n) => casa(EN_EL_LANZADOR)(n) || casa(CONFIRMAR)(n));
+      const todo = await telefono.pantalla();
+      // En la hoja «Add to home screen» el título dice lo mismo que el botón del lanzador: ahí sólo vale «Install».
+      const enLaHoja = todo.some((n) => /^Create shortcut$|^Crear acceso directo$/i.test(dice(n).trim()));
+      const uno = enLaHoja ? todo.find(casa(/^(Install|Instalar)$/i)) : (todo.find(casa(CONFIRMAR)) ?? todo.find(casa(EN_EL_LANZADOR)));
       if (!uno) break;
       decir(`  ▪ se toca «${dice(uno)}»`);
       await telefono.tocarEn((uno.x1 + uno.x2) / 2, (uno.y1 + uno.y2) / 2);
