@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import socket
 import threading
 import time
 from collections import Counter
@@ -127,6 +128,22 @@ async def test_control_sin_soltarlas_la_conexion_olvidada_se_reusa_y_espera_el_p
     await almacen.guardar_privado("originales/x.jpg", b"o", "image/jpeg")  # al reintento, otra
     assert time.monotonic() - inicio >= 1.5
     assert red.usos_de_olvidadas == 1
+
+
+@pytest.mark.ac("AC-17.2")
+def test_lo_que_tarda_una_peticion_a_medias_no_es_calma(red: Intermediario, reloj: Reloj) -> None:
+    """El instrumento sólo olvida lo que se quedó callado entre dos peticiones. Con el servidor lento, `botocore`
+    manda el cuerpo 1 s después de las cabeceras, y la prueba de la calma de verdad caía sola en la CI."""
+    puerto = int(red.url.rsplit(":", 1)[1])
+    with socket.create_connection(("127.0.0.1", puerto), timeout=5) as cliente:
+        cliente.sendall(b"GET / HTTP/1.1\r\n")
+        limite = time.monotonic() + 5
+        while red.recibidos == 0 and time.monotonic() < limite:
+            time.sleep(0.01)
+        reloj.pasan(OLVIDO + 1)
+        cliente.sendall(b"Host: s3.pruebas\r\n\r\n")
+        assert cliente.recv(100).startswith(b"HTTP/1.1 ")
+    assert red.usos_de_olvidadas == 0
 
 
 @pytest.mark.ac("AC-17.2")
