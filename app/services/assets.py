@@ -147,9 +147,9 @@ REINTENTO_TRAS_FALLO_SEGUNDOS = 5.0
 PLAZO_ALMACEN_SEGUNDOS = 25.0  # las tres subidas juntas; Cloudflare corta a los 100 s
 PLAZO_COLA_SEGUNDOS = 15.0  # espera máxima por el semáforo de Pillow
 HILOS_ALMACEN = 8
-# T-4.138: la red de Railway olvida una conexión callada sin mandar FIN ni RST (staging, 29 y 30 de
-# diciembre de 2026: contestaba tras 4 min y ya no tras 6), así que `urllib3` la creía viva y la primera
-# petición tras la calma esperaba el plazo entero. [supuesto] 60 s: muy por debajo de esos 4 min.
+# T-4.138: la red de la plataforma olvida una conexión callada sin mandar FIN ni RST (staging, 29 y 30
+# de diciembre de 2026: contestaba tras 4 min y ya no tras 6), así que `urllib3` la creía viva y la
+# primera petición tras la calma esperaba el plazo entero. [supuesto] 60 s: muy por debajo de esos 4 min.
 VIDA_CONEXIONES_SEGUNDOS = 60.0
 # [supuesto] De 1,000 en 1,000 (el máximo de S3): la lista de un prefijo que crece sin poda no gira
 # sin fin. Un respaldo por hora durante los 90 días del ciclo del bucket son 2,160 archivos.
