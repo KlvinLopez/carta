@@ -57,9 +57,12 @@ async function enElPanel(preparar: Preparar, numero = 2) {
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   render(
     <MemoryRouter initialEntries={[`/admin/pedidos/mesa/${idMesa(numero)}`]}>
-      <Routes>
-        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="La Ceiba" alerta={alertaFalsa()} />} />
-      </Routes>
+      {/* El `main` lo pone el armazón del panel. */}
+      <main>
+        <Routes>
+          <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="La Ceiba" alerta={alertaFalsa()} />} />
+        </Routes>
+      </main>
     </MemoryRouter>,
   );
   await screen.findByRole('heading', { name: `Mesa ${numero}` });
@@ -157,6 +160,27 @@ describe.each(PANTALLAS)('una acción de la mesa 2 con la 3 a la vista, en %s', 
     expect(seVe(`Mesa 2: ${NO_SE_SABE}`)).toBe(true);
     await m.u.click(screen.getByRole('button', { name: 'Entendido: mesa 2' }));
     expect(seVe(`Mesa 2: ${NO_SE_SABE}`)).toBe(false);
+  });
+
+  // @ac AC-13.5
+  it('al llegar corre lo de abajo: ni un botón de la 3 ni los suyos atienden el toque que ya iba en camino', async () => {
+    const m = await montar(dosMesas);
+    const contesta = await darEntradaEnLa2YPasarALa3(m, sinSaber());
+    // jsdom no acomoda nada: lo de abajo baja 120 px con el mensaje puesto.
+    const suAlto = () => (screen.queryByRole('group', { name: 'De otras mesas' }) ? 120 : 0);
+    const mide = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 + suAlto(), 300, 40));
+    try {
+      await contesta();
+      await m.u.click(boton(3, 'Dar entrada'));
+      expect(m.op.cuantas('darEntrada')).toBe(1);
+      await m.u.click(screen.getByRole('button', { name: 'Entendido: mesa 2' }));
+      expect(seVe(`Mesa 2: ${NO_SE_SABE}`)).toBe(true);
+      await avanzar(ESPERA_TRAS_CAMBIO_MS);
+      await m.u.click(boton(3, 'Dar entrada'));
+      expect(m.op.cuantas('darEntrada')).toBe(2);
+    } finally {
+      mide.mockRestore();
+    }
   });
 
   // @ac AC-42.18

@@ -1355,14 +1355,15 @@ async function main() {
 
       /**
        * El primer toque de un doble toque en `punto`, y qué botón hay ahí cuando va a caer el segundo: 250 ms después o, si la
-       * máquina va lenta y lo que se tocó todavía no se mueve, hasta 500 (menos que los 600 en que la fila ignora el toque).
+       * máquina va lenta, en cuanto lo que se tocó se quita. Lo que queda ahí ignora el toque 600 ms desde ese momento, no
+       * desde el primero: con un tope de 500 ms, en la CI de WebKit la franja a veces no se había ido y W salía en rojo.
        */
       const tocarYVerQueQueda = async (punto) => {
         const tocado = await pagina.evaluateHandle(([px, py]) => document.elementFromPoint(px, py)?.closest('button') ?? null, punto);
         await pagina.mouse.click(...punto);
         await espera(250);
         return pagina.evaluate(async ([antes, [px, py]]) => {
-          const hasta = performance.now() + 250;
+          const hasta = performance.now() + 5000;
           for (;;) {
             const boton = document.elementFromPoint(px, py)?.closest('button') ?? null;
             if ((boton && boton !== antes && boton.textContent === 'Atender') || performance.now() > hasta) return boton === antes ? 'lo mismo que se tocó' : (boton?.textContent ?? '');
