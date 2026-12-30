@@ -32,7 +32,7 @@ En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de
 
 **Tamaño.** Ocho tareas para quien come y una para la app del mesero. Ninguna toca el servidor ni la base. Si algo sale mal, basta con volver a la versión anterior.
 
-**Cuándo.** Después de la v0.3.0, que no espera esto. **Recomiendo que entre antes del primer restaurante real**, por tres razones:
+**Cuándo. Lo decides tú, en tu página de decisiones.** La v0.3.0 no espera esto. **Recomiendo que entre después de ella y antes del primer restaurante real**, por tres razones:
 
 - El personal le explica a cada mesa cómo se pide. Cambiarlo con el piloto andando obliga a aprenderlo dos veces.
 - El piloto mide cómo se pide. Cambiarlo a la mitad junta dos productos en un mismo número.
@@ -76,7 +76,7 @@ Ana pide desde el menú, sin salir de él. En «Mi mesa» ve quién está y qué
 - **AC-50.2** — SI hay algo que preguntar de ese platillo por los alérgenos que la persona evita (AC-47.3), ENTONCES EL sistema NO DEBERÁ agregarlo con un toque desde el menú: en lugar del «+» DEBERÁ ofrecer abrirlo, donde el aviso está junto al botón de agregar.
 - **AC-50.3** — MIENTRAS un platillo no se pueda pedir (agotado, orden ya confirmada, cuenta cerrada, o sin red y sin mesa), EL sistema NO DEBERÁ enseñar el «+».
 - **AC-50.4** — MIENTRAS la persona sólo haya escaneado y no esté en la mesa, EL sistema DEBERÁ dejarle usar el «+» y guardar lo que arme sólo en su teléfono (AC-42.1).
-- **AC-50.5** — SI un toque en «+» no se pudo guardar, ENTONCES EL sistema DEBERÁ decirlo sobre la barra de abajo y regresar el número a lo último que sí quedó.
+- **AC-50.5** — SI un toque en «+» no se pudo guardar, ENTONCES EL sistema DEBERÁ decirlo sobre la barra de abajo y regresar el número a lo último que sí quedó. SI no se sabe si quedó (sin red o sin respuesta), NO DEBERÁ decir que no se agregó, y DEBERÁ corregir el número en cuanto vuelva a leer la orden.
 - **AC-50.6** — CUANDO se abra un platillo, EL sistema DEBERÁ enseñar la cantidad y «Agregar» en un solo renglón, siempre a la vista, y su orden como un botón redondo con el número de piezas, que flota a la vista aunque la persona deslice, sin impedir que lea completo lo que hay que preguntar.
 - **AC-50.7** — MIENTRAS la persona esté en el menú, EL sistema DEBERÁ enseñar abajo una barra que lleva a «Mi mesa»: con cuántos platillos lleva y cuánto suman si está pidiendo, y si no, en qué va lo último que pidió.
 
@@ -120,7 +120,7 @@ La app del mesero no tiene criterios todavía: se escriben cuando contestes [ACL
 - **AC-50.2** · Dado Beto con el filtro «Lácteos» puesto · Cuando llega a la sopa de tortilla, que dice «Dice "queso": pregunta» · Entonces ese renglón trae «Ver» en vez de «+»; al abrirla lee el aviso junto a «Agregar».
 - **AC-50.3** · Dado el pulpo agotado · Entonces no tiene «+» y dice «Agotado hoy». Y dado Ana con su orden confirmada · Entonces ningún platillo tiene «+» y la barra dice «Orden confirmada».
 - **AC-50.4** · Dado Carla, que sólo escaneó la mesa 7 · Cuando toca «+» en el flan · Entonces la barra dice «1 platillo · $95.00» con «Unirme a la mesa 7», y Marisol no recibe nada.
-- **AC-50.5** · Dado Ana con 1 mole y sin señal · Cuando toca «+» otra vez · Entonces ve 2, luego lee «Sin conexión…» sobre la barra y el número vuelve a 1.
+- **AC-50.5** · Dado Ana con 1 mole y sin señal · Cuando toca «+» otra vez · Entonces ve 2, luego lee «Sin conexión…» sobre la barra y el número vuelve a 1. Si ese mole sí había llegado, al volver la red el número dice 2.
 - **AC-50.6** · Dado Ana con dos platillos · Cuando abre el pescado · Entonces abajo ve «− 1 +» junto a «Agregar · $340.00», y arriba a la derecha un botón redondo con un 2, que sigue ahí al bajar a leer los alérgenos.
 - **AC-50.7** · Dado que la primera orden ya está en la cocina · Cuando Ana mira el menú sin agregar nada · Entonces la barra dice «Mi mesa · En la cocina».
 - **AC-50.8** · Dado Ana viendo los postres · Cuando abre «Mi mesa» y regresa · Entonces sigue en los postres.
@@ -209,6 +209,18 @@ Es la lista completa de lo que hoy tienen las hojas y las barras. AC-50.24 la ha
 | Al abrir el platillo: «Dice "queso": pregunta», agotado, cuenta cerrada, qué falló | Donde están, junto al botón de agregar |
 
 Nada se quedó sin lugar.
+
+**Lo que está en camino y toca las mismas pantallas**
+
+Tres tareas, ajenas a esta spec, traen textos nuevos a estas pantallas. (Revisado el 30 de diciembre: las dos primeras en sus ramas; la tercera, en la tarjeta B64.)
+
+| Tarea | Qué trae | Dónde queda aquí |
+|---|---|---|
+| **T-4.142** | «No sabemos si tu orden quedó confirmada…» y «No sabemos si quedó tu «No voy a pedir»…» | Arriba de «Mi orden», y se quitan solos cuando se sabe |
+| | «No sabemos si tu mesero recibió el aviso…» | En la hoja de la campana, que sigue abierta: no sale «Mesero avisado» |
+| | «Mole negro ya no está en tu orden», con lo que pasó con su nota | Arriba de «Mi orden» |
+| **T-4.145** | De qué restaurante es la mesa, dicho por el servidor | El nombre en el menú y en «Mi mesa» («Mesa 7 · La Ceiba») sale de ahí, no de lo guardado en el teléfono |
+| **T-4.146** (AC-34.7) | Una pestaña de la mesa de antes no hace nada en la de ahora: «Ahora estás en la mesa 5 de La Ceiba. Lo que acabas de tocar no se hizo.» | Arriba, en la página donde esté la persona, sin tapar la flecha ni la campana. Vale también para el «+» |
 
 ## Lente de abuso
 
@@ -349,8 +361,17 @@ La carta pesa hoy 144.0 KB de los 250 permitidos (medido con `presupuesto.mjs` e
 2. **T-4.148, T-4.149, T-4.151, T-4.152 y T-4.153, a la vez.** Cada una en su carpeta.
 3. **T-4.155,** cuando estén unidas.
 
+**De dónde parte.** T-4.147 sale de la rama que ya tenga dentro T-4.142, T-4.145 y T-4.146. Tocan los mismos archivos:
+
+| Tarea | Archivos | Con cuál choca |
+|---|---|---|
+| **T-4.142** | `comensal/orden/` (`HojaOrden`, `useOrden`, `textos`, `espera`, `clavesDeAgregar`), `entrada/PantallaOtraMesa.tsx` y `personal/` (`Mesas`, `Agotado`, `DetalleMesa`, `textos`) | T-4.147, T-4.148, T-4.149, T-4.151 y T-4.154 |
+| **T-4.145** | `comensal/SesionMesa.tsx`, `comensal/Area.tsx`, `entrada/` (`Bienvenida`, `useEntrada`), `menu/useControladorMenu.ts` y `orden/useOrden.ts` | T-4.147 y T-4.149 |
+| **T-4.146** | Todavía sin código. Vale para todo lo que cambia algo: agregar, quitar, confirmar, la cuenta y llamar | T-4.148, T-4.149, T-4.151 y T-4.153 |
+
 **Para quien las construya**
 
+- **Si la mesa cambia con «Mi mesa» abierta, la página se cierra o se monta otra vez.** Nada de la mesa de antes (gente, orden, cuenta, hoja de la campana) se queda a la vista (T-4.145).
 - **`SesionMesa.tsx` es donde chocarían.** Si una tarea de la segunda ola necesita tocarlo, el hueco de T-4.147 quedó mal: se arregla ahí.
 - **Diecinueve guiones tocan «Mi orden» o «Confirmar mi orden» por su nombre:** diez en `frontend/scripts/`, cinco en `pruebas/telefonos/`, tres en `pruebas/visitantes/` y uno en `pruebas/carga/`. T-4.147 pone esos pasos (abrir «Mi mesa», confirmar, llamar, cerrar la cuenta) una sola vez en `comun.mjs`; las demás cambian ese paso, no cada guion.
 - **Cada toque en «+» lleva su propia clave** y pasa por la cola de `useOrden`, como el botón de hoy. Sólo repite su clave el toque que terminó sin saberse si quedó (T-4.140): sin eso, un corte de red agrega dos moles.
