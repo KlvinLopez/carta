@@ -3099,6 +3099,21 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Antes de publicar:** cambia `frontend/src/`, así que se repiten la noche simulada y la vuelta de teléfonos.
 **Marcha atrás:** la versión anterior.
 
+### T-4.138 — La primera foto tras un rato de calma no se queda esperando
+**Depende de:** nada · **Carril:** A (`app/services/assets.py`) · **Cuándo:** antes de la v0.3.0
+**Criterios:** AC-17.2 (subir una foto)
+
+**Problema.** La maestra midió en staging, el 29 y 30 de diciembre, la primera respuesta de `/ready` (un `HEAD` a R2, como mucho cada 20 s por worker) tras un rato callado: a los 2 y 4 min, 0.56 y 0.59 s; a los 6 min, 3.58 y 3.31 s, es decir, el plazo entero de la sonda (3 s) en los dos workers; a los 51 min, 3.33 s. La primera de cada despliegue, que estrena conexión, 0.12 a 0.26 s. La causa que parece: `boto3` guarda sus conexiones, la red de Railway las olvida a los 4–6 min sin mandar FIN ni RST y la primera petición espera el plazo entero. El cliente de las fotos y los PDF tiene 10 s de lectura; que un dueño los espere nadie lo ha visto **[por demostrar en local]**.
+
+**Entregable**
+1. **La reproducción,** con su control: un intermediario TCP delante de un S3 de mentira que, tras N segundos sin tráfico, deje de pasar bytes sin cerrar. Cuánto tarda subir una foto (tres archivos) y un PDF, con una y con varias conexiones guardadas.
+2. **El arreglo, en un solo sitio de `AlmacenS3`:** los dos clientes sueltan sus conexiones guardadas antes de reusar una que pueda llevar demasiado callada (X [supuesto] 60 s), sin romper lo que va a medias y sin soltar dos veces cuando dos peticiones llegan juntas.
+3. **Los que se parecen:** qué otros clientes de red viven mucho en el proceso y si guardan conexiones más de 60 s (`anthropic`, `webpush`, `cache_menu`, `alertas`, `firebase`, Sentry). PostgreSQL no entra (`pool_pre_ping`).
+
+**Fuera de alcance:** las reglas y el plazo de `/ready`; los guiones que usan `Almacen`; `frontend/`; la conexión de entrada (T-4.136).
+**Verificar:** `ENTORNO=pruebas uv run pytest tests/unit/test_almacen_conexiones.py tests/unit/test_observabilidad.py -q` y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.138 --estricto`.
+**Marcha atrás:** la versión anterior.
+
 ## 9. Fase 5 — Después (no se construye ahora)
 
 En orden tentativo de valor: ilustración generada por IA para platillos sin foto (servidor, bandera) → experimento de generación local en el dispositivo (WebGPU) → notificaciones push para el personal → asignación de mesas por mesero → cuenta opcional del comensal → analytics del restaurante (P09, P12) → modelo 3D desde fotos generado localmente y revisado (vuelve INV-5) → pagos y propina → multi-sucursal → migración a Cloud Run cuando un disparador de [02 §11.3](02_Arquitectura_v1.md) lo pida.
