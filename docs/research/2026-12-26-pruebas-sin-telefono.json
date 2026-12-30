@@ -164,6 +164,59 @@
   ]
  },
  {
+  "id": "ios-personal-4159-18",
+  "que": "iPhone · iOS 18: el ícono del personal, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "efc10532",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52752596128/job/163273501965",
+  "conclusion": "success",
+  "minutos": 10.6,
+  "guion_s": 257,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3056 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": true,
+    "detalle": "pide otro código"
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "662 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en la segunda visita, con el worker, el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   }
+  ]
+ },
+ {
   "id": "ios-icono-mesa-4159",
   "que": "iPhone · el ícono desde una mesa, en la primera visita, con T-4.159",
   "aparte": true,
@@ -7943,6 +7996,30 @@
   "conclusion": "success"
  },
  {
+  "id": "ios-pegado-roto",
+  "que": "iPhone · control: el toque pegado, sin la guarda",
+  "cae": "un toque pegado a lo que se pidió",
+  "aparte": false,
+  "corta": false,
+  "sha": "dc0bb251",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52753887941/job/163277900123",
+  "conclusion": "success",
+  "minutos": 8.7,
+  "guion_s": 174,
+  "comprobaciones": [
+   {
+    "nombre": "un toque pegado a lo que se pidió, que acaba de llegar, no hace nada",
+    "bien": false,
+    "detalle": "295 ms cerró · 206 ms cerró · 202 ms cerró"
+   },
+   {
+    "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
+    "bien": true,
+    "detalle": "1656 ms cerró · 1644 ms cerró"
+   }
+  ]
+ },
+ {
   "id": "android-pegado",
   "que": "Android · el toque pegado en «Mi orden»",
   "aparte": false,
@@ -8012,6 +8089,29 @@
   "conclusion": "success"
  },
  {
+  "id": "android-pegado",
+  "que": "Android · el toque pegado en «Mi orden»",
+  "aparte": false,
+  "corta": true,
+  "sha": "9f90b721",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321932",
+  "conclusion": "success",
+  "minutos": 4.8,
+  "guion_s": 81,
+  "comprobaciones": [
+   {
+    "nombre": "un toque pegado a lo que se pidió, que acaba de llegar, no hace nada",
+    "bien": true,
+    "detalle": "201 ms sin efecto · 126 ms sin efecto · 255 ms sin efecto"
+   },
+   {
+    "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
+    "bien": true,
+    "detalle": "1478 ms cerró · 1465 ms cerró"
+   }
+  ]
+ },
+ {
   "id": "android-pegado-roto",
   "que": "Android · control: el toque pegado, sin la guarda",
   "cae": "un toque pegado a lo que se pidió",
@@ -8077,6 +8177,43 @@
    }
   ],
   "conclusion": "success"
+ },
+ {
+  "id": "android-pegado-roto",
+  "que": "Android · control: el toque pegado, sin la guarda",
+  "cae": "un toque pegado a lo que se pidió",
+  "aparte": false,
+  "corta": true,
+  "sha": "9f90b721",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321957",
+  "conclusion": "failure",
+  "minutos": 3.6,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-pegado-roto",
+  "que": "Android · control: el toque pegado, sin la guarda",
+  "cae": "un toque pegado a lo que se pidió",
+  "aparte": false,
+  "corta": true,
+  "sha": "dc0bb251",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52753887941/job/163277510740",
+  "conclusion": "success",
+  "minutos": 4.2,
+  "guion_s": 84,
+  "comprobaciones": [
+   {
+    "nombre": "un toque pegado a lo que se pidió, que acaba de llegar, no hace nada",
+    "bien": false,
+    "detalle": "132 ms cerró · 183 ms cerró · 255 ms cerró"
+   },
+   {
+    "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
+    "bien": true,
+    "detalle": "1480 ms cerró · 1423 ms cerró"
+   }
+  ]
  },
  {
   "id": "ios-teclado-textos",
@@ -11539,6 +11676,39 @@
   "conclusion": "success"
  },
  {
+  "id": "android-tarjeta",
+  "que": "Android · la tarjeta de los avisos en «Mesas»",
+  "aparte": false,
+  "corta": true,
+  "sha": "9f90b721",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321999",
+  "conclusion": "success",
+  "minutos": 4.9,
+  "guion_s": 77,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la tarjeta de los avisos llega sin mover las mesas que se veían",
+    "bien": true,
+    "detalle": "14 mesas a la vista; la que más se movió, 0.5 px"
+   },
+   {
+    "nombre": "un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada",
+    "bien": true,
+    "detalle": "172 ms sin efecto · 202 ms sin efecto"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.01 s"
+   }
+  ]
+ },
+ {
   "id": "android-tarjeta-roto",
   "que": "Android · control: la tarjeta, sin compensar",
   "cae": "un toque en una mesa justo cuando llega",
@@ -11605,6 +11775,40 @@
    }
   ],
   "conclusion": "success"
+ },
+ {
+  "id": "android-tarjeta-roto",
+  "que": "Android · control: la tarjeta, sin compensar",
+  "cae": "un toque en una mesa justo cuando llega",
+  "aparte": false,
+  "corta": true,
+  "sha": "9f90b721",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321968",
+  "conclusion": "success",
+  "minutos": 3.8,
+  "guion_s": 67,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la tarjeta de los avisos llega sin mover las mesas que se veían",
+    "bien": false,
+    "detalle": "14 mesas a la vista; alguna dejó de verse"
+   },
+   {
+    "nombre": "un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada",
+    "bien": false,
+    "detalle": "163 ms pidió el permiso · 200 ms pidió el permiso"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.93 s"
+   }
+  ]
  },
  {
   "id": "ios-letra",

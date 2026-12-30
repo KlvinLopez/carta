@@ -141,7 +141,8 @@ async function todo() {
     const otraVez = await paso('abrir otra vez el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
     await esperar(4000);
     const que = !otraVez ? 'no se abrió' : (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
-    decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
+    // La app del ícono seguía abierta: si enseña los nombres puede ser lo que ya tenía en pantalla, no la sesión de Safari.
+    decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}${que === 'entra directo a los nombres' ? ' (su app seguía abierta de antes)' : ''}`);
     await ver('icono-despues');
     // En la segunda visita la app ya está instalada en Safari (su worker) y la página puede salir de su copia.
     await telefono.volverASafari();

@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 604 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.59 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.18 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 601 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.40 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.17 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -153,11 +153,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
 |  | en la segunda visita, con el worker, el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
 |  | desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
-| [iPhone · iOS 18: el ícono del personal, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534022) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+| [iPhone · iOS 18: el ícono del personal, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52752596128/job/163273501965)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534022) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
-|  | en 10 segundos o menos | Sí | 3139 ms |
+|  | en 10 segundos o menos | Sí | 3056 ms |
 |  | el ícono abre la entrada del personal | Sí | pide otro código |
-|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 694 ms |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 662 ms |
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
 |  | en la segunda visita, con el worker, el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
 |  | desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
@@ -370,8 +370,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 529 intentos rechazados en un minuto |
 | [iPhone · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952778)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942832) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 300 ms sin efecto · 190 ms sin efecto · 197 ms sin efecto |
 |  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1660 ms cerró · 1616 ms cerró |
-| [Android · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614138)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596579), [verde](https://github.com/KlvinLopez/carta/actions/runs/52670988054/job/163002094932) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 180 ms sin efecto · 256 ms sin efecto · 144 ms sin efecto |
-|  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1463 ms cerró · 1489 ms cerró |
+| [Android · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321932)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596579), [verde](https://github.com/KlvinLopez/carta/actions/runs/52670988054/job/163002094932), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614138) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 201 ms sin efecto · 126 ms sin efecto · 255 ms sin efecto |
+|  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1478 ms cerró · 1465 ms cerró |
 | [iPhone · el teclado, con los renglones legales que llegan tarde](https://github.com/KlvinLopez/carta/actions/runs/52701372975/job/163101744868)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196133) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | los renglones legales llegan con el teclado ya abierto | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
@@ -488,10 +488,10 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 12 mesas a la vista; la que más se movió, 0.4 px |
 |  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 145 ms sin efecto · 106 ms sin efecto |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 7.16 s |
-| [Android · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614152)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415072) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [Android · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321999)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415072), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614152) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 14 mesas a la vista; la que más se movió, 0.5 px |
-|  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 164 ms sin efecto · 201 ms sin efecto |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.25 s |
+|  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 172 ms sin efecto · 202 ms sin efecto |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.01 s |
 | [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
 | [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
 | [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
@@ -623,8 +623,8 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51914286462/job/160506744033), [verde](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767603), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244549) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52741805992/job/163237165152)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767467), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
 | [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587502)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767601), [verde](https://github.com/KlvinLopez/carta/actions/runs/51979461587/job/160712680733), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.95 s · 3.65 s · 4.03 s · 3.58 s · 3.94 s |
-| [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942729) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 262 ms cerró · 155 ms cerró · 245 ms cerró |
-| [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596622), [verde](https://github.com/KlvinLopez/carta/actions/runs/52668422603/job/162993569769) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
+| [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52753887941/job/163277900123)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942729), [verde](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 295 ms cerró · 206 ms cerró · 202 ms cerró |
+| [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52753887941/job/163277510740)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596622), [verde](https://github.com/KlvinLopez/carta/actions/runs/52668422603/job/162993569769), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321957) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 132 ms cerró · 183 ms cerró · 255 ms cerró |
 | [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848511)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047055), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050978) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
 | [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236675)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733822), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032586919), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059879072) | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
 | [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165159)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415098), [verde](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021487162), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032269498), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 222.8 · 307.4 · 325.3 · 320.7 · 288 px; con ellos -41.8 px · -46.8 px · -23.9 px; entre medianas, 349 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 71 ms siguió 269 px de 301 · a los 40 ms siguió -23 px de 321 · a los 82 ms siguió -12 px de 301<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 327 · 323 · 326 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
@@ -632,7 +632,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [Android · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614110)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088372) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 67 ms atendió · 203 ms atendió |
 | [Android · control: «Agotado», con la hoja corriéndose al soltar el campo](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165136)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415091), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614122) | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya: 0 de 3 |
 | [iPhone · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665684)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733771) | la tarjeta de los avisos llega sin mover las mesas que se veían: 12 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 398 ms abrió «Cómo ponerla» · 268 ms abrió «Cómo ponerla» |
-| [Android · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614248)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415204) | la tarjeta de los avisos llega sin mover las mesas que se veían: 14 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 165 ms pidió el permiso · 200 ms pidió el permiso |
+| [Android · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321968)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415204), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614248) | la tarjeta de los avisos llega sin mover las mesas que se veían: 14 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 163 ms pidió el permiso · 200 ms pidió el permiso |
 | [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614055)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51913401224/job/160503709846), [verde](https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938981), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996056), [verde](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317641) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [Android · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614245)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51910000737/job/160492909719), [verde](https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024570), [verde](https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062475), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996000) | la comanda se ve en 1 segundo o menos: 3.31 s · 3.60 s · 3.65 s · 3.69 s · 3.70 s<br>y suena una sola vez, en 1 segundo o menos: no · no · no · no · no |
 | [Android · control: una mesa sin movimiento, sin sonido](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614277)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51992697331/job/160754441902), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996006) | la mesa quieta suena una sola vez: no sonó |
@@ -743,6 +743,8 @@ Son de cambios unidos después de la vuelta del 27 de diciembre, que sólo se ha
 **Las dos corridas de una comprobación no siempre son del mismo guion:** se fue corrigiendo entre una y otra, y la ronda de revisión cambió después cómo se anota la falta de datos.
 
 **Lo que estas comprobaciones no dicen.** La de los textos legales sólo la vigila el iPhone chico: en el iPhone 17 y el 16, con Carta rota, da lo mismo que sin romper (el guion salió en verde con Carta rota: [el trabajo](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196153)), así que ahí es una observación. La recarga con el QR del mesero (`ios-recarga`, `android-recarga`) no tiene control desde que se arregló: su control era el propio fallo.
+
+**La tanda de la ronda de revisión** ([corrida 52748451175](https://github.com/KlvinLopez/carta/actions/runs/52748451175)) corrió sobre `98e39a83`, con el producto de `440df260`; el ícono, sobre `ecfe6c62`, la rama de T-4.159. Con `440df260` el control de «Mi orden» ya no rompía nada, porque T-4.142 movió la guarda ([el trabajo](https://github.com/KlvinLopez/carta/actions/runs/52752360585/job/163272321957)); corregido, vuelve a caer [en Android y en iPhone](https://github.com/KlvinLopez/carta/actions/runs/52753887941).
 
 #### Límite conocido: en iPhone, un pedido que entra para la lista
 
@@ -865,7 +867,7 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |
 |---|---|---|---|
 | iPhone · el ícono del personal, con T-4.159 (aparte) | 13.8 | 7.2 | 1 |
-| iPhone · iOS 18: el ícono del personal, con T-4.159 (aparte) | 13.9 | 6.0 | 1 |
+| iPhone · iOS 18: el ícono del personal, con T-4.159 (aparte) | 10.6 | 4.3 | 2 |
 | iPhone · el ícono desde una mesa, en la primera visita, con T-4.159 (aparte) | 6.1 | 1.7 | 1 |
 | iPhone · iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159 (aparte) | 11.7 | 2.3 | 1 |
 | Android · el ícono del personal en la pantalla de inicio, con T-4.159 (aparte) | 4.5 | 1.6 | 1 |
@@ -939,9 +941,9 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | iPhone · una mesa sin movimiento | 16.5 | 9.2 | 5 |
 | iPhone · Carta Avisos y su ícono | 14.4 | 5.1 | 8 |
 | iPhone · el toque pegado en «Mi orden» | 11.0 | 3.3 | 2 |
-| iPhone · control: el toque pegado, sin la guarda | 11.7 | 3.4 | 2 |
-| Android · el toque pegado en «Mi orden» | 4.5 | 1.4 | 3 |
-| Android · control: el toque pegado, sin la guarda | 4.1 | 1.3 | 3 |
+| iPhone · control: el toque pegado, sin la guarda | 8.7 | 2.9 | 3 |
+| Android · el toque pegado en «Mi orden» | 4.8 | 1.4 | 4 |
+| Android · control: el toque pegado, sin la guarda | 4.2 | 1.4 | 5 |
 | iPhone · el teclado, con los renglones legales que llegan tarde | 11.6 | 3.8 | 2 |
 | iPhone · iOS 18: el teclado, con los renglones legales | 8.9 | 2.6 | 2 |
 | iPhone · iPhone chico: el teclado, con los renglones legales | 10.2 | 3.8 | 2 |
@@ -970,8 +972,8 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | Android · control: «Agotado», con la hoja corriéndose al soltar el campo | 3.9 | 1.3 | 3 |
 | iPhone · la tarjeta de los avisos en «Mesas» | 6.8 | 2.2 | 5 |
 | iPhone · control: la tarjeta, sin compensar | 10.4 | 2.7 | 2 |
-| Android · la tarjeta de los avisos en «Mesas» | 4.2 | 1.1 | 2 |
-| Android · control: la tarjeta, sin compensar | 4.5 | 1.1 | 2 |
+| Android · la tarjeta de los avisos en «Mesas» | 4.9 | 1.3 | 3 |
+| Android · control: la tarjeta, sin compensar | 3.8 | 1.1 | 3 |
 | Android · el teclado y las seis cifras | 4.7 | 1.4 | 4 |
 | Android · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 4.6 | 1.4 | 1 |
 | Android · la nota | 7.7 | 4.2 | 12 |
@@ -1002,7 +1004,7 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
 | Android · el ícono del personal en la pantalla de inicio (aparte) | 4.1 | 1.5 | 1 |
 | Android · control: el ícono del personal, con el manifiesto de la carta | 4.3 | 1.6 | 1 |
-| **Una vuelta de todo** | **604** (411 de Mac y 193 de Linux) | | |
+| **Una vuelta de todo** | **601** (408 de Mac y 193 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -1175,9 +1177,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 604 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.59 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.18 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 601 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.40 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.17 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
