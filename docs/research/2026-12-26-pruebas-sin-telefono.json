@@ -41,7 +41,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-teclado",
@@ -105,7 +106,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-arreglado",
@@ -267,7 +269,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-18",
@@ -299,7 +302,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota",
@@ -398,7 +402,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244562",
   "minutos": 10.2,
   "guion_s": 150,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -515,7 +520,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-arreglada",
@@ -840,7 +846,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244563",
   "minutos": 8.5,
   "guion_s": 1,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-rota",
@@ -914,7 +921,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-18",
@@ -969,7 +977,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-18",
@@ -1042,7 +1051,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja",
@@ -1348,7 +1358,8 @@
     "bien": true,
     "detalle": "de 1 a 2.58"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja",
@@ -1734,7 +1745,8 @@
     "bien": true,
     "detalle": "de 1 a 1.74"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-cierra",
@@ -3428,7 +3440,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Ver el menú\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-18",
@@ -3814,7 +3827,8 @@
     "bien": true,
     "detalle": "de 1 a 2.11"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-suelta",
@@ -3960,7 +3974,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-suelta",
@@ -4033,7 +4048,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-unirme",
@@ -4619,7 +4635,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Compartir»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4773,6 +4790,59 @@
     "nombre": "el guion llegó al final",
     "bien": false,
     "detalle": "No apareció en la pantalla: «Compartir»"
+   }
+  ]
+ },
+ {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "e44d7461",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52741805992/job/163237165153",
+  "conclusion": "failure",
+  "minutos": 16,
+  "guion_s": 447,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el ícono guarda la app del personal",
+    "bien": false,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2998 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": false,
+    "detalle": "otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada."
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "470 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en la segunda visita, con el worker, el ícono guarda la app del personal",
+    "bien": false,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   },
+   {
+    "nombre": "desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
    }
   ]
  },
@@ -5385,7 +5455,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 115 ms · Pagando: 37 ms · Por limpiar: 103 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa",
@@ -5459,7 +5530,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 390 ms · Pagando: 473 ms · Por limpiar: 133 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa-rota",
@@ -5553,7 +5625,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 4931 ms · Pagando: 1238 ms · Por limpiar: 0 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa-rota",
@@ -5609,7 +5682,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 350 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel",
@@ -5890,7 +5964,8 @@
     "bien": true,
     "detalle": "0.51 s · 0.06 s · 0.56 s · 0.09 s · 0.06 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel",
@@ -5947,7 +6022,8 @@
     "bien": true,
     "detalle": "0.39 s · 0.08 s · 0.10 s · 0.04 s · 0.05 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel-roto",
@@ -6116,7 +6192,8 @@
     "bien": false,
     "detalle": "1.83 s · 3.70 s · 3.90 s · 3.92 s · 3.85 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel-roto",
@@ -6174,7 +6251,8 @@
     "bien": false,
     "detalle": "1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio",
@@ -6272,7 +6350,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio",
@@ -6336,7 +6415,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio-roto",
@@ -6376,6 +6456,36 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554",
   "minutos": 7.2,
   "guion_s": 110,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": false,
+    "detalle": "0 de 5; ahora está en la 1"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Sin poder cambiarse no se sigue."
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-cambio-roto",
+  "que": "iPhone · control: cambiarse, sin pedir el cambio",
+  "cae": "«Cambiarme a esta mesa»",
+  "aparte": false,
+  "corta": false,
+  "sha": "e44d7461",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52741805992/job/163237165152",
+  "conclusion": "success",
+  "minutos": 4.8,
+  "guion_s": 83,
   "comprobaciones": [
    {
     "nombre": "dice en qué mesa estás y ofrece quedarte",
@@ -6746,7 +6856,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero",
@@ -6803,7 +6914,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero-roto",
@@ -6897,7 +7009,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero-roto",
@@ -6930,7 +7043,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-quieta",
@@ -7118,7 +7232,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-quieta",
@@ -7165,7 +7280,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-avisos",
@@ -7308,7 +7424,8 @@
     "bien": true,
     "detalle": "669 intentos rechazados en un minuto"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-avisos",
@@ -7335,7 +7452,8 @@
     "bien": true,
     "detalle": "529 intentos rechazados en un minuto"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-pegado",
@@ -10812,7 +10930,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-teclado",
@@ -10844,7 +10963,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-teclado-arreglado",
@@ -11036,7 +11156,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11105,7 +11226,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "android-nota-rota",
@@ -11163,7 +11285,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996056",
   "minutos": 2.6,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota-rota",
@@ -11234,7 +11357,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "android-mesero",
@@ -11661,7 +11785,8 @@
     "bien": true,
     "detalle": "2.76 s · 4.35 s · 4.48 s · 4.61 s · 4.66 s · 4.53 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11844,7 +11969,8 @@
     "grabada": 571,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-bis",
@@ -12613,7 +12739,8 @@
     "bien": true,
     "detalle": "3.51 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-roto",
@@ -12678,7 +12805,8 @@
     "grabada": null,
     "veces": 0
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta",
@@ -12866,7 +12994,8 @@
     "bien": true,
     "detalle": "2.69 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta",
@@ -12913,7 +13042,8 @@
     "bien": true,
     "detalle": "2.78 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta-rota",
@@ -13009,7 +13139,8 @@
     "bien": true,
     "detalle": "2.31 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta-rota",
@@ -13057,7 +13188,8 @@
     "bien": true,
     "detalle": "2.89 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa",
@@ -13287,7 +13419,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 56 ms · Por limpiar: 2 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa",
@@ -13398,7 +13531,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 427 ms · Por limpiar: 21 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa-rota",
@@ -13522,7 +13656,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 1397 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa-rota",
@@ -13560,7 +13695,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 2781 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio",
@@ -13656,7 +13792,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio",
@@ -13688,7 +13825,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio-roto",
@@ -13767,7 +13905,8 @@
     "bien": false,
     "detalle": "Sin poder cambiarse no se sigue."
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio-roto",
@@ -13795,7 +13934,8 @@
     "bien": false,
     "detalle": "Sin poder cambiarse no se sigue."
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel",
@@ -13961,7 +14101,8 @@
     "bien": true,
     "detalle": "0.31 s · 0.24 s · 0.07 s · 0.09 s · 0.12 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel",
@@ -14035,7 +14176,8 @@
     "bien": true,
     "detalle": "0.65 s · 0.60 s · 0.12 s · 0.09 s · 0.08 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel-roto",
@@ -14111,7 +14253,8 @@
     "bien": false,
     "detalle": "0.73 s · 3.84 s · 3.86 s · 3.81 s · 3.86 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel-roto",
@@ -14149,7 +14292,8 @@
     "bien": false,
     "detalle": "2.20 s · 3.94 s · 3.94 s · 4.07 s · 3.95 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-avisos",
@@ -14664,7 +14808,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14731,7 +14876,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-avisos-rotos",
@@ -14857,7 +15003,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-avisos-rotos",
@@ -14925,7 +15072,8 @@
     "bien": false,
     "detalle": "1 en la lista"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-reposo",
@@ -15293,7 +15441,8 @@
     "bien": true,
     "detalle": "0.6 s · 0.9 s · 0.7 s · 0.6 s · 0.7 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-camara",
@@ -15325,7 +15474,8 @@
     "bien": true,
     "detalle": "0.5 s · 0.9 s · 0.9 s · 0.6 s · 0.6 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-icono",
