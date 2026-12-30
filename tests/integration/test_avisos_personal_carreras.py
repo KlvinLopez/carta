@@ -319,7 +319,8 @@ async def test_autorizarse_en_otro_restaurante_no_espera_a_la_baja_del_primero(
                 carreras_pruebas.testigo(e, toma, r=e.mesa.restaurante_id),
                 otra.fabrica() as s,
             ):
-                await s.execute(text("SET lock_timeout = '500ms'"))
+                # Menos que los 5 s de las pruebas, y con margen para su `COMMIT`, que también espera un candado (`/pruebas`).
+                await s.execute(text("SET lock_timeout = '3s'"))
                 await aparatos.canjear_pase(s, pase.secreto, pase.slug, actual)
             async with e.mesa.fabrica() as s:
                 assert not (await s.get_one(AparatoPersonal, fila.id)).activo

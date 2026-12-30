@@ -2,8 +2,10 @@
 (T-4.138): pasado el silencio deja de pasar bytes en los dos sentidos y **no** manda FIN ni RST, así
 que quien guardó la conexión la cree viva hasta que su lectura vence.
 
-Olvida la conexión que lleva más de `silencio` segundos sin tráfico, medidos con `reloj`: el de verdad
-o el de la prueba, que así no espera minutos. `usos_de_olvidadas` cuenta las conexiones muertas por las
+Olvida la conexión que llevaba más de `silencio` segundos callada **desde lo último que contestó el servidor**,
+medidos con `reloj`: el de verdad o el de la prueba, que así no espera minutos. Lo que tarda una petición a medias
+no cuenta: `botocore` espera hasta 1 s el «100 Continue» antes de mandar el cuerpo, y con el servidor lento la CI
+daba por olvidada una conexión recién abierta. `usos_de_olvidadas` cuenta las conexiones muertas por las
 que el cliente volvió a escribir: es lo que no debe pasar. No ve las sondas TCP (`SO_KEEPALIVE`), que no
 salen del kernel: sirve para el reuso de HTTP.
 
@@ -65,10 +67,12 @@ def s3_que_guarda_conexiones(*buckets: str) -> Iterator[tuple[str, int]]:
 
 
 class _Par:
-    def __init__(self, cliente: socket.socket, servidor: socket.socket, ahora: float) -> None:
+    def __init__(self, cliente: socket.socket, servidor: socket.socket) -> None:
         self.cliente = cliente
         self.servidor = servidor
-        self.ultimo_trafico = ahora
+        self.callada_desde: float | None = (
+            None  # `None`: hay una petición a medias, o ninguna todavía
+        )
         self.olvidada = False
         self.usada_ya_olvidada = False
         self.del_cliente = 0  # bytes que ya pasaron hacia el servidor
@@ -156,10 +160,15 @@ class Intermediario:
             except OSError:
                 cliente.close()
                 continue
-            par = _Par(cliente, servidor, self.reloj())
+            par = _Par(cliente, servidor)
             with self._candado:
                 self._pares.append(par)
             self._lanzar(self._pasar, par)
+
+    def _paso_el_silencio(self, par: _Par, ahora: float) -> bool:
+        if self.silencio is None or par.callada_desde is None:
+            return False
+        return ahora - par.callada_desde > self.silencio
 
     def _pasar(self, par: _Par) -> None:
         try:
@@ -171,13 +180,13 @@ class Intermediario:
                         return
                     ahora = self.reloj()
                     with self._candado:
-                        if self.silencio is not None and ahora - par.ultimo_trafico > self.silencio:
+                        if origen is par.cliente and self._paso_el_silencio(par, ahora):
                             par.olvidada = True
                         if par.olvidada:
                             if origen is par.cliente:
                                 par.usada_ya_olvidada = True
                             continue  # se pierde en el camino, sin avisar a nadie
-                        par.ultimo_trafico = ahora
+                        par.callada_desde = ahora if origen is par.servidor else None
                     if origen is par.servidor:
                         par.paso.wait()
                         par.cliente.sendall(datos)
