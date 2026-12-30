@@ -5,6 +5,7 @@ del *lifespan* y toda la suite sigue verde mientras Sentry y G1 quedan apagados 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from pydantic import SecretStr
 
 from app import main
 from app.core import observabilidad
-from app.core.config import Settings, settings
+from app.core.config import settings
 from app.services import alertas
 
 DSN = "https://llavepublica@o4500000.ingest.us.sentry.io/4500001"
@@ -60,14 +61,13 @@ class _Tarea:
         self.detenida = True
 
 
-def test_las_pantallas_prometen_los_minutos_del_umbral() -> None:
-    """«Aquí te avisamos si una comanda lleva más de N minutos…» (Ajustes y el alta, T-4.29) es
-    texto fijo del panel: si cambia el umbral de fábrica, cambia también ahí."""
+def test_las_pantallas_no_prometen_minutos_para_el_correo() -> None:
+    """El correo al dueño ya no sale a los minutos de `G1_UMBRAL_MINUTOS` sino después de sus teléfonos
+    (ADR-025 §10): cuántos son depende de quién pueda recibir, y el texto fijo del panel (Ajustes y el alta)
+    no dice una cifra que casi nunca se cumple."""
     servicio = Path(__file__).parents[2] / "frontend/src/admin/ajustes/servicio.ts"
-    minutos = Settings.model_fields["G1_UMBRAL_MINUTOS"].default
-    assert f"si una comanda lleva más de {minutos} minutos sin atender." in servicio.read_text(
-        "utf-8"
-    )
+    [texto] = re.findall(r"PARA_QUE_EL_CORREO = '([^']+)'", servicio.read_text("utf-8"))
+    assert "sin atender" in texto and not re.search(r"\d|minuto", texto)
 
 
 async def test_el_lifespan_instala_el_vigilante_de_g1_en_el_trabajo_periodico(

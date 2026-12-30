@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
@@ -7,6 +7,7 @@ import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import { apunta, useConservarVista, useRecienMovido } from './conservarVista';
+import type { DeOtrasMesas } from './deOtrasMesas';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
@@ -17,7 +18,7 @@ import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso
 import { useAlPedirLaMesa } from './releerMesa';
 import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, desdeUltimaAccion, enCerrarPrimero, minutosPorRevisar, porCobrarCentavos, type AjustesDelPiso } from './sinMovimiento';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
+import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION, type FalloDeAccion } from './textos';
 import type { Piso } from './usePiso';
 import { useRepetirLectura } from './useRepetirLectura';
 
@@ -26,6 +27,8 @@ interface Props {
   piso: Piso;
   /** Los pagos que no consta que quedaron, guardados por encima de las rutas. */
   pagos: PagosSinRegistrar;
+  /** Lo que contesta una acción cuando su mesa ya no se ve. */
+  deOtras: DeOtrasMesas;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
 }
@@ -69,6 +72,10 @@ type Hoja =
   | { tipo: 'perdio'; miembroId: string }
   | { tipo: 'pasar'; miembroId: string }
   | { tipo: 'cancelar'; itemId: string };
+
+/** Cómo se anota una acción en camino: la misma clave (`dar_entrada`, `todo_bien`…) existe en todas las mesas. */
+const claveEn = (mesaId: string, clave: string) => `${mesaId}|${clave}`;
+const esDe = (mesaId: string, enCamino: string) => enCamino.startsWith(claveEn(mesaId, ''));
 
 /** ¿Hay consumo por pagar que nadie validó? (lo que hace que liberar sea «con cargos») */
 const conCargosDe = (d: MesaDetalleOp) => d.miembros.some((x) => x.cuenta.estado !== 'retirado' && x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
@@ -165,16 +172,18 @@ function loQueMueve({ mesa, llamadas, comandas }: MesaDetalleOp, ajustes: Ajuste
 }
 
 /** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, la llave y las correcciones. */
-export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
+export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado }: Props) {
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
   const [guardada, setVista] = useState<Vista>(CARGANDO);
   // Sólo se pinta lo de la mesa que dice la dirección: lo de la anterior, con sus botones, actuaría sobre aquélla.
   const vista = guardada.fase !== 'cargando' && guardada.mesaId === mesaId ? guardada : CARGANDO;
-  const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
-  /** Las acciones en camino (una por clave) y de qué mesa es cada una. */
-  const enVuelo = useRef(new Map<string, string>());
+  /** Las acciones en camino, una por mesa y clave (`claveEn`): «Dar entrada» de una mesa no ocupa el de otra. */
+  const enVuelo = useRef<ReadonlySet<string>>(new Set());
+  const [enCamino, setEnCamino] = useState(enVuelo.current);
+  /** Las claves en camino de la mesa que se ve: lo que se pinta ocupado. */
+  const haciendo = useMemo<ReadonlySet<string>>(() => new Set([...enCamino].filter((c) => esDe(mesaId, c)).map((c) => c.slice(claveEn(mesaId, '').length))), [enCamino, mesaId]);
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
@@ -185,7 +194,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const tocarCuenta = (miembroId: string) => quitarPagos((p) => p.miembroId === miembroId);
   /** La mesa que se está viendo; `null` si la pantalla ya no está. El panel cambia de mesa sin volver a montarla. */
   const mesaAbierta = useRef<string | null>(mesaId);
-  useEffect(() => {
+  // Antes de que conteste nada: entre pintar la mesa nueva y un efecto normal cabe la respuesta de la anterior.
+  useLayoutEffect(() => {
     mesaAbierta.current = mesaId;
     return () => {
       mesaAbierta.current = null;
@@ -213,7 +223,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   // La lectura que falla se repite sola (T-4.96). No con una acción de esta mesa en camino, que ya relee, ni con otra
   // lectura en camino, que la repetición dejaría sin efecto.
   const [falloLectura, anotarLectura] = useRepetirLectura((signal) =>
-    leyendo.current === 0 && ![...enVuelo.current.values()].includes(mesaId) ? cargar(signal) : undefined,
+    leyendo.current === 0 && ![...enVuelo.current].some((c) => esDe(mesaId, c)) ? cargar(signal) : undefined,
   );
   // Otra mesa en el panel: nada de la anterior sigue (su hoja, su llave ni sus mensajes; los pagos sin registrar tienen su
   // propia regla) y la lectura de ésta empieza su propio retroceso.
@@ -224,6 +234,12 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     setFallo(null);
     setAviso(null);
   }, [mesaId, anotarLectura]);
+  // Lo que se contestó de ésta sin que se viera, o desde la lista del panel, que va al lado: aquí es suyo.
+  const { lista: deLasDemas, quitar: quitarDeLasDemas } = deOtras;
+  useEffect(() => {
+    for (const d of deLasDemas) if (d.mesaId === mesaId && d.tipo !== 'pago') (d.tipo === 'error' ? setFallo : setAviso)(d.texto);
+    quitarDeLasDemas((d) => d.mesaId === mesaId);
+  }, [mesaId, deLasDemas, quitarDeLasDemas]);
 
   const leerMesa = useCallback(
     async (signal?: AbortSignal) => {
@@ -286,9 +302,21 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     enHoja?: HojaValidar,
   ) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
-    if (enVuelo.current.has(clave)) return;
-    enVuelo.current.set(clave, mesaId);
-    setHaciendo(new Set(enVuelo.current.keys()));
+    const suya = claveEn(mesaId, clave);
+    if (enVuelo.current.has(suya)) return;
+    const ocupar = (claves: Iterable<string>) => setEnCamino((enVuelo.current = new Set(claves)));
+    ocupar([...enVuelo.current, suya]);
+    /** En su mesa, como siempre. Si ya no se ve, con su mesa delante: escrito en la de ahora parecería de ésa. */
+    const suNumero = detalleVigente?.mesa.numero ?? 0;
+    const decir = (tipo: 'error' | 'aviso', texto: string) => {
+      if (mesaAbierta.current === mesaId) (tipo === 'error' ? setFallo : setAviso)(texto);
+      else deOtras.decir({ mesaId, numero: suNumero, tipo, texto });
+    };
+    const decirFallo = (fallo: FalloDeAccion) => decir(fallo.tipo === 'error' ? 'error' : 'aviso', fallo.texto);
+    // Tras recargar el piso: si ya no tiene el permiso que la acción exigía, se dice; si no, sigue «la mesa cambió».
+    const siYaNoPuede = (exigido: Permiso | null) => {
+      if (exigido && !(piso.permisosVigentes() ?? permisos).includes(exigido)) decir('aviso', 'Ya no puedes hacer esto.');
+    };
     // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
     const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
     /** La persona la cerró a mano (o abrió otra) con el pago en camino: el resultado se dice en la mesa. */
@@ -305,14 +333,15 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     /** El permiso que exigía la acción, si el servidor la rechazó con un 404 (T-3.13 lo responde a quien ya no puede). */
     let rechazada: Permiso | null = null;
     let despues: (() => void) | null = null;
-    /** El fallo ya quedó en `sinRegistrar`. */
+    /** El fallo ya quedó en `pagos`. */
     let anotado = false;
+    let f: FalloDeAccion | null = null;
     try {
       resultado = await hacer();
       if (enHoja) {
         if (cerradaAMano()) {
-          const suya = detalleVigente?.miembros.find((x) => x.id === enHoja.miembroId);
-          if (mesaAbierta.current === mesaId) setAviso(suya ? `Pago validado: ${nombreDe(suya)}.` : 'Pago validado.');
+          const pagada = detalleVigente?.miembros.find((x) => x.id === enHoja.miembroId);
+          if (mesaAbierta.current === mesaId) setAviso(pagada ? `Pago validado: ${nombreDe(pagada)}.` : 'Pago validado.');
         }
         cerrarHoja();
       }
@@ -320,34 +349,35 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       despues = alFallar?.(error) ?? null;
       const deOtraVersion = enHoja !== undefined && error instanceof ErrorApi && error.estado === 422;
-      const f = deOtraVersion ? ({ tipo: 'error', texto: VALIDAR_EN_OTRA_VERSION } as const) : clasificarFallo(error);
+      f = deOtraVersion ? { tipo: 'error', texto: VALIDAR_EN_OTRA_VERSION } : clasificarFallo(error);
       if (enHoja) {
         if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'TOTAL_CAMBIADO' && !cerradaAMano()) {
           setHoja({ ...enHoja, rechazo: f.texto });
           await releerHastaAplicar();
           return;
         }
-        setAviso(null); // «El pago ya se envió…», si la cerró a mano: ya hay respuesta
+        if (mesaAbierta.current === mesaId) setAviso(null); // «El pago ya se envió…», si la cerró a mano: ya hay respuesta
         // Sin su hoja, que no quedó registrado no puede irse con la siguiente acción. Ya validado por otra persona no es eso.
         if (cerradaAMano() && !(error instanceof ErrorApi && error.codigo === 'PAGO_YA_VALIDADO')) {
           const { miembroId, sesionId } = enHoja;
           pagos.anotar({ mesaId, miembroId, sesionId, nombre: nombreEn(detalleVigente, miembroId), ...comoQuedoElPago(error, f.texto) });
           anotado = true;
+          if (mesaAbierta.current !== mesaId) deOtras.decir({ mesaId, numero: suNumero, tipo: 'pago' });
         }
         cerrarHoja();
       }
       // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
       if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;
-      if (despues || anotado) {
-        // Resuelto por la pantalla: sin mensaje de error.
-      } else if (f.tipo === 'error') setFallo(f.texto);
-      else setAviso(f.texto);
+      // Lo que la pantalla resuelve (`despues`) es para quien sigue en la mesa; al pago ya anotado lo dicen los pagos.
+      if (!anotado && !(despues && mesaAbierta.current === mesaId)) decirFallo(f);
     } finally {
-      enVuelo.current.delete(clave);
-      setHaciendo(new Set(enVuelo.current.keys()));
+      ocupar([...enVuelo.current].filter((c) => c !== suya));
     }
     // Ya se ve otra mesa (o ninguna): nada de ésta se pinta aquí; el piso sí queda al día.
-    if (mesaAbierta.current !== mesaId) return void (await piso.recargar());
+    if (mesaAbierta.current !== mesaId) {
+      await piso.recargar();
+      return siYaNoPuede(rechazada);
+    }
     // La llave no es de la mesa: no hay nada que pintar de ella en la vista. Lo que cambió es el piso («Entraron N de M»):
     // se invalidan las lecturas en vuelo y se vuelve a leer, como con cualquier otra acción.
     if (resultado && 'cifras' in resultado) {
@@ -385,9 +415,10 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       return;
     }
     await Promise.all([cargar(), piso.recargar()]);
-    despues?.();
-    // La marca vale sólo para esta recarga: si ya no tiene el permiso que la acción exigía, se dice; si no, sigue «la mesa cambió».
-    if (rechazada && !(piso.permisosVigentes() ?? permisos).includes(rechazada)) setAviso('Ya no puedes hacer esto.');
+    // Mientras se releía pudo pasar a otra mesa: la hoja que abre `despues` es de ésta.
+    if (despues && mesaAbierta.current === mesaId) despues();
+    else if (despues && f) decirFallo(f);
+    siYaNoPuede(rechazada);
   }
 
   /** Relee la mesa y el piso y no vuelve hasta que se aplicó una lectura posterior a esta llamada (o falló la última). */

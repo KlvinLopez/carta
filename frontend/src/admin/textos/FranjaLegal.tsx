@@ -3,13 +3,13 @@ import { useLocation } from 'react-router-dom';
 
 import { Boton } from '../../compartido/componentes';
 import { TextoLegal } from '../../compartido/textos/TextoLegal';
+import { useSinMoverLoDeAbajo } from '../../compartido/useSinMoverLoDeAbajo';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import c from '../gestion/Gestion.module.css';
 import { EN_REVISION } from './AvisoDelDueno';
 import type { AvisoDeTextos } from './servicioAvisos';
 import estilos from './Textos.module.css';
 import { useAvisosLegales, type Dicho } from './useAvisosLegales';
-import { useSinMoverLoDeAbajo } from './useSinMoverLoDeAbajo';
 import { TERMINOS_CAMBIARON, useTerminosVistos } from './useTerminosVistos';
 
 /** Cómo se llama cada aviso, en el renglón de Pedidos y para quien usa un lector de pantalla, y su enlace al texto del que habla. */

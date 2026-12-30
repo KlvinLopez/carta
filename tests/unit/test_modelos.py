@@ -89,6 +89,8 @@ TABLAS_V1 = {
     "suscripcion_personal",
     # 0032 (T-4.116): quién aceptó los términos (ADR-027 §6, 03 §2.13)
     "aceptacion_terminos",
+    # 0033 (T-4.61): las comandas que ya le tocan al dueño (ADR-025 §5, 03 §2.14)
+    "aviso_comanda",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -452,6 +454,8 @@ _FK_INQUILINO_0004 = [
     ("conteo_platillo_dia", "platillo_id", "platillo", R, "CASCADE"),
     # 0022 (T-4.70)
     ("suscripcion_personal", "aparato_id", "aparato_personal", R, "CASCADE"),
+    # 0033 (T-4.61)
+    ("aviso_comanda", "comanda_id", "comanda", R, "CASCADE"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -475,6 +479,7 @@ PADRES_INQUILINO = (
     ("platillo", R),
     ("miembro_sesion", S),
     ("comanda", S),  # 0004
+    ("comanda", R),  # 0033
     ("aparato_personal", R),  # 0007
     ("sesion_grupal", "mesa_id"),  # 0012 (S4 de la ronda 1)
 )
@@ -2842,6 +2847,63 @@ async def test_0027_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
                     with pytest.raises(IntegrityError, match="INV-3"):
                         async with conexion.begin_nested():
                             await conexion.execute(vaciar, {"n": "tercera"})
+        finally:
+            await motor.dispose()
+
+
+async def test_0033_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0033_avisos_de_comandas` (T-4.61): quita su tabla, con filas, y la llave que
+    puso en `comanda`; la comanda se queda. Una fila no puede nombrar la comanda de otro restaurante."""
+    async with base_desechable(url_bd, "avisos_comandas") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0032_aceptacion_terminos", url=url)
+            async with motor.connect() as conexion:
+                antes = (
+                    await _tablas(conexion),
+                    await _definiciones(conexion),
+                    await _triggers(conexion),
+                )
+            for vuelta in (1, 2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0033_avisos_de_comandas", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {"aviso_comanda"}
+                    assert await _triggers(conexion) == antes[2]
+                    comanda, suyo = (
+                        await conexion.execute(
+                            text(
+                                "WITH r AS (INSERT INTO restaurante (nombre, slug) "
+                                "VALUES ('R', gen_random_uuid()::text) RETURNING id), "
+                                "m AS (INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                                "SELECT id, 1, gen_random_uuid()::text FROM r RETURNING id, restaurante_id), "
+                                "s AS (INSERT INTO sesion_grupal (mesa_id, restaurante_id) "
+                                "SELECT id, restaurante_id FROM m RETURNING id, mesa_id, restaurante_id) "
+                                "INSERT INTO comanda (sesion_id, mesa_id, restaurante_id, secuencia, total_estimado) "
+                                "SELECT id, mesa_id, restaurante_id, 1, 0 FROM s RETURNING id, restaurante_id"
+                            )
+                        )
+                    ).one()
+                    ajeno = await _uno(
+                        conexion,
+                        "INSERT INTO restaurante (nombre, slug) "
+                        "VALUES ('Otro', gen_random_uuid()::text) RETURNING id",
+                    )
+                    anotar = text(
+                        "INSERT INTO aviso_comanda (comanda_id, restaurante_id, vista_en) "
+                        "VALUES (:c, :r, now())"
+                    )
+                    with pytest.raises(IntegrityError, match="fk_aviso_comanda_comanda_id"):
+                        async with conexion.begin_nested():
+                            await conexion.execute(anotar, {"c": comanda, "r": ajeno})
+                    await conexion.execute(anotar, {"c": comanda, "r": suyo})
+                alembic("downgrade", "0032_aceptacion_terminos", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _tablas(conexion),
+                        await _definiciones(conexion),
+                        await _triggers(conexion),
+                    ) == antes
+                    assert await _uno(conexion, "SELECT count(*) FROM comanda") == vuelta
         finally:
             await motor.dispose()
 

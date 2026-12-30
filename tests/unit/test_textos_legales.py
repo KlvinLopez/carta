@@ -15,6 +15,7 @@ import pytest
 from app.core import seguridad
 from app.services import (
     aceptaciones,
+    alertas,
     analitica,
     aparatos,
     derechos,
@@ -96,6 +97,13 @@ def test_la_aceptacion_de_los_terminos_dura_lo_que_dicen_los_textos() -> None:
         x for x in leer("inventario-de-datos.md").splitlines() if "`aceptacion_terminos`" in x
     )
     assert anios in fila
+
+
+def test_a_que_hora_se_aviso_de_una_comanda_dura_lo_que_dicen_los_textos() -> None:
+    horas = f"{alertas.SE_PURGA_A_LAS_HORAS} horas"
+    assert f"A qué hora te avisamos de cada comanda se borra sola a las {horas}" in AVISO
+    fila = next(x for x in leer("inventario-de-datos.md").splitlines() if "`aviso_comanda`" in x)
+    assert f"| {horas} |" in fila
 
 
 def test_las_copias_de_seguridad_duran_lo_que_dicen_los_textos() -> None:

@@ -1,0 +1,44 @@
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  overflow-wrap: anywhere;
+}
+.titulo {
+  font-family: var(--fuente-titulo);
+  font-size: 1.125rem;
+}
+.texto {
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+/* Sin `display: flex`: quitaría el triángulo, que es lo que dice que se despliega. */
+.como summary {
+  min-height: 44px;
+  padding-block: 0.7rem;
+  cursor: pointer;
+  color: var(--vino);
+  font-weight: 600;
+}
+.pasos {
+  padding-left: var(--esp-5);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}
+.nota {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+/* La región se queda (un lector sólo anuncia lo que cambia en una que ya estaba): vacía, no ocupa sitio. */
+.nota:empty {
+  margin-top: calc(-1 * var(--esp-3));
+}
+/* Sin nada que decir está en la página, sin su espacio. */
+.callada {
+  position: absolute;
+}

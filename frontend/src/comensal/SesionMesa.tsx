@@ -155,6 +155,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
     mesaCerrada,
     escrituras: entrada.escrituras,
+    releer: entrada.releer,
   });
   // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
