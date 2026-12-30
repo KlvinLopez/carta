@@ -355,6 +355,7 @@ La carta pesa hoy 144.0 KB de los 250 permitidos (medido con `presupuesto.mjs` e
 
 - **`SesionMesa.tsx` es donde chocarían.** Si una tarea de la segunda ola necesita tocarlo, el hueco de T-4.147 quedó mal: se arregla ahí.
 - **Diecinueve guiones tocan «Mi orden» o «Confirmar mi orden» por su nombre:** diez en `frontend/scripts/`, cinco en `pruebas/telefonos/`, tres en `pruebas/visitantes/` y uno en `pruebas/carga/`. T-4.147 pone esos pasos (abrir «Mi mesa», confirmar, llamar, cerrar la cuenta) una sola vez en `comun.mjs`; las demás cambian ese paso, no cada guion.
+- **Cada toque en «+» lleva su propia clave** y pasa por la cola de `useOrden`, como el botón de hoy. Sólo repite su clave el toque que terminó sin saberse si quedó (T-4.140): sin eso, un corte de red agrega dos moles.
 - **Una página no es una hoja.** `HojaInferior` hoy sube el campo cuando sale el teclado (T-4.104) y detiene el menú de atrás (T-4.107). «Mi mesa» no la usa: lo del teclado hay que dárselo a la página, y se prueba en los teléfonos simulados, no sólo en vitest.
 - **«Mi mesa» va encima del menú,** como hoy el platillo, sin desmontarlo. Si no, se pierde el lugar del menú (T-2.6).
 - **La regla del doble toque** vale para todo lo que cambia de sitio solo: «Confirmar» por «Cambiar orden», y el aviso por la cocina.
