@@ -70,7 +70,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   /** El total que dio un `TOTAL_CAMBIADO` y el estado que había entonces: hasta que llegue otro, no se sabe de qué es ese total. */
   const [rechazo, setRechazo] = useState<{ miembroId: string; totalCentavos: number; visto: SesionEstado | null } | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [repeticion, setRepeticion] = useState<{ n: number; desde: number; alInstante: boolean; pedidaS: number | null } | null>(null);
+  const [repeticion, setRepeticion] = useState<{ n: number; desde: number; alInstante: boolean; pedidaS: number | null; /** La de ese toque: lleva la mesa que se veía (AC-34.7). */ tomar: Props['tomar'] } | null>(null);
 
   const cuentas = (estado?.cuentas_en_la_mesa ?? []).filter((c) => !resueltas.has(c.miembro_id));
   const nombres = nombresDeLaMesa(estado?.miembros ?? []);
@@ -200,8 +200,8 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   }
 
   // La repetición lee siempre lo último: se arranca una vez y vive entre pinturas.
-  const vigente = useRef({ tomar, contestado, intento });
-  vigente.current = { tomar, contestado, intento };
+  const vigente = useRef({ contestado, intento });
+  vigente.current = { contestado, intento };
   useEffect(() => {
     if (!repeticion) return;
     const i = vigente.current.intento;
@@ -212,7 +212,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
       pedidaS: repeticion.pedidaS,
       // Sin `Idempotency-Key`: el servidor reconoce que ya la tiene esta persona y contesta 200.
       repetir: async () => {
-        const respuesta = await vigente.current.tomar(i.miembroId, i.totalCentavos, true);
+        const respuesta = await repeticion.tomar(i.miembroId, i.totalCentavos, true);
         // Otra acción de la cuenta iba en camino (ésta no salió) o contestó alguien que no es Carta: de la de antes se sigue
         // sin saber.
         const noContesta = !respuesta.ok && (respuesta.motivo === 'ocupado' || 'sinEnvoltura' in respuesta);
@@ -241,13 +241,13 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     setRechazo(null);
     setEnviando(true);
     setEnCamino(i.miembroId);
-    const r = await vigente.current.tomar(i.miembroId, i.totalCentavos);
+    const r = await tomar(i.miembroId, i.totalCentavos);
     if (mia !== tanda.current) return; // salió de la mesa o ya es otra persona: no se repite nada suyo
     setEnviando(false);
     setEnCamino(null);
     if (!r.ok && r.motivo === 'sin_respuesta') {
       setIntento({ ...i, situacion: 'en_duda' });
-      setRepeticion((previa) => ({ n: (previa?.n ?? 0) + 1, desde, alInstante: false, pedidaS: r.reintentarEn }));
+      setRepeticion((previa) => ({ n: (previa?.n ?? 0) + 1, desde, alInstante: false, pedidaS: r.reintentarEn, tomar }));
     } else vigente.current.contestado(i, r);
   }
 
@@ -255,7 +255,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   function intentarAhora() {
     if (!intento || enviando) return;
     setIntento({ ...intento, situacion: 'en_duda' });
-    setRepeticion((previa) => ({ n: (previa?.n ?? 0) + 1, desde: Date.now(), alInstante: true, pedidaS: null }));
+    setRepeticion((previa) => ({ n: (previa?.n ?? 0) + 1, desde: Date.now(), alInstante: true, pedidaS: null, tomar }));
   }
 
   /** «Ya no quiero pagarla»: no sale nada más. Lo que ya se había mandado pudo hacerse: se relee para verlo. */

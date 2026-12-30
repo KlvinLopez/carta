@@ -93,8 +93,8 @@ export interface paths {
          *     llaves, nunca su QR, AC-42.8); 409 `LLAVE_VENCIDA` (el QR de una llave vencida, sin lugares o
          *     sustituida, AC-42.9); 409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar
          *     (AC-34.1; `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se
-         *     negaría hoy por cargos; sólo lectura) y `puede_llamar`; sin el código de la mesa: «Seguir en
-         *     la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
+         *     negaría hoy por cargos; sólo lectura), `puede_llamar` y `sesion_id`, la suya; sin el código de
+         *     la mesa: «Seguir en la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
          *     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
          *     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
          *
@@ -111,7 +111,9 @@ export interface paths {
          *     cambió y usó el nuevo mientras esta petición esperaba: ésta no cambió nada. Si la respuesta se
          *     pierde, el pase de la mesa que dejó recibe la misma entrada al repetir, con la misma clave o con
          *     otra, hasta que se lee la mesa nueva con el pase nuevo (`GET /p/sesion`): desde ahí el de antes
-         *     ya no vale por él.
+         *     ya no vale por él. Si el teléfono dice qué mesa se veía al tocar (el `sesion_id` del 409 que
+         *     ofreció cambiarse) y la que se dejaría es otra, no la deja: otra vez 409 `YA_EN_OTRA_MESA`, con
+         *     la de verdad (AC-34.7).
          *
          *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
          *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
@@ -139,7 +141,8 @@ export interface paths {
          *     el estado en memoria (≤ 2 s) no consulta la base, salvo la primera lectura tras entrar con el
          *     pase de otra mesa: ésa hace que el de antes deje de valer (AC-34.6). 403 `FUERA_DE_LA_MESA` a
          *     quien el personal quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión ya no
-         *     está viva (la app muestra «la mesa se cerró» y deja de sondear).
+         *     está viva (la app muestra «la mesa se cerró» y deja de sondear). Los dos dicen de qué mesa hablan,
+         *     la de la cookie (`detalles.sesion_id`): el teléfono olvida ésa y ninguna otra (AC-34.7).
          */
         get: operations["estado_de_sesion_api_v1_p_sesion_get"];
         put?: never;
@@ -197,7 +200,8 @@ export interface paths {
          * Cambiar Alias
          * @description Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
          *     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
-         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`.
+         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`; 409
+         *     `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7).
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
         trace?: never;
@@ -471,7 +475,7 @@ export interface paths {
         put?: never;
         /**
          * Llama al mesero (una cada 3 minutos por sesión, `Idempotency-Key`)
-         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 3 minutos (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`.
+         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 3 minutos (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 409 `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7); 410 `SESION_CERRADA`.
          */
         post: operations["llamar_mesero_api_v1_p_llamar_mesero_post"];
         delete?: never;
@@ -7349,6 +7353,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
             410: {
                 headers: {
@@ -8873,6 +8886,15 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

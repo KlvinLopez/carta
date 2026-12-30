@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico.sesion import SIN_CACHE
 from app.api.publico.tope import RutaComensal
-from app.core.seguridad import Invitado, invitado_actual
+from app.core.seguridad import Invitado, invitado_de_la_mesa
 from app.db import get_db_session
 from app.schemas.comun import errores
 from app.services import entrada as servicio
@@ -20,7 +20,7 @@ router = APIRouter(route_class=RutaComensal)
 
 @router.post("/mesa/salir", status_code=204, responses=errores(401, 409, 410))
 async def salir_de_la_mesa(
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Salir de la mesa (AC-34.4): sin cargos validados sin pagar ni platillos suyos en una

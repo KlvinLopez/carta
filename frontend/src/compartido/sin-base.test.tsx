@@ -75,7 +75,7 @@ describe('la base murió a mitad de una escritura: el comensal y el personal', (
     const noDebe = vi.fn();
     const contestada = vi.fn<(r: ResultadoCambio) => void>();
     const entrada = () => ({ codigo_mesa: 'x', alias: 'Ana' }) as unknown as DatosUnirse;
-    const { result } = renderHook(() => useCambio({ servicio: crearServicioEntrada(), entrada, alEntrar: noDebe, alCaminoNormal: noDebe }));
+    const { result } = renderHook(() => useCambio({ servicio: crearServicioEntrada(), entrada, veia: () => null, alEntrar: noDebe, alEstarEnOtra: noDebe, alCaminoNormal: noDebe }));
 
     expect(await result.current.cambiarse()).toEqual({ ok: false, motivo: 'sin_respuesta', reintentarEn: null });
     const { detener } = iniciarRepeticion({

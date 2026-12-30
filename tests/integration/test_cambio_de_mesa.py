@@ -14,7 +14,7 @@ Las carreras con dos conexiones de verdad están en `test_cambio_de_mesa_carrera
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -74,11 +74,20 @@ class Mundo:
         assert token
         return token
 
-    async def unirse(self, token: str | None, clave: str | None = None, **cuerpo: Any) -> Response:
-        """`POST /p/sesion/entrar` tal cual: el cliente de pruebas no pone ninguna llave."""
-        cabeceras = {**con_token(token), SIN_LLAVE: "1"}
+    async def unirse(
+        self,
+        token: str | None,
+        clave: str | None = None,
+        *,
+        ve: Sequence[str] = (),
+        **cuerpo: Any,
+    ) -> Response:
+        """`POST /p/sesion/entrar` tal cual: el cliente de pruebas no pone ninguna llave. `ve`: los
+        valores de `X-Carta-Sesion`, uno por cabecera; vacío, sin ella."""
+        cabeceras = [*con_token(token).items(), (SIN_LLAVE, "1")]
         if clave is not None:
-            cabeceras["Idempotency-Key"] = clave
+            cabeceras.append(("Idempotency-Key", clave))
+        cabeceras += [("X-Carta-Sesion", v) for v in ve]
         return await self.cliente.post(f"{P}/sesion/entrar", json=cuerpo, headers=cabeceras)
 
     async def cambiar(self, token: str | None, clave: str | None = None, **cuerpo: Any) -> Response:
@@ -994,3 +1003,149 @@ async def test_quien_solo_venia_de_otra_mesa_no_tiene_nada_que_olvidar(mundo: Mu
     foto = await mundo.foto()
     assert de(await mundo.usar(nuevo)).anterior is None
     assert await mundo.foto() == foto
+
+
+# ---------------------------------------------------------------------------
+# «Cambiarme a esta mesa» desde una pantalla que decía otra mesa (T-4.146)
+# ---------------------------------------------------------------------------
+
+
+def _sesion_de(token: str) -> str:
+    return str(de(token).sesion_id)
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.7")
+async def test_ya_en_otra_mesa_dice_de_que_sesion_habla(mundo: Mundo) -> None:
+    """La de quien pregunta, la misma que ya recibe en `GET /p/sesion`: con ella «Llamar a mi
+    mesero» y «Cambiarme» dicen qué mesa se veía."""
+    dada = await mundo.llave()
+    error = (await mundo.unirse(mundo.ana, llave=dada.token)).json()["error"]
+    assert error["codigo"] == "YA_EN_OTRA_MESA"
+    suya = (await estado(mundo.cliente, mundo.ana)).json()
+    assert error["detalles"]["sesion_id"] == suya["id"] == _sesion_de(mundo.ana)
+    assert set(error["detalles"]) == {
+        "mesa_numero",
+        "restaurante",
+        "puede_cambiarse",
+        "puede_llamar",
+        "sesion_id",
+    }
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+@pytest.mark.parametrize("via", ["qr", "cifras", "cifras malas", "llave vencida"])
+async def test_cambiarse_viendo_otra_mesa_no_la_saca_de_la_suya(mundo: Mundo, via: str) -> None:
+    """Ana está en la 3 y toca «Cambiarme» en una pantalla que decía «Ya estás en la mesa 8»: no pierde
+    su lugar, y se le dice en qué mesa está. Lo mismo diga lo que diga la cabecera, sin gastar la
+    llave ni contar un intento."""
+    con: dict[str, Any]
+    if via == "llave vencida":
+        con = await _vencida(mundo)
+    else:
+        dada = await mundo.llave("nueve")
+        con = {
+            "qr": {"llave": dada.token},
+            "cifras": {"codigo_mesa": mundo.codigos["nueve"], "cifras": dada.cifras},
+            "cifras malas": {"codigo_mesa": mundo.codigos["nueve"], "cifras": "000000"},
+        }[via]
+    antes = await mundo.foto()
+    suya = _sesion_de(mundo.ana)
+    que_no_son = {
+        "de otra mesa": [_sesion_de(mundo.carla)],
+        "inventada": [str(uuid4())],
+        "sin forma": ["no-es-una-sesion"],
+        "vacía": [""],
+        "la suya en mayúsculas": [suya.upper()],
+        "repetida": [suya, suya],
+    }
+    respuestas = set()
+    for ve in que_no_son.values():
+        r = await mundo.cambiar(mundo.ana, "clave-1", ve=ve, **con)
+        assert "set-cookie" not in r.headers
+        respuestas.add((r.status_code, r.text.replace(r.headers["x-request-id"], "")))
+        error = r.json()["error"]
+        assert error["codigo"] == "YA_EN_OTRA_MESA"
+        assert error["detalles"]["mesa_numero"] == error["detalles"]["sigue_en_mesa"] == 3
+        assert error["detalles"]["sesion_id"] == suya
+        assert error["detalles"]["puede_cambiarse"] is True
+    assert len(respuestas) == 1
+    assert await mundo.foto() == antes
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+@pytest.mark.parametrize("como", ["con la suya", "sin la cabecera"])
+async def test_viendo_la_suya_se_cambia_como_siempre(mundo: Mundo, como: str) -> None:
+    """El control, y la app de antes. Un rechazo de antes no gastó la clave ni la llave."""
+    dada = await mundo.llave(cupo=1)
+    no = await mundo.cambiar(mundo.ana, "clave-1", ve=[str(uuid4())], llave=dada.token)
+    assert no.status_code == 409
+    ve = [_sesion_de(mundo.ana)] if como == "con la suya" else []
+    si = await mundo.cambiar(mundo.ana, "clave-1", ve=ve, llave=dada.token)
+    assert si.status_code == 200, si.text
+    assert si.json()["sesion"]["mesa"]["numero"] == 8
+    assert (await mundo.miembro(mundo.ana)).estado == "retirado"
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+@pytest.mark.parametrize("clave", ["la misma", "otra", "ninguna"])
+@pytest.mark.parametrize("cookie", ["la de antes", "la nueva", "la nueva, ya leída"])
+async def test_la_respuesta_perdida_se_recupera_diciendo_la_mesa_que_se_veia(
+    mundo: Mundo, cookie: str, clave: str
+) -> None:
+    """La pantalla repite el mismo intento con la sesión que veía, la 3, que ya dejó: si el cambio se
+    hizo, está en la 8 y no hay nada que comparar."""
+    veia = [_sesion_de(mundo.ana)]
+    dada = await mundo.llave(cupo=1)
+    primera = await mundo.cambiar(mundo.ana, "clave-1", ve=veia, llave=dada.token)
+    assert primera.status_code == 200, primera.text
+    nueva = valor_de(primera, "carta_invitado")
+    assert nueva
+    pase = mundo.ana if cookie == "la de antes" else nueva
+    if cookie == "la nueva, ya leída":
+        pase = await mundo.usar(nueva)
+    foto = await mundo.foto()
+    foto.pop("sesion_grupal")  # con la cookie nueva se reanuda, que mueve la hora de actividad
+
+    con = {"la misma": "clave-1", "otra": "clave-2", "ninguna": None}[clave]
+    otra = await mundo.cambiar(pase, con, ve=veia, llave=dada.token)
+    assert otra.status_code == 200, otra.text
+    assert otra.json()["miembro"]["id"] == primera.json()["miembro"]["id"]
+    despues = await mundo.foto()
+    despues.pop("sesion_grupal")
+    assert despues == foto
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+async def test_se_compara_con_la_mesa_en_la_que_esta_y_no_con_la_de_su_pase(mundo: Mundo) -> None:
+    """Se cambió a la 8 sin que llegara la respuesta, y con el pase de la 3 toca «Cambiarme» a la 9: la
+    pantalla decía la 3, pero está en la 8."""
+    dada = await mundo.llave("ocho")
+    assert (await mundo.cambiar(mundo.ana, "clave-1", llave=dada.token)).status_code == 200
+    a_la_nueve = await mundo.llave("nueve")
+    antes = await mundo.foto()
+    r = await mundo.cambiar(
+        mundo.ana, "clave-2", ve=[_sesion_de(mundo.ana)], llave=a_la_nueve.token
+    )
+    error = r.json()["error"]
+    assert (r.status_code, error["codigo"]) == (409, "YA_EN_OTRA_MESA")
+    assert error["detalles"]["mesa_numero"] == 8
+    assert error["detalles"]["sesion_id"] == _sesion_de(mundo.carla)
+    assert await mundo.foto() == antes
+    # Con lo que acaba de leer, sí.
+    r = await mundo.cambiar(
+        mundo.ana, "clave-2", ve=[error["detalles"]["sesion_id"]], llave=a_la_nueve.token
+    )
+    assert r.json()["sesion"]["mesa"]["numero"] == 9, r.text
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+async def test_a_quien_ya_no_tiene_mesa_no_se_le_compara_nada(mundo: Mundo) -> None:
+    """La mesa que veía se cerró mientras miraba la pantalla: no hay ninguna que dejar, y entra."""
+    veia = [_sesion_de(mundo.ana)]
+    await mundo.sql(
+        "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s", s=veia[0]
+    )
+    dada = await mundo.llave()
+    r = await mundo.cambiar(mundo.ana, ve=[str(uuid4())], llave=dada.token)
+    assert r.status_code == 200, r.text
+    assert r.json()["sesion"]["mesa"]["numero"] == 8

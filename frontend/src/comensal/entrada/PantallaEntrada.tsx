@@ -10,7 +10,8 @@ import { PantallaError } from './PantallaError';
 import { PantallaOtraMesa } from './PantallaOtraMesa';
 import type { DondeEstoy } from './dondeEstoy';
 import type { Analitica } from '../analitica/cola';
-import type { ServicioOrden } from '../orden/servicioOrden';
+import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
+import { conLaMesaQueSeVe, DE_LA_ORDEN } from './mesaQueSeVe';
 import { crearServicioEntrada, type ServicioEntrada } from './servicio';
 import { useEntrada } from './useEntrada';
 
@@ -40,6 +41,9 @@ export interface AccionesOtraMesa {
   /** Volver a escribir las cifras de la mesa que se escaneó. */
   onOtroCodigo?: () => void;
   analitica?: Analitica;
+  /** Se llegó aquí por tocar algo en una mesa que ya no era la suya, y no se hizo (AC-34.7). */
+  noSeHizo?: boolean;
+  callarNoSeHizo?: () => void;
 }
 
 /** Lo que se ve mientras la mesa no está lista (cargando) o falló; `null` cuando ya hay mesa o se está viendo el menú. */
@@ -61,7 +65,9 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
         onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(suya) : undefined}
         onVerMiMesa={verMiMesa}
         onVolverAEntrar={() => void entrada.reintentar()}
-        servicioOrden={otraMesa.servicioOrden}
+        servicioOrden={conLaMesaQueSeVe(otraMesa.servicioOrden ?? servicioOrdenReal, DE_LA_ORDEN, entrada.seVe, entrada.enDuda, entrada.mesaCambio)}
+        noSeHizo={otraMesa.noSeHizo}
+        callarNoSeHizo={otraMesa.callarNoSeHizo}
         analitica={otraMesa.analitica}
       />
     );

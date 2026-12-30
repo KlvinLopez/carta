@@ -3,6 +3,7 @@ import type { CuentaComensal, Partida, PendientesAlCerrar, ServicioCuenta } from
 import type { SesionEstado } from '../comensal/entrada/servicio';
 import type { ItemDeOrden } from '../comensal/orden/servicioOrden';
 import { ErrorApi } from '../compartido/http';
+import { comoCompara, type Salida } from './mesaQueSeVe';
 import { errorSimulado } from './servicioEntradaSimulado';
 
 type Metodo = keyof ServicioCuenta;
@@ -229,6 +230,11 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     },
   };
 
+  /** Como en la orden: la sesión del pase, para comparar la mesa que se veía (AC-34.7). */
+  let sesionDelPase: () => string | null = () => null;
+  const salidas: Salida[] = [];
+  comoCompara(servicio, { cerrar: 2, cambiarPropina: 1, yaPague: 0, tomarCuenta: 2 }, () => sesionDelPase(), salidas);
+
   /** Como `ciclo._cuenta_del_comensal`: el nombre de un operador nunca llega al comensal. */
   const autor = (tipo: 'personal' | 'operador', nombre: string) => ({ tipo, nombre: tipo === 'operador' ? 'El encargado' : nombre });
 
@@ -241,6 +247,10 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   return {
     servicio,
     llamadas,
+    salidas,
+    compararCon(sesion: () => string | null) {
+      sesionDelPase = sesion;
+    },
     cuenta: copia,
     /** Ítems de la orden que ya son cargos de esta cuenta (mismos `item_id`): lo confirmado antes de cerrar. */
     anotarItems(items: ItemDeOrden[]) {

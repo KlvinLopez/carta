@@ -965,6 +965,7 @@ async def test_ya_estas_en_otra_mesa_sale_al_unirse_y_sin_el_codigo(
         "restaurante": {"nombre": "La Ceiba", "slug": ceiba["restaurante"].slug},
         "puede_cambiarse": True,
         "puede_llamar": True,
+        "sesion_id": str(verificar_token_invitado(ana).sesion_id),
     }
     assert ceiba["siete"].codigo_publico not in otra.text
     assert (await _llave(sesion, llave_8.id)).entradas_qr == 0  # no gastó la llave de la 8

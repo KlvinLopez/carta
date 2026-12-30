@@ -4,6 +4,7 @@ import { REPETIR_LECTURA_MS } from "../../compartido/eventos/canal";
 import { ErrorApi } from "../../compartido/http";
 import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, dijoQueNo, esTransitorio } from "../entrada/errores";
+import type { EnEspera } from "../entrada/mesaQueSeVe";
 import type { Relectura, SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
@@ -105,6 +106,8 @@ export interface PropsUseOrden {
    * en duda no dice cómo está la orden ahora (T-4.142). Sin mesa, no hace falta.
    */
   releer?: () => Promise<Relectura>;
+  /** Algo que se tocó no llegó a salir: la pantalla pasó a otra mesa con ello en la cola (AC-34.7). */
+  alQuedarSinSalir?: (espera: EnEspera) => void;
 }
 
 /** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
@@ -165,6 +168,7 @@ export function useOrden({
   mesaCerrada = false,
   escrituras,
   releer,
+  alQuedarSinSalir,
 }: PropsUseOrden) {
   const [orden, setOrden] = useState<MiOrden | null>(() =>
     sesionId ? almacen.leer(sesionId) : null,
@@ -303,6 +307,10 @@ export function useOrden({
    * no se llama a otro callback (el primero en llegar gana).
    */
   const terminada = useRef(false);
+  /** La pantalla se montó otra vez con otra mesa: lo que se tocó y esperaba turno ya no sale, y hay que decirlo (AC-34.7). */
+  const seFue = useRef(false);
+  const alQuedarSinSalirRef = useRef(alQuedarSinSalir);
+  alQuedarSinSalirRef.current = alQuedarSinSalir;
   const alSalirDeLaMesaRef = useRef(alSalirDeLaMesa);
   alSalirDeLaMesaRef.current = alSalirDeLaMesa;
 
@@ -339,12 +347,13 @@ export function useOrden({
 
   // La pantalla se fue (T-4.145: `/m/mesa` se monta otra vez al pasar de mesa): lo que quedó en la cola era de su orden y la
   // cookie puede ser ya de otra. El efecto de arriba la enciende de nuevo si React la vuelve a montar (StrictMode).
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    seFue.current = false;
+    return () => {
       terminada.current = true;
-    },
-    [],
-  );
+      seFue.current = true;
+    };
+  }, []);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
@@ -513,6 +522,11 @@ export function useOrden({
       const clase = claseDeError(error);
       porComprobar.current = null; // el aviso que venga es de este fallo, no de uno anterior
       if ((clase === "cerrada" || clase === "fuera_de_la_mesa") && terminada.current) return;
+      // El pase ya es de otra mesa (AC-34.7): lo dice y lo resuelve la entrada. Lo encolado era de ésta y no sale.
+      if (clase === "mesa_cambiada") {
+        terminada.current = true;
+        return;
+      }
       if (clase === "cerrada") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
@@ -579,12 +593,14 @@ export function useOrden({
   /**
    * Una acción sobre la orden: `optimista` se pinta al instante. Las acciones se encolan; sólo la última en responder
    * pinta la respuesta, y un fallo vuelve a lo último que confirmó el servidor. `reinicia` suelta el intento de confirmar
-   * (cualquier cambio de la orden lo vuelve otra confirmación). Con `seComprueba` la respuesta no se pinta: lo dirá la mesa.
+   * (cualquier cambio de la orden lo vuelve otra confirmación). `espera` dice qué es, por si no llega a salir. Con `seComprueba` la respuesta no se pinta: lo dirá la mesa.
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar, seComprueba }: { reinicia?: boolean; /** `true`: ya se encarga de decirlo. */ alFallar?: (error: unknown) => boolean | void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden; seComprueba?: () => boolean } = {}): Promise<boolean> => {
+    (espera: EnEspera, llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar, seComprueba }: { reinicia?: boolean; /** `true`: ya se encarga de decirlo. */ alFallar?: (error: unknown) => boolean | void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden; seComprueba?: () => boolean } = {}): Promise<boolean> => {
       // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
       const sola = enVuelo.current === 0;
+      const sesion = ultimaSesion.current;
+      const sinSalir = alQuedarSinSalirRef.current; // el de la mesa en que se tocó
       enVuelo.current += 1;
       if (!confirmando) cambiosEnVuelo.current += 1;
       const terminar = escrituras?.empezar();
@@ -597,9 +613,12 @@ export function useOrden({
         const comprobar = quedo?.(servidorRef.current);
         let salio = false;
         try {
-          if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
+          if (terminada.current) {
+            if (seFue.current) sinSalir?.(espera);
+            return false; // ya no es de esta persona: nada sale al servidor
+          }
           const nueva = await llamar();
-          if (terminada.current) return false; // se enteró mientras esperaba: ni se pinta ni se guarda
+          if (terminada.current || sesion !== ultimaSesion.current) return false; // se enteró mientras esperaba: ni se pinta ni se guarda
           if (seComprueba?.()) return true;
           if (reinicia) soltarIntento();
           const cambios = preciosCambiados(alTocar ?? servidorRef.current, nueva);
@@ -617,7 +636,7 @@ export function useOrden({
           salio = true;
           return true;
         } catch (error) {
-          if (terminada.current) return false;
+          if (terminada.current || sesion !== ultimaSesion.current) return false;
           if (!confirmando) fallosDeCambio.current += 1;
           const yaDicho = alFallar?.(error) === true;
           if (enVuelo.current === 1) setOrden(servidorRef.current);
@@ -648,7 +667,7 @@ export function useOrden({
   const agregar = useCallback(
     (platilloId: string, cantidad = 1, notas: string | null = null) => {
       const intento = clavesDeAgregar.current.para(platilloId, cantidad, notas);
-      return accion(() => servicio.agregar(platilloId, cantidad, notas, intento.clave), undefined, {
+      return accion(["agregar", platilloId, cantidad, notas, intento.clave], () => servicio.agregar(platilloId, cantidad, notas, intento.clave), undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
           clavesDeAgregar.current.fallo(intento, error);
@@ -712,7 +731,7 @@ export function useOrden({
       const alEnviar = nota === undefined ? undefined : notasRef.current[itemId];
       if (nota !== undefined) ultima.current.set(itemId, nota);
       let sinAclarar: PorAclarar | null = null;
-      const salida = accion(() => servicio.cambiar(itemId, cambios), optimista, {
+      const salida = accion(["cambiar", itemId], () => servicio.cambiar(itemId, cambios), optimista, {
         sobrePlatillo: true,
         alFallar: (error) => {
           if (nota !== undefined && esTransitorio(error)) notasEnDuda.current.add(itemId);
@@ -786,7 +805,7 @@ export function useOrden({
           return sinEl(servidorRef.current);
         }
       };
-      return accion(llamar, sinEl(ordenRef.current) ?? undefined, {
+      return accion(["quitar", itemId], llamar, sinEl(ordenRef.current) ?? undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
           if (!pudoQuedar(error)) quitados.current.delete(itemId); // sigue en la orden, con su nota
@@ -831,7 +850,7 @@ export function useOrden({
       setEnCierre((n) => n + 1);
       const soltar = confirmando ? congelar() : undefined;
       try {
-        const ok = await accion(() => (confirmando ? servicio.confirmar(suyo.clave) : servicio.noVoyAPedir(suyo.clave)), undefined, {
+        const ok = await accion([confirmando ? "confirmar" : "noVoyAPedir", suyo.clave], () => (confirmando ? servicio.confirmar(suyo.clave) : servicio.noVoyAPedir(suyo.clave)), undefined, {
           reinicia: false,
           confirmando,
           alTocar,
@@ -871,12 +890,16 @@ export function useOrden({
    * Lo que hace falta antes de confirmar la orden, con «Confirmar mi orden» y con «Confirmarlos y cerrar mi cuenta»: que lo
    * que ya va en camino responda (si algo falla no se sigue), que ninguna nota pase del tope y que lo escrito esté guardado,
    * también lo que se escriba mientras tanto, hasta `MAX_VUELTAS` (AC-10.6). `notaLarga` es el ítem que hay que corregir.
-   * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó.
+   * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó. `espera`: lo que se tocó y sale
+   * después de esto, por si la pantalla pasa antes a otra mesa.
    */
-  const prepararConfirmacion = useCallback(async (): Promise<{ lista: boolean; notaLarga?: string }> => {
+  const prepararConfirmacion = useCallback(async (espera: EnEspera): Promise<{ lista: boolean; notaLarga?: string }> => {
     const antes = fallosDeCambio.current;
+    const sinSalir = alQuedarSinSalirRef.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
     const noLista = () => {
+      // «Confirmar» esperaba a que respondiera otro cambio y la pantalla pasó a otra mesa.
+      if (seFue.current) sinSalir?.(espera);
       if (!terminada.current && aclarando.current === 0 && servidorRef.current?.estado === "armando") {
         porComprobar.current = null;
         setAviso((a) => a ?? { tipo: "generico" });
@@ -917,7 +940,7 @@ export function useOrden({
     if (notaQueNoCabe() !== null) return false;
     // Sin nada pendiente sale al instante (un doble toque lleva la misma clave).
     if (cambiosEnVuelo.current > 0 || porGuardar().length > 0) {
-      if (!(await prepararConfirmacion()).lista) return false;
+      if (!(await prepararConfirmacion(["confirmar", intento.current?.que === "confirmar" ? intento.current.clave : null])).lista) return false;
       // Con lo que quedó: quitar lo último pudo dejarla vacía, o hacer salir la ronda.
       const quedo = servidorRef.current;
       if (quedo === null) return false;
@@ -935,7 +958,7 @@ export function useOrden({
   const deshacer = useCallback(async () => {
     setEnCierre((n) => n + 1);
     try {
-      return await accion(() => servicio.deshacer(), undefined, { quedo: () => (ahora) => ahora?.estado === "armando" });
+      return await accion(["deshacer"], () => servicio.deshacer(), undefined, { quedo: () => (ahora) => ahora?.estado === "armando" });
     } finally {
       setEnCierre((n) => n - 1);
     }
@@ -971,7 +994,8 @@ export function useOrden({
         claveLlamada.current = null;
         setLlamadaHasta(Date.now() + espera);
         setAviso(null); // si quedaba un «Sin conexión» del intento anterior, ya no dice nada
-      } else {
+      } else if (claseDeError(error) === "mesa_cambiada") fallar(error);
+      else {
         setFalloDeLlamada(falloDeLaLlamada(error));
         if (!dijoQueNo(error)) setDudaDeLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
         fallar(error, { llamada: true });

@@ -211,7 +211,7 @@ export function escenariosDelComensal(servidor, textos) {
     const { pagina, boton, hoja } = g;
     const pantalla = medir(g);
     const personal = await entrarElPersonal('Teléfono de la mesa');
-    const { ver, menu } = carta(g, 3);
+    const { codigo, ver, menu } = carta(g, 3);
     await sentarse(g, personal, 3);
     const largo = await acompanante(personal, 3, ALIAS_LARGO);
     const peor = await acompanante(personal, 3, ALIAS_PEOR);
@@ -331,6 +331,37 @@ export function escenariosDelComensal(servidor, textos) {
       await boton('Salir de la mesa').click();
       await boton('Sí, salir de la mesa').waitFor();
     });
+
+    // T-4.146 (AC-34.7): en otra pestaña pasó a otra mesa. El servidor no hace lo que se tocó y dice cuál es la suya, puesto a mano.
+    // Lo hace otra persona, con su propio límite de 120 peticiones por minuto: a la de antes, que ya abrió catorce pantallas, le
+    // quedaban unas pocas, y en una máquina rápida estas dos daban 429 (medido: hasta 139 en un minuto, contando las de la IP).
+    await pagina.context().clearCookies();
+    await pagina.evaluate(() => window.localStorage.clear());
+    await sentarse(g, personal, 3);
+    let enOtra = false;
+    const siEsOtra = (contestar) => (ruta) => (enOtra ? contestar(ruta) : ruta.fallback());
+    await pagina.route('**/api/v1/p/orden/items', (ruta) => {
+      enOtra = true;
+      return ruta.fulfill({ status: 409, json: { error: { codigo: 'SESION_NO_VIGENTE', mensaje: 'x', detalles: {} } } });
+    });
+    await pagina.route('**/api/v1/p/sesion', siEsOtra(async (ruta) => {
+      const r = await ruta.fetch({ headers: { ...ruta.request().headers(), 'if-none-match': '' } });
+      const e = await r.json();
+      await ruta.fulfill({ response: r, json: { ...e, id: '00000000-0000-4000-8000-000000000012', mesa: { ...e.mesa, numero: 12 }, restaurante: { ...e.restaurante, nombre: RESTAURANTE_LARGO } } });
+    }));
+    await pagina.route('**/api/v1/p/mesa/ver', siEsOtra(async (ruta) => {
+      const r = await ruta.fetch();
+      await ruta.fulfill({ response: r, json: { ...(await r.json()), soy_comensal: false } });
+    }));
+    const tocarEnLaDeAntes = async (direccion) => {
+      enOtra = false;
+      await pagina.goto(`${origen}/m/${direccion}/menu`);
+      await ver('Guacamole de la casa').click(); // el de arriba: bajar al pie de la carta recién abierta pierde toques en WebKit (`/pruebas`)
+      await boton(/^Agregar a mi orden/).click();
+      await pagina.getByText('Lo que acabas de tocar no se hizo.').waitFor();
+    };
+    await pantalla('ahora estás en otra mesa, y no se hizo', () => tocarEnLaDeAntes('mesa'));
+    await pantalla('ya estás en otra mesa, y no se hizo', () => tocarEnLaDeAntes(codigo));
   };
 
   // ── La cuenta ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -80,6 +80,7 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
         (clase === 'cerrada' ? alCerrarse : alSalirDeLaMesa)?.();
         return;
       }
+      if (clase === 'mesa_cambiada') return; // lo dice y lo resuelve la entrada (AC-34.7)
       texto =
         error instanceof ErrorApi && error.estado === 404
           ? 'Ya no está en la mesa.'

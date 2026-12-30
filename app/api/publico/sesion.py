@@ -25,7 +25,9 @@ from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     Invitado,
     emitir_token_invitado,
+    es_la_mesa_que_se_ve,
     invitado_actual,
+    invitado_de_la_mesa,
     invitado_opcional,
     no_renovar,
     olvidar_anterior,
@@ -139,8 +141,8 @@ async def entrar(
     llaves, nunca su QR, AC-42.8); 409 `LLAVE_VENCIDA` (el QR de una llave vencida, sin lugares o
     sustituida, AC-42.9); 409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar
     (AC-34.1; `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se
-    negaría hoy por cargos; sólo lectura) y `puede_llamar`; sin el código de la mesa: «Seguir en
-    la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
+    negaría hoy por cargos; sólo lectura), `puede_llamar` y `sesion_id`, la suya; sin el código de
+    la mesa: «Seguir en la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
 
@@ -157,7 +159,9 @@ async def entrar(
     cambió y usó el nuevo mientras esta petición esperaba: ésta no cambió nada. Si la respuesta se
     pierde, el pase de la mesa que dejó recibe la misma entrada al repetir, con la misma clave o con
     otra, hasta que se lee la mesa nueva con el pase nuevo (`GET /p/sesion`): desde ahí el de antes
-    ya no vale por él.
+    ya no vale por él. Si el teléfono dice qué mesa se veía al tocar (el `sesion_id` del 409 que
+    ofreció cambiarse) y la que se dejaría es otra, no la deja: otra vez 409 `YA_EN_OTRA_MESA`, con
+    la de verdad (AC-34.7).
 
     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
@@ -181,6 +185,7 @@ async def entrar(
         ],
         clave=clave,
         cambiarme=cuerpo.cambiarme,
+        es_la_vista=lambda suya: es_la_mesa_que_se_ve(request, suya),
     )
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
     response.headers["Cache-Control"] = SIN_CACHE
@@ -205,6 +210,8 @@ async def entrar(
 router = APIRouter(route_class=RutaComensal)
 router.include_router(router_entrar)
 
+YA_NO_ESTA = ("FUERA_DE_LA_MESA", "SESION_CERRADA")
+
 
 @router.get(
     "/sesion",
@@ -223,14 +230,20 @@ async def estado_de_sesion(
     el estado en memoria (≤ 2 s) no consulta la base, salvo la primera lectura tras entrar con el
     pase de otra mesa: ésa hace que el de antes deje de valer (AC-34.6). 403 `FUERA_DE_LA_MESA` a
     quien el personal quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión ya no
-    está viva (la app muestra «la mesa se cerró» y deja de sondear)."""
+    está viva (la app muestra «la mesa se cerró» y deja de sondear). Los dos dicen de qué mesa hablan,
+    la de la cookie (`detalles.sesion_id`): el teléfono olvida ésa y ninguna otra (AC-34.7)."""
     if invitado.anterior is not None:
         # Primera lectura tras cambiarse de mesa: el pase de antes deja de valer (T-4.45).
         await entrada.olvidar_el_cambio(sesion, invitado.anterior, invitado.miembro_id)
         olvidar_anterior(request, invitado)
     # La versión que le anunció la línea: si la memoria no la trae, se lee la base (AC-40.2).
-    foto = await servicio.estado(sesion, invitado, esperada=version_esperada(request))
-    servicio.exigir_lugar(foto, invitado.miembro_id)  # 403 al retirado, antes del 304 (T-3.8)
+    try:
+        foto = await servicio.estado(sesion, invitado, esperada=version_esperada(request))
+        servicio.exigir_lugar(foto, invitado.miembro_id)  # 403 al retirado, antes del 304 (T-3.8)
+    except ErrorCarta as error:
+        if error.codigo in YA_NO_ESTA:
+            error.detalles = {**error.detalles, "sesion_id": str(invitado.sesion_id)}
+        raise
     etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio.coincide_etag(request.headers.get("if-none-match"), etag):
@@ -318,16 +331,17 @@ async def linea_de_la_mesa(
     return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=soltar)
 
 
-@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 403, 410))
+@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 403, 409, 410))
 async def cambiar_alias(
     cuerpo: MiembroCambios,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiembroRespuesta:
     """Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
-    conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`."""
+    conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`; 409
+    `SESION_NO_VIGENTE` si la pantalla enseñaba otra mesa (AC-34.7)."""
     miembro = await servicio.cambiar_alias(sesion, invitado, cuerpo.alias)
     response.headers["Cache-Control"] = SIN_CACHE
     return MiembroRespuesta.model_validate(miembro)
@@ -346,7 +360,7 @@ async def cambiar_alias(
 async def no_lo_conozco(
     miembro_id: UUID,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> NoLoConozcoRespuesta:
     """El primer comensal que lo dice avisa al personal de la mesa y pregunta a los demás
@@ -370,7 +384,7 @@ async def no_lo_conozco(
 )
 async def agregar_a_alguien(
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> LlaveDada:
     """**«Agregar a alguien»** (AC-42.5): una llave para una persona, 2 min [supuesto], que el

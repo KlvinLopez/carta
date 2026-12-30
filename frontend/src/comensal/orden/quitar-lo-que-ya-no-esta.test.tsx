@@ -90,7 +90,7 @@ describe('un 404 al quitar', () => {
     let lista!: boolean;
     await act(async () => {
       void t.result.current.quitar(t.ids[0]!);
-      lista = (await t.result.current.prepararConfirmacion()).lista;
+      lista = (await t.result.current.prepararConfirmacion(['confirmar', null])).lista;
     });
     expect(lista).toBe(true);
   });

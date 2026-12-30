@@ -54,7 +54,7 @@ from typing import Any
 from uuid import UUID
 
 import jwt
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 
 from app.core import observabilidad
 from app.core.config import settings
@@ -267,6 +267,37 @@ def invitado_opcional(request: Request) -> Invitado | None:
         return verificar_token_invitado(token)
     except ErrorCarta:
         return None
+
+
+# La sesión que la pantalla tenía a la vista al tocar (T-4.146, AC-34.7). Como `X-Carta-Version`, es
+# opcional y no está en el contrato: sin ella la respuesta es la de siempre.
+CABECERA_SESION = "X-Carta-Sesion"
+
+
+def es_la_mesa_que_se_ve(request: Request, invitado: Invitado) -> bool:
+    """La cookie es una por teléfono: una pestaña que sigue enseñando la mesa de antes escribiría en la
+    de ahora. Se compara **sólo con el pase**, sin mirar si esa sesión existe: ajena, cerrada, inventada
+    o sin forma no se distinguen, tampoco por el tiempo. Repetida no dice cuál se veía: no es ésta."""
+    vistas = request.headers.getlist(CABECERA_SESION)
+    if not vistas:
+        return True
+    suya = str(invitado.sesion_id).encode()
+    return len(vistas) == 1 and hmac.compare_digest(vistas[0].encode(), suya)
+
+
+async def invitado_de_la_mesa(
+    request: Request, invitado: Invitado = Depends(invitado_actual)
+) -> Invitado:
+    """`invitado_actual` para toda ruta que escribe: además, la mesa que se ve tiene que ser la del pase.
+
+    Corre antes de abrir la base y de buscar la `Idempotency-Key`: la repetición de algo que se tocó en
+    la mesa de antes no contesta por la de ahora. Siempre la misma respuesta, sin `detalles`; lo que
+    traía la cabecera no se registra."""
+    if not es_la_mesa_que_se_ve(request, invitado):
+        raise ErrorCarta(
+            "SESION_NO_VIGENTE", "Esta mesa ya cambió; vuelve a abrirla para ver la actual.", 409
+        )
+    return invitado
 
 
 # ---------------------------------------------------------------------------

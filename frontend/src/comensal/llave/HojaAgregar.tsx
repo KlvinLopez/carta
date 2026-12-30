@@ -63,6 +63,7 @@ export function HojaAgregar({ abierta, onCerrar, servicio, alSalirDeLaMesa, alCe
       const codigo = error instanceof ErrorApi ? error.codigo : '';
       if (clase === 'cerrada') return alCerrarse?.();
       if (clase === 'fuera_de_la_mesa') return alSalirDeLaMesa?.();
+      if (clase === 'mesa_cambiada') return; // lo dice y lo resuelve la entrada (AC-34.7)
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const texto =
         codigo === 'CUENTA_CERRADA'

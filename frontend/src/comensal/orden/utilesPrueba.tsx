@@ -60,6 +60,34 @@ export function almacenPropinaEnMemoria(inicial: number | null = null): AlmacenP
   return crearAlmacenPropina(() => almacen);
 }
 
+/** Los tres servidores de una mesa, conectados entre sí como en el de verdad. */
+export function conectarServidores(opciones: {
+  entrada?: OpcionesEntradaSimulado;
+  orden?: OpcionesOrdenSimulado;
+  cuenta?: OpcionesCuentaSimulado;
+  sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta?: ReturnType<typeof crearServicioCuentaSimulado> };
+}) {
+  const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
+  const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
+  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa) y, cerrada,
+  // descarta lo que se armaba y ya no deja pedir.
+  const cuenta =
+    opciones.sims?.cuenta ??
+    crearServicioCuentaSimulado({
+      alCambiar: (c) => {
+        if (c.estado === 'pidiendo') orden.reabrirCuenta();
+        else orden.cerrarCuenta();
+        entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando');
+      },
+      alCambiarMesa: (cuentas) => entrada.fijarCuentasEnLaMesa(cuentas),
+      ...opciones.cuenta,
+    });
+  // Toda escritura dice la mesa que se veía y se compara con la del pase (AC-34.7), aquí y en todas las pruebas de la mesa.
+  orden.compararCon(entrada.sesionDelPase);
+  cuenta.compararCon(entrada.sesionDelPase);
+  return { entrada, orden, cuenta };
+}
+
 export async function montarMesa(
   ruta = `/m/${CODIGO_SEMILLA}`,
   opciones: {
@@ -94,21 +122,7 @@ export async function montarMesa(
     };
   } = {},
 ) {
-  const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
-  const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
-  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa) y, cerrada,
-  // descarta lo que se armaba y ya no deja pedir.
-  const cuenta =
-    opciones.sims?.cuenta ??
-    crearServicioCuentaSimulado({
-      alCambiar: (c) => {
-        if (c.estado === 'pidiendo') orden.reabrirCuenta();
-        else orden.cerrarCuenta();
-        entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando');
-      },
-      alCambiarMesa: (cuentas) => entrada.fijarCuentasEnLaMesa(cuentas),
-      ...opciones.cuenta,
-    });
+  const { entrada, orden, cuenta } = conectarServidores(opciones);
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
   opciones.preparar?.({ entrada, orden, cuenta, menu });

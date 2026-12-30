@@ -7,7 +7,7 @@
  * nuevo. Nada de esto es un dato personal. Con `localStorage` bloqueado (modo privado de Safari)
  * todo sigue funcionando sin el espejo.
  */
-const CLAVE = 'carta:invitado:v1';
+export const CLAVE_DEL_ESPEJO = 'carta:invitado:v1';
 const FORMA_ID = /^[0-9A-Za-z-]{1,64}$/;
 /** Forma del `slug` público del restaurante (el mismo que lleva la URL del menú público). */
 const FORMA_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -63,7 +63,7 @@ function almacenamiento(): Storage | null {
 export const espejoLocal: Espejo = {
   leer() {
     try {
-      const crudo = almacenamiento()?.getItem(CLAVE);
+      const crudo = almacenamiento()?.getItem(CLAVE_DEL_ESPEJO);
       if (!crudo) return null;
       const v: unknown = JSON.parse(crudo);
       if (typeof v !== 'object' || v === null) return null;
@@ -85,7 +85,7 @@ export const espejoLocal: Espejo = {
   },
   guardar(huella) {
     try {
-      almacenamiento()?.setItem(CLAVE, JSON.stringify({ miembro: huella.miembro, sesion: huella.sesion, slug: huella.slug, mesa: huella.mesa }));
+      almacenamiento()?.setItem(CLAVE_DEL_ESPEJO, JSON.stringify({ miembro: huella.miembro, sesion: huella.sesion, slug: huella.slug, mesa: huella.mesa }));
     } catch {
       // Cuota llena o modo privado: se sigue sin espejo. Y sin el de antes: con la mesa de otro día ahí, cada recarga la
       // enseñaría como la de ahora (T-4.145).
@@ -94,7 +94,7 @@ export const espejoLocal: Espejo = {
   },
   olvidar() {
     try {
-      almacenamiento()?.removeItem(CLAVE);
+      almacenamiento()?.removeItem(CLAVE_DEL_ESPEJO);
     } catch {
       // Igual.
     }

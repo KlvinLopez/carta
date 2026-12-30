@@ -195,6 +195,7 @@ describe('la respuesta que no llega', () => {
   // @ac AC-31.14
   it.each([
     ['un 408', rechazo(408, 'TIEMPO_AGOTADO')],
+    ['un 408 que no es de Carta', rechazo(408, 'ERROR_INTERNO')],
     ['un 200 ilegible', rechazo(200, 'RESPUESTA_INVALIDA')],
   ])('%s es duda, no un rechazo', async (_caso, error) => {
     const { m, hoja } = await hastaPagar();
