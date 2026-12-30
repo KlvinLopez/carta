@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-30",
-  "actualizado_texto": "30 de diciembre de 2026: ya puedes recorrer en tu teléfono la maqueta de pedir y pagar como en el prototipo (P28), y hay seis preguntas sobre ella (B66 a B71). La v0.3.0 no las espera. Para la vibración falta una prueba tuya de 3 minutos (P27), y preparo un sonido más fuerte para que lo elijas. Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
+  "actualizado_texto": "30 de diciembre de 2026: ya puedes recorrer en tu teléfono la maqueta de pedir y pagar como en el prototipo (P28), con seis preguntas sobre ella (B66 a B71); la v0.3.0 no las espera. Lo que sí va en la v0.3.0 es un sonido más fuerte para las comandas: lo eliges tú (P29). Para la vibración falta una prueba tuya de 3 minutos (P27). Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
   "edicion": "2026-12-30-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Con tu iPhone en la mano, 13 minutos",
+    "telefono": "Con tu iPhone en la mano, unos 20 minutos",
     "navegador": "Cortos y sólo con el navegador",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
@@ -3706,6 +3706,23 @@
       ]
     },
     {
+      "id": "P29",
+      "tanda": "telefono",
+      "corto": "elegir el sonido de una comanda",
+      "titulo": "Elegir un sonido más fuerte para las comandas",
+      "tiempo": "8 min",
+      "con": "Tu iPhone y algo que haga ruido, como un video en la computadora",
+      "por_que": "El aviso de hoy suena en tu iPhone, pero no se oiría en un restaurante lleno. Hay cinco para elegir, y sólo tu oído sabe cuál se oye y cuál cansa.",
+      "sirve": "El que elijas va en la v0.3.0. Va antes de {P5}.",
+      "pasos": [
+        "En el iPhone quita el modo silencio y abre [la página de sonidos](https://klvinlopez.github.io/carta/docs/piloto/elegir-sonido.html).",
+        "Pon ruido como el de un restaurante lleno y deja el iPhone a un brazo de distancia. Sube el volumen al máximo mientras suena uno.",
+        "Toca **Oír** en los cinco, las veces que quieras. Después toca **Éste** en el que se oiga y no te canse en toda una noche.",
+        "La segunda parte se hace en silencio y con música puesta: así sé si Carta puede sonar en silencio y qué le hace a tu música. La página te lleva paso a paso.",
+        "Al final toca **Copiar** y pega el texto en el chat."
+      ]
+    },
+    {
       "id": "P28",
       "tanda": "telefono",
       "corto": "recorrer la maqueta de pedir y pagar",
@@ -3899,7 +3916,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P6"],
+      "antes": ["P29", "P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
