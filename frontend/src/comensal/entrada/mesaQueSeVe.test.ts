@@ -118,22 +118,37 @@ describe('si se sabe que no se hizo (AC-34.7)', () => {
   }
 
   // @ac AC-34.7
-  it.each<[EnEspera, EnEspera | null]>([
+  it.each<[EnEspera, EnEspera]>([
     [['agregar', 'p1', 1, null, 'c1'], ['agregar', 'p1', 1, null, 'c2']],
     [['cambiar', 'i1'], ['cambiar', 'i2']],
     [['quitar', 'i1'], ['quitar', 'i2']],
     [['confirmar', 'c1'], ['confirmar', 'c2']],
     [['noVoyAPedir', 'c1'], ['noVoyAPedir', 'c2']],
-    [['deshacer'], null],
-    [['cerrar'], null],
+    [['confirmar', 'c1'], ['noVoyAPedir', 'c1']], // la huella lleva el método
+    [['deshacer'], ['cerrar']],
+    [['cerrar'], ['deshacer']],
   ])('lo que esperaba turno y no salió, %j: sólo se duda si es lo mismo que se quedó sin respuesta', async (espera, otra) => {
     const { enDuda, de } = conRed(() => new TypeError('Failed to fetch'));
     expect(loQueNoSalio(SESION, enDuda, espera)).toEqual({ sesion: SESION, noSeHizo: true });
     const [metodo, ...argumentos] = espera;
     await llamar(de(SESION)[metodo === 'cerrar' ? 'cuenta' : 'orden'], metodo, ...argumentos).catch(() => undefined);
     expect(loQueNoSalio(SESION, enDuda, espera).noSeHizo).toBe(false);
-    if (otra) expect(loQueNoSalio(SESION, enDuda, otra).noSeHizo).toBe(true);
+    expect(loQueNoSalio(SESION, enDuda, otra).noSeHizo).toBe(true);
     expect(loQueNoSalio('otra-sesion', enDuda, espera).noSeHizo).toBe(true);
+  });
+
+  // @ac AC-34.7
+  it('una respuesta quita la duda, también si es que sí: lo que no se hace después no se hizo', async () => {
+    let responde: () => Response | Error = () => new TypeError('Failed to fetch');
+    const { cambios, enDuda, de } = conRed(() => responde());
+    const confirmar = () => de(SESION).orden.confirmar('clave-1').catch(() => undefined);
+    await confirmar();
+    expect(enDuda.size).toBe(1);
+    responde = () => new Response(JSON.stringify({ id: 'o', estado: 'confirmada', items: [], subtotal: 0 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await confirmar();
+    responde = () => contesta(409, 'SESION_NO_VIGENTE');
+    await confirmar();
+    expect(cambios).toEqual([{ sesion: SESION, noSeHizo: true }]);
   });
 
   // @ac AC-34.7

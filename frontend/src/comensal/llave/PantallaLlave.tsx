@@ -77,6 +77,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   const yaNoEsEsa = useCallback((sinHacer: boolean) => {
     setFallo(null);
     setAviso(sinHacer ? NO_SE_HIZO : null);
+    setNoSeHizo(false);
     setCambiadas((n) => n + 1);
   }, []);
   const ordenDeLaMesa = useMemo(() => conLaMesaQueSeVe(servicioOrden, DE_LA_ORDEN, seVe, enDuda, (c) => yaNoEsEsa(c.noSeHizo)), [servicioOrden, seVe, enDuda, yaNoEsEsa]);
@@ -105,7 +106,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   useOtraPestana(seVe, espejo, ({ miembro }) => {
     if (miembro === preguntadoPor.current || cambio.sinContestar()) return;
     preguntadoPor.current = miembro;
-    yaNoEsEsa(false);
+    yaNoEsEsa(noSeHizo); // lo que todavía no se leyó pasa a la pantalla nueva
   });
 
   useEffect(() => {

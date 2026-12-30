@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { iniciarCanal, type Canal, type Lectura } from '../../compartido/eventos/canal';
+import { iniciarSondeo } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
-import { esPasajero, regresosDeLaRed, useReintentoSolo } from '../menu/useReintentoSolo';
+import { AZAR_DEL_REINTENTO_SOLO, esPasajero, regresosDeLaRed, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS, useReintentoSolo } from '../menu/useReintentoSolo';
 import { crearEscrituras } from '../orden/escrituras';
 import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
 import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
-import { claseDeError, detallesDeRechazo, esDefinitivo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
+import { claseDeError, detallesDeRechazo, esDefinitivo, esTransitorio, sinEnvoltura, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
 import { conLaMesaQueSeVe, DE_LA_ENTRADA, type EnDuda, type MesaCambiada } from './mesaQueSeVe';
 import { useOtraPestana } from './otraPestana';
@@ -318,7 +319,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const vista = ensenada.current;
       const eraLaGuardada = huella !== null && (dicha === null ? huella.sesion === vista || huella.sesion === preguntada : huella.sesion === dicha);
       if (eraLaGuardada || (dicha === null && vista === null)) espejo.olvidar();
-      if (eraLaGuardada && huella.mesa !== undefined) alOlvidarMesa?.(huella.mesa);
+      // Quien sólo está viendo acaba de escanear esa mesa: lo que se acabó es la visita anterior (sin red, su menú vuelve: AC-42.1).
+      if (eraLaGuardada && huella.mesa !== undefined && faseRef.current !== 'viendo') alOlvidarMesa?.(huella.mesa);
       if (dicha !== null) alOlvidarOrden?.(dicha);
       const sigueSiendoSuya = dicha !== null && dicha !== vista && huella?.sesion === vista;
       if (vista !== null && !sigueSiendoSuya) alOlvidarOrden?.(vista);
@@ -554,26 +556,34 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   );
 
   // Escaneó la mesa que el teléfono recordaba y ya no es comensal de ella (se cerró o la quitaron con la app cerrada): lo que se
-  // guardó no se queda (AC-10.3). De cuál habla lo dice su pase, que pudo volver a otra; sin respuesta se queda, y vence solo.
+  // guardó no se queda (AC-10.3). De cuál habla lo dice su pase, que pudo volver a otra: hasta que conteste Carta se vuelve a
+  // preguntar, con las esperas de todo lo que se pide solo. Si se cierra antes, lo guardado vence solo.
   const soloMira = vista.fase === 'viendo';
   useEffect(() => {
     if (!soloMira || codigo === null) return;
     const guardada = espejo.leer();
     if (guardada?.mesa !== marcaDeMesa(codigo)) return;
-    const control = new AbortController();
-    void servicio.estado(null, control.signal).then(
-      (r) => {
-        if (!control.signal.aborted && !r.sinCambios && r.estado.id !== guardada.sesion) avisosRef.current.alOlvidarOrden?.(guardada.sesion);
+    const sondeo = iniciarSondeo({
+      cada: REINTENTO_SOLO_MS,
+      retrocesoMax: REINTENTO_SOLO_MAX_MS,
+      azar: AZAR_DEL_REINTENTO_SOLO,
+      retryAfterComoMinimo: true,
+      leer: async (_etag, signal) => {
+        try {
+          const r = await servicio.estado(null, signal);
+          if (!signal.aborted && !r.sinCambios && r.estado.id !== guardada.sesion) avisosRef.current.alOlvidarOrden?.(guardada.sesion);
+        } catch (error) {
+          if (signal.aborted) return { tipo: 'detenida' }; // el sondeo ya no escucha
+          if (esPasajero(error) || sinEnvoltura(error)) return { tipo: 'fallo', reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+          // Una API de antes no dice de cuál habla: no se olvida ninguna.
+          const { sesion } = detallesDeRechazo(error);
+          if (sesion !== null) olvidar(undefined, sesion);
+          else if (claseDeError(error) === 'credencial') avisosRef.current.alOlvidarOrden?.(guardada.sesion); // sin pase no está en ninguna
+        }
+        return { tipo: 'detenida' };
       },
-      (error: unknown) => {
-        if (control.signal.aborted) return;
-        // Una API de antes no dice de cuál habla: no se olvida ninguna.
-        const { sesion } = detallesDeRechazo(error);
-        if (sesion !== null) olvidar(undefined, sesion);
-        else if (claseDeError(error) === 'credencial') avisosRef.current.alOlvidarOrden?.(guardada.sesion); // sin pase no está en ninguna
-      },
-    );
-    return () => control.abort();
+    });
+    return () => sondeo.detener();
   }, [soloMira, codigo, servicio, espejo, olvidar]);
 
   // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura

@@ -317,6 +317,24 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
   });
 
   // @ac AC-34.7
+  it('sin nada guardado (almacenamiento bloqueado), volver a la pestaña no pregunta', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    const leer = window.localStorage.getItem.bind(window.localStorage);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((k: string) => (k === ESPEJO ? null : leer(k)));
+    const lecturas = () => d.la3.entrada.llamadas.filter((l) => l.metodo === 'entrar').length;
+    const antes = lecturas();
+    for (let vez = 0; vez < 7; vez++) {
+      await ponerVisible(false);
+      await ponerVisible(true);
+      await avanzar(100);
+      await enLaMesa(3);
+    }
+    expect(lecturas()).toBe(antes);
+    expect(screen.queryByRole('heading', { name: 'No pudimos guardar tu lugar' })).toBeNull();
+  });
+
+  // @ac AC-34.7
   it('con el primer «ya es otra» basta: lo que venía detrás en la cola ni sale', async () => {
     const d = await dosMesas();
     await conPlatillo(d);

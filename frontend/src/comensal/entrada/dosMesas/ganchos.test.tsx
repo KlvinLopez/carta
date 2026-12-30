@@ -8,8 +8,10 @@ import { crearServicioOrdenSimulado, PLATILLO_A } from '../../../mocks/servicioO
 import { useCuenta } from '../../cuenta/useCuenta';
 import { useTomarCuenta } from '../../cuenta/useTomarCuenta';
 import { crearAlmacenOrden } from '../../orden/almacenOrden';
+import type { ServicioOrden } from '../../orden/servicioOrden';
 import { useOrden } from '../../orden/useOrden';
 import { usePorDecir } from '../CambioDeMesa';
+import { conLaMesaQueSeVe, DE_LA_ORDEN } from '../mesaQueSeVe';
 import type { SesionEstado } from '../servicio';
 
 const estadoDe = (id: string, mas: object = {}) => ({ id, yo: 'yo', miembros: [], total_miembros: 1, listos: 0, mi_orden: null, ...mas }) as unknown as SesionEstado;
@@ -53,6 +55,32 @@ describe('la misma pantalla con otra sesión de su mesa (AC-34.7)', () => {
     await act(async () => void (await result.current.agregar(PLATILLO_A, 1, null)));
     expect(agregar).toHaveBeenCalledTimes(2);
     expect(s.orden()?.items).toHaveLength(1);
+  });
+
+  // @ac AC-34.7
+  it('lo que esperaba en la cola sale con la mesa de su toque, aunque la pantalla ya enseñe otra', async () => {
+    const s = crearServicioOrdenSimulado();
+    let contestar!: () => void;
+    const camino = new Promise<void>((listo) => (contestar = listo));
+    const vistas: (string | undefined)[] = [];
+    const agregar: ServicioOrden['agregar'] = async (platillo, cantidad, notas, clave, como) => {
+      vistas.push(como?.sesion);
+      if (vistas.length === 1) await camino;
+      return s.servicio.agregar(platillo, cantidad, notas, clave);
+    };
+    const base = { ...s.servicio, agregar };
+    const de = (sesionId: string) => ({ sesionId, servicio: conLaMesaQueSeVe(base, DE_LA_ORDEN, sesionId, new Map(), () => undefined) });
+    const almacen = crearAlmacenOrden();
+    const { result, rerender } = renderHook((p: ReturnType<typeof de>) => useOrden({ ...p, estado: estadoDe(p.sesionId), almacen }), { initialProps: de('A') });
+    act(() => {
+      void result.current.agregar(PLATILLO_A, 1, null);
+      void result.current.agregar(PLATILLO_A, 1, null);
+    });
+    await act(async () => undefined);
+    rerender(de('B'));
+    await act(async () => contestar());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(vistas).toEqual(['A', 'A']);
   });
 
   // @ac AC-34.7

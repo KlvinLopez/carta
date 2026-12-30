@@ -347,6 +347,15 @@ describe('con el QR de una llave tampoco se hace nada en una mesa que no se ve (
     await screen.findByRole('heading', { name: 'Ya estás en la mesa 5 de La Ceiba' });
     expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');
     expect(sim.otraMesa()).toBe('dentro');
+    // Si antes de leerlo otra pestaña guarda otra mesa, el aviso pasa a la pantalla nueva; y ya leído, no vuelve.
+    guardar('una-tercera');
+    await deOtraPestana();
+    await primerPaso();
+    expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');
+    await new Promise((r) => setTimeout(r, 650));
+    await u.click(await boton('Unirme a la mesa'));
+    await screen.findByRole('heading', { name: /^Ya estás en la mesa/ });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   // @ac AC-34.7
