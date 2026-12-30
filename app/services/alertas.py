@@ -52,6 +52,7 @@ cada envío, y nunca hay una transacción abierta mientras se espera a un servic
 - **A Carta también, el restaurante al que no hay por dónde avisarle**: ni un aparato del personal, ni un
   teléfono del dueño, ni un correo que valga (AC-45.18). Un evento de Sentry por restaurante cada 24 h, con su
   id, y `MAX_SIN_VIA_POR_REVISION` como mucho. Vive en la tabla (`sin_via_en`): un despliegue no lo repite.
+  Se dice después de los correos, que no esperan por esto.
 
 Lo que no puede salir por correo (sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`, sin dirección o con una sin
 comprobar, `CORREO_SIN_COMPROBAR`) deja una línea en el log por comanda, una vez, de las
@@ -1136,6 +1137,8 @@ class Vigilante:
         self._con_turno: dict[UUID, tuple[float, bool]] = {}
         # Restaurante → cuándo se miró por última vez si no hay por dónde avisarle.
         self._sin_via_mirados: dict[UUID, float] = {}
+        # Restaurante del que ya se dijo → hasta cuándo no se vuelve a mirar. Lo que vale es `sin_via_en`.
+        self._sin_via_hasta: dict[UUID, float] = {}
         # Huella de la dirección de un teléfono → hasta cuándo pidió esperar su servicio.
         self._esperan: dict[str, float] = {}
         # Servicio y qué contestó → cuándo se dio su evento.
@@ -1228,9 +1231,9 @@ class Vigilante:
         self._cerrar_conexion()
 
     async def revisar(self) -> list[ComandaSinAtender]:
-        """Un ciclo: anota lo que ya le toca al dueño, notifica y después escribe los correos. Regresa las
-        comandas que salieron por correo o (sin a quién escribirle) quedaron en el log; vacío si no es el
-        líder. Lo que falle en los correos no detiene las notificaciones, ni al revés."""
+        """Un ciclo: anota lo que ya le toca al dueño, notifica, escribe los correos y le dice a Carta quién no
+        tiene por dónde. Regresa las comandas que salieron por correo o (sin a quién escribirle) quedaron en
+        el log; vacío si no es el líder. Lo que falle en un paso no detiene los otros."""
         if not await self._ser_lider():
             return []
         self._olvidar_lo_viejo()
@@ -1243,8 +1246,13 @@ class Vigilante:
         if self.enviador is None or self.correo_de_carta is None:
             # Antes que lo de cada restaurante: en una caída general es lo que no puede faltar.
             await self._resumir_a_carta(ronda)
+        try:
+            avisadas = await self._escribir(ronda)
+        except Exception:  # ni así se queda sin decir
+            await self._decir_quien_no_tiene_por_donde(ronda)
+            raise
         await self._decir_quien_no_tiene_por_donde(ronda)
-        return await self._escribir(ronda)
+        return avisadas
 
     def _sesion(self) -> AsyncSession:
         """La única puerta de la revisión a la base: cada transacción empieza con su `statement_timeout`, más
@@ -1312,8 +1320,9 @@ class Vigilante:
             except Exception as error:
                 # Si fue al personal, no se sabe si alguien la recibió: ante la duda, al dueño.
                 ronda.al_dueno_ya.add(restaurante_id)
-                que = f"falló la notificación {quien} del restaurante {restaurante_id}"
-                self._fallo_del_camino(ronda, que, error, restaurante_id)
+                self._fallo_del_camino(
+                    ronda, f"falló la notificación {quien} del restaurante", error, restaurante_id
+                )
             contestaron.append(suyos)
         personal, dueno = contestaron
         if {Que.NO_SE_LLAMO} in (personal, personal | dueno):
@@ -1425,27 +1434,31 @@ class Vigilante:
 
     async def _decir_quien_no_tiene_por_donde(self, ronda: _Ronda) -> None:
         """A Carta, cada restaurante con comandas olvidadas al que no hay por dónde avisarle: ni un aparato
-        del personal, ni un teléfono del dueño, ni un correo al que se pueda escribir (AC-45.18). Como mucho
-        `MAX_SIN_VIA_POR_REVISION`, y ninguno pasado el corte de la ronda: con la base lenta, uno por
-        restaurante alargaría la vuelta más de lo que calla la conexión del candado (`CANDADO_QUIETO_S`). Los
-        demás no se marcan y van en la siguiente, primero los que hace más que no se miran."""
+        del personal, ni un teléfono del dueño, ni un correo al que se pueda escribir (AC-45.18). Va al final:
+        delante, con la base lenta gastaba en cada ronda el tiempo de los correos de quien sí tiene por dónde.
+        Como mucho `MAX_SIN_VIA_POR_REVISION`, y pasado el corte de la ronda sólo uno: ninguno los callaría
+        mientras Resend no conteste, y todos alargarían la vuelta más de lo que calla la conexión del candado
+        (`CANDADO_QUIETO_S`). Los demás no se marcan y van en la siguiente, primero los que hace más que no se
+        miran. Al que se le dijo hace menos de 24 h no se le mira."""
         sin_nadie = [
             r
             for r, telefonos in ronda.telefonos.items()
-            if telefonos is Telefonos.NINGUNO and r not in ronda.con_personal
+            if telefonos is Telefonos.NINGUNO
+            and r not in ronda.con_personal
+            and r not in self._sin_via_hasta
         ]
         dichos = 0
-        for restaurante_id in sorted(
-            sin_nadie, key=lambda r: self._sin_via_mirados.get(r, float("-inf"))
+        for i, restaurante_id in enumerate(
+            sorted(sin_nadie, key=lambda r: self._sin_via_mirados.get(r, float("-inf")))
         ):
-            if dichos >= MAX_SIN_VIA_POR_REVISION or self._reloj() >= ronda.corte:
+            if dichos >= MAX_SIN_VIA_POR_REVISION or (i and self._reloj() >= ronda.corte):
                 break
             self._sin_via_mirados[restaurante_id] = self._reloj()
             try:
                 async with self._sesion() as sesion:
                     dichos += await self._decir_que_no_tiene_por_donde(sesion, restaurante_id)
             except Exception as error:
-                que = f"no se pudo revisar por dónde avisarle al restaurante {restaurante_id}"
+                que = "no se pudo revisar por dónde avisarle al restaurante"
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
 
     async def _decir_que_no_tiene_por_donde(
@@ -1463,8 +1476,11 @@ class Vigilante:
         # En la base: un despliegue o un relevo no lo repiten.
         suyas = AvisoComanda.restaurante_id == restaurante_id
         ultima = await sesion.scalar(select(func.max(AvisoComanda.sin_via_en)).where(suyas))
-        if ultima is not None and ahora - ultima < timedelta(seconds=VENTANA_DEL_TOPE_S):
-            return False
+        if ultima is not None:
+            falta = VENTANA_DEL_TOPE_S - (ahora - ultima).total_seconds()
+            if falta > 0:
+                self._sin_via_hasta[restaurante_id] = self._reloj() + falta
+                return False
         # Se dice y después se anota: si muere en medio, mejor dos veces que ninguna. El id va en el
         # mensaje porque Sentry no recibe los `extra` (y como argumento: de ellos sólo números e ids).
         log.error(
@@ -1478,6 +1494,7 @@ class Vigilante:
             "sin_via_en",
             AvisoComanda.comanda_id.in_([c.comanda_id for c in pendientes]),
         )
+        self._sin_via_hasta[restaurante_id] = self._reloj() + VENTANA_DEL_TOPE_S
         return True
 
     # --- Los correos ----------------------------------------------------------------------------
@@ -1534,6 +1551,7 @@ class Vigilante:
         self._en_el_log = {c: t for c, t in self._en_el_log.items() if t > limite}
         self._con_turno = {r: t for r, t in self._con_turno.items() if t[0] > limite}
         self._sin_via_mirados = {r: t for r, t in self._sin_via_mirados.items() if t > limite}
+        self._sin_via_hasta = {r: h for r, h in self._sin_via_hasta.items() if h > ahora}
         self._esperan = {h: hasta for h, hasta in self._esperan.items() if hasta > ahora}
         limite = ahora - VENTANA_DEL_TOPE_S
         for correos in (*self._correos.values(), *self._por_cuenta.values()):
@@ -1562,9 +1580,7 @@ class Vigilante:
         except ErrorCorreo:
             raise
         except Exception as error:
-            self._fallo_del_camino(
-                ronda, f"falló el aviso del restaurante {restaurante_id}", error, restaurante_id
-            )
+            self._fallo_del_camino(ronda, "falló el aviso del restaurante", error, restaurante_id)
             return []
 
     async def _avisar_sin_guarda(
@@ -1633,7 +1649,7 @@ class Vigilante:
             if error.culpa is Culpa.CUENTA:
                 raise
             self._fallo_del_camino(
-                ronda, f"el correo del restaurante {restaurante_id} no salió", error, restaurante_id
+                ronda, "no salió el correo del restaurante", error, restaurante_id
             )
             if aviso.envios < MAX_ENVIOS_POR_AVISO:
                 return []
@@ -1760,10 +1776,11 @@ class Vigilante:
         con_evento = quien not in self._rechazos_con_evento
         if con_evento:
             self._rechazos_con_evento[quien] = ahora
+        de_quien = "de ALERTAS_CORREO_PARA" if quien is None else "del restaurante %s"
         log.error(
-            "G1: Resend rechazó la dirección de %s (%s); no se intenta otra vez hasta que cambie o "
-            "pasen 24 h",
-            "ALERTAS_CORREO_PARA" if quien is None else f"el restaurante {quien}",
+            f"G1: Resend rechazó la dirección {de_quien} (%s); no se intenta otra vez hasta que "
+            "cambie o pasen 24 h",
+            *(() if quien is None else (quien,)),
             error,
             exc_info=error if con_evento else None,
             extra={} if quien is None else {"restaurante_id": str(quien)},
@@ -1774,12 +1791,13 @@ class Vigilante:
     ) -> None:
         """Al log siempre; con la excepción (y así a Sentry: un `log.error` sin traza no llega) sólo el
         primero de la ronda, porque el tope de eventos por minuto lo comparten con los errores de
-        verdad. El id del restaurante va en el mensaje porque Sentry no recibe los `extra`."""
+        verdad. Sentry no recibe los `extra` y, de los argumentos, sólo números e ids sueltos (T-4.102):
+        por eso `que` va en la plantilla, sin ningún dato, y el id del restaurante detrás, aparte."""
         con_evento, ronda.con_evento = not ronda.con_evento, True
         log.log(
             logging.ERROR if con_evento else logging.WARNING,
-            "G1: %s (%s)",
-            que,
+            f"G1: {que} (%s)" if restaurante_id is None else f"G1: {que} %s (%s)",
+            *(() if restaurante_id is None else (restaurante_id,)),
             error if isinstance(error, ErrorCorreo) else type(error).__name__,
             exc_info=error if con_evento else None,
             extra={} if restaurante_id is None else {"restaurante_id": str(restaurante_id)},

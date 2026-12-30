@@ -23,6 +23,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core import observabilidad
 from app.core.config import Settings
 from app.core.metricas import Metricas
 from app.core.seguridad import COOKIE_PERSONAL, VIGENCIA_PERSONAL
@@ -298,7 +299,6 @@ async def _en_sentry(sala: Sala) -> list[Any]:
     """Una revisión, y los eventos como salen de verdad: ya limpios (`observabilidad.limpiar_evento`)."""
     import sentry_sdk
 
-    from app.core import observabilidad
     from tests.unit.test_observabilidad import TransporteEnMemoria
 
     observabilidad.limitador = observabilidad.LimitadorDeEventos()
@@ -1368,6 +1368,96 @@ async def test_con_la_base_lenta_los_sin_via_se_cortan_con_la_ronda(
 
 
 @pytest.mark.ac("AC-45.18")
+@pytest.mark.parametrize("resend_contesta", [True, False])
+async def test_los_sin_via_no_dejan_sin_correo_a_quien_si_tiene(
+    sala: Sala,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    resend_contesta: bool,
+) -> None:
+    """Seis sin vía a 12 s cada uno pasan de lo que dura la ronda: delante de los correos, en ninguna revisión
+    salía ninguno. Y al revés: aunque los correos se la gasten entera, de los sin vía se dice uno."""
+    assert sala.correo is not None
+    con_correo = await sala.restaurante("lupe@x.example")
+    lugares = [await sala.restaurante() for _ in range(6)]
+    for r in (con_correo, *lugares):
+        await sala.comanda(r)
+    decir = Vigilante._decir_que_no_tiene_por_donde
+
+    async def lento(v: Vigilante, s: AsyncSession, restaurante_id: UUID) -> bool:
+        sala.reloj["t"] += 12
+        return await decir(v, s, restaurante_id)
+
+    async def colgado() -> None:
+        sala.reloj["t"] += alertas.PLAZO_DE_LA_RONDA_S
+
+    monkeypatch.setattr(Vigilante, "_decir_que_no_tiene_por_donde", lento)
+    if not resend_contesta:
+        sala.correo.falla = ErrorCorreo("plazo agotado")
+    dichos: list[str] = []
+    salieron = []
+    for _ in range(8):
+        if not resend_contesta:
+            sala.correo.al_llegar = colgado
+        await sala.revisa()
+        salieron.append(sala.correo.nuevos())
+        dichos += [e for e in _eventos(caplog) if "por dónde avisarle" in e]
+        await sala.pasan(5)
+    assert salieron == [["lupe@x.example"] if resend_contesta else []] + [[]] * 7
+    assert len(dichos) == 6 and all(sum(str(r.id) in e for e in dichos) == 1 for r in lugares)
+
+
+@pytest.mark.ac("AC-45.18")
+async def test_al_que_ya_se_le_dijo_no_se_le_mira_en_24_horas(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """También tras un relevo: el que llega mira una vez, lee `sin_via_en` y no vuelve hasta que se cumplen."""
+    sala.correo = None
+    ceiba = await sala.restaurante()
+    decir, mirados = Vigilante._decir_que_no_tiene_por_donde, 0
+
+    async def contado(v: Vigilante, s: AsyncSession, restaurante_id: UUID) -> bool:
+        nonlocal mirados
+        mirados += 1
+        return await decir(v, s, restaurante_id)
+
+    monkeypatch.setattr(Vigilante, "_decir_que_no_tiene_por_donde", contado)
+
+    async def revisa() -> tuple[int, int]:
+        """Cuántas veces se le miró y cuántas se dijo, con una comanda recién olvidada."""
+        nonlocal mirados
+        mirados = 0
+        await sala.comanda(ceiba)
+        await sala.revisa()
+        return mirados, sum("por dónde avisarle" in e for e in _eventos(caplog))
+
+    assert await revisa() == (1, 1)
+    await sala.pasan(5)
+    assert await revisa() == (0, 0)
+    await sala.pasan(20 * 60)
+    await sala.relevo()
+    assert await revisa() == (1, 0)
+    assert await revisa() == (0, 0)
+    await sala.pasan(4 * 60 - 6)
+    assert await revisa() == (0, 0)
+    await sala.pasan(2)
+    assert await revisa() == (1, 1)
+
+
+@pytest.mark.ac("AC-45.18")
+async def test_si_no_se_pueden_leer_los_correos_los_sin_via_se_dicen_igual(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    ceiba = await sala.restaurante()
+    await sala.comanda(ceiba)
+    monkeypatch.setattr(alertas, "comandas_sin_atender", _lanza)
+    with pytest.raises(KeyError):
+        await sala.revisa()
+    [evento] = _eventos(caplog)
+    assert "por dónde avisarle" in evento and str(ceiba.id) in evento
+
+
+@pytest.mark.ac("AC-45.18")
 @pytest.mark.parametrize(
     "via",
     [
@@ -1455,6 +1545,64 @@ async def test_lo_que_carta_se_dice_se_puede_leer_en_su_reporte(sala: Sala) -> N
     assert str(sin_via.id) in dichos["restaurante sin ninguna vía para sus avisos"]
     assert dichos["notificación no aceptada: google: 403"].startswith("1 1 ")
     assert "comandas sin atender en varios restaurantes a la vez" in dichos
+
+
+async def _lanza(*_: Any, **__: Any) -> Any:
+    raise KeyError("Marte/Olimpo")
+
+
+@pytest.mark.parametrize(
+    ("caso", "dice"),
+    [
+        ("personal", "G1: falló la notificación al personal del restaurante %s (%s)"),
+        ("dueno", "G1: falló la notificación al dueño del restaurante %s (%s)"),
+        ("sin_via", "G1: no se pudo revisar por dónde avisarle al restaurante %s (%s)"),
+        ("aviso", "G1: falló el aviso del restaurante %s (%s)"),
+        ("correo", "G1: no salió el correo del restaurante %s (%s)"),
+        (
+            "rechazo",
+            "G1: Resend rechazó la dirección del restaurante %s (%s); no se intenta otra vez",
+        ),
+        ("carta", "G1: el resumen a Carta no salió (%s)"),
+        ("carta_inesperado", "G1: falló el resumen a Carta (%s)"),
+        (
+            "rechazo_carta",
+            "G1: Resend rechazó la dirección de ALERTAS_CORREO_PARA (%s); no se intenta",
+        ),
+    ],
+)
+async def test_un_fallo_dice_en_sentry_que_fallo_y_de_que_restaurante(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caso: str, dice: str
+) -> None:
+    """Dentro de una frase, el id y lo que falló se quedaban en «<valor>» (T-4.102): el evento se mira ya
+    limpio, no el texto del registro."""
+    de_carta = "carta" in caso
+    ceiba = await sala.restaurante(
+        "lupe@x.example" if caso in ("aviso", "correo", "rechazo") else None
+    )
+    if caso == "personal":
+        await sala.en_turno(ceiba)
+        monkeypatch.setattr(telefonos_personal, "avisar_comandas", _lanza)
+    elif caso == "dueno":
+        await sala.dueno(ceiba)
+        monkeypatch.setattr(telefonos_dueno, "avisar_comandas", _lanza)
+    elif caso == "sin_via":
+        monkeypatch.setattr(Vigilante, "_decir_que_no_tiene_por_donde", _lanza)
+    elif caso == "aviso":
+        monkeypatch.setattr(alertas, "leer_destino", _lanza)
+    elif caso == "carta_inesperado":
+        monkeypatch.setattr(alertas, "contar_panorama", _lanza)
+    else:
+        culpa = Culpa.DIRECCION if "rechazo" in caso else Culpa.CAMINO
+        sala.correo = Correo(falla=ErrorCorreo("Resend respondió 500", culpa=culpa))
+    if de_carta:
+        sala.vigilante(correo_de_carta=CARTA)
+        await sala.comanda(await sala.restaurante(), minutos=30)
+    await sala.comanda(ceiba, minutos=30)
+    primero, *_ = await _en_sentry(sala)
+    assert primero["logentry"]["message"].startswith(dice)
+    ids = [p for p in primero["logentry"]["params"] if p != observabilidad.VALOR]
+    assert ids == ([] if de_carta else [repr(ceiba.id)])
 
 
 @pytest.mark.ac("AC-45.37")

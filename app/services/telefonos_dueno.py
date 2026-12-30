@@ -1122,11 +1122,12 @@ async def avisar_del_correo(
 
 async def en_segundo_plano(que: str, hacer: Callable[[], Awaitable[None]]) -> None:
     """Un aviso sobre la cuenta, después de contestar. Lo que lo pidió ya quedó hecho: si falla, se
-    registra y ya."""
+    registra y ya. `que` es un texto fijo y va en la plantilla: como argumento no llega a Sentry (T-4.102);
+    de qué restaurante es, si es de uno, lo dice la etiqueta de la petición."""
     try:
         await hacer()
     except Exception:
-        log.exception("avisos: falló %s", que)
+        log.exception(f"avisos: falló {que}")
 
 
 # ---------------------------------------------------------------------------

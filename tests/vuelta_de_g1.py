@@ -38,7 +38,8 @@ def terminos() -> list[tuple[str, float]]:
     una_purga = importaciones.PLAZO_VUELTA_S + importaciones.PLAZO_ARCHIVO_S
     # T-4.61: anotar lo que le toca al dueño; las notificaciones, con el turno que ya había empezado al
     # cortarse (el personal y el dueño, cada uno con su lectura y su envío); el resumen a Carta y la lectura de
-    # los correos. O bien la ronda se corta con un correo en camino, que lee antes y anota después.
+    # los correos. O bien la ronda se corta con un correo en camino, que lee antes y anota después. Al final, en
+    # los dos casos, un restaurante sin ninguna vía: uno se mira aunque la ronda ya se haya cortado.
     las_notificaciones = alertas.PLAZO_DE_LAS_NOTIFICACIONES_S + 2 * (un_paso + webpush.PLAZO_S)
     resto = [
         (
@@ -46,7 +47,8 @@ def terminos() -> list[tuple[str, float]]:
             max(
                 3 * un_paso + las_notificaciones,
                 alertas.PLAZO_DE_LA_RONDA_S + 2 * un_paso + alertas.PLAZO_CORREO_S,
-            ),
+            )
+            + un_paso,
         ),
         ("la lista de respaldos en R2", assets.PLAZO_ALMACEN_SEGUNDOS),
         ("el correo de los respaldos", alertas.PLAZO_CORREO_S),
