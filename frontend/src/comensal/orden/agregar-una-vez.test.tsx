@@ -85,7 +85,7 @@ describe('sin saber si quedó, volver a tocar es el mismo intento', () => {
   // @ac AC-10.1
   it('una lectura que no lo trae, y lo que se pida entre tanto, no acaban con la duda', async () => {
     const t = await telefono();
-    await t.agregar(PLATILLO_B);
+    await t.agregar(PLATILLO_A); // uno igual, de antes, no es la prueba de que éste quedara
     t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x'));
     await t.agregar(PLATILLO_A);
     await t.lee(t.s.orden());
@@ -137,9 +137,33 @@ describe('dos iguales a propósito son dos', () => {
   });
 
   // @ac AC-10.1
+  it('dos en duda y sólo uno quedó: enseñarlo no acaba con la duda del otro', async () => {
+    const t = await telefono();
+    const soltar = t.s.retener('agregar');
+    let toques!: Promise<boolean>[];
+    await act(async () => void (toques = [t.result.current.agregar(PLATILLO_A), t.result.current.agregar(PLATILLO_A)]));
+    t.s.perderAgregar();
+    soltar();
+    await act(() => toques[0]!.then(() => t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x'))));
+    await act(() => toques[1]!);
+    expect(t.piezas()).toEqual([1]);
+    await t.lee(t.s.orden());
+    await t.agregar();
+    expect(t.claves()[2]).toBe(t.claves()[1]);
+    expect(t.piezas()).toEqual([1, 1]);
+  });
+
+  // @ac AC-10.1
   it.each([
     ['la mesa', (t: Awaited<ReturnType<typeof telefono>>) => t.lee(t.s.orden())],
     ['la respuesta de otro platillo', (t: Awaited<ReturnType<typeof telefono>>) => t.agregar(PLATILLO_B)],
+    [
+      'la respuesta de otro platillo, con algo que falla detrás',
+      async (t: Awaited<ReturnType<typeof telefono>>) => {
+        t.s.fallarUnaVez('deshacer', errorSimulado(503, 'SERVICIO_OCUPADO', 'x'));
+        await act(() => Promise.all([t.result.current.agregar(PLATILLO_B), t.result.current.deshacer()]));
+      },
+    ],
   ])('si %s ya lo enseñó en la orden, tocar otra vez es pedir otro', async (_quien, enterarse) => {
     const t = await telefono();
     t.s.perderAgregar();
