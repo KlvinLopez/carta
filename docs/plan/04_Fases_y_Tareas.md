@@ -3490,6 +3490,41 @@ Hace falta: pase de más de 5 min, una respuesta que tarda (el teléfono la espe
 
 **Hecho cuando:** ninguna respuesta de la mesa de antes, tarde lo que tarde, cambia en qué mesa está el teléfono.
 
+### T-4.158 — Los «No pudimos…» que quedan y no lo saben
+**Depende de:** T-4.142 (sus frases y su mecanismo), T-4.146 y T-4.156 unidas (comparten `SesionMesa.tsx`, `entrada/` y `llave/`) · **Carriles:** el teléfono del comensal: `frontend/src/comensal/{orden/,cuenta/,entrada/,llave/}`; de la app del personal, sólo `personal/Mesas.tsx` y `personal/textos.ts` · **Modelo:** Sonnet `high` · **Cuándo:** después de la v0.3.0, de T-4.146 y de T-4.156
+**Criterios:** ninguno nuevo; completa AC-03.2, AC-10.2, AC-11.3, AC-14.1, AC-29.7, AC-30.7, AC-34.4, AC-37.5, AC-42.5 y AC-42.16
+
+**Problema.** T-4.142 dejó de decir «no pudimos» al confirmar, en «No voy a pedir», al llamar al mesero y en la lista del personal. El teléfono de quien come todavía afirma que algo no se hizo, sin saberlo, en estas acciones (leído en `9899eea5` el 30 de diciembre):
+| Acción | Lo que dice sin red | Lo que dice con un 500 o una respuesta a medias |
+|---|---|---|
+| Agregar, cambiar, quitar, deshacer (`orden/textos.ts`) | «Tu orden está guardada en este teléfono; inténtalo de nuevo…» | «No pudimos completar la acción.» |
+| Cerrar la cuenta, cambiar la propina, «Ya pagué» (`cuenta/HojaCuenta.tsx`) | «Tu cuenta sigue como estaba…» | «No pudimos completar la acción.» |
+| Salir de la mesa (`cuenta/HojaAjustes.tsx`) | «Sigues en la mesa…» | «No pudimos sacarte de la mesa.» |
+| Cambiar mi nombre (`entrada/HojaAlias.tsx`) | «Tu nombre sigue como estaba…» | «No pudimos guardar tu nombre.» |
+| «No lo conozco» (`llave/AvisosDeLaMesa.tsx`) y «Agregar a alguien» (`llave/HojaAgregar.tsx`) | «Sin conexión…» | «No pudimos avisar.» · «No pudimos darte una entrada.» |
+
+El peor es salir: con la respuesta perdida la persona ya no está en la mesa, lee «Sigues en la mesa» y, al insistir, le contestan que ya no está, como si la hubieran sacado. Y en la app del personal, de dos acciones de la lista perdidas a la vez sólo se dice la segunda (`personal/Mesas.tsx`; ya era así antes de T-4.142).
+
+**Entregable**
+1. **Primero, cada fila en rojo**, con la respuesta perdida de las tres formas de T-4.142 (500, sin red y un 200 cortado) y comprobando **en la base** qué quedó. Y con el segundo toque: qué contesta el servidor y qué queda. «Repetirlo no hace nada dos veces» es lo que se cree, no lo que se midió: si en alguna no es cierto, para y dilo.
+2. **La regla es la de T-4.142, sin inventar otra:** si el servidor dijo que no (`dijoQueNo`), se dice que no; si no contestó, se dice que no se sabe y qué hacer, y el mensaje se quita solo cuando la mesa o la cuenta enseñan cómo quedó. Lo que se decide con una lectura se decide con lo que ella trajo (`releer`).
+3. **Salir de la mesa:** si no se sabe, se pregunta por la mesa antes de hablar. Si ya salió, su pantalla es «Saliste de la mesa», la de siempre, nunca «Ya no estás en la mesa».
+4. **La lista del personal** dice las dos acciones cuando se pierden las dos, cada una con su «Mesa N:».
+
+**Trampas**
+- **Las mismas palabras en los mismos casos** que T-4.142: la frase nace de `orden/textos.ts` y `personal/textos.ts`, no de una copia por hoja.
+- Con platillos y propina el teléfono pinta antes de saber: el texto no puede contradecir lo que la pantalla enseña.
+- «Ya pagué» y cerrar la cuenta: un mensaje de duda no puede leerse como «vuelve a pagar». Mira `SIN_CONEXION_EN_DUDA` y `avisoDeLectura`, que ya resuelven un caso parecido (T-4.53).
+- `alto` y los 600 ms (`useEnfriamientoTrasCambio`): el aviso nuevo empuja botones que cobran o que sacan de la mesa.
+- «Agregar a alguien» da una llave: si se perdió la respuesta, pedir otra da otras cifras. No es daño, pero el texto no dice «es la misma».
+- Fuera: `personal/{Area,Entrada,DetalleMesa}.tsx`, `HojaInferior.*`, todo `.module.css`, `app/`, migraciones y `docs/legal/`.
+
+**Textos.** Los ve Calvin: van a la maestra con su captura de antes y ahora (`capturas-sin-saber.mjs`, con un paso por fila) **antes** de unir la rama.
+
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/capturas-sin-saber.mjs <carpeta>` contra la base; `verificar-pwa.mjs` y `verificar-letra.mjs` en los dos motores en la CI; `noche.mjs`, porque cambia textos que ella lee.
+
+**Hecho cuando:** ninguna acción de quien come dice que no se hizo sin que el servidor lo haya dicho, y quien salió de la mesa lee que salió.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -4335,3 +4370,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-30 | Segunda maestra (tarjeta B64 y encargo de T-4.146) | La lente de aislamiento de T-4.145 reprodujo que «Confirmar mi orden», tocado en una pestaña que se quedó en la mesa de antes, confirma la orden de la mesa de ahora. Ningún criterio lo decía: AC-34.1 a AC-34.6 hablan de escanear y de cambiarse, no de una pantalla atrasada. **Calvin contestó B64 desde la página: «Sí, así, después de la v0.3.0».** Queda **AC-34.7** en la Spec 001 y en 01 §6, y el encargo de **T-4.146** en §8, con los dos textos que él aprobó. Se lanza cuando T-4.145 esté aceptada, porque se apoya en ella. **Dato por conseguir en el piloto:** cuántas veces contesta el servidor `SESION_NO_VIGENTE` en `/p`. `/metrics` cuenta por ruta y estado, no por código, así que los 409 de cada ruta son sólo un techo; lo «poco probable» es hoy un juicio | Spec 001 (US-34), 01 §6, §8 |
 | 2026-12-30 | Segunda maestra (encargo de T-4.156) | Tres detalles del teléfono de quien ya está en la mesa, juntos porque comparten pantalla: el aviso «Entró Beto» tapa la flecha del platillo (lo vio la sesión de la Spec 012 y lo comprobó en Chromium sobre `master`); sin red, quien entró con el QR del mesero no ve la copia de su carta (medido por T-4.139 en los teléfonos simulados; igual antes que después de T-4.145); y la entrada que falla por algo pasajero no se repite sola (visto en una captura de T-4.145). Sin criterio nuevo. Va después de T-4.146. Numeración: T-4.147 a T-4.155 quedan para la Spec 012; la siguiente libre es T-4.157 | §8 |
 | 2026-12-30 | Segunda maestra (encargo de T-4.157) | La hija de T-4.145 midió, sin arreglar nada, si una respuesta de la mesa de antes que llega después de «Cambiarme a esta mesa» regresa la cookie. **Sí, también con un teléfono normal:** con «Agregar» en camino y la pestaña de antes oculta (1 de 1) y con la línea viva (2 de 2). La persona pierde su lugar si la mesa nueva ya se había leído, y ese lugar detiene la ronda 1 (3 de 3: 2 de 3 listos, ninguna comanda). Nunca se vio la carta de la otra mesa. Lo oculto se simuló en Chromium; sin medir en un teléfono ni en Safari. Ya era así desde T-4.45 | §8, T-4.157, aparte de T-4.146 porque se arregla en el servidor, en la credencial. No espera ni detiene la v0.3.0. La siguiente tarea libre es T-4.158 |
+| 2026-12-30 | Maestra B (encargo de T-4.158) | T-4.142 quitó los «No pudimos…» de confirmar, «No voy a pedir», llamar al mesero y la lista del personal; quedan los de agregar, cambiar, quitar y deshacer, la cuenta, salir de la mesa, el nombre, «No lo conozco» y «Agregar a alguien», y las dos acciones de la lista perdidas a la vez. La maestra A aprobó escribirla: va después de T-4.146 y T-4.156 | El peor es salir: quien ya salió lee «Sigues en la mesa» |
