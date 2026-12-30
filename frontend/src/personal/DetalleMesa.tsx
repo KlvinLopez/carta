@@ -238,7 +238,7 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
   const { lista: deLasDemas, quitar: quitarDeLasDemas } = deOtras;
   useEffect(() => {
     for (const d of deLasDemas) {
-      if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas))) continue;
+      if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas, piso.comandas?.comandas))) continue;
       if (d.tipo === 'error') setFallo(d);
       else setAviso(d.texto);
     }
@@ -505,7 +505,7 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
 
   // Al pintar y con lo que dice la lista, como en ella: el detalle pudo leerse antes que lo que se quiso atender.
   const enLaLista = piso.mesas?.mesas.find((m) => m.id === mesaId);
-  if (fallo?.sobra && enLaLista && fallo.sobra(enLaLista)) setFallo(null);
+  if (fallo?.sobra && enLaLista && fallo.sobra(enLaLista, piso.comandas?.comandas ?? [])) setFallo(null);
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (

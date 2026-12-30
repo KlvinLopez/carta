@@ -7,12 +7,14 @@ import { yaSobra, type DeOtrasMesas, type Dicho } from './deOtrasMesas';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
-import type { MesaOp } from './servicio';
+import type { ComandaOp, MesaOp } from './servicio';
 
 interface Props {
   deOtras: DeOtrasMesas;
   pagos: PagosSinRegistrar;
   mesas: readonly MesaOp[];
+  /** Lo que falta por servir: con eso se sabe si lo dicho de un pedido ya sobra. */
+  comandas: readonly ComandaOp[];
   /** Sin mesa abierta se ve la lista, que ya dice los pagos por revisar. */
   enLista: boolean;
   /** Para los pagos: en una computadora la lista va al lado y ya los dice. */
@@ -23,7 +25,7 @@ interface Props {
  * Encima de cualquier pantalla, lo que contestó una acción de una mesa que ya no se ve, con su mesa delante: escrito en la
  * que se abrió después parecería de ésa (T-4.71).
  */
-export function LoDeOtrasMesas({ deOtras, pagos, mesas, enLista, clasePagos }: Props) {
+export function LoDeOtrasMesas({ deOtras, pagos, mesas, comandas, enLista, clasePagos }: Props) {
   const { lista, quitar } = deOtras;
   const rutas = useRutasPiso();
   const navegar = useNavigate();
@@ -33,12 +35,12 @@ export function LoDeOtrasMesas({ deOtras, pagos, mesas, enLista, clasePagos }: P
     if (enLaLista) quitar((d) => d.tipo === 'pago');
   }, [enLaLista, lista, quitar]);
   // Quitado, y no sólo sin pintar: si no, volvería con la siguiente llamada de esa mesa.
-  useEffect(() => quitar((d) => yaSobra(d, mesas)), [lista, mesas, quitar]);
+  useEffect(() => quitar((d) => yaSobra(d, mesas, comandas)), [lista, mesas, comandas, quitar]);
   const caja = useRef<HTMLDivElement>(null);
   useSinMoverLoDeAbajo(caja, JSON.stringify(lista));
 
   const lineas = lista.flatMap((dicho): { dicho: Dicho; texto: string }[] => {
-    if (dicho.mesaId === abierta || yaSobra(dicho, mesas)) return [];
+    if (dicho.mesaId === abierta || yaSobra(dicho, mesas, comandas)) return [];
     if (dicho.tipo !== 'pago') return [{ dicho, texto: `Mesa ${dicho.numero}: ${dicho.texto}` }];
     const mesa = mesas.find((m) => m.id === dicho.mesaId);
     const texto = mesa && !enLaLista ? lineaDePagosPorRevisar(mesa, pagos.lista) : null;

@@ -17,29 +17,45 @@ interface PropsComanda {
   servicio: ServicioPiso;
   puedeCancelar: boolean;
   onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp | MesaDetalleOp>) => Promise<void>;
-  onCancelar: (itemId: string) => void;
+  /** En la mesa; en «Pedidos» cancelar un platillo se queda en ella. */
+  onCancelar?: (itemId: string) => void;
+  /** En «Pedidos», donde se juntan las de todas las mesas: la suya va delante, y tocar la tarjeta lleva a ella. */
+  mesa?: { numero: number; alAbrir: () => void };
+  /** Recién llegada (AC-13.2): en la mesa la resaltan sus avisos; en «Pedidos», como en la lista, la tarjeta. */
+  resaltada?: boolean;
 }
 
-export function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
+export function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar, mesa, resaltada }: PropsComanda) {
   // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
   const enfriando = useEnfriamientoTrasCambio(comanda.estado);
   const pendiente = comanda.estado === 'abierta';
   const enCocina = comanda.estado === 'atendida';
   const idCuando = useId();
+  const idMesa = useId();
+  /** Cómo se nombra: en «Pedidos» hay una «Comanda 1» por mesa. */
+  const nombre = mesa ? `Mesa ${mesa.numero}, comanda ${comanda.secuencia}` : `Comanda ${comanda.secuencia}`;
+  const descripcion = [enCocina ? idCuando : null, mesa ? idMesa : null].filter(Boolean).join(' ');
   return (
     <Tarjeta
-      className={estilos.comanda}
-      aria-label={`Comanda ${comanda.secuencia}`}
+      className={`${estilos.comanda} ${mesa ? estilos.deLaLista : ''} ${resaltada ? estilos.resaltada : ''}`}
+      data-resaltada={resaltada || undefined}
+      aria-label={nombre}
       data-ancla={`comanda:${comanda.id}:${pendiente ? 'pendiente' : 'vista'}`}
       data-aviso={pendiente ? comanda.id : undefined}
       tabIndex={-1}
     >
+      {resaltada && <span className={estilos.alerta} aria-hidden="true" />}
+      {mesa && (
+        <button id={idMesa} type="button" className={`${estilos.abrirTarjeta} ${estilos.mesaDelPedido}`} onClick={mesa.alAbrir}>
+          Mesa {mesa.numero}
+        </button>
+      )}
       <div className={estilos.comandaCabeza}>
         <strong>Comanda {comanda.secuencia}</strong>
         <Chip tono={comanda.estado === 'abierta' ? 'vino' : comanda.estado === 'atendida' ? 'dorado' : 'neutro'}>{ETIQUETA_COMANDA[comanda.estado]}</Chip>
         {/* El paso de «Nueva» a «En cocina» a «Servida» se anuncia (un cambio en una región viva; no al montarse). */}
         <span className={estilos.soloLectores} role="status">
-          Comanda {comanda.secuencia}: {ETIQUETA_COMANDA[comanda.estado]}
+          {nombre}: {ETIQUETA_COMANDA[comanda.estado]}
         </span>
       </div>
       <span className={estilos.nota}>
@@ -62,7 +78,7 @@ export function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancela
                 {i.notas && <span className={estilos.nota}> — {i.notas}</span>}
                 {i.estado === 'cancelado_personal' && <span className={estilos.nota}> (cancelado)</span>}
                 {i.estado === 'vigente' && comanda.estado === 'abierta' && puedeCancelar && (
-                  <Boton compacto variante="fantasma" aria-label={`Cancelar ${i.nombre} de ${p.alias}`} onClick={() => onCancelar(i.item_id)}>
+                  <Boton compacto variante="fantasma" aria-label={`Cancelar ${i.nombre} de ${p.alias}`} onClick={() => onCancelar?.(i.item_id)}>
                     Cancelar
                   </Boton>
                 )}
@@ -80,7 +96,7 @@ export function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancela
             variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
             cargando={haciendo.has(comanda.id)}
             conservarFoco
-            aria-describedby={enCocina ? idCuando : undefined}
+            aria-describedby={descripcion || undefined}
             onClick={() => {
               if (enfriando()) return;
               void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));

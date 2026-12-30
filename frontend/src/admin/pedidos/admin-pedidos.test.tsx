@@ -69,6 +69,18 @@ function montar(
 
 const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metodo} ${x.ruta}`);
 
+describe('las ocupadas y la gente en el panel (T-4.154)', () => {
+  // @ac AC-50.33
+  // @ac AC-50.34
+  it('dice cuántas mesas están ocupadas y quiénes llevan cuánto, sin la pestaña «Pedidos» de la app del personal', async () => {
+    montar((o) => o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Beto' }], { abierta_en: new Date(Date.now() - 41 * 60_000).toISOString() }));
+    const titulo = (await screen.findByRole('heading', { name: 'Mesas' })).parentElement!;
+    expect(within(titulo).getByText('3 de 4 ocupadas')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Mesa 2,/ }).closest('[data-estado]')).toHaveTextContent('2 personas · 41 min');
+    expect(screen.queryByRole('group', { name: 'Secciones' })).not.toBeInTheDocument();
+  });
+});
+
 describe('una mesa sin movimiento también se ve y suena en el panel', () => {
   // @ac AC-30.13
   it('sin acceso, lo que quedó en memoria no suena', async () => {

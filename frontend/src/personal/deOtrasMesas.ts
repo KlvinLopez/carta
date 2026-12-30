@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import type { MesaOp } from './servicio';
+import type { ComandaOp, MesaOp } from './servicio';
 
 /** Lo que contestó una acción cuando su mesa ya no estaba a la vista. De un pago sólo que hay que revisarlo: su texto es de `pagos`. */
 export type Dicho = { mesaId: string; numero: number } & (DichoConTexto | { tipo: 'pago' });
@@ -9,12 +9,12 @@ export interface DichoConTexto {
   tipo: 'error' | 'aviso';
   texto: string;
   /** Con la mesa así, lo dicho sobra: ya no está lo que se quiso atender o revisar (T-4.142). */
-  sobra?: (mesa: MesaOp) => boolean;
+  sobra?: (mesa: MesaOp, comandas: readonly ComandaOp[]) => boolean;
 }
 
 /** ¿La mesa ya enseña que lo dicho sobra? */
-export const yaSobra = (dicho: Dicho, mesas: readonly MesaOp[]): boolean =>
-  dicho.tipo !== 'pago' && mesas.some((m) => m.id === dicho.mesaId && dicho.sobra?.(m));
+export const yaSobra = (dicho: Dicho, mesas: readonly MesaOp[], comandas: readonly ComandaOp[] = []): boolean =>
+  dicho.tipo !== 'pago' && mesas.some((m) => m.id === dicho.mesaId && dicho.sobra?.(m, comandas));
 
 /**
  * Lo que se dice de una mesa que ya no se ve (T-4.71). Vive por encima de las rutas y sólo en memoria: se olvida al abrir su
