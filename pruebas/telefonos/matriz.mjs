@@ -62,7 +62,9 @@ export const TRABAJOS = {
   // T-4.139, para T-4.114: los textos legales llegan con el teclado abierto y empujan «Entrar a la mesa».
   'ios-teclado-textos': { que: 'el teclado, con los renglones legales que llegan tarde', corta: '1', guion: 'teclado', pasos: 'textos', ...IOS_26 },
   'ios18-teclado-textos': { que: 'iOS 18: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18 },
-  'ios-teclado-textos-roto': { que: 'control: los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_26 },
+  // En una pantalla alta la hoja crece hacia arriba y el botón no se mueve: volver a medir sólo cuenta con la hoja ya llena.
+  'ios-teclado-textos-chico': { que: 'iPhone chico: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
+  'ios-teclado-textos-roto': { que: 'control: en el iPhone chico, los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
   // T-4.139, para T-4.128: tres pedidos entran mientras la mesa se desliza.
   'ios-deslice': { que: 'el pedido que entra mientras el dedo desliza', corta: '1', guion: 'mesero', pasos: 'deslice', ...IOS_26 },
   'ios18-deslice': { que: 'iOS 18: el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice', ...IOS_18 },
