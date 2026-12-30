@@ -1031,9 +1031,10 @@ async function main() {
         let cambio = false;
         await vieja.route(/\/api\/v1\/p\/sesion(\/eventos)?(\?.*)?$/, (ruta) => {
           const { url, cabeceras } = { url: ruta.request().url(), cabeceras: ruta.request().headers() };
-          // Con `storage` se deja contestar sólo a quien pregunta desde cero: así no se entera por la lectura de cada pocos segundos.
-          const deTurno = seEntera && 'if-none-match' in cabeceras;
-          return url.includes('/eventos') || (!lee && (deTurno || !seEntera)) ? ruta.abort() : ruta.fallback();
+          // Con `storage`, o ya con el toque, se contesta sólo a quien pregunta desde cero: si no, la lectura de cada pocos segundos
+          // la pasaría de mesa y el paso saldría en verde aunque el 409 no hiciera nada.
+          const deTurno = 'if-none-match' in cabeceras;
+          return url.includes('/eventos') || (deTurno ? !lee || cambio : !lee && !seEntera) ? ruta.abort() : ruta.fallback();
         });
         await vieja.route('**/api/v1/p/orden/items', (ruta) => {
           if (cambio) lee = true;

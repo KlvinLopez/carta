@@ -686,6 +686,15 @@ async with async_session() as s:
 - **Lo que se promete de un segundo toque** («no cuenta dos veces») se cuenta en la base: filas antes y después (`test_confirmar_una_vez_carreras.py`), también con otra clave, que es lo que queda si la app se recargó.
 - **La lista de «qué pasa si lo repito» se saca probando, no leyendo:** una sonda desechable que pierde cada acción y escribe lo que dice la pantalla tarda 20 segundos y sirve también para lo que no se va a cambiar.
 
+## Dos pestañas y una sola cookie (T-4.146)
+
+La cookie es del teléfono; la mesa que se ve, de la pestaña. `comensal/entrada/dosMesas/utilesPrueba.tsx` monta las dos: la mesa 3 a la vista y `d.pasarA(d.la5)` cambia la cookie sin que ella se entere; cada servicio contesta por la de la cookie, como el servidor. `dosMesas({ comparaLaMesa: false })` es la API de antes.
+
+- **Una escritura nueva del comensal** entra en tres sitios: su ruta depende de `invitado_de_la_mesa` (`test_toda_escritura_del_comensal_esta_clasificada` falla si no), su servicio recibe `ComoSale` y su método va en `entrada/mesaQueSeVe.ts` (sin eso no compila). Si se repite sola, repite **la función del toque**, no la vigente.
+- **Si un simulado contesta al instante, React junta «cargando» y «lista»** y la pantalla nunca pasa por estar sin mesa: lo que limpia ese paso queda sin probar. Retén la respuesta (`d.retenerRespuesta('estado')`) y suéltala después de mirar.
+- **«No se hizo» se cuenta en las dos mesas**, no sólo en la de ahora: que no aparezca en la 5 también pasa si se quedó en la 3.
+- **Con dos pestañas de verdad**, `node frontend/scripts/verificar-pwa.mjs --solo-v` (medio minuto). Su control quita la cabecera por el camino y exige que el platillo **sí** quede en la otra mesa: sin él, el paso saldría en verde aunque las dos pestañas fueran de la misma.
+
 ## Una conexión con la base que muere callada (T-4.94)
 
 - **Se mata con un cable, no con `pg_terminate_backend`:** esa función avisa, y lo que cuelga al servidor es que nadie avise. `cable_a(url)` (`tests/cable_pruebas.py`) da una URL que pasa por un intermediario: `matar()` deja mudas las conexiones de ahora y dice cuántas (compruébalo), `matar_al_ver()` la de una sentencia concreta, y `callar()` es la base parada, hasta `volver()`. El motor, con `motor_por(…)` y `PLAZOS_CORTOS` (`tests/motor_pruebas.py`), y `TOPE_S` alrededor de lo que no debe colgarse.
