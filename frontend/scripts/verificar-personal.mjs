@@ -486,6 +486,17 @@ const franjaQuieta = (pagina, frase) =>
     frase,
   );
 
+/** En cada página: los `href` que ha tenido su enlace al manifiesto desde que se empezó a leer el HTML. */
+const anotarManifiestos = () => {
+  window.__enlazados = [];
+  new MutationObserver((cambios) => {
+    for (const c of cambios) {
+      if (c.type === 'attributes' && c.oldValue && c.target.matches('link[rel="manifest"]')) window.__enlazados.push(c.oldValue);
+    }
+    for (const l of document.querySelectorAll('link[rel="manifest"]')) window.__enlazados.push(l.getAttribute('href'));
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['href'], attributeOldValue: true });
+};
+
 /** AD. Los avisos en el aparato. Va con su propio navegador: el reducido de Playwright niega siempre las notificaciones. */
 async function avisosEnElAparato(mesa) {
   const ORIGEN = servidor.origen;
@@ -496,7 +507,9 @@ async function avisosEnElAparato(mesa) {
     contexto.setDefaultTimeout(15_000);
     const telefono = suscripcionDeGuion('https://fcm.googleapis.com/fcm/send/');
     await contexto.addInitScript(pushSimulado, telefono);
+    await contexto.addInitScript(anotarManifiestos);
     const pagina = await contexto.newPage();
+    const cdp = await contexto.newCDPSession(pagina);
     const envioA = enviosDe(servidor);
     const se = (promesa) => promesa.then(() => true, () => false);
     const mesas = pagina.getByRole('heading', { name: 'Mesas' });
@@ -510,7 +523,14 @@ async function avisosEnElAparato(mesa) {
       await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
     };
     const registrado = () => pagina.evaluate(async (alcance) => (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith(alcance)), ALCANCE);
-    const manifiesto = () => pagina.evaluate(() => document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? '');
+    /** El manifiesto que tiene el navegador, no el que dice el `href`; y todos los que la página llegó a enlazar. */
+    const manifiesto = async () => {
+      const { url, data } = await cdp.send('Page.getAppManifest');
+      const enlazados = await pagina.evaluate(() => [document.querySelectorAll('link[rel="manifest"]').length, ...new Set(window.__enlazados)]);
+      return JSON.stringify([url ? new URL(url).pathname : '', data ? JSON.parse(data).start_url : '', ...enlazados]);
+    };
+    const suyo = (ruta, inicio) => JSON.stringify([ruta, inicio, 1, ruta]);
+    const DE_LA_CARTA = suyo('/manifest.webmanifest', '/');
     const suscripciones = () => servidor.sql('select count(*) from suscripcion_personal');
     // Con la sesión cerrada se vacía la hora de emisión, no quién fue el último.
     const sesionAbierta = () =>
@@ -529,16 +549,19 @@ async function avisosEnElAparato(mesa) {
     await activarBoton.waitFor();
     await espera(1000);
     const alCargar = (await pagina.evaluate(() => Notification.permission === 'default' && window.__pidioPermiso === 0)) && !(await registrado()) && suscripciones() === '0';
-    const delPersonal = await pagina.evaluate(async () => {
-      const ruta = document.querySelector('link[rel="manifest"]').getAttribute('href');
-      return [ruta, (await (await fetch(ruta)).json()).start_url];
-    });
-    const conSuManifiesto = delPersonal[0] === `/staff/${SLUG}/app.webmanifest` && delPersonal[1] === `/staff/${SLUG}`;
+    // Safari se queda con el primer enlace que lee: el HTML que llega no puede traer ninguno, ni la página cambiar de uno a
+    // otro (T-4.159). Eso último sólo lo dice aquí Chromium; en un iPhone, lo que abre el ícono.
+    const html = await (await pagina.request.get(APP, { headers: { accept: 'text/html' } })).text();
+    const sinEnlaceEnElHtml = html.includes('<div id="app">') && !/rel="manifest"/.test(html.replace(/<!--[\s\S]*?-->/g, ''));
+    const conSuManifiesto = sinEnlaceEnElHtml && (await manifiesto()) === suyo(`/staff/${SLUG}/app.webmanifest`, `/staff/${SLUG}`);
     await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
     await pagina.getByRole('heading').first().waitFor();
     await espera(1000);
     // La carta, en el mismo teléfono que ya usó el personal: su manifiesto y ningún permiso pedido (AC-45.35).
-    const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest' && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    const enLaMesa = (await manifiesto()) === DE_LA_CARTA && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    await pagina.goto(`${ORIGEN}/`);
+    await pagina.getByRole('heading', { name: 'Carta' }).waitFor();
+    const laCartaElSuyo = enLaMesa && (await manifiesto()) === DE_LA_CARTA;
     // La tarjeta llega cuando las mesas ya están: las empuja, y el toque que iba a una no la abre ni pide el permiso.
     let soltar;
     const retenida = new Promise((listo) => (soltar = listo));
@@ -1753,7 +1776,7 @@ async function main() {
     await avisoDelPersonal(navegador);
     await tarjetaQueLlegaTarde(pagina);
 
-    if (WEBKIT) saltar('AD. avisos en un aparato del personal', 'el WebKit de Playwright no tiene push ni deja tocar una notificación; en un iPhone de verdad lo dice la Spec 007 §6-C.');
+    if (WEBKIT) saltar('AD. avisos en un aparato del personal', 'el WebKit de Playwright no tiene push, ni deja tocar una notificación, ni dice qué manifiesto tiene (`Page.getAppManifest` es de Chromium); en un iPhone de verdad lo dicen la Spec 007 §6-C y el simulador de T-4.139.');
     else await avisosEnElAparato(mesaA);
   } catch (error) {
     await alFallar?.();

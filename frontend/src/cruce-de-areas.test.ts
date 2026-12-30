@@ -43,7 +43,7 @@ interface Navegacion {
   fragmento: string;
 }
 
-/** Los destinos literales de la navegación del enrutador (y de `destino=` de `NoEncontrada`, que es un `Link`). */
+/** Los destinos literales de la navegación del enrutador (`navigate`, `navegar` en español, y `destino=` de `NoEncontrada`, que es un `Link`). */
 function navegaciones(codigo: string): Navegacion[] {
   const salida: Navegacion[] = [];
   const literal = String.raw`\{?\s*[\x60'"]([^\x60'"]*)`;
@@ -51,7 +51,7 @@ function navegaciones(codigo: string): Navegacion[] {
     const fragmento = m[0];
     salida.push({ destino: m[2]!, recarga: /\breloadDocument\b/.test(fragmento), fragmento });
   }
-  for (const m of codigo.matchAll(new RegExp(String.raw`\bnavigate\(\s*[\x60'"]([^\x60'"]*)`, 'g'))) {
+  for (const m of codigo.matchAll(new RegExp(String.raw`\b(?:navigate|navegar)\(\s*[\x60'"]([^\x60'"]*)`, 'g'))) {
     salida.push({ destino: m[1]!, recarga: false, fragmento: m[0] });
   }
   for (const m of codigo.matchAll(new RegExp(String.raw`\bdestino=` + literal, 'g'))) {
@@ -108,6 +108,7 @@ describe('ningún paso del enrutador cruza de un área a otra (AC-41.14)', () =>
       '<NavLink key={r} to={`/staff/${slug}`} className={e}>',
       '<Navigate to={`/m/${codigo}`} replace />',
       'navigate(`/admin/pedidos`)',
+      "navegar('/m/abc', { replace: true })",
       '<NoEncontrada destino="/staff/x" />',
       '<Link reloadDocument to="/m/abc">',
     ].join('\n');
@@ -118,6 +119,7 @@ describe('ningún paso del enrutador cruza de un área a otra (AC-41.14)', () =>
       ['comensal', false],
       ['comensal', true],
       ['admin', false],
+      ['comensal', false],
       ['personal', false],
     ]);
     expect(areaDelDestino('/administrador')).toBeNull();

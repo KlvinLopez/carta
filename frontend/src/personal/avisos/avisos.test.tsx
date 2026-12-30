@@ -2,6 +2,8 @@
 // de un aviso y el manifiesto. El servidor de avisos es falso y el navegador, `mocks/navegadorDeAvisos`.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -963,35 +965,70 @@ describe('el permiso, la relectura y las respuestas fuera de orden (AC-45.35)', 
 });
 
 describe('el ícono de la pantalla de inicio (AC-45.36)', () => {
+  // Desde el `index.html` de verdad: Safari se queda con el primer manifiesto que lee, así que el HTML no trae ninguno.
   const preparar = () => {
-    document.head.innerHTML = '<link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Carta">';
+    document.head.innerHTML = new DOMParser().parseFromString(readFileSync(join(__dirname, '../../../index.html'), 'utf8'), 'text/html').head.innerHTML;
   };
-  const enlace = () => [document.querySelector('link')!.getAttribute('href'), document.querySelector('meta')!.getAttribute('content')];
+  const enlaces = () => Array.from(document.querySelectorAll('link[rel="manifest"]'), (l) => l.getAttribute('href'));
+  /** Todos los manifiestos enlazados y el nombre que propone el iPhone: con dos, o ninguno, el arreglo no tiene dos entradas. */
+  const puesto = () => [...enlaces(), document.querySelector('meta[name="apple-mobile-web-app-title"]')!.getAttribute('content')];
+  const PERSONAL = ['/staff/la-ceiba/app.webmanifest', 'Personal'];
+  const CARTA = ['/manifest.webmanifest', 'Carta'];
 
   // @ac AC-45.36
-  it('la app del personal enlaza su manifiesto, y la carta conserva el suyo al pasar de una a otra', () => {
+  it('la app del personal crea el enlace a su manifiesto, y la carta tiene el suyo al pasar de una a otra', () => {
     preparar();
+    expect(enlaces()).toEqual([]);
     enlazarManifiesto('/staff/la-ceiba');
-    expect(enlace()).toEqual(['/staff/la-ceiba/app.webmanifest', 'Personal']);
+    expect(puesto()).toEqual(PERSONAL);
+    const enlace = document.querySelector('link[rel="manifest"]');
     enlazarManifiesto('/staff/la-ceiba/mesa/abc');
-    expect(enlace()).toEqual(['/staff/la-ceiba/app.webmanifest', 'Personal']);
+    expect(puesto()).toEqual(PERSONAL);
     enlazarManifiesto('/m/abc');
-    expect(enlace()).toEqual(['/manifest.webmanifest', 'Carta']);
+    expect(puesto()).toEqual(CARTA);
+    expect(document.querySelector('link[rel="manifest"]')).toBe(enlace);
   });
 
-  it.each(['/', '/staff', '/staff/', '/staff/_avisos/', '/staff/La%20Ceiba', '/staff/a..b', '/admin'])('en %s queda el de la carta', (donde) => {
+  // @ac AC-45.36
+  it.each(['/', '/m/abc', '/staff', '/staff/', '/staff/_avisos/', '/staff/La%20Ceiba', '/staff/La-Ceiba', '/staff/a..b', '/admin'])('en %s queda un solo enlace, el de la carta', (donde) => {
     preparar();
     enlazarManifiesto(donde);
-    expect(enlace()).toEqual(['/manifest.webmanifest', 'Carta']);
+    enlazarManifiesto(donde);
+    expect(puesto()).toEqual(CARTA);
+  });
+
+  // Un enlace pegado con un salto de línea: el enrutador lo limpia después (`SinControlesEnLaRuta`), pero el enlace al
+  // manifiesto ya tiene que haber nacido siendo el del personal.
+  // @ac AC-45.36
+  it.each(['/staff/la-ceiba%0A', '/staff/la-ceiba%0d%0a', '/staff/la-ceiba%7F/mesa/abc'])('en %s nace ya con el del personal', (donde) => {
+    preparar();
+    enlazarManifiesto(donde);
+    expect(puesto()).toEqual(PERSONAL);
+  });
+
+  // Una copia del HTML de una versión anterior todavía trae el enlace: se cambia ése, no se añade otro.
+  it('con un HTML que ya trae el enlace no quedan dos', () => {
+    preparar();
+    document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="/manifest.webmanifest">');
+    enlazarManifiesto('/staff/la-ceiba');
+    expect(puesto()).toEqual(PERSONAL);
+  });
+
+  it('si el enlace no se puede crear, no lanza: la app arranca igual', () => {
+    const roto = document.implementation.createHTMLDocument('');
+    roto.createElement = () => {
+      throw new Error('no se pudo');
+    };
+    expect(() => enlazarManifiesto('/staff/la-ceiba', roto)).not.toThrow();
   });
 
   // @ac AC-45.36
   it('al entrar a `/staff/<slug>` en la misma pestaña se pone, y al salir de ahí se quita', async () => {
     preparar();
     await montar();
-    expect(enlace()).toEqual([`/staff/${SLUG_SIMULADO}/app.webmanifest`, 'Personal']);
+    expect(puesto()).toEqual([`/staff/${SLUG_SIMULADO}/app.webmanifest`, 'Personal']);
     cleanup();
-    expect(enlace()).toEqual(['/manifest.webmanifest', 'Carta']);
+    expect(puesto()).toEqual(CARTA);
   });
 });
 
