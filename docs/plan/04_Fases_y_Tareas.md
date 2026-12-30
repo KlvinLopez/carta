@@ -3195,6 +3195,144 @@ De la misma causa salen dos molestias: «Tu lugar en la mesa venció» con el lu
 **Verificar:** `uv run pytest tests/integration/test_orden_agregar_una_vez.py`, `npm --prefix frontend test`, el paso con la respuesta cortada en Chromium (`node frontend/scripts/verificar-pwa.mjs`), el presupuesto y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.140 --estricto`. Mutaciones en rojo, y el código de antes.
 **Marcha atrás:** la versión anterior; la cabecera es opcional.
 
+### Spec 012 — Pedir como en el prototipo: lo que vale para T-4.147 a T-4.155
+
+Aprobada por Calvin el 30 de diciembre de 2026 (registro B65 a B71). Sus criterios, sus escenarios y la tabla «Dónde queda cada cosa» están en [`docs/specs/012-pedir-como-en-el-prototipo/spec.md`](../specs/012-pedir-como-en-el-prototipo/spec.md); la [maqueta](../specs/012-pedir-como-en-el-prototipo/maqueta/index.html) se toca y sus capturas mandan sobre cómo se ve. Sin servidor, migración, contrato ni ADR.
+
+- **Orden.** T-4.150 y T-4.154, ya. T-4.147, cuando T-4.156 esté unida, sola en `SesionMesa.tsx`. Después, a la vez, T-4.148, T-4.149, T-4.151, T-4.152 y T-4.153. Luego T-4.158 y, al final, T-4.155. Todas parten de la rama de prueba y se unen ahí; a `master`, después de la v0.3.0 y antes del primer restaurante real, y T-4.147, T-4.148, T-4.149, T-4.151, T-4.152 y T-4.153 juntas.
+- **Nada se pierde (AC-50.24).** Cada aviso y cada acción de hoy tiene su lugar en la tabla de la spec, también los que trajeron T-4.142 («No sabemos si…»), T-4.145 y T-4.146 («Ahora estás en la mesa…»). Mover algo no cambia cuándo sale, qué dice ni cuándo se quita: sus pruebas se mudan, no se reescriben más flojas.
+- **Lo que cambia de sitio solo ignora los toques 600 ms** (`useEnfriamientoTrasCambio`), sobre todo donde un botón que confirma, paga o saca de la mesa toma el lugar de otro.
+- **Lo que no quede como en la maqueta, y todo texto que no esté en ella ni en la app de hoy,** se le enseña a la maestra con captura antes de darlo por hecho.
+- **Los guiones dicen los pasos una sola vez.** Abrir «Mi mesa», confirmar, llamar, agregar a alguien y cerrar la cuenta son funciones de `frontend/scripts/comun.mjs`; quien cambia un paso lo cambia ahí. Con `node frontend/scripts/noche.mjs --semilla 42` en verde.
+- **Todas:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`, los `verificar-*` que toquen en los dos motores en la CI, capturas a 390 × 844 y a 320 px con la letra al 200 %, y `uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto`. **Marcha atrás:** la versión anterior.
+
+### T-4.147 — «Mi mesa» y «Mi cuenta» como páginas, con lo de hoy adentro
+**Depende de:** T-4.156 unida · **Carril:** E, sola: `frontend/src/comensal/SesionMesa.tsx`, `comensal/mesa/` (nueva), `orden/HojaOrden.tsx`, `cuenta/HojaCuenta.tsx`, `entrada/Bienvenida.tsx`, `llave/{AvisosDeLaMesa,HojaAgregar}.tsx`, el encabezado de `menu/Menu.tsx`, y `frontend/scripts/` · **Modelo:** Opus `xhigh` (toca todo lo que la mesa enseña) · **Cuándo:** después de T-4.156
+**Criterios:** AC-50.8, AC-50.13, AC-50.24, AC-50.25
+
+**Problema.** «Mi orden» y «Mi cuenta» son hojas que `SesionMesa.tsx` abre con banderas, y casi todo lo de la spec va en páginas. Si cada tarea hace la suya, chocan las seis en ese archivo.
+
+**Entregable**
+1. **Dos páginas encima del menú, como hoy el platillo** (`MenuConCapa`): `…/orden` («Mi mesa») y `…/cuenta` («Mi cuenta»), bajo `/m/<codigo>` y bajo `/m/mesa`, que ya existe y es otra cosa. El menú no se desmonta: al regresar está donde se dejó (T-2.6). «Atrás» del teléfono cierra la página; recargar en ella la vuelve a abrir; un enlace directo espera la entrada como el del platillo.
+2. **Lo de hoy, adentro y por piezas.** `HojaOrden` y `HojaCuenta` se parten en piezas (gente, platillos, pie, rondas; consumo, propina, total, pie) sin cambiar cómo se ven más de lo necesario. Cada pieza queda en el archivo de la tarea que la va a rehacer, y esa tarea no tiene que abrir `SesionMesa.tsx`.
+3. **Los huecos:** la campana en el encabezado del menú y de las dos páginas (por ahora, el «Llamar al mesero» de hoy), la barra única de abajo y el lugar del aviso al mesero. En el menú, donde hoy está «Mi mesa» arriba.
+4. **«Agregar a alguien»** pasa a ser el círculo con la persona y el «+» al final de la fila de la gente, a la vista aunque la fila no quepa, con el mismo nombre para el lector de pantalla (AC-42.5 se enmienda en este PR). Abre la hoja de hoy.
+5. **Los avisos no tapan** la flecha ni la campana en ninguna de las páginas (AC-50.25), con lo que ya dejó T-4.156.
+
+**Trampas**
+- **Una página no es una hoja.** `HojaInferior` sube el campo con el teclado (T-4.104), detiene lo de atrás (T-4.107) y devuelve el foco. A las páginas hay que darles lo del teclado y lo del foco; se prueba en los teléfonos simulados (`pruebas/telefonos/`, rama `agente/telefonos-…`), no sólo en vitest.
+- **Lo que se abre solo:** la cuenta que cierra el personal (AC-29.19, `abrirPorCierre`) abre la página, cierra lo que haya encima y no deja dos páginas en el historial.
+- **Si la mesa cambia con una página abierta** (T-4.145, T-4.146), nada de la de antes se queda a la vista. Todo lo que cuelga de la mesa va dentro de `MesaMontada`.
+- Quien sólo escaneó (`viendo`) tiene la misma página, sin gente ni campana, con «Unirme a la mesa N».
+- `Celebracion`, `useCierreDelPersonal`, `useTomarCuenta` y la nota que no cabe (`irALaNota`) hoy cuentan con `ordenAbierta` y `cuentaAbierta`: ahora lo dice la dirección.
+- `presupuesto.mjs`: la entrada pesa 144.0 KB de 250 (medido el 30 de diciembre). Las páginas van en la entrada, sin `React.lazy`.
+
+**Verificar:** además de lo de todas, `verificar-pwa.mjs`, `verificar-letra.mjs`, `posicion-comensal.mjs` y los teléfonos simulados (nota con teclado, arrastre, «atrás» del teléfono). Mutaciones en rojo: el menú que se desmonta; «atrás» que sale de la mesa; el aviso encima de la flecha; una página que sobrevive al cambio de mesa.
+
+### T-4.148 — «Mi mesa» mientras se pide: la gente, el platillo con foto y el pie
+**Depende de:** T-4.147 · **Carril:** E: las piezas de `frontend/src/comensal/orden/` y `comensal/mesa/` que son de la gente, los platillos y el pie · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.9, AC-50.10, AC-50.11, AC-50.26, AC-50.29
+
+**Entregable**
+1. **La gente:** su círculo, con palomita si ya confirmó, la barra que avanza y «1 de 3 listos» con quién falta. La cuenta y cuándo se ve siguen siendo las de hoy (`hayQueContar`, AC-11.6, B59). Tocar a otra persona enseña su orden en el lugar de la mía, sin nada que cambiar.
+2. **El platillo:** foto o dibujo del menú que el teléfono ya tiene (por `platillo_id`; si ya no está en el menú, el dibujo), nombre, precio y la nota escrita. «Cantidad y nota» abre ahí mismo la cantidad, quitar y el campo con todo lo de T-4.97 y T-4.104: el guardado antes de confirmar, «sobran N letras» y el botón que se detiene en esa nota **abriéndola si está cerrada**. Una nota sin guardar no se pierde al plegarla.
+3. **El pie:** «Confirmar mi orden · $490.00»; confirmada, a quién se espera y «Cambiar orden»; con la orden vacía, «Explorar el menú» y «No voy a pedir». A quién se espera desde la segunda orden es quien tiene algo sin confirmar (AC-29.2), no «los que faltan».
+
+**Trampas:** el pie que cambia de «Confirmar» a «Cambiar orden» ignora los toques 600 ms, y al revés; lo escrito sin guardar vive junto a la copia de la orden (T-4.97); la frase legal junto a la nota (AC-49.12) va con el campo.
+
+### T-4.149 — El «+» en el menú y la barra de abajo
+**Depende de:** T-4.147 · **Carril:** E: `frontend/src/comensal/menu/`, `orden/BarraOrden.tsx`, `cuenta/BarraCuenta.tsx`, `llave/BarraUnirme.tsx`; y la fila de M2 en `01_Alcance_v1.md` §1 · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.1, AC-50.2, AC-50.3, AC-50.4, AC-50.5, AC-50.7
+
+**Entregable**
+1. **El «+» en cada tarjeta del menú,** hermano del botón que abre el platillo, no dentro (T-2.5 y T-4.88: un botón dentro de otro no se alcanza con VoiceOver). Con uno o más, «− N +». Al agregar, el menú no se mueve ni un píxel.
+2. **Cuándo no hay «+»:** agotado, orden confirmada, cuenta cerrada, sin mesa y sin red (`noSeAgrega`), en «Top 3 del chef», y con algo que preguntar por los alérgenos que evita: ahí dice «Ver» y lleva al platillo (AC-47.3 se enmienda en este PR).
+3. **Quitar con «−»** quita uno del último renglón sin nota de ese platillo. Con nota no: ahí no se ve y se perdería (lectura 15). Lo mismo si el personal ya canceló ese renglón.
+4. **La barra es una sola** y dice lo que toca: «2 platillos · $490.00 · revisar», «Orden confirmada», «Mi mesa · En la cocina», «Mi cuenta · $563.50» o «Unirme a la mesa 7».
+5. **Enmiendas en este PR:** AC-10.1 (también desde el menú, con cantidad 1 y sin nota), AC-47.3 y M2, que se observa sin meta (01 §1, lectura 13). El reporte semanal no enseña ninguna meta de M2: no cambia.
+
+**Trampas:** **cada toque en «+» lleva su propia clave** y pasa por la cola de `useOrden`; sólo repite la suya el que terminó sin saberse si quedó (T-4.140, `clavesDeAgregar.ts`), y un corte de red con un toque deja un platillo, no dos. Diez toques seguidos no se pierden ni se ven saltar. El 429 dice «Vamos un poco rápido» y el número vuelve a lo que confirmó el servidor. El `content-visibility` de las tarjetas y `posicion-comensal.mjs`: el alto de la tarjeta no puede cambiar al pasar de «+» a «− 1 +».
+
+### T-4.150 — Al abrir un platillo: la cantidad y «Agregar» en un renglón, y «Mi orden» que flota (AC-50.6)
+**Depende de:** nada; parte de la rama de prueba · **Carril:** E, sólo `frontend/src/comensal/platillo/`. En `SesionMesa.tsx` se permite una línea: pasar cuántas piezas lleva la orden (T-4.156 lo tiene abierto a la vez) · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.6
+
+**Problema.** El pie del platillo apila tres cosas: la cantidad, «Agregar a mi orden · $385.00» y «Ver mi orden», más lo que hay que preguntar por los alérgenos. En un teléfono de 390 × 844 se come la lectura.
+
+**Entregable**
+1. **Un renglón:** «− 1 +» y «Agregar · $385.00», siempre a la vista. A 320 px con la letra al doble se acomodan en dos, completos.
+2. **«Ver mi orden»** pasa a ser un botón redondo arriba a la derecha, con el número de piezas, que se queda al bajar. Su nombre para el lector de pantalla es «Ver mi orden, 2 platillos» (con uno, «1 platillo»). Sin nada en la orden no lleva número. Abre lo que hoy abre «Ver mi orden»; T-4.147 le cambiará el destino. Con la cuenta cerrada no sale, como hoy.
+3. **La flecha de regreso**, redonda y a la izquierda, sobre la foto, como en la maqueta, y también se queda al bajar. Sigue diciendo «Volver al menú» al lector.
+4. **Nada se pierde:** «Dice "queso": pregunta» junto al botón (AC-47.3 y T-4.88), agotado, cuenta cerrada, por qué no se pudo agregar, «Agregado a tu orden», «Sin conexión…» y «Pronto». El número sube cuando el servidor confirma, no antes.
+
+**Trampas:** el botón redondo y la flecha no tapan el aviso «Entró Beto» ni se tapan con él: T-4.156 está moviendo ese aviso, pregúntale a la maestra dónde quedó antes de fijar el alto; se leen sobre una foto clara y sobre una oscura; respetan `env(safe-area-inset-top)`; 44 px o más; el orden del foco sigue siendo regresar, título, lo demás. `Platillo.module.css` y `usePorPreguntar` tienen reglas medidas (el tope de alto de los avisos del pie, T-4.88): no se quitan.
+**Fuera:** la campana en el platillo (la maqueta no la lleva), `menu/`, `orden/`, `HojaInferior.*`, `base.css`.
+**Verificar:** además de lo de todas, `verificar-pwa.mjs`, `verificar-letra.mjs` y `letra-comensal.mjs`. Mutaciones en rojo: el número que cuenta renglones y no piezas; el botón que se va al bajar; el aviso de alérgenos que deja de estar junto a «Agregar».
+
+### T-4.151 — La campana y «¿Qué necesitas?»
+**Depende de:** T-4.147 · **Carril:** E: `frontend/src/comensal/llamar/` (nueva), con lo que hoy es `LlamarMesero` · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.14, AC-50.15, AC-50.20, AC-50.28
+
+**Entregable**
+1. **La campana** arriba a la derecha en el menú, «Mi mesa» y «Mi cuenta», para quien ya está en la mesa. Quien sólo escaneó no la ve (A14). Un toque sube la hoja; nadie va a la mesa todavía.
+2. **La hoja «¿Qué necesitas?»:** «Llamar al mesero · Suena en el teléfono del personal»; «Pedir algo más», fuera del menú y con la cuenta abierta; y, de último, «Cerrar mi cuenta» si ya salió alguna orden suya (B67). Con una orden enviada, «¿Cambiar algo que ya salió? Díselo a tu mesero.»
+3. **Avisado:** «Mesero avisado · otra llamada en 2:56», en la hoja y arriba de las páginas, para toda la mesa. **«Confirmar» no se va** (B69).
+
+**Trampas:** `ESPERA_LLAMADA_MS` y la clave que caduca con ella (T-4.33); «No sabemos si tu mesero recibió el aviso…» deja la hoja abierta y no dice «avisado» (T-4.142); con la cuenta cerrada también se puede llamar. **Quien se quiere ir sin que haya salido nada suyo** hoy puede cerrar su cuenta desde «Mi orden»: dile a la maestra qué ve en ese caso antes de quitarlo (AC-50.24).
+
+### T-4.152 — En qué va lo que pedí: el aviso, la cocina y «Comida entregada»
+**Depende de:** T-4.147 · **Carril:** E: `frontend/src/comensal/mesa/ComoVa.tsx` y sus piezas · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.12, AC-50.16, AC-50.17, AC-50.18, AC-50.19
+
+**Entregable**
+1. **Al salir la orden,** «Tu mesero ya tiene la orden» en el lugar de «Confirmar», con «Ver cómo va mi orden».
+2. **Tres pasos** (enviada, en la cocina, servida) con lo que la persona pidió en esa orden, con foto, lo cancelado tachado y «Lo tuyo» (T-4.131). La más reciente en grande y las demás en un renglón: «Orden 1 · Servida».
+3. **«Comida entregada»** cuando le sirvieron **todo** lo suyo, con «Pedir algo más» y «Cerrar mi cuenta». El confeti, igual que hoy.
+
+**Trampas:** los pasos son los estados de cada `comanda`; ni minutos, ni porcentaje, ni nombre de quien viene (AC-50.17): el brillo no avanza, y con movimiento reducido se queda quieto. Una orden que salió vacía («No voy a pedir») no tiene comanda propia (T-3.23). Todo lo mío cancelado no es «entregada». Pasa sola de un paso a otro: 600 ms.
+
+### T-4.153 — La cuenta como página
+**Depende de:** T-4.147 · **Carril:** E: `frontend/src/comensal/cuenta/`, menos la barra · **Modelo:** Opus `xhigh` (es lo que la persona cree que va a pagar)
+**Criterios:** AC-50.21, AC-50.22, AC-50.23
+
+**Entregable**
+1. **Antes de cerrar:** «Mi orden» plegable, la propina con su monto en grande, y la tarjeta vino con consumo, propina y total. Un solo botón al pie, «Cerrar mi cuenta · $563.50», y «Seguir pidiendo».
+2. **Cerrada:** el total en grande, «Enséñale esta pantalla a tu mesero para pagar.» y «Ya pagué», las tres sin bajar a 390 × 844, también con la propina abierta para cambiarla.
+3. **Validado:** «¡Buen provecho!», quién lo validó y cuánto fue.
+4. **La cuenta que quedó en la mesa** (T-4.52, T-4.53) ocupa el lugar de la propina hasta que se resuelve, con sus dudas, sus repeticiones y sus 600 ms.
+
+**Trampas:** los totales son los del servidor; **el número del botón es el que se va a cerrar**, y si cambia bajo el dedo ese toque no cierra; nada elegido de antemano en la propina, salvo la fijada (AC-37.1); «Tienes platillos sin confirmar» pasa a una hoja al tocar el botón, con las tres salidas de hoy; AC-29.19 se enmienda en este PR. Ningún texto puede leerse como «vuelve a pagar» (T-4.53).
+
+### T-4.154 — La app del mesero: «Pedidos», las ocupadas y los minutos en la mesa (B70)
+**Depende de:** nada; parte de la rama de prueba · **Carril:** H: `frontend/src/personal/`, y de `frontend/src/admin/pedidos/` sólo lo que el cambio de `Mesas.tsx` obligue. Sin `alerta.ts` ni `usePiso.ts` más que para leerlos (T-4.135 los tiene) · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.30, AC-50.31, AC-50.32, AC-50.33, AC-50.34
+
+**Problema.** Marisol tiene pedidos en tres mesas y, para atenderlos, entra mesa por mesa. Tampoco lee de un vistazo cuántas mesas están ocupadas ni cuánto lleva la gente sentada.
+
+**Entregable**
+1. **«Pedidos · 3» junto a «Mesas»** (y «Turno» para el capitán), en su propia dirección bajo `/staff/<slug>`. La lista sale de `piso.comandas`, sin peticiones nuevas: `abierta` y `atendida`, por `creada_en`, la más vieja primero. Vacía, «Todo servido.»
+2. **Cada pedido** es la tarjeta de comanda que ya existe en `DetalleMesa.tsx`, con su mesa delante (y tocarla lleva a la mesa): lo de cada persona con sus notas, «Atender» o «Servida» con su renglón de cuándo tocarla (AC-13.8), «Confirma en la mesa» y los teléfonos en la mesa. **Es la misma pieza, sacada a su archivo, no una copia.** Cancelar un platillo se queda en la mesa.
+3. **Las reglas de una acción de la lista** (`Mesas.hacer`, T-4.142): 409, sin respuesta y «ya estaba hecho» se dicen igual y con su «Mesa N:»; una clave en vuelo por comanda; lo que se contesta tras cambiar de pantalla va a `deOtras`.
+4. **La franja «La mesa 2 mandó su pedido · Ver»** (AC-14.2) no nombra lo que ya se ve en «Pedidos», y sí las llamadas y lo que quede fuera de la vista. Un pedido nuevo suena y se resalta ahí como en la lista (AC-13.2).
+5. **«5 de 12 ocupadas»** junto al título «Mesas»: ocupada es toda mesa que no está `libre`.
+6. **Los minutos:** «3 personas · 41 min» en la tarjeta, contados desde `abierta_en` con el reloj del servidor. Pasada la hora, «1 h 5 min». La tarjeta ya enseña el reloj de la fase y, a veces, «N min sin acciones»: enséñale a la maestra la tarjeta más cargada (en cocina, sin acciones, avisó que pagó) antes de cerrar.
+
+**Trampas**
+- **600 ms** (AC-50.32) para toda tarjeta que se mueve: entra una, sale otra o cambia «Atender» por «Servida». Atender no cambia el orden, porque se ordena por cuándo llegó.
+- **Nada salta mientras se lee** (T-4.128, `conservarVista.ts`): un pedido que entra o se va arriba no mueve lo que se está leyendo.
+- Los permisos, los de hoy: sin permiso no hay botón, y un 404 dice «Ya no puedes hacer esto.» sólo si al releer ya no está.
+- El panel del dueño usa el mismo `Mesas.tsx`: lleva las ocupadas y los minutos, pero no la pestaña (su sección ya se llama «Pedidos» y tiene la lista al lado).
+- T-4.158 también toca `Mesas.tsx` y `textos.ts`: va después de ésta.
+**Fuera:** el total de la mesa, el encabezado vino, servir por platillo, que el mesero agregue platillos, y nombrar «Llama» como fase (la maqueta lo pinta así; las llamadas siguen arriba).
+**Verificar:** además de lo de todas, `verificar-personal.mjs` con un paso nuevo (dos mesas, atender y servir desde «Pedidos», y la franja que calla), `verificar-panel.mjs` y `verificar-letra.mjs`. Mutaciones en rojo: la más nueva primero; la de una mesa liberada que se queda; quitar los 600 ms; los minutos desde la última acción y no desde que se sentaron; una libre contada como ocupada.
+
+### T-4.155 — La vuelta completa de la Spec 012
+**Depende de:** T-4.147 a T-4.154 y T-4.158, unidas · **Carril:** I: `pruebas/`, `frontend/scripts/` · **Modelo:** Sonnet `high`
+**Criterios:** AC-50.27, y todos los de la spec otra vez
+
+**Entregable:** la noche simulada con las pantallas nuevas y su cuenta contra la base; la vuelta de teléfonos simulados (Safari de iOS y Chrome de Android: la nota con el teclado, el arrastre de las páginas, «atrás», la flecha con un aviso a la vista); `verificar-letra.mjs` a 320 px con la letra al 200 % en todas las páginas; las 18 capturas de la maqueta junto a las de la app, para Calvin; la película y `capturas-*` que enseñan «Mi orden», al día o con su nota.
+**Antes de unir a `master`:** los comensales simulados sin guion (T-4.68), a quienes nadie les dice dónde están el «+» y la campana. **Gastan del plan de Calvin: con su sí.**
+
 ## 9. Fase 5 — Después (no se construye ahora)
 
 En orden tentativo de valor: ilustración generada por IA para platillos sin foto (servidor, bandera) → experimento de generación local en el dispositivo (WebGPU) → notificaciones push para el personal → asignación de mesas por mesero → cuenta opcional del comensal → analytics del restaurante (P09, P12) → modelo 3D desde fotos generado localmente y revisado (vuelve INV-5) → pagos y propina → multi-sucursal → migración a Cloud Run cuando un disparador de [02 §11.3](02_Arquitectura_v1.md) lo pida.
@@ -3877,3 +4015,6 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-30 | T-4.135 (la página para elegir el sonido) | Cinco sonidos: el de hoy, el mismo a todo volumen y tres con armónicos entre 1 y 4.7 kHz. Medidos en Chromium con `?medir` (sin tocarlos, con la curva A del oído), en su momento más fuerte son **10.9, 19.5, 19.5 y 18.7 dB más fuertes** que el de hoy, y ninguno se recorta (pico ≤ 0.95). Después, con el iPhone en silencio y música puesta, prueba los cuatro tipos de sesión de audio de Safari, empezando por el de la app: si ése se oye, el teléfono no estaba en silencio y lo demás no dice nada. La maestra la recorrió entera, con esa parte simulada: no manda nada a ningún lado | `docs/piloto/elegir-sonido.html`, por GitHub Pages; paso **P29** de Calvin, antes de P5. Si algo suena en silencio o para la música de otra app, se le pregunta antes de ponerlo en la app |
 | 2026-12-30 | T-4.145 (el servidor dice de qué restaurante es la mesa) | El encargo se cumplió como estaba, sin migración: `fn_avisar_cambio` ya avisa a cada mesa viva cuando cambia `restaurante`. **En rojo antes:** 11 de las 15 primeras pruebas de vitest y las 3 del servidor; en Chromium, 7 de las 8 comprobaciones nuevas del paso **r** con el código de antes (la otra es el control). **Pasar a la mesa buena al contestar no bastaba** (ronda de la maestra): recargar una pestaña vieja enseñaba la carta ajena hasta que llegara algo del servidor. En `master` (`93e1677d`), con la línea sin `hola` a los 14 s, con `/p/sesion` en 503 o sin red a los 120 s y al volver atrás y recargar, se veía el platillo de la otra casa con «Contiene: Cacahuate» y su botón de agregar. El simulador manda el campo por omisión, como producción; sólo `recargar-en-la-mesa.test.tsx` (T-4.144), que describe la API de antes, lo apaga. **Si cambiaba el `slug` a media cena**, el teléfono seguía pidiendo el menú por el de antes, cada refresco fallaba en silencio y la carta se quedaba vieja; al recargar decía que el menú ya no estaba disponible | El estado lleva `restaurante` y manda sobre el espejo y el historial. Si la cookie es de otra mesa que la que se enseña, `SesionMesa` **se monta otra vez** con la suya (`key`), se limpia el historial y un platillo abierto se cierra. **El tope:** 5 pasos en un minuto (`PASOS_MAXIMOS`, supuesto), sólo como seguro: con 1, quien se cambiaba dos veces de mesa con otra pestaña abierta leía que revisara sus cookies. Una lectura buena no lo borra, porque tras pasar siempre hay una; una hora por delante del reloj del teléfono no cuenta. **El historial no prueba nada:** al recargar, volver atrás o duplicar la pestaña, la entrada que trae sólo se pinta si es la misma sesión y el mismo miembro que lo guardado; si no, se pregunta, y sin respuesta no hay carta. La única que se enseña sin preguntar es la de quien recarga su propia mesa (sin red también). Lo que una pantalla trae sabido pinta una sola vez: todo reintento (un toque, la red que vuelve, «Abrir la mesa de nuevo») pregunta, y si da con otra mesa también monta otra vez. **Al desmontar, lo que quedó en la cola de la orden no sale:** un «Confirmar» de la otra mesa confirmaba la de ésta. **Una pestaña sólo olvida del espejo la mesa que ella enseñó** (o si no enseñó ninguna): desde que el espejo decide si vale el historial, la de la mesa anterior, al saber que ya no está en ella, borraba lo de la nueva tras «Cambiarme a esta mesa»; al recargar ésa, sin red decía «Sin conexión» y con red ya no decía qué no subió a la orden. Si el teléfono no deja escribir, el espejo de antes se quita: más vale no saber que saber mal. Una `entrada` mal formada en el historial cuenta como que no hay (con `null` la pantalla reventaba en cada recarga). **Lo guardado de otras mesas se borra sólo cuando el servidor ya contestó por ésta:** la pestaña vieja borraba la orden y las notas sin mandar de la mesa buena. `useControladorMenu` guarda cada carta con el `slug` con que se pidió: quitarla en un efecto la dejaba pintada una vez más. `entradaConMarca` se queda, hace falta con la API de antes. De las pruebas de T-4.144 se reescribió una, la que partía de ver la carta ajena y el espejo reescrito: eso ya no pasa. Datos por conseguir: cuántas veces pasa una pestaña de mesa en un teléfono real (hoy no se registra). **Un camino que el encargo no nombraba:** recargar en la página de un platillo de otro restaurante cuando la carta de esta mesa **falla** lo enseñaba, con sus alérgenos y su botón, porque `GET /p/platillos/{id}` no dice de quién es. En `/m/mesa` ahora se dice que el menú falló, con «Volver al menú», y se reintenta solo; con código de mesa sigue como en T-2.6. **Límites conocidos:** (1) con la carta caída, en `/m/mesa` tampoco se ve un platillo propio; para quitarlo, `GET /p/platillos/{id}` tendría que decir de qué restaurante es. (2) Si el restaurante cambia su dirección a media cena y la carta nueva falla, la que se veía se quita hasta que cargue. (3) **Las escrituras de `/p` no dicen qué mesa se está viendo:** una pestaña abierta que todavía no se entera del cambio puede confirmar la orden de otra mesa. Se arregla mandando la sesión que se ve y contestando 409 `SESION_NO_VIGENTE`, como en `/op`; es T-4.146. (4) Leer también puede escribir la cookie: `renovar_pase` manda una nueva si el pase tiene más de 5 min, así que una lectura de la mesa anterior que iba en camino puede regresarla a aquélla una vez (leído en el código; se reproduce aparte, para T-4.146). (5) Con `localStorage` bloqueado, recargar la propia mesa pregunta primero: sin red dice «Sin conexión». (6) Si la respuesta de unirse llega cortada con la cookie ya puesta, o una lectura lenta de la mesa anterior llega después de unirse a ésta, el espejo se queda en aquélla hasta la primera lectura buena. (7) Con la API de antes y sin espejo se dice que el lugar venció (sólo en una marcha atrás). (8) La pestaña de la mesa anterior que sigue abierta mientras el servidor contesta 503 la sigue enseñando: lo recoge T-4.146. (9) Si la mesa buena se cierra y sólo queda abierta la pestaña vieja, la copia de su orden se queda en el teléfono hasta que caduque (12 h) o se entre a otra mesa: borrarla desde ahí se llevaría las notas de una mesa viva |
 | 2026-12-30 | Maestra (T-4.145, revisada y unida) | Segunda revisión, aparte de la de la Maestra B: el cambio leído entero, 146 pruebas del teléfono y 40 del servidor, y 24 mutaciones: 23 en rojo y una que no cambia nada (navegar sin `state` ya lo deja vacío). Las pantallas, vistas a 393 px: con el menú caído, un platillo de `/m/mesa` ofrece «Reintentar» y «Volver al menú», y nunca enseña otro restaurante. La CI de la rama, 11 de 11; Android e iPhone simulados (iOS 26 y 18), 7 de 7. Los PR 284 a 287 están en `master` con su CI en verde y en staging (comprobado a las 07:26Z). | Lo único que cambia para quien come: en `/m/mesa`, con el menú caído, no se enseña ningún platillo suelto, ni el propio, porque `GET /p/platillos/{id}` no dice de qué restaurante es. Las tres pruebas que faltan (el `replace` del historial, «Reintentar» del platillo sin carta y su espera) van en T-4.146. |
+| 2026-12-30 | Hija de la Spec 012 (pedir como en el prototipo) | **Spec y maqueta, sin código:** US-50, 27 criterios de partida, la tabla de dónde queda cada cosa de las tres hojas de hoy, y una [maqueta](../specs/012-pedir-como-en-el-prototipo/maqueta/index.html) de un solo archivo con 18 capturas. La maqueta se comprobó en Chromium con un guion que no va al repositorio: 19 pantallas en seis tamaños (320, 390, 740 y 1280 px; 320 y 390 también con la letra al 200 %), 642 toques y el recorrido entero en dos anchos, sin fallos, y el guion se puso en rojo con tres copias echadas a perder a propósito. **Tres cosas que no traía el encargo:** (1) M2 deja de medir algo cuando se agrega sin abrir el platillo; (2) hoy el aviso «Entró Beto» tapa la flecha de regreso del platillo hasta que se contesta; (3) «Mi mesa» ya es un botón del menú y lleva a la bienvenida | (1) y (3) quedan en la spec; (2) lo arregla T-4.156, antes de T-4.147. **Lección para otra maqueta:** se retrata primero la pantalla de hoy con `frontend/scripts/comun.mjs`, y se comprueba tocando cada botón, no mirando capturas |
+| 2026-12-30 | Calvin (B66 a B71: la Spec 012, aprobada) | «Sí a lo recomendado en las seis preguntas de la maqueta». Otro toque en «+» agrega otro (B66); la cuenta se cierra antes de que sirvan desde la hoja de la campana (B67); cantidad y nota, al tocar (B68); llamar no quita «Confirmar» (B69); la app del mesero gana «Pedidos», las ocupadas y los minutos en la mesa (B70); entra después de la v0.3.0 y antes del primer restaurante real (B71) | La spec pasa a aprobada, sin preguntas abiertas y con siete criterios más: AC-50.28 y AC-50.29 escriben B69 y B68, y AC-50.30 a AC-50.34, B70. Sus tareas, en §8. **Dos decisiones de la maestra:** T-4.147 convierte también la cuenta en página, para que nadie más abra `SesionMesa.tsx`; y T-4.158 espera a la segunda ola, para corregir las pantallas nuevas y no las que se van. T-4.147 y T-4.153 van en Opus `xhigh`: una mueve todo lo que la mesa enseña y la otra es lo que la persona cree que va a pagar. P28 sale de los pasos de Calvin |
+| 2026-12-30 | Maestra (el PR 288 en staging y la noche simulada) | **PR 288** (T-4.145, `447fd395`): en staging, comprobado a las 07:50Z, con `/health` y `/ready` bien, cabeceras 27 de 27 y sin avisos nuevos. **La noche simulada** (semilla 42) sobre esa versión: 31 de 31 en 97 s. Un rojo suelto de WebKit en `verificar-pwa` (el aviso «Agregado a tu orden» a la vista a los 10 s) era del guion: el aviso ya es transparente en ese momento, medido en Safari de iOS 26 y 18; lo corrige T-4.137 en la rama de prueba | La noche y la vuelta de teléfonos se repiten sobre la versión exacta antes de publicar. Para armar la v0.3.0 sólo falta el sonido que elija Calvin (P29, T-4.135) |
