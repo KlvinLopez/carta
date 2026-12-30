@@ -249,11 +249,21 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 634 ms |
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
 |  | desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
+| [iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746588) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.08 s · 0.04 s · 0.07 s · 0.05 s · 0.06 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.25 s · 0.42 s · 0.28 s · 0.28 s · 0.40 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.07 s · 0.06 s · 0.08 s · 0.05 s · 0.13 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 32 ms · Por limpiar: 129 ms · Libre: 0 ms |
 | [iPhone · una mesa, con la rama de prueba 440df260 (2 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753285) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
 |  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.06 s · 0.06 s · 0.13 s · 0.14 s · 0.05 s |
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.47 s · 0.23 s · 0.23 s · 0.28 s · 0.28 s |
 |  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.10 s · 0.10 s · 0.07 s · 0.04 s · 0.07 s |
 |  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 133 ms · Pagando: 450 ms · Por limpiar: 0 ms · Libre: 0 ms |
+| [iPhone · una mesa, con la rama de prueba 440df260 (3 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746496) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.15 s · 0.21 s · 0.05 s · 0.19 s · 0.08 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.22 s · 0.28 s · 0.40 s · 0.94 s · 0.61 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.27 s · 0.11 s · 0.15 s · 0.19 s · 0.23 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 124 ms · Pagando: 350 ms · Por limpiar: 93 ms · Libre: 0 ms |
 | [iPhone · una mesa, con el producto de master (1 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910305) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
 |  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.09 s · 0.07 s · 0.07 s · 0.07 s · 0.09 s |
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.37 s · 0.23 s · 0.23 s · 0.19 s · 0.53 s |
@@ -751,7 +761,9 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 10.6 | 1.9 | 9 |
 | iPhone · temporal: el ícono del personal, con el arreglo simulado (aparte) | 9.1 | 4.7 | 1 |
+| iPhone · una mesa, con la rama de prueba 440df260 (1 de 3) (aparte) | 13.3 | 4.7 | 2 |
 | iPhone · una mesa, con la rama de prueba 440df260 (2 de 3) (aparte) | 14.6 | 5.5 | 1 |
+| iPhone · una mesa, con la rama de prueba 440df260 (3 de 3) (aparte) | 14.5 | 6.5 | 1 |
 | iPhone · una mesa, con el producto de master (1 de 3) (aparte) | 13.8 | 5.5 | 1 |
 | iPhone · control: la mesa sin avisos, con master (1 de 3) (aparte) | 12.4 | 4.7 | 1 |
 | iPhone · una mesa, con el producto de master (2 de 3) (aparte) | 10.5 | 4.7 | 1 |
