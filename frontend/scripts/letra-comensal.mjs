@@ -5,7 +5,7 @@
  *
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
-import { abrirAgregar, abrirCampana, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+import { abrirAgregar, abrirCampana, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
 import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
@@ -199,13 +199,9 @@ export function escenariosDelComensal(servidor, textos) {
   };
   /**
    * Las tarjetas de «Entró…» se cierran: tapan el encabezado y ya se midieron. Salen al llegar el estado de la mesa, así
-   * que se esperan las `cuantas` que tocan.
+   * que se esperan los `cuantos` que tocan.
    */
-  const sinAvisos = async (g, cuantas) => {
-    const botones = g.pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido|No)$/ });
-    if (cuantas > 0) await botones.nth(cuantas - 1).waitFor({ timeout: 5000 }).catch(() => {});
-    while ((await botones.count()) > 0) await botones.first().click();
-  };
+  const sinAvisos = (g, cuantos) => contestarAvisos(g.pagina, { cuantos });
 
   const laMesa = async (g) => {
     const { pagina, boton, hoja } = g;

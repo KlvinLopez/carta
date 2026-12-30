@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirCampana, abrirMiMesa, abrirNavegador, ComensalHttp, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import { abrirCampana, abrirMiMesa, abrirNavegador, ComensalHttp, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-sin-saber');
 const deAntes = Boolean(process.argv[3]);
@@ -96,8 +96,7 @@ try {
       pagina.evaluate(([m, r, c]) => fetch(`/api/v1/p/${r}`, { method: m, headers: { 'Content-Type': 'application/json' }, body: c && JSON.stringify(c) }).then((x) => (x.status === 204 ? null : x.json())), [metodo, ruta, cuerpo]);
     const agregar = (nombre) => enSuNombre('POST', 'orden/items', { platillo_id: platillo(nombre), cantidad: 1 });
     const abrirOrden = async () => {
-      const avisos = pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido)$/ });
-      while ((await avisos.count()) > 0) await avisos.first().click();
+      await contestarAvisos(pagina);
       await abrirMiMesa(pagina);
       await pagina.locator('main[data-pagina]').getByRole('region', { name: 'La mesa', exact: true }).waitFor();
     };

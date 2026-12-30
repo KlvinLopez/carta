@@ -737,8 +737,7 @@ async function main() {
     await mirar('validar un pago', mesero, ['alias']);
     await mesero.keyboard.press('Escape');
 
-    // Su página se abre sola y «Entró…» queda encima, debajo de la flecha: se contesta, como una persona.
-    await comensal.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: 'Está bien' }).click();
+    // Su página se abre sola; «Entró…» espera a que regrese al menú.
     await mirar('la cuenta que cerró el personal, en el teléfono', comensal, ['persona', 'platillo', 'nota']);
     const { sesion_id: suSesion } = await sala.mesa(mesa.numero);
     const vecinoId = sql(`select id from miembro_sesion where sesion_id = '${suSesion}' order by unido_en desc limit 1`);

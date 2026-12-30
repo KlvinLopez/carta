@@ -508,6 +508,7 @@ async function noche() {
           if (await persona.pagina.getByRole('dialog').isVisible()) return;
           // Si entre tanto se abrió una hoja o el aviso se fue, se quedará para la siguiente vez.
           await aviso.click({ timeout: 2000 }).catch(() => {});
+          await esperar(ESPERA_DE_LA_PAGINA_MS); // lo que destapa no recibe toques durante un momento
         },
         { noWaitAfter: true },
       );

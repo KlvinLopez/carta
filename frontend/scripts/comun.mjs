@@ -818,6 +818,17 @@ export async function volverAlMenu(pagina) {
     await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
   }
 }
+/**
+ * Contesta los avisos de la mesa («Entró Beto») que haya; con `cuantos`, espera antes a que salgan esos. Lo que destapan no recibe
+ * toques 600 ms (`llave/PilaDeAvisos.tsx`): se espera como una persona. En «Mi cuenta» no salen.
+ */
+export async function contestarAvisos(pagina, { cuantos = 0, plazo = 5_000 } = {}) {
+  const botones = pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido|No)$/ });
+  if (cuantos > 0) await botones.nth(cuantos - 1).waitFor({ timeout: plazo }).catch(() => {});
+  if ((await botones.count()) === 0) return;
+  while ((await botones.count()) > 0) await botones.first().click();
+  await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
+}
 export const confirmarMiOrden = (raiz) => raiz.getByRole('button', { name: 'Confirmar mi orden' }).click();
 /** La hoja de la campana, abierta. */
 export async function abrirCampana(pagina) {

@@ -14,7 +14,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirMiMesa, abrirNavegador, ComensalHttp, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
+import { abrirMiMesa, abrirNavegador, ComensalHttp, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
 
 if (!process.argv[2]) {
   decir('Falta la carpeta: node frontend/scripts/capturas-lo-que-pidio.mjs <carpeta>');
@@ -73,11 +73,7 @@ try {
     await unirseEnPantalla(pagina, cifras);
     await boton(/^Mi orden/).waitFor();
     /** Las tarjetas de «Entró…» tapan el encabezado: se cierran antes de tocar ahí. */
-    const sinAvisos = async () => {
-      const avisos = pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido)$/ });
-      await avisos.first().waitFor({ timeout: 3000 }).catch(() => {});
-      while ((await avisos.count()) > 0) await avisos.first().click();
-    };
+    const sinAvisos = () => contestarAvisos(pagina, { cuantos: 1, plazo: 3000 });
     /** Desde el menú, sin recargar: abrir el platillo, agregarlo y volver. */
     const agregar = async (nombre) => {
       await sinAvisos();
