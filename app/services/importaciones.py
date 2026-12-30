@@ -18,6 +18,12 @@ la fila: al revés, el procesador encontraría una importación sin archivo. Si 
 escribirse, el archivo se borra ahí mismo: sin fila, la purga (`purga_importaciones`) no lo ve y la
 carta se quedaría guardada para siempre (T-4.72).
 
+**Una sola vez** (`dar_de_alta`, T-4.141): con la clave de un intento, repetirlo devuelve la importación que ya creó
+y no paga otra lectura. La ruta la busca **antes de leer el archivo**, y aquí se busca otra vez con la fila del
+restaurante tomada. Si la primera petición todavía está subiendo cuando llega la segunda, las dos suben y las dos
+guardan **su** archivo (el nombre lleva el id de cada una); crea la fila la que llega antes a la del restaurante, sea
+cual sea, y la otra borra sólo el suyo y devuelve ésa. `crear_importacion` es lo mismo sin clave.
+
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
 restaurante bloqueada al crear la importación. **Cuota diaria** (T-4.1, revisión A7): cada
@@ -71,6 +77,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import idempotencia
 from app.core.config import settings
 from app.core.errores import RETRY_AFTER_COLA_S, ErrorCarta, mensaje_por_http, servicio_ocupado
 from app.db.models import (
@@ -109,6 +116,7 @@ MAX_BYTES = TAMANO_MAXIMO_PDF
 
 LADO_MAXIMO = 2576  # px de lado largo: la resolución que aprovecha el modelo
 CALIDAD_JPEG = 85
+OPERACION_SUBIR = "subir_carta"  # el ámbito de sus claves: `subir_carta:<restaurante_id>`
 MAX_CORRIDAS = 3  # `ck_importacion_intentos` (0–3): veces que el procesador la toma
 MAX_EN_CURSO = 3  # `pendiente` + `procesando` por restaurante (cada una cuesta y ocupa memoria)
 MAX_PLATILLOS_POR_CONFIRMACION = MAX_PLATILLOS_TOTAL  # 1000; el esquema ya lo comprueba antes
@@ -469,6 +477,29 @@ def clave_del_archivo(restaurante_id: UUID, importacion_id: UUID, extension: str
     return f"importaciones/{restaurante_id}/{importacion_id}.{extension}"
 
 
+@dataclass(frozen=True)
+class Alta:
+    importacion: ImportacionMenu
+    repetida: bool  # el intento ya la había creado: ahora no se escribió nada
+
+
+async def la_de_ese_intento(
+    sesion: AsyncSession, restaurante_id: UUID, clave: str
+) -> ImportacionMenu | None:
+    """La importación que ya creó ese intento en ese restaurante, como está ahora; `None` si no creó ninguna."""
+    guardada = await idempotencia.buscar(
+        sesion, idempotencia.ambito(OPERACION_SUBIR, restaurante_id), clave
+    )
+    if guardada is None:
+        return None
+    return await sesion.scalar(
+        select(ImportacionMenu).where(
+            ImportacionMenu.id == UUID(guardada.respuesta["importacion_id"]),
+            ImportacionMenu.restaurante_id == restaurante_id,
+        )
+    )
+
+
 async def crear_importacion(
     sesion: AsyncSession,
     usuario_id: UUID,
@@ -476,7 +507,23 @@ async def crear_importacion(
     datos: bytes,
     almacen: Almacen,
 ) -> ImportacionMenu:
-    """Valida, guarda el archivo y crea la importación `pendiente` (AC-25.1).
+    """`dar_de_alta` sin la clave de un intento: la semilla y las pruebas. Llamarla dos veces lee dos veces."""
+    return (
+        await dar_de_alta(sesion, usuario_id, restaurante_id, datos, almacen, clave=None)
+    ).importacion
+
+
+async def dar_de_alta(
+    sesion: AsyncSession,
+    usuario_id: UUID,
+    restaurante_id: UUID,
+    datos: bytes,
+    almacen: Almacen,
+    *,
+    clave: str | None,
+) -> Alta:
+    """Valida, guarda el archivo y crea la importación `pendiente` (AC-25.1), o devuelve la que ya creó la
+    misma `clave`.
 
     Llega **sin conexión retenida** (la ruta soltó la sesión antes de leer el cuerpo): la
     validación y el almacén corren sin ella y sólo al final se vuelve a comprobar que el
@@ -484,13 +531,16 @@ async def crear_importacion(
 
     Desde que el archivo se guarda hasta que su fila se escribe, **cualquier** fallo lo borra: sin
     fila, nada más sabe que existe (la purga de T-4.72 parte de las filas). El `commit()` queda fuera
-    a propósito: si falla no se sabe si confirmó, y borrarlo podría dejar una fila sin su archivo."""
+    a propósito: si falla no se sabe si confirmó, y borrarlo podría dejar una fila sin su archivo.
+
+    La clave se busca después de comprobar que el restaurante siga siendo suyo (la de otro no se enseña) y antes
+    del cupo: con su propia importación contada, el rechazo le diría al panel que no se hizo."""
     archivo = await _preparar_en_cola(datos)
     importacion_id = uuid4()
-    clave = clave_del_archivo(restaurante_id, importacion_id, archivo.extension)
+    suyo = clave_del_archivo(restaurante_id, importacion_id, archivo.extension)
     try:
         async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
-            await almacen.guardar_privado(clave, archivo.datos, archivo.tipo_mime)
+            await almacen.guardar_privado(suyo, archivo.datos, archivo.tipo_mime)
     except (ErrorAlmacen, TimeoutError) as error:
         log.error("importacion: no se pudo guardar el archivo: %s", type(error).__name__)
         raise ErrorCarta("ALMACEN_NO_DISPONIBLE", MENSAJE_ALMACEN, 503) from error
@@ -500,24 +550,37 @@ async def crear_importacion(
         # Candados: dos subidas a la vez no saltan el cupo ni la cuota (la segunda espera y
         # cuenta la fila de la primera).
         await bloquear_cuota(sesion, restaurante_id)
+        hecha = await la_de_ese_intento(sesion, restaurante_id, clave) if clave else None
+        if hecha is not None:
+            await sesion.commit()  # suelta el restaurante antes de esperar al almacén
+            await _borrar_huerfano(almacen, suyo)
+            return Alta(hecha, repetida=True)
         await _exigir_abierto(sesion, restaurante_id)
         await exigir_cupo(sesion, restaurante_id)
         importacion = ImportacionMenu(
             id=importacion_id,
             restaurante_id=restaurante_id,
             solicitado_por=usuario_id,
-            archivo_url=clave,
+            archivo_url=suyo,
             archivo_tipo=archivo.tipo_mime,
             paginas=archivo.paginas,
             estado=EstadoImportacion.pendiente,
         )
         sesion.add(importacion)
         await sesion.flush()
+        if clave:
+            await idempotencia.guardar(
+                sesion,
+                idempotencia.ambito(OPERACION_SUBIR, restaurante_id),
+                clave,
+                202,
+                {"importacion_id": str(importacion_id)},
+            )
     except Exception:
         # Antes que el archivo: el almacén se espera sin candado ni conexión.
         with contextlib.suppress(Exception):  # con la base caída tampoco hay qué deshacer
             await sesion.rollback()
-        await _borrar_huerfano(almacen, clave)
+        await _borrar_huerfano(almacen, suyo)
         raise
     await sesion.commit()
     await sesion.refresh(importacion)
@@ -528,7 +591,7 @@ async def crear_importacion(
         archivo.paginas,
         len(archivo.datos),
     )
-    return importacion
+    return Alta(importacion, repetida=False)
 
 
 async def obtener(

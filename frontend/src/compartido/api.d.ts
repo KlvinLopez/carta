@@ -1531,7 +1531,10 @@ export interface paths {
          */
         get: operations["listar_categorias_api_v1_admin_restaurantes__rid__categorias_get"];
         put?: never;
-        /** Crear Categoria */
+        /**
+         * Crear Categoria
+         * @description Con la `Idempotency-Key` de un intento que ya la creó, devuelve ésa y no un 409 (T-4.141).
+         */
         post: operations["crear_categoria_api_v1_admin_restaurantes__rid__categorias_post"];
         delete?: never;
         options?: never;
@@ -1596,7 +1599,10 @@ export interface paths {
          */
         get: operations["listar_platillos_api_v1_admin_restaurantes__rid__platillos_get"];
         put?: never;
-        /** Crear Platillo */
+        /**
+         * Crear Platillo
+         * @description Con la `Idempotency-Key` de un intento que ya lo creó, devuelve ése y no crea otro (T-4.141).
+         */
         post: operations["crear_platillo_api_v1_admin_restaurantes__rid__platillos_post"];
         delete?: never;
         options?: never;
@@ -1751,6 +1757,9 @@ export interface paths {
          * Crear Importacion
          * @description Valida el archivo por su contenido, lo guarda en el bucket privado y crea la
          *     importación `pendiente` (AC-25.1). La lectura corre en segundo plano.
+         *
+         *     Con la `Idempotency-Key` de un intento que ya la creó, devuelve ésa sin leer el archivo y no paga otra
+         *     lectura (T-4.141); sin haberla creado y sin el archivo, el 422 `archivo_requerido` de siempre.
          */
         post: operations["crear_importacion_api_v1_admin_restaurantes__rid__importaciones_post"];
         delete?: never;
@@ -13980,7 +13989,10 @@ export interface operations {
     crear_categoria_api_v1_admin_restaurantes__rid__categorias_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de crear. Mientras sea una de las tres últimas y tenga menos de 24 h, repetirla no crea nada: devuelve lo que ese intento ya creó, leído otra vez, con `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` sean otros. Un rechazo no se guarda. Sin ella, cada petición crea. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 rid: string;
             };
@@ -13992,7 +14004,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description La categoría creada. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la cabecera `Idempotent-Replay: true`. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -14519,7 +14531,10 @@ export interface operations {
     crear_platillo_api_v1_admin_restaurantes__rid__platillos_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de crear. Mientras sea una de las tres últimas y tenga menos de 24 h, repetirla no crea nada: devuelve lo que ese intento ya creó, leído otra vez, con `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` sean otros. Un rechazo no se guarda. Sin ella, cada petición crea. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 rid: string;
             };
@@ -14531,7 +14546,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description El platillo creado. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la cabecera `Idempotent-Replay: true`. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -15598,7 +15613,10 @@ export interface operations {
     crear_importacion_api_v1_admin_restaurantes__rid__importaciones_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de crear. Mientras sea una de las tres últimas y tenga menos de 24 h, repetirla no crea nada: devuelve lo que ese intento ya creó, leído otra vez, con `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` sean otros. Un rechazo no se guarda. Sin ella, cada petición crea. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 rid: string;
             };
@@ -15616,7 +15634,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description La importación `pendiente`. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la cabecera `Idempotent-Replay: true`. */
             202: {
                 headers: {
                     [name: string]: unknown;

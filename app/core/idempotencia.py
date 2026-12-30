@@ -1,5 +1,5 @@
 """Idempotencia de las escrituras que ve el personal y de las altas del panel (`Idempotency-Key`,
-04_API_Spec §1.3; T-3.2 y T-4.134).
+04_API_Spec §1.3; T-3.2, T-4.134 y T-4.141).
 
 La tabla `clave_idempotencia` (03 §2.3) sustituye a Redis: cada respuesta 2xx de una escritura
 con `Idempotency-Key` se guarda 24 h en `(ambito, clave)`; repetir la petición con la misma clave
@@ -31,12 +31,15 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
 no queda un código de mesa, un domicilio, un teléfono ni un correo, y un código regenerado entre los dos
 intentos nunca vuelve a salir. Las serializan la fila de la cuenta y la del restaurante
 (`operadores.dar_de_alta`, `mesas.dar_de_alta`), y **todo rechazo de la operación va después de la segunda
-búsqueda**: así, quien recibe un 409 sabe que su intento no creó nada.
+búsqueda**: así, quien recibe un 409 sabe que su intento no creó nada. Lo mismo, con la fila del restaurante
+(T-4.141): `crear_categoria:<restaurante_id>` y `crear_platillo:<restaurante_id>`, `{"id": …}`
+(`menu.dar_de_alta_*`), y `subir_carta:<restaurante_id>`, `{"importacion_id": …}` (`importaciones.dar_de_alta`,
+donde además la ruta la busca otra vez antes de contestar cualquier rechazo: el archivo se lee sin candado).
 
 **Quién podría abusar.** La clave la elige quien pide, pero el ámbito sale de su token: con la clave de otra
 cuenta o de otro restaurante no se encuentra nada, y la respuesta es la de una clave nueva. Una fila sólo nace
 junto con algo creado, así que una cuenta deja como mucho `MAX_CLAVES_POR_AMBITO` de restaurantes, más otras
-tantas por cada restaurante suyo (`MAX_RESTAURANTES_POR_CUENTA`), con 100 ids la más grande
+tantas por cada restaurante suyo y cosa que se crea en él (`MAX_RESTAURANTES_POR_CUENTA`), con 100 ids la más grande
 (`MAX_MESAS_POR_LLAMADA`). Duran 24 h.
 
 **Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
