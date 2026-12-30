@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 619 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.55 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 617 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.43 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.84 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -122,7 +122,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 
 | Prueba | Qué comprobó | ¿Bien? | Lo que midió |
 |---|---|---|---|
-| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586555) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050862) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
@@ -138,7 +138,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244550) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050858) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+|  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
@@ -668,12 +669,12 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 
 | Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |
 |---|---|---|---|
-| iPhone · el teclado y las seis cifras | 9.9 | 3.4 | 3 |
+| iPhone · el teclado y las seis cifras | 10.6 | 3.6 | 4 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 16.3 | 4.5 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18 (aparte) | 11.2 | 2.8 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
-| iPhone · el teclado y las seis cifras, en iOS 18 | 9.3 | 2.6 | 2 |
+| iPhone · el teclado y las seis cifras, en iOS 18 | 6.8 | 2.2 | 3 |
 | iPhone · la nota | 15.3 | 8.0 | 11 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
 | iPhone · la nota, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.7 | 11.6 | 1 |
@@ -733,7 +734,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · el teclado, con los renglones legales que llegan tarde | 11.6 | 3.8 | 2 |
 | iPhone · iOS 18: el teclado, con los renglones legales | 8.9 | 2.6 | 2 |
 | iPhone · iPhone chico: el teclado, con los renglones legales | 10.2 | 3.8 | 2 |
-| iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 10.7 | 3.9 | 1 |
+| iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 10.7 | 3.9 | 2 |
 | iPhone · el pedido que entra mientras el dedo desliza | 13.0 | 6.6 | 5 |
 | iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 13.2 | 8.8 | 7 |
 | iPhone · control: el desliz, sin compensar | 10.4 | 5.1 | 4 |
@@ -788,7 +789,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **619** (429 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **617** (427 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -961,9 +962,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 619 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.55 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 617 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.43 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.84 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 

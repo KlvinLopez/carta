@@ -76,6 +76,38 @@
   ]
  },
  {
+  "id": "ios-teclado",
+  "que": "iPhone · el teclado y las seis cifras",
+  "aparte": false,
+  "corta": true,
+  "sha": "5dfbb836",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050862",
+  "minutos": 10.6,
+  "guion_s": 216,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
   "id": "ios-teclado-arreglado",
   "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.104",
   "aparte": true,
@@ -220,6 +252,38 @@
   "minutos": 9.3,
   "guion_s": 154,
   "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-18",
+  "que": "iPhone · el teclado y las seis cifras, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "5dfbb836",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050858",
+  "minutos": 6.8,
+  "guion_s": 134,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
    {
     "nombre": "con el teclado abierto se ven enteras las seis cifras",
     "bien": true,
@@ -6149,6 +6213,24 @@
     "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
     "bien": false,
     "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-textos-roto",
+  "que": "iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir",
+  "cae": "y «Entrar a la mesa»",
+  "aparte": false,
+  "corta": false,
+  "sha": "5dfbb836",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050978",
+  "minutos": 9.4,
+  "guion_s": 158,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
    }
   ]
  },
