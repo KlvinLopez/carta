@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: no hay preguntas aquí. Entraste a tu panel desde tu iPhone y los avisos le llegan, también bloqueado. Lo que falló es el sonido de las comandas: la v0.3.0 lo espera. De tu lado, lo primero es una prueba de 4 minutos con tu iPhone (P25); con ella lo arreglo y lo vuelves a oír (P1). Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado": "2026-12-30",
+  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas aquí. Tu prueba dijo que el iPhone sí sabe sonar, de las nueve maneras: lo que falla es cómo lo usa la app, y eso ya se está arreglando. La v0.3.0 lo espera. De tu lado, lo primero es volver a oírlo cuando te escriba «sonido listo» (P1). Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Primero: con tu iPhone en la mano, 4 minutos hoy y 8 cuando esté el arreglo",
+    "telefono": "Con tu iPhone en la mano, cuando te escriba que está el arreglo del sonido",
     "navegador": "Cortos y sólo con el navegador",
     "cuentas": "Después: tres cuentas gratis y su prueba",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
@@ -3294,29 +3294,13 @@
   ],
   "pasos": [
     {
-      "id": "P25",
-      "tanda": "telefono",
-      "corto": "la prueba de sonido",
-      "titulo": "Cuatro minutos para saber por qué tu iPhone no suena",
-      "tiempo": "4 min",
-      "con": "Tu iPhone, sin audífonos",
-      "por_que": "Las comandas llegan a tu iPhone y no suenan. Los iPhone simulados no sacan ningún sonido, así que ninguna máquina mía lo puede averiguar. Esta página toca los mismos dos tonos de tres maneras, recién tocada la pantalla y después de 30 segundos quieta, y dice cuál se oye.",
-      "sirve": "Con tu respuesta arreglo el sonido. La v0.3.0 espera ese arreglo.",
-      "pasos": [
-        "En el iPhone abre con Safari [la prueba de sonido](https://klvinlopez.github.io/carta/docs/piloto/prueba-de-sonido.html).",
-        "Haz lo que dice. Son nueve sonidos, y después de cada uno te pregunta si lo oíste. Tres veces te pide dejar el teléfono quieto medio minuto, y al final, ponerlo en silencio.",
-        "Toca **Copiar** y pégame aquí lo que copió."
-      ]
-    },
-    {
       "id": "P1",
       "tanda": "telefono",
-      "antes": ["P25"],
       "corto": "oír la comanda en tu iPhone",
       "titulo": "Oír la comanda en tu iPhone, en staging",
       "tiempo": "8 min",
       "con": "Tu iPhone y tu computadora",
-      "por_que": "El sonido es lo único de tu iPhone que falló. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
+      "por_que": "El sonido es lo único de tu iPhone que falló. Tu prueba del 30 de diciembre dijo que el iPhone sí sabe sonar: falla cómo lo usa la app. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
       "sirve": "Va antes de {P5}.",
       "pasos": [
         "Espera a que te escriba «sonido listo».",
