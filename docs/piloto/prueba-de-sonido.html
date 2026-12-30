@@ -6,10 +6,15 @@
 <meta name="robots" content="noindex">
 <title>Prueba de sonido de Carta</title>
 <!--
-  Una prueba, no es parte de Carta (P25 del registro de decisiones). La app del personal avisa de una comanda con dos tonos
-  (`frontend/src/personal/alerta.ts`) y en un iPhone de verdad no se oyeron; el iPhone simulado no saca ningún sonido, así
-  que esto sólo lo dice un teléfono. Compara tres formas de sonar, recién tocada la pantalla y tras 30 segundos quieta.
-  Se abre por GitHub Pages, fuera de la app: no manda nada a ningún lado.
+  Una prueba, no es parte de Carta (P25 del registro de decisiones, T-4.135). La primera versión sonaba en el mismo toque y sí
+  se oyó en un iPhone; la app sólo prepara el sonido en el toque, suena sola minutos después y no se oyó, con la pantalla
+  encendida. Ésta imita la app: un toque, un minuto callado y el aviso. Son cuatro formas y cada una va en una carga nueva,
+  porque una página que ya sonó no es la misma: por eso la de la app va primero y la que hace un sonido en el toque, tercera.
+    1 · la app: `alerta.ts` compilado tal cual, sin cambiarle nada. El sonido nace en `pointerup` y nada suena en el toque.
+    2 · igual, pero nace en `click`.
+    3 · igual que la 1, y en el toque suena algo que no se alcanza a oír.
+    4 · igual que la 1, y después del toque se duerme: se despierta justo para sonar.
+  Se abre por GitHub Pages, fuera de la app. Lo que contestas se queda en el teléfono y no se manda a ningún lado.
 -->
 <style>
   :root { color-scheme: light; }
@@ -19,133 +24,153 @@
   .paso { color: #6B2D3E; font-weight: 600; margin: 0 0 4px; }
   .tarjeta { background: #fff; border-radius: 20px; padding: 20px; box-shadow: 0 6px 24px rgba(79, 23, 40, .08); }
   .tarjeta p { margin: 0 0 14px; }
-  .grande { font-size: 3rem; text-align: center; font-variant-numeric: tabular-nums; margin: 8px 0 !important; }
   button { display: block; width: 100%; min-height: 52px; margin: 10px 0 0; border: 0; border-radius: 999px; font: inherit; font-weight: 600; background: #4F1728; color: #fff; }
   button.claro { background: #EFE7DC; color: #1A1A1A; }
   :focus-visible { outline: 3px solid #B8860B; outline-offset: 2px; }
-  textarea { box-sizing: border-box; width: 100%; min-height: 9rem; border: 0; border-radius: 16px; padding: 12px; background: #F6F0E6; font: 14px/1.4 ui-monospace, monospace; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 12rem; border: 0; border-radius: 16px; padding: 12px; background: #F6F0E6; font: 14px/1.4 ui-monospace, monospace; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>¿Suena tu teléfono?</h1>
+  <h1>¿Suena si nadie lo ha tocado en un minuto?</h1>
   <p class="paso" id="paso" role="status"></p>
   <div class="tarjeta">
     <p id="texto"></p>
-    <p id="cuenta" class="grande" hidden></p>
-    <textarea id="resultado" readonly hidden></textarea>
+    <textarea id="resultado" readonly hidden aria-label="Resultado de la prueba"></textarea>
     <div id="botones"></div>
   </div>
 </main>
 <script>
 'use strict';
-const ESPERA_S = Number(new URLSearchParams(location.search).get('espera')) || 30;
+const alertaDeLaApp = (() => {
+  // <ANTES>
+  function crearAlerta({ crearContexto, documento = document } = {}) {
+    let ctx = null;
+    const desbloquear = () => {
+      try {
+        if (!ctx) {
+          ctx =
+            crearContexto?.() ??
+              new (window.AudioContext ??
+                window.webkitAudioContext)();
+        }
+        if (ctx.state !== 'running')
+          void ctx.resume().catch(() => undefined);
+      }
+      catch {
+        ctx = null;
+      }
+    };
+    const eventos = ['pointerup', 'touchend', 'click', 'keydown'];
+    for (const e of eventos)
+      documento.addEventListener(e, desbloquear, { passive: true });
+    return {
+      sonar() {
+        if (!ctx)
+          return;
+        const c = ctx;
+        const tocar = () => {
+          try {
+            const t = c.currentTime;
+            for (const [i, hz] of [880, 1175].entries()) {
+              const osc = c.createOscillator();
+              const ganancia = c.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = hz;
+              ganancia.gain.setValueAtTime(0.0001, t + i * 0.18);
+              ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+              ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
+              osc.connect(ganancia);
+              ganancia.connect(c.destination);
+              osc.start(t + i * 0.18);
+              osc.stop(t + i * 0.18 + 0.18);
+            }
+          }
+          catch {
+          }
+        };
+        if (c.state === 'running')
+          tocar();
+        else
+          void c.resume().then(tocar, () => undefined);
+      },
+      soltar() {
+        for (const e of eventos)
+          documento.removeEventListener(e, desbloquear);
+      },
+    };
+  }
+  // </ANTES>
+  return crearAlerta;
+})();
+</script>
+<script>
+'use strict';
 const $ = (id) => document.getElementById(id);
-const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const dormir = (ms) => new Promise((sigue) => setTimeout(sigue, ms));
+/** `?segundos=5` sólo sirve para ensayar la página. */
+const CALLADO_S = Number(new URLSearchParams(location.search).get('segundos') ?? 60);
+const FORMAS = ['como la app', 'nace en click', 'algo inaudible en el toque', 'dormido hasta sonar'];
 
-// ── Las tres formas de sonar ──────────────────────────────────────────────────────────────────────────────────────
+// ── Lo que se guarda entre una carga y otra ───────────────────────────────────────────────────────────────────────
+const LLAVE = 'carta:prueba-de-sonido:2';
+const guardado = JSON.parse(localStorage.getItem(LLAVE) ?? 'null') ?? { respuestas: [], apuntes: [], repetidos: 0 };
+const guardar = () => localStorage.setItem(LLAVE, JSON.stringify(guardado));
+const n = guardado.respuestas.length + 1;
+
+// ── Un contexto que apunta en qué evento nació y qué `resume()` contestó ──────────────────────────────────────────
 let ctx = null;
-let forma = null;
-/** Lo mismo que hace la app con cada toque: crear el contexto y reanudarlo si no corre. */
-function desbloquear() {
-  if (forma !== 'hoy' && forma !== 'reproduccion') return;
-  try {
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state !== 'running') ctx.resume().catch(() => undefined);
-  } catch (e) { apuntar(`error al crear: ${e.name}`); }
-}
-for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, desbloquear, { passive: true });
-
-/** Los dos tonos de `alerta.ts`, tal cual. */
-function dosTonos(c) {
-  const t = c.currentTime;
-  [880, 1175].forEach((hz, i) => {
-    const osc = c.createOscillator();
-    const g = c.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = hz;
-    g.gain.setValueAtTime(0.0001, t + i * 0.18);
-    g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
-    osc.connect(g);
-    g.connect(c.destination);
-    osc.start(t + i * 0.18);
-    osc.stop(t + i * 0.18 + 0.18);
-  });
-}
-
-/** Los mismos dos tonos en un archivo WAV, para un elemento `<audio>`. El control es largo y fuerte: si ni ése se oye, no son los tonos. */
-function archivo(control = false) {
-  const hz = 44100;
-  const n = Math.round(hz * (control ? 1.6 : 0.4));
-  const v = new DataView(new ArrayBuffer(44 + n * 2));
-  const letras = (en, s) => [...s].forEach((c, i) => v.setUint8(en + i, c.charCodeAt(0)));
-  letras(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); letras(8, 'WAVEfmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  letras(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i += 1) {
-    const s = i / hz;
-    const j = s < 0.18 ? 0 : 1;
-    const dentro = s - j * 0.18;
-    const fuerza = dentro < 0.18 ? 0.25 * Math.min(1, dentro / 0.02) * Math.max(0, 1 - dentro / 0.18) : 0;
-    const onda = control ? Math.sign(Math.sin(2 * Math.PI * (s % 0.4 < 0.2 ? 880 : 1175) * s)) * 0.8 : Math.sin(2 * Math.PI * (j ? 1175 : 880) * s) * fuerza;
-    v.setInt16(44 + i * 2, onda * 32767, true);
+const hechos = [];
+const enQue = () => window.event?.type ?? 'sin toque';
+const activa = () => ({ true: 'sí', false: 'no' })[navigator.userActivation?.isActive] ?? 'no se sabe';
+const dice = () => (ctx ? `${ctx.state} ${Math.round(ctx.currentTime * 1000)}` : 'sin contexto');
+class ContextoQueApunta extends (window.AudioContext ?? window.webkitAudioContext) {
+  constructor() {
+    super();
+    hechos.push(`nace en ${enQue()} (activación ${activa()}) ${this.state}`);
   }
-  return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
-}
-const audio = new Audio(archivo());
-const fuerte = new Audio(archivo(true));
-
-const sesion = () => navigator.audioSession;
-/** Cambia de forma. Se llama dentro del toque. */
-function usar(cual) {
-  if (forma === cual) return;
-  forma = cual;
-  if (ctx) { ctx.close().catch(() => undefined); ctx = null; }
-  try { if (sesion()) sesion().type = cual === 'reproduccion' ? 'playback' : 'auto'; } catch (e) { apuntar(`error de sesión: ${e.name}`); }
-  desbloquear();
-}
-
-const apuntes = [];
-const apuntar = (que) => apuntes.push(que);
-/** Suena y anota qué dice el navegador de su propio sonido. */
-async function sonar(p) {
-  const clave = p.clave;
-  if (forma === 'archivo') {
-    const cual = p.control ? fuerte : audio;
-    cual.currentTime = 0;
-    const como = await Promise.race([cual.play().then(() => 'sí', (e) => e.name), dormir(1500).then(() => 'no contesta')]);
-    await dormir(p.control ? 1800 : 700);
-    return apuntar(`${clave}: archivo ${como}, avanzó ${Math.round(cual.currentTime * 1000)} ms, sesión ${sesion()?.type ?? 'no hay'}`);
+  resume() {
+    const [quien, en] = [`resume() en ${enQue()} (activación ${activa()})`, Date.now()];
+    const i = hechos.push(`${quien} sin contestar`) - 1;
+    const promesa = super.resume();
+    promesa.then(() => { hechos[i] = `${quien} contestó a los ${Date.now() - en} ms`; }, (e) => { hechos[i] = `${quien} falló: ${e.name}`; });
+    return promesa;
   }
-  const antes = ctx ? ctx.state : 'sin contexto';
-  const reloj = ctx ? ctx.currentTime : 0;
-  if (ctx) {
-    if (ctx.state === 'running') dosTonos(ctx);
-    else ctx.resume().then(() => dosTonos(ctx), (e) => apuntar(`${clave}: no reanudó, ${e.name}`));
-  }
-  await dormir(900);
-  apuntar(`${clave}: ${antes} → ${ctx ? ctx.state : '—'}, reloj +${ctx ? Math.round((ctx.currentTime - reloj) * 1000) : 0} ms, sesión ${sesion()?.type ?? 'no hay'}`);
 }
+const crearContexto = () => (ctx = new ContextoQueApunta());
 
-// ── Los pasos ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const PASOS = [
-  { clave: '1', forma: 'hoy' }, { clave: '2', forma: 'hoy', quieto: true },
-  { clave: '3', forma: 'reproduccion' }, { clave: '4', forma: 'reproduccion', quieto: true },
-  { clave: '5', forma: 'archivo' }, { clave: '6', forma: 'archivo', quieto: true },
-  { clave: '7', forma: 'hoy', silencio: true }, { clave: '8', forma: 'reproduccion', silencio: true }, { clave: '9', forma: 'archivo', silencio: true },
+/** Un tono 500 veces más bajo que el de la app: no se oye, pero la página ya hizo sonar algo. */
+function susurrar() {
+  if (!ctx) return;
+  const [osc, ganancia] = [ctx.createOscillator(), ctx.createGain()];
+  ganancia.gain.value = 0.0005;
+  osc.connect(ganancia);
+  ganancia.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.1);
+  hechos.push(`suena algo inaudible en ${enQue()}`);
+}
+const soloClick = { addEventListener: (e, f, o) => e === 'click' && document.addEventListener(e, f, o) };
+const PREPARAR = [
+  () => alertaDeLaApp({ crearContexto }),
+  () => alertaDeLaApp({ crearContexto, documento: soloClick }),
+  () => {
+    const alerta = alertaDeLaApp({ crearContexto });
+    for (const e of ['pointerup', 'touchend', 'click']) document.addEventListener(e, susurrar, { once: true, passive: true });
+    return alerta;
+  },
+  () => {
+    const alerta = alertaDeLaApp({ crearContexto });
+    document.addEventListener('click', () => setTimeout(() => ctx.suspend().then(() => hechos.push('se durmió')), 1000), { once: true });
+    return alerta;
+  },
 ];
-const respuestas = [];
-let vigilia = null;
-let seOculto = false;
-document.addEventListener('visibilitychange', () => { if (document.hidden) seOculto = true; });
 
+// ── La pantalla ───────────────────────────────────────────────────────────────────────────────────────────────────
 function pintar(paso, texto, botones) {
   $('paso').textContent = paso;
   $('texto').textContent = texto;
-  $('cuenta').hidden = true;
   $('botones').replaceChildren(...botones.map(([rotulo, hacer, claro]) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -155,60 +180,70 @@ function pintar(paso, texto, botones) {
     return b;
   }));
 }
+const cual = `Sonido ${n} de ${FORMAS.length}`;
+const repetir = () => { guardado.repetidos += 1; guardar(); location.reload(); };
 
-const cual = (p) => (p.control ? 'Uno más, largo y fuerte' : `Sonido ${p.clave} de 9`);
-
-function preguntar(i) {
-  const p = PASOS[i];
-  const listo = (que) => () => { respuestas[i] = `${p.clave} ${que}`; siguiente(i + 1); };
-  pintar(cual(p), p.control ? '¿Oíste algo?' : '¿Oíste dos tonos cortos?', [['Sí, sonó', listo('sí')], ['No sonó', listo('no')], ['Otra vez', () => probar(i), true]]);
-}
-
-async function probar(i) {
-  const p = PASOS[i];
-  usar(p.forma);
-  if (p.quieto) {
-    if (p.forma === 'archivo') audio.load(); // iOS deja sonar después sólo al elemento que ya sonó con un toque: el del paso 5
-    seOculto = false;
-    vigilia = await navigator.wakeLock?.request('screen').catch(() => null);
-    pintar(cual(p), 'Deja el teléfono quieto y no lo toques. Al llegar a cero, escucha.', []);
-    $('cuenta').hidden = false;
-    for (let s = ESPERA_S; s > 0; s -= 1) { $('cuenta').textContent = String(s); await dormir(1000); }
-    $('cuenta').textContent = '…';
-    if (seOculto) apuntar(`${p.clave}: la pantalla se apagó o se cambió de app`);
-  } else {
-    pintar(cual(p), 'Escucha…', []);
+async function medir(alerta) {
+  let toques = 0;
+  let salio = false;
+  document.addEventListener('pointerdown', () => { toques += 1; });
+  document.addEventListener('visibilitychange', () => { salio = true; });
+  const desde = Date.now();
+  let trasElToque = '';
+  for (let faltan = CALLADO_S; faltan > 0; faltan = Math.ceil(CALLADO_S - (Date.now() - desde) / 1000)) {
+    if (salio) return pintar(cual, 'La pantalla se apagó o saliste de la página, y este sonido ya no cuenta. Si se apaga sola, cámbialo en Ajustes → Pantalla y brillo → Bloqueo automático → 5 minutos.', [['Repetir este sonido', repetir]]);
+    pintar(cual, `No toques la pantalla. El sonido llega en ${faltan} segundos.`, []);
+    await dormir(500);
+    if (!trasElToque && Date.now() - desde > 900) trasElToque = dice();
   }
-  await sonar(p);
-  vigilia?.release().catch(() => undefined);
-  vigilia = null;
-  preguntar(i);
-}
-
-function siguiente(i) {
-  // Seis veces sin oír nada: antes de culpar a los tonos, uno que no se puede confundir.
-  if (i === 6 && !PASOS[6].control && !respuestas.some((r) => r.endsWith('sí'))) PASOS.splice(6, 0, { clave: 'fuerte', forma: 'archivo', control: true });
-  const p = PASOS[i];
-  if (!p) return terminar();
-  if (p.silencio && !PASOS[i - 1].silencio) {
-    return pintar('Faltan 3, con el teléfono en silencio', 'Pon tu iPhone en modo silencio, con el volumen como está. Son tres sonidos seguidos, sin esperas.', [['Ya está en silencio', () => probar(i)]]);
-  }
-  if (p.quieto) return pintar(cual(p), `Ahora como en el restaurante: tocas una vez, dejas el teléfono quieto ${ESPERA_S} segundos y suena solo.`, [['Empezar a contar', () => probar(i)]]);
-  return pintar(cual(p), p.control ? 'Este dura casi dos segundos.' : 'Otra forma de sonar.', [['Que suene', () => probar(i)]]);
+  const [antes, reloj, pedidas] = [dice(), ctx.currentTime, hechos.length];
+  alerta.sonar();
+  await dormir(1200);
+  const sesion = navigator.audioSession?.type ?? 'no se sabe';
+  const apunte = [
+    hechos.slice(0, pedidas).join(', '),
+    `tras el toque ${trasElToque}`,
+    `${Math.round((Date.now() - desde) / 1000)} s después ${antes} → ${dice()}, reloj +${Math.round((ctx.currentTime - reloj) * 1000)} ms`,
+    ...hechos.slice(pedidas),
+    `sesión ${sesion}, ${ctx.sampleRate} Hz, retraso ${Math.round((ctx.outputLatency ?? 0) * 1000)} ms`,
+    ...(toques ? [`${toques} toques de más`] : []),
+    ...(salio ? ['la página se ocultó al sonar'] : []),
+  ].join('; ');
+  const listo = (que) => () => {
+    guardado.respuestas.push(que);
+    guardado.apuntes.push(`${n}, ${FORMAS[n - 1]}: ${apunte}`);
+    guardar();
+    location.reload();
+  };
+  return pintar(cual, '¿Oíste dos tonos cortos?', [['Sí, sonó', listo('sí')], ['No sonó', listo('no')], ['No puse atención: repetir', repetir, true]]);
 }
 
 function terminar() {
-  const todo = [`Sonido: ${respuestas.join(' · ')}`, ...apuntes].join('\n');
+  const todo = [
+    `Sonido tras ${CALLADO_S} s callado: ${guardado.respuestas.map((r, i) => `${i + 1} ${r}`).join(' · ')}${guardado.repetidos ? ` (repetidos: ${guardado.repetidos})` : ''}`,
+    ...guardado.apuntes,
+    navigator.userAgent,
+  ].join('\n');
   $('resultado').value = todo;
   $('resultado').hidden = false;
-  pintar('Listo', 'Copia esto y pégaselo a Claude. Ya puedes quitar el modo silencio.', [['Copiar', async () => {
-    $('resultado').select();
-    const bien = await navigator.clipboard?.writeText(todo).then(() => true, () => false);
-    $('paso').textContent = bien ? 'Copiado' : 'No se copió solo: mantén el dedo sobre el texto y elige Copiar';
-  }]]);
+  pintar('Listo', 'Copia esto y pégaselo a Claude.', [
+    ['Copiar', async () => {
+      $('resultado').select();
+      const bien = await navigator.clipboard?.writeText(todo).then(() => true, () => false);
+      $('paso').textContent = bien ? 'Copiado' : 'No se copió solo: mantén el dedo sobre el texto y elige Copiar';
+    }],
+    ['Empezar de nuevo', () => { localStorage.removeItem(LLAVE); location.reload(); }, true],
+  ]);
 }
 
-pintar('Tarda unos 4 minutos', 'Sin audífonos ni bocina conectados. En el Centro de control, quita el modo silencio y sube el volumen al máximo. Vas a oír, o no, nueve veces los dos tonos con que Carta avisa de una comanda.', [['Que suene el primero', () => probar(0)]]);
+if (n > FORMAS.length) terminar();
+else {
+  const alerta = PREPARAR[n - 1]();
+  const texto = n === 1
+    ? 'Son cuatro sonidos y tarda unos 5 minutos. Sin audífonos ni bocina, con el modo silencio quitado y el volumen al máximo. Toca Empezar, deja el teléfono en la mesa con la pantalla encendida y no lo toques durante un minuto.'
+    : 'Lo mismo otra vez: toca Empezar y no toques la pantalla durante un minuto.';
+  pintar(cual, texto, [['Empezar', () => medir(alerta)]]);
+}
 </script>
 </body>
 </html>
