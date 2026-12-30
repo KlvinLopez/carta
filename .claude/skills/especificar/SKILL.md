@@ -56,6 +56,8 @@ Reglas: nada de tablas, endpoints, librerías ni pantallas concretas en los crit
 
 **Lente de abuso** (investigación de la entrada por QR, 18 de diciembre de 2026): por cada bloqueo, tope, aviso a una persona o modo «sólo bajo ataque», escribe quién puede provocarlo desde fuera y a quién deja fuera. Un control que bloquea o avisa por algo que llega de fuera es una palanca para quien ataca (el bloqueo del PIN, ADR-019; la puerta que se cierra y las solicitudes de A9). Un modo que se enciende bajo ataque lo enciende el atacante cuando quiere: recórrelo también con un sábado lleno sin ataque.
 
+**Si la spec cambia pantallas, lleva maqueta** (Spec 012, 30 de diciembre de 2026): retrata primero la pantalla de hoy con `frontend/scripts/comun.mjs`, haz la tabla «dónde queda cada cosa» con todo lo que ya tiene, y comprueba la maqueta tocando cada botón, no mirando capturas. Las preguntas abiertas van como interruptores dentro de ella.
+
 ## 3. Cerrar
 
 1. Muestra la spec al usuario y pregunta si la aprueba (cambia **Estado** a `aprobada`).
