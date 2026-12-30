@@ -7,7 +7,7 @@
  * `maquina`, `xcode`, `ios` y `modelo`: otra máquina de GitHub, otro Xcode, otro iOS u otro iPhone que los de siempre.
  * `aparte`: sólo si se pide por su nombre (la rama de otra tarea, algo que sólo importa al cambiar esa parte, o tres cuartos de hora de espera).
  * `roto`: el mismo guion con Carta rota a propósito. `cae`: es un control, y pasa sólo si sale en rojo lo que dice.
- * `rama`: el código de Carta que se prueba (una rama o un SHA), en vez del de aquí. A mano, el dato `rama` del lanzamiento lo pone en todo lo que se pida.
+ * `rama`: el código de Carta que se prueba (una rama o un SHA), en vez del de aquí.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -162,7 +162,6 @@ function elegir() {
   const de = (sistema) =>
     Object.entries(TRABAJOS)
       .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id) || (pedidos.includes('corta') && enLaCorta(id))))
-      .map(([id, t]) => [id, process.env.RAMA_PEDIDA ? { ...t, rama: process.env.RAMA_PEDIDA.trim() } : t])
       .map(([id, t]) => ({ id, ...t, dist: distDe(t.rama) }));
   // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
   const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: distDe(rama) }));

@@ -19,13 +19,9 @@ on:
         description: "Sólo estos trabajos, separados por comas (vacío: una vuelta). La lista está en pruebas/telefonos/matriz.mjs"
         required: false
         default: ""
-      rama:
-        description: "La rama o el SHA completo de Carta que se prueba en todo lo pedido (vacío: la de cada trabajo)"
-        required: false
-        default: ""
 
 concurrency:
-  group: telefonos-${{ github.sha }}-${{ inputs.rama }}-${{ inputs.solo }}
+  group: telefonos-${{ github.sha }}
 
 permissions:
   contents: read
@@ -49,7 +45,6 @@ jobs:
       - id: matriz
         env:
           SOLO: ${{ inputs.solo }}
-          RAMA_PEDIDA: ${{ inputs.rama }}
           MENSAJE: ${{ github.event.head_commit.message }}
         run: node pruebas/telefonos/matriz.mjs
 
