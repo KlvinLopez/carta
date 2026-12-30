@@ -56,12 +56,13 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 
 Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/llamar-mesero`) aceptan la cabecera `Idempotency-Key`. La clave se guarda 24 h junto a la respuesta en la tabla `clave_idempotencia` (sin Redis, [02 §5](../plan/02_Arquitectura_v1.md); sólo su SHA-256, por comensal); una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
 
-**Las altas del panel (T-4.134).** `POST /admin/restaurantes` y `POST /admin/restaurantes/{rid}/mesas` también la aceptan, opcional: sin ella, cada petición crea, como antes. La clave vale por cuenta en la primera y por restaurante en la segunda, 24 h y mientras sea una de las tres últimas. Es de lo que se pide crear **una vez**, no de su contenido:
+**Las altas del panel (T-4.134 y T-4.141).** `POST /admin/restaurantes` y, bajo `/admin/restaurantes/{rid}`, `POST /mesas`, `/platillos`, `/categorias` e `/importaciones` también la aceptan, opcional: sin ella, cada petición crea, como antes. La clave vale por cuenta en la primera y por restaurante en las demás, cada una aparte, 24 h y mientras sea una de las tres últimas de lo suyo. Es de lo que se pide crear **una vez**, no de su contenido:
 
-- Repetida, responde 201 con lo que ya se creó y `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` digan otra cosa: no crea otro, no cambia el que hay y no guarda otra aceptación.
-- **No se guarda la respuesta, sino los ids**, y al repetir se vuelve a leer: sale el código de hoy de cada mesa, nunca uno regenerado. Una mesa dada de baja entre los dos intentos viene con `activa: false`.
-- Si el restaurante ya no se puede ver (se dio de baja, o la persona dejó de tener acceso), 409 `RESTAURANTE_YA_NO_ESTA`: no se crea otro. Las mesas de un restaurante que ya no se ve son el 404 de siempre.
-- Un rechazo de la operación (`TERMINOS_CAMBIADOS`, `TOPE_DE_RESTAURANTES`, `CONFLICTO`, el 422 de `limite_de_mesas`) se decide después de buscar la clave: quien lo recibe sabe que ningún intento suyo con esa clave creó nada. Un 401, un 429 o un campo mal escrito no dicen eso.
+- Repetida, responde 201 (202 la importación) con lo que ya se creó y `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` digan otra cosa: no crea otro, no cambia el que hay y no guarda otra aceptación.
+- **No se guarda la respuesta, sino los ids**, y al repetir se vuelve a leer: sale el código de hoy de cada mesa, nunca uno regenerado. Una mesa, un platillo o una categoría que se dio de baja entre los dos intentos viene dada de baja (`activa` o `activo` en `false`), y la importación, en el estado que tenga: puede estar ya leída.
+- Si el restaurante ya no se puede ver (se dio de baja, o la persona dejó de tener acceso), 409 `RESTAURANTE_YA_NO_ESTA`: no se crea otro. Lo demás, en un restaurante que ya no se ve, es el 404 de siempre.
+- Un rechazo de la operación (`TERMINOS_CAMBIADOS`, `TOPE_DE_RESTAURANTES`, `CONFLICTO`, también el de una categoría con ese nombre, y el 422 de `limite_de_mesas`) se decide después de buscar la clave: quien lo recibe sabe que ningún intento suyo con esa clave creó nada. Un 401, un 429 o un campo mal escrito no dicen eso.
+- **La importación** (T-4.141) busca la clave antes de leer el archivo: repetirla no lo vuelve a subir ni paga otra lectura. **Con la clave y sin el archivo sólo pregunta**: 202 con la que ya creó, o 422 `archivo_requerido` si ninguna. El archivo se lee sin ningún candado, así que otra petición con la misma clave puede estar subiéndolo todavía: la clave se busca otra vez antes de contestar cualquier rechazo, menos el 404, y aun así ese «no» vale hasta ese momento. Si las dos suben a la vez queda una importación con un archivo.
 
 ### 1.4 Caché, avisos y sondeo de respaldo
 
@@ -350,10 +351,10 @@ Todos exigen Firebase ID token y una fila activa en `operador_restaurante`. El `
 | `POST` | `/op/avisos/acuse` | Como el del dueño, para su aparato: calla **sólo a ése**. **Sin aparato ni persona**; siempre 204, valga o no | AC-45.31 |
 | `GET` | `/admin/restaurantes/{rid}/carta.csv` y `/admin/bajas/{id}/carta.csv` | La carta en CSV (UTF-8 con BOM, comas): categoría, platillo, descripción, «¿Qué lleva?», precio, alérgenos y etiquetas; con lo agotado y sin lo dado de baja. Una celda que Excel tomaría por fórmula lleva un apóstrofo delante. La segunda, sólo mientras dura la baja. Sólo el propietario | AC-44.23 |
 | `GET` | `/admin/restaurantes/{rid}/categorias` | Lista categorías | US-16 |
-| `POST` | `/admin/restaurantes/{rid}/categorias` | Crea categoría | AC-16.1 |
+| `POST` | `/admin/restaurantes/{rid}/categorias` | Crea categoría. `Idempotency-Key` (§1.3): repetirlo devuelve la que ya se creó | AC-16.1 |
 | `PATCH` | `/admin/categorias/{id}` | Edita, reordena o desactiva | AC-16.1 |
 | `GET` | `/admin/restaurantes/{rid}/platillos` | Lista con estado de modelo 3D | US-16 |
-| `POST` | `/admin/restaurantes/{rid}/platillos` | Crea platillo; `que_lleva` opcional, hasta 300 letras | AC-16.2, AC-47.15 |
+| `POST` | `/admin/restaurantes/{rid}/platillos` | Crea platillo; `que_lleva` opcional, hasta 300 letras. `Idempotency-Key` (§1.3): repetirlo devuelve el que ya se creó | AC-16.1, AC-16.2, AC-47.15 |
 | `PATCH` | `/admin/platillos/{id}` | Edita; incluye `disponible`. `que_lleva` se cambia sólo si viene; `null` o vacío lo borra | AC-16.2, AC-16.3, AC-47.15 |
 | `DELETE` | `/admin/platillos/{id}` | Desactivación lógica | AC-16.3 |
 | `GET` | `/admin/restaurantes/{rid}/importaciones/{id}` | Cómo va la lectura de una carta y, en `listo`, su borrador (`resultado`). `propuestas`: `[{categoria, platillo, cosas}]` o `null`, lo que el modelo supone que lleva cada platillo, por su lugar en `resultado` (T-4.85). Sólo en `listo`. `cosas` es texto de un desconocido: quien lo use elige con él palabras de la lista de alérgenos y enseña ésas | AC-25.2, AC-47.16, AC-47.24 |

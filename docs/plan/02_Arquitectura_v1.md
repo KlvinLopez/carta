@@ -167,9 +167,9 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 | `GET /avisos` · `POST /avisos/{rid}/telefonos` · `POST .../telefonos/codigo` `{codigo}` · `POST .../telefonos/{id}/numero` `{numero}` · `POST .../telefonos/{id}/prueba` · `DELETE /avisos/telefonos/{id}` · `POST /avisos/{este\|salir}` | Los teléfonos que reciben los avisos **de quien pregunta** (T-4.59, [ADR-025](../mvp/adr/ADR-025-avisos-fuera-del-panel.md) §4): son de la persona, no del restaurante. Contrato y errores en [04 §4.1](../mvp/04_API_Spec.md) | US-45 |
 | `GET /avisos/llave` · `POST /avisos/codigo` · `POST /avisos/sigo` · `POST /avisos/acuse` | La página de avisos del iPhone y su worker, **sin sesión**: el código para conectarlo, «¿sigo conectado?» y «lo enseñé» (T-4.59) | US-45 |
 | `GET /restaurantes/{rid}/carta.csv` · `GET /bajas/{id}/carta.csv` | La carta en un archivo que abre Excel, antes de la baja y mientras dura (T-4.47) | US-44 |
-| `POST /restaurantes/{rid}/importaciones` (multipart) · `GET .../importaciones/{id}` · `POST .../importaciones/{id}/confirmar` · `POST .../importaciones/{id}/reintentar` | Importar menú desde PDF | US-25 |
-| `GET/POST /restaurantes/{rid}/categorias` · `PATCH/DELETE /categorias/{id}` · `POST .../categorias/reordenar` | Categorías | US-16 |
-| `GET/POST /restaurantes/{rid}/platillos` · `PATCH/DELETE /platillos/{id}` · `POST .../platillos/reordenar` | Platillos (`DELETE` = desactivar) | US-16 |
+| `POST /restaurantes/{rid}/importaciones` (multipart) · `GET .../importaciones/{id}` · `POST .../importaciones/{id}/confirmar` · `POST .../importaciones/{id}/reintentar` | Importar menú desde PDF; subir acepta `Idempotency-Key` (T-4.141) | US-25 |
+| `GET/POST /restaurantes/{rid}/categorias` · `PATCH/DELETE /categorias/{id}` · `POST .../categorias/reordenar` | Categorías; crear acepta `Idempotency-Key` (T-4.141) | US-16 |
+| `GET/POST /restaurantes/{rid}/platillos` · `PATCH/DELETE /platillos/{id}` · `POST .../platillos/reordenar` | Platillos (`DELETE` = desactivar); crear acepta `Idempotency-Key` (T-4.141) | US-16 |
 | `POST /platillos/{id}/foto` · `DELETE /platillos/{id}/foto` | Foto con variantes | US-17 |
 | `GET/POST /restaurantes/{rid}/mesas` · `POST /mesas/{id}/regenerar-codigo` · `GET /restaurantes/{rid}/mesas/qr.pdf` | Mesas y QR; crear acepta `Idempotency-Key` (T-4.134) | US-21 |
 | `GET/POST /restaurantes/{rid}/personal` · `PATCH /personal/{id}` · `POST /personal/{id}/pin` | Personal y PIN | US-26 |
@@ -312,7 +312,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Colas | Tabla `importacion_menu` + tarea en proceso; sin broker | > 500 trabajos/día o trabajos > 5 min → worker aparte (tabla con `SKIP LOCKED` ya diseñada) |
 | Escalar | Vertical primero (2 → 4 → 8 vCPU); horizontal después (§11) | p95 > 300 ms sostenido con CPU > 70 % |
 | Consistencia vs disponibilidad | Consistencia fuerte en órdenes y comandas (transacciones, `FOR UPDATE`); el menú tolera 60 s de desfase | — |
-| Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal y en las altas del restaurante y de las mesas | — |
+| Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal y en las altas del panel: el restaurante, las mesas, los platillos, las categorías y la lectura de la carta | — |
 | Replicación y sharding | Ninguno. Respaldo cifrado en R2 cada hora (05 §4) | SLA contractual → réplica administrada |
 | Límites de tasa | Cloudflare (por IP, en el borde: 300 por 10 s) + en proceso, ventana móvil en la memoria de cada worker (`app/api/publico/limites.py`, T-2.3; con N workers hasta N × el nominal): comensal por miembro o por IP; `/op` y `/admin` con la misma `VentanaMovil` en T-3.4 y T-4.1 | > 3 instancias de API → Redis |
 | Tiempo real | Avisos por SSE con `LISTEN/NOTIFY` y sondeo de respaldo (§6, ADR-018) | > ≈ 10,000 líneas abiertas por servicio → réplicas (tope de Railway [fuente externa, informe §6]); otros avisos con la pantalla bloqueada → spec aparte |
