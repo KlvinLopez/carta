@@ -3510,6 +3510,7 @@ El peor es salir: con la respuesta perdida la persona ya no está en la mesa, le
 2. **La regla es la de T-4.142, sin inventar otra:** si el servidor dijo que no (`dijoQueNo`), se dice que no; si no contestó, se dice que no se sabe y qué hacer, y el mensaje se quita solo cuando la mesa o la cuenta enseñan cómo quedó. Lo que se decide con una lectura se decide con lo que ella trajo (`releer`).
 3. **Salir de la mesa:** si no se sabe, se pregunta por la mesa antes de hablar. Si ya salió, su pantalla es «Saliste de la mesa», la de siempre, nunca «Ya no estás en la mesa».
 4. **La lista del personal** dice las dos acciones cuando se pierden las dos, cada una con su «Mesa N:».
+5. **Una confirmación deshecha antes de leerse** (límite que dejó T-4.142): si «Confirmar» contesta bien y otra pestaña lo deshace antes de que este teléfono lea la mesa, la mesa vuelve a la versión que él ya tenía, no hay nada nuevo que leer, y se queda «confirmada» mientras la ronda lo espera. Reprodúcelo; si el arreglo no cabe en `useOrden`, para y dilo.
 
 **Trampas**
 - **Las mismas palabras en los mismos casos** que T-4.142: la frase nace de `orden/textos.ts` y `personal/textos.ts`, no de una copia por hoja.
