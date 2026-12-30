@@ -149,7 +149,7 @@ const alertaArreglada = (() => {
           nota.disconnect();
       aviso = null;
     };
-    const dormir = () => {
+    const revisar = () => {
       clearTimeout(reloj);
       terminarAviso();
       if (pendiente !== null)
@@ -157,9 +157,9 @@ const alertaArreglada = (() => {
       if (ctx?.state === 'running')
         enSilencio(() => ctx?.suspend());
     };
-    const dormirEn = (ms) => {
+    const revisarEn = (ms) => {
       clearTimeout(reloj);
-      reloj = setTimeout(dormir, ms);
+      reloj = setTimeout(revisar, ms);
     };
     const alDespertar = (c) => {
       if (c !== ctx || c.state !== 'running')
@@ -167,7 +167,7 @@ const alertaArreglada = (() => {
       estrenado = true;
       intentar();
       if (!aviso)
-        dormirEn(DESCANSO_MS);
+        revisarEn(DESCANSO_MS);
     };
     const despertar = (c) => enSilencio(() => c.resume().then(() => alDespertar(c)));
     const tocar = (c) => {
@@ -188,7 +188,7 @@ const alertaArreglada = (() => {
         notas.push(osc);
       }
       aviso = { fin: t + 2 * NOTA_S, notas };
-      dormirEn(REVISAR_MS);
+      revisarEn(REVISAR_MS);
     };
     const intentar = () => {
       if (!ctx || aviso || pendiente === null || oculta())
@@ -197,8 +197,10 @@ const alertaArreglada = (() => {
         pendiente = null;
       else if (ctx.state === 'running')
         tocar(ctx);
-      else
+      else {
+        revisarEn(REVISAR_MS);
         despertar(ctx);
+      }
     };
     const cerrar = () => {
       terminarAviso();
@@ -239,7 +241,7 @@ const alertaArreglada = (() => {
       if (!oculta())
         return intentar();
       dudoso = true;
-      dormir();
+      revisar();
     };
     const gestos = ['pointerup', 'touchend', 'click', 'keydown'];
     for (const e of gestos)
@@ -274,7 +276,7 @@ const CALLADO_S = Number(new URLSearchParams(location.search).get('segundos') ??
 const FORMAS = ['como la app', 'nace en click', 'algo inaudible en el toque', 'el arreglo'];
 
 // ── Lo que se guarda entre una carga y otra ───────────────────────────────────────────────────────────────────────
-const LLAVE = 'carta:prueba-de-sonido:2';
+const LLAVE = 'carta:prueba-de-sonido:3';
 const guardado = JSON.parse(localStorage.getItem(LLAVE) ?? 'null') ?? { respuestas: [], apuntes: [], repetidos: 0 };
 const guardar = () => localStorage.setItem(LLAVE, JSON.stringify(guardado));
 const n = guardado.respuestas.length + 1;

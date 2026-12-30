@@ -5,7 +5,8 @@
  * perder la autorización con la sesión abierta. El comensal y la dueña van por la API: aquí se mide el teléfono.
  *
  * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
- * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno.
+ * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno. `bloqueo,seguidos`: diez bloqueos de 20 s, para
+ * contar cuántas veces suena al volver; con `sin-dormir`, `despierto` o `adelanto`, `alerta.ts` cambiado en una sola cosa.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,11 +19,19 @@ import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
-const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
+const SEGUIDOS = PASOS.includes('seguidos');
+const VUELTAS = Number(process.env.VUELTAS ?? (SEGUIDOS ? '10' : '5'));
 const PERSONA = 'Marisol';
 
-const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });
+/** T-4.135: `alerta.ts` cambiado en una sola cosa, en la app del personal y en el panel. */
+const CAMBIOS = {
+  'sin-dormir': [/(\w+)\?\.state===`running`&&\w+\(\(\)=>\1\?\.suspend\(\)\)/g, '0', 2],
+  despierto: [/(=1e3,\w+=1e3,\w+=)2e3/g, '$16e3', 2],
+  adelanto: [/(let \w+=\w+\.currentTime)(,\w+=\[\];for\(let\[\w+,\w+\]of\[880,1175\])/g, '$1+1$2', 2],
+};
+const cambios = [...(ROTO ? ['/api/v1/op/eventos', ['[880,1175]', '[0,0]']] : []), ...PASOS.filter((p) => CAMBIOS[p]).map((p) => CAMBIOS[p])];
+const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: cambios.length ? distRoto(cambios) : undefined });
 let telefono;
 let vigia;
 let oido = null;
@@ -184,7 +193,7 @@ try {
     await telefono.ponerPin?.('2580');
     const alDia = [];
     const suena = [];
-    const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
+    const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? (SEGUIDOS ? '20' : '300'))];
     for (const [i, s] of segundos.entries()) {
       await decirAudio(Date.now(), ', antes de bloquear');
       await telefono.bloquear();
@@ -196,11 +205,11 @@ try {
       await telefono.desbloquear();
       const despierto = Date.now();
       alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
-      await esperar(1500);
+      await esperar(SEGUIDOS ? 4000 : 1500);
       const campanas = oido?.entre(en) ?? [];
       suena.push(campanas.length === 1 ? Math.max(0, campanas[0].t - despierto) : null);
       await decirAudio(en, ', al desbloquear');
-      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
+      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms; campanas oídas: ${campanas.length}${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();
     }

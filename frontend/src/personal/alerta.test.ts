@@ -199,6 +199,22 @@ describe('alerta sonora', () => {
   });
 
   // @ac AC-13.2
+  it('si al ir a sonar no contesta, tampoco vale: el siguiente toque estrena otro y suena una vez', async () => {
+    await tocar();
+    const c = elVivo();
+    await pasan(180_000);
+    c.sordo = true;
+    alerta.sonar();
+    await pasan(10_000);
+    expect(sonaron()).toBe(0);
+    await tocar();
+    await pasan(2000);
+    expect(crearContexto).toHaveBeenCalledTimes(2);
+    expect(c.close).toHaveBeenCalledTimes(1);
+    expect(sonaron()).toBe(1);
+  });
+
+  // @ac AC-13.2
   it('si contesta cuando el aviso ya caducó, no suena y se vuelve a dormir', async () => {
     await tocar();
     const c = elVivo();

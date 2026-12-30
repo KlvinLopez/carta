@@ -23,7 +23,7 @@ export const PLAZO_PENDIENTE_MS = 30_000;
 const MISMO_TOQUE_MS = 1000;
 /** Cuánto sigue despierto sin nada que tocar: lo que dura lo inaudible, de sobra. */
 const DESCANSO_MS = 1000;
-/** Cuándo se revisa que el reloj del sonido haya pasado por las dos notas, que duran 0.36 s, y se vuelve a dormir. */
+/** Cuándo se revisa que despertó y que su reloj pasó por las dos notas, que duran 0.36 s. */
 const REVISAR_MS = 2000;
 const NOTA_S = 0.18;
 
@@ -89,22 +89,23 @@ export function crearAlerta({ crearContexto = crearDelNavegador, documento = doc
     else for (const nota of aviso.notas) nota.disconnect();
     aviso = null;
   };
-  const dormir = () => {
+  const revisar = () => {
     clearTimeout(reloj);
     terminarAviso();
     if (pendiente !== null) dudoso = true; // le tocaba sonar y no pudo
-    // Al interrumpido lo reanuda iOS cuando acaba la llamada, salvo que la página lo haya dormido.
+    // Dormir es sólo esta línea: sin ella se queda corriendo y lo demás no cambia. Al interrumpido no, porque lo que duerme la
+    // página no lo reanuda iOS cuando acaba la llamada.
     if (ctx?.state === 'running') enSilencio(() => ctx?.suspend());
   };
-  const dormirEn = (ms: number) => {
+  const revisarEn = (ms: number) => {
     clearTimeout(reloj);
-    reloj = setTimeout(dormir, ms);
+    reloj = setTimeout(revisar, ms);
   };
   const alDespertar = (c: Contexto) => {
     if (c !== ctx || c.state !== 'running') return;
     estrenado = true;
     intentar();
-    if (!aviso) dormirEn(DESCANSO_MS);
+    if (!aviso) revisarEn(DESCANSO_MS);
   };
   const despertar = (c: Contexto) => enSilencio(() => c.resume().then(() => alDespertar(c)));
 
@@ -126,13 +127,16 @@ export function crearAlerta({ crearContexto = crearDelNavegador, documento = doc
       notas.push(osc);
     }
     aviso = { fin: t + 2 * NOTA_S, notas };
-    dormirEn(REVISAR_MS);
+    revisarEn(REVISAR_MS);
   };
   const intentar = () => {
     if (!ctx || aviso || pendiente === null || oculta()) return;
     if (Date.now() - pendiente > PLAZO_PENDIENTE_MS) pendiente = null;
     else if (ctx.state === 'running') tocar(ctx);
-    else despertar(ctx);
+    else {
+      revisarEn(REVISAR_MS); // si para entonces no contestó, tampoco vale
+      despertar(ctx);
+    }
   };
 
   /** Cierra el contexto antes de crear otro: Safari deja abrir muy pocos. */
@@ -170,7 +174,7 @@ export function crearAlerta({ crearContexto = crearDelNavegador, documento = doc
   const alCambiarDeVista = () => {
     if (!oculta()) return intentar();
     dudoso = true;
-    dormir();
+    revisar();
   };
 
   // `pointerdown` no cuenta como toque en pantallas táctiles, así que se escuchan éstos, siempre.

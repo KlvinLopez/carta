@@ -68,6 +68,12 @@ export const TRABAJOS = {
   'android-mesero-bis': { que: 'el teléfono del mesero, otra vez', aparte: '1', guion: 'mesero' },
   // Ocho emuladores recién arrancados, sólo con las comandas: si una campana no se graba, para saber si la página la pidió.
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`android-campana-${n}`, { que: `cada comanda se ve y suena, emulador ${n} de 8`, aparte: '1', guion: 'mesero', pasos: 'comandas' }])),
+  // T-4.135: cuántas veces suena al desbloquear, de diez. Con el código de antes, el de aquí y el de aquí cambiado en una sola cosa.
+  'android-bloqueo': { que: 'suena al desbloquear, diez veces', aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos' },
+  'android-bloqueo-antes': { que: 'suena al desbloquear, diez veces, con el código de antes de T-4.135', aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos', rama: '9b1efa1ece565af795440e5020dcd87d38b9502b' },
+  'android-bloqueo-sin-dormir': { que: 'suena al desbloquear, diez veces, sin dormir el sonido', aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos,sin-dormir' },
+  'android-bloqueo-despierto': { que: 'suena al desbloquear, diez veces, despierto 6 s después de sonar', aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos,despierto' },
+  'android-bloqueo-adelanto': { que: 'suena al desbloquear, diez veces, con un segundo de silencio delante', aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos,adelanto' },
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
