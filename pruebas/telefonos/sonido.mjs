@@ -5,6 +5,7 @@
  * qué `resume()` contesta y si un tono llega a su final. Que se oiga sólo lo dice un iPhone de verdad.
  *
  * - `PASOS=prueba`: la página que lleva a un iPhone de verdad (`docs/piloto/prueba-de-sonido.html`), con esperas cortas.
+ * - `PASOS=elegir`: la de elegir el sonido (`docs/piloto/elegir-sonido.html`), hasta el final, y qué tipos de sesión de audio acepta.
  * - `PASOS=recorrido`: lo que hizo Calvin en staging, sin bloquear nada: del panel a «Usar este teléfono», nombre, PIN, el título
  *   «Mesas», la mesa, «Dar entrada», y con la hoja de las cifras abierta y tres minutos sin tocar, la comanda.
  * - `PASOS=app`: la app del personal con un espía en `AudioContext`: cuántos contextos abre y cierra, y cuántas campanas pide
@@ -157,6 +158,41 @@ async function medirPrueba() {
   comprobar('y en los cuatro el reloj del sonido avanza al sonar', (texto.match(/reloj \+1[0-9]{3} ms/g) ?? []).length === 4);
 }
 
+/** La página para elegir el sonido: que llegue al final y qué tipos de sesión de audio admite este iOS. Aquí nada se oye. */
+async function medirElegir() {
+  const ruta = '/elegir-sonido.html';
+  frente.paginas.set(ruta, readFileSync(new URL('../../docs/piloto/elegir-sonido.html', import.meta.url), 'utf8'));
+  await telefono.abrir(`${frente.carta}${ruta}`);
+  const tipos = (await telefono.mirar(() => 'audioSession' in navigator)) ? 4 : 0; // Chrome no los tiene, y la página se los salta
+  await paso('la página para elegir, los cinco sonidos', async () => {
+    for (const [i, nombre] of ['El de hoy', 'El de hoy, a todo', 'Dos notas largas', 'Tres golpes', 'Dos notas, tres veces'].entries()) {
+      await telefono.tocar({ boton: `Oír el ${i + 1}, ${nombre}` });
+      await esperar(1500);
+    }
+    await foto('elegir-sonidos');
+    await telefono.tocar({ boton: 'Elegir el 4, Tres golpes' });
+    await telefono.tocar({ boton: 'Apenas' });
+    if (tipos) await telefono.tocar({ boton: 'Sí, está en silencio' }, { plazo: 20_000 });
+  });
+  for (let k = 1; k <= tipos; k += 1) {
+    await paso(`la página para elegir, sesión de audio ${k}`, async () => {
+      if (!(await esperarA(() => telefono.mirar((x) => document.getElementById('paso')?.textContent.endsWith(`prueba ${x} de 4`) || document.getElementById('paso')?.textContent === 'Listo', k).catch(() => false), { plazo: 30_000 }))) throw new Error('La página no pasó a esta prueba.');
+      await telefono.tocar({ boton: 'Oír' });
+      if (!(await esperarA(() => telefono.hay({ boton: 'No' }), { plazo: 8000 }))) return; // ese tipo no existe aquí: la página sigue sola
+      await telefono.tocar({ boton: 'No' });
+      await telefono.tocar({ boton: 'Siguió igual' });
+    });
+  }
+  await telefono.buscar({ boton: 'Copiar' }, { plazo: 30_000 });
+  await foto('elegir-final');
+  const texto = await telefono.mirar(() => document.getElementById('resultado').value);
+  mediciones.push({ donde: 'página para elegir', texto });
+  for (const renglon of texto.split('\n')) decir(`    ${renglon}`);
+  await telefono.tocar({ boton: 'Copiar' });
+  comprobar('la página para elegir llega al final y copia', await esperarA(() => telefono.mirar(() => document.getElementById('paso').textContent === 'Copiado'), { plazo: 5000 }), await telefono.mirar(() => document.getElementById('paso').textContent));
+  comprobar('y en cada sesión de audio que existe el reloj avanza al sonar', (texto.match(/: se oyó no; .*running, reloj \+1\d{3} ms/g) ?? []).length === tipos - (texto.match(/no existe aquí/g) ?? []).length);
+}
+
 /** El camino que hizo Calvin en su iPhone, con la pantalla encendida todo el tiempo. */
 async function medirRecorrido() {
   await paso('la dueña entra a su panel', () => entrarAlPanel(telefono, frente));
@@ -286,6 +322,7 @@ async function medirApp() {
 try {
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   if (PASOS.includes('prueba')) await medirPrueba();
+  if (PASOS.includes('elegir')) await medirElegir();
   if (PASOS.includes('recorrido')) await medirRecorrido();
   if (PASOS.includes('app')) await medirApp();
 } catch (error) {

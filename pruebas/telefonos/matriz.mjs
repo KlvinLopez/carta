@@ -58,6 +58,8 @@ export const TRABAJOS = {
   // Sin bloquear nada: la página que se lleva a un iPhone de verdad y el camino que hizo Calvin, con tres minutos sin tocar.
   'ios-recorrido': { que: 'el sonido del mesero, del panel a la comanda', aparte: '1', guion: 'sonido', pasos: 'prueba,recorrido', ...IOS_26 },
   'ios-recorrido-18': { que: 'el sonido del mesero, del panel a la comanda, en iOS 18', aparte: '1', guion: 'sonido', pasos: 'prueba,recorrido', ...IOS_18 },
+  'ios-elegir': { que: 'la página para elegir el sonido', aparte: '1', guion: 'sonido', pasos: 'elegir', ...IOS_26 },
+  'ios-elegir-18': { que: 'la página para elegir el sonido, en iOS 18', aparte: '1', guion: 'sonido', pasos: 'elegir', ...IOS_18 },
   'ios-sonido-antes': { que: 'control: el sonido del mesero, con el código de antes de T-4.135', aparte: '1', guion: 'sonido', pasos: 'app', rama: '9b1efa1ece565af795440e5020dcd87d38b9502b', cae: 'el primer toque estrena contexto', ...IOS_26 },
   'ios-sonido-18': { que: 'el sonido del mesero tras bloquear el iPhone, en iOS 18', aparte: '1', guion: 'sonido', pasos: 'app', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
