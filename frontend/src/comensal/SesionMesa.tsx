@@ -185,6 +185,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   const irAMesaPase = irAMesa ?? ((restaurante: { nombre: string; slug: string } | null) => navigate('/m/mesa', { state: { restaurante } }));
   const memoriaBarra = useRef<unknown>(undefined);
+  /** La cantidad elegida en cada platillo abierto, por su entrada en el historial: de «Ver mi orden» se vuelve a ella. */
+  const cantidades = useRef(new Map<string, number>());
   const [campanaAbierta, setCampanaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
   const mesaCerrada = vista.fase === 'error' && !vista.eraOtra && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
@@ -495,6 +497,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     perdidos: orden.perdidos,
     olvidarPorPedir: orden.olvidarPorPedir,
     mesaCerrada,
+    aLaVista: cuentaAbierta,
     abrir: abrirPorCierre,
     almacen: almacenCierre,
   });
@@ -506,7 +509,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     if (antes === paginas.capa) return;
     if (antes === 'orden') setEnfocarNota(null);
     if (antes === 'cuenta') {
-      cierre.alCerrarLaHoja();
+      cierre.alSalirDeLaPagina();
       tomar.volver();
     }
     // Lo que se dijo ya se vio; lo que siga sin respuesta se sigue comprobando.
@@ -546,13 +549,15 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     return lista;
   };
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
-  // Al volver al menú, si quien abrió la página ya no está, el foco queda en la barra, que lleva otra vez a ella.
+  // Al volver al menú, si quien abrió la página (o «Unirme», desde ella) ya no está, el foco queda en la barra, que lleva otra
+  // vez a ella.
   const barra = useRef<HTMLButtonElement>(null);
-  const habiaPagina = useRef(false);
+  const encimaDelMenu = paginas.enPagina || unirmeAbierta;
+  const habiaAlgo = useRef(false);
   useEffect(() => {
-    if (habiaPagina.current && !paginas.enPagina && perdioElFoco()) barra.current?.focus();
-    habiaPagina.current = paginas.enPagina;
-  }, [paginas.enPagina]);
+    if (habiaAlgo.current && !encimaDelMenu && perdioElFoco()) barra.current?.focus();
+    habiaAlgo.current = encimaDelMenu;
+  }, [encimaDelMenu]);
   const campana = enLaMesa ? <Campana controlador={orden} onAbrir={() => setCampanaAbierta(true)} /> : undefined;
   const conBarra = paginas.capa === null || paginas.capa === 'menu';
 
@@ -660,7 +665,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
             )
           }
         />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} cantidades={cantidades.current} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -692,7 +697,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     )}
     {hayCambioQueDecir && <AvisoCambioDeMesa frases={frases} onEntendido={cambio.entendido} onSeguir={callar} />}
     {vista.fase === 'lista' && !hayCambioQueDecir && (
-      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
+      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} enEspera={cuentaAbierta}>
         {/* En el detalle de un platillo no se interrumpe a quien está eligiendo; en una página, a quien pide o paga. */}
         {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && conBarra && (
           <TarjetaAvisoTardio textos={publicados} onLeer={() => setAvisoAbierto(true)} onAhoraNo={() => cerrarElAviso(false)} />
@@ -701,7 +706,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     )}
     <HojaAvisoTardio textos={publicados} abierta={avisoAbierto} onEntendido={() => cerrarElAviso(true)} onCerrar={() => cerrarElAviso(false)} analitica={analitica ?? analiticaDelComensal()} />
     {vista.fase === 'lista' && !hayCambioQueDecir && !paginas.enPagina && <AvisoYaPasoEnElMenu tomar={tomar} />}
-    {vista.fase === 'lista' && !hayCambioQueDecir && (
+    {vista.fase === 'lista' && !hayCambioQueDecir && !cuentaAbierta && (
       <AvisoNoSubieron
         nombres={noSubieron}
         notaLarga={notaLarga}
@@ -782,7 +787,7 @@ function MenuConCapa({ capa, controlador, ...resto }: Omit<PropsMenuVista, 'onAb
  * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta, tampoco si falla: ya se sabe que es de
  * esta mesa, y olvidaría los alérgenos que ya dijo.
  */
-function RutaPlatillo({ sinCodigo, servicio, controlador, delMenu, analitica, onAgregar, onVerOrden, piezas, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; delMenu: DelMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; piezas: number; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
+function RutaPlatillo({ sinCodigo, servicio, controlador, delMenu, analitica, onAgregar, onVerOrden, cantidades, piezas, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; delMenu: DelMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; cantidades: Map<string, number>; piezas: number; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -801,5 +806,5 @@ function RutaPlatillo({ sinCodigo, servicio, controlador, delMenu, analitica, on
         </Boton>
       </PantallaError>
     );
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={onVolver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} cantidad={cantidades.get(ubicacion.key)} alElegirCantidad={(n) => cantidades.set(ubicacion.key, n)} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={onVolver} />;
 }

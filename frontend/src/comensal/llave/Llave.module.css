@@ -126,47 +126,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* La barra de abajo mientras sólo se mira el menú: «Mi orden» y «Unirme». */
-.barra {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--esp-3);
-  padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
-  pointer-events: none;
-}
-.barra > * {
-  pointer-events: auto;
-}
-/* No es ancla (T-4.121): con el menú cargando es lo único que sigue cuando llega, y Chrome lo seguiría hasta el final. */
-.espaciador {
-  height: calc(80px + env(safe-area-inset-bottom, 0px));
-  overflow-anchor: none;
-}
-.boton {
-  min-height: 48px;
-  padding: 0 var(--esp-6);
-  border: 0;
-  border-radius: var(--radio-pildora);
-  font: 600 1rem var(--fuente-cuerpo);
-  box-shadow: var(--sombra-flotante);
-}
-.botonVino {
-  composes: boton;
-  background: var(--gradiente-vino);
-  color: var(--sobre-vino);
-}
-.botonClaro {
-  composes: boton;
-  background: var(--crema);
-  color: var(--vino);
-}
-
 /* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono y **bajo la salida de la pantalla**, que no
    tapan: la flecha del platillo o «Mi mesa» (`--bajo-la-salida`, la mide `PilaDeAvisos`; T-4.156). */
 /* Con la letra grande dos avisos pasaban de tres cuartos de la pantalla y un tercero sacaba sus botones de ella: la caja

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 
 import { ESPERA_TRAS_CRECER_MS } from './esperas';
 
@@ -38,7 +38,7 @@ export function usePaginas(base: string) {
   const navigate = useNavigate();
   const ubicacion = useLocation();
   const capa = capaDe(base, ubicacion.pathname);
-  const ahora = { capa, debajo: debajoDe(ubicacion.state) };
+  const ahora = { capa, debajo: debajoDe(ubicacion.state), clave: ubicacion.key };
   const vigente = useRef(ahora);
   useLayoutEffect(() => {
     vigente.current = ahora;
@@ -47,9 +47,32 @@ export function usePaginas(base: string) {
   // El cambio de página tarda en pintarse: el segundo toque de un doble toque caería en el mismo botón y abriría otra encima.
   // En cuanto llega, deja de contar: quien regresa y toca otro platillo enseguida lo abre.
   const saliendoHasta = useRef(0);
+  /**
+   * Hay un cambio de página pedido que aún no llega: regresar tarda, y lo que dice `vigente` ya no es donde está el historial.
+   * Quien no lo espere y regrese otra vez se sale de Carta.
+   */
+  const enCamino = useRef(false);
   useLayoutEffect(() => {
     saliendoHasta.current = 0;
+    enCamino.current = false;
   }, [ubicacion]);
+  const ir = useCallback(
+    (a: string | number, opciones?: NavigateOptions) => {
+      enCamino.current = true;
+      if (typeof a === 'number') navigate(a);
+      else navigate(a, opciones);
+    },
+    [navigate],
+  );
+  // «Atrás» del teléfono: el historial ya se movió y la pantalla todavía no.
+  useEffect(() => {
+    const alRegresar = () => {
+      const clave = (window.history.state as { key?: string } | null)?.key ?? 'default';
+      if (clave !== vigente.current.clave) enCamino.current = true;
+    };
+    window.addEventListener('popstate', alRegresar);
+    return () => window.removeEventListener('popstate', alRegresar);
+  }, []);
   const yaVa = useCallback(() => {
     if (Date.now() < saliendoHasta.current) return true;
     saliendoHasta.current = Date.now() + ESPERA_TRAS_CRECER_MS;
@@ -60,9 +83,9 @@ export function usePaginas(base: string) {
   const sustituir = useCallback(
     (a: Capa) => {
       const { debajo } = vigente.current;
-      navigate(`${base}/${a}`, { replace: true, state: a === 'menu' ? null : { debajo } });
+      ir(`${base}/${a}`, { replace: true, state: a === 'menu' ? null : { debajo } });
     },
-    [base, navigate],
+    [base, ir],
   );
   const abrir = useCallback(
     (a: 'orden' | 'cuenta' | { platillo: string }) => {
@@ -71,10 +94,10 @@ export function usePaginas(base: string) {
       if (actual === destino && destino !== 'platillo') return;
       if (yaVa()) return;
       const pasos = destino === 'platillo' ? null : pasosHasta(debajo, destino);
-      if (pasos !== null) return void navigate(-pasos);
-      navigate(typeof a === 'string' ? `${base}/${a}` : `${base}/platillo/${a.platillo}`, { state: { debajo: actual === null ? [] : [...debajo, actual] } });
+      if (pasos !== null) return ir(-pasos);
+      ir(typeof a === 'string' ? `${base}/${a}` : `${base}/platillo/${a.platillo}`, { state: { debajo: actual === null ? [] : [...debajo, actual] } });
     },
-    [base, navigate, yaVa],
+    [base, ir, yaVa],
   );
   /** La flecha: al menú o, desde la cuenta, a «Mi mesa». */
   const volver = useCallback(
@@ -82,28 +105,33 @@ export function usePaginas(base: string) {
       const { capa: actual, debajo } = vigente.current;
       if (actual === a || yaVa()) return;
       const pasos = pasosHasta(debajo, a);
-      if (pasos !== null) navigate(-pasos);
+      if (pasos !== null) ir(-pasos);
       else sustituir(a);
     },
-    [navigate, sustituir, yaVa],
+    [ir, sustituir, yaVa],
   );
 
-  /** Pendiente de llegar al menú para poner la cuenta encima. */
+  /** La cuenta espera a que llegue el cambio de página que va en camino. */
   const abrirAlLlegar = useRef(false);
   /**
    * La cuenta que se abre sola (AC-29.19) en lugar de lo que haya encima del menú: «atrás» lleva al menú, no a una orden que
-   * ya no se puede pedir. Con más de una página encima se regresa primero al menú.
+   * ya no se puede pedir. Con más de una página encima se regresa primero al menú. Si la persona ya iba a otra página, se
+   * decide al llegar, con lo que haya entonces.
    */
   const ponerLaCuenta = useCallback(() => {
+    if (enCamino.current) {
+      abrirAlLlegar.current = true;
+      return;
+    }
     const { capa: actual, debajo } = vigente.current;
     if (actual === 'cuenta') return;
     const pasos = pasosHasta(debajo, 'menu');
     if (pasos !== null && pasos > 1) {
       abrirAlLlegar.current = true;
-      navigate(-pasos);
+      ir(-pasos);
     } else if (actual === 'orden' || actual === 'platillo') sustituir('cuenta');
-    else navigate(`${base}/cuenta`, { state: { debajo: actual === null ? [] : [actual] } });
-  }, [base, navigate, sustituir]);
+    else ir(`${base}/cuenta`, { state: { debajo: actual === null ? [] : [actual] } });
+  }, [base, ir, sustituir]);
   useEffect(() => {
     if (!abrirAlLlegar.current) return;
     abrirAlLlegar.current = false;

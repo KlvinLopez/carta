@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePaginas, type Paginas } from './usePaginas';
@@ -162,5 +162,85 @@ describe('la mesa se acaba o cambia', () => {
     expect(ruta).toBe(`${BASE}/platillo/p2`);
     await act(async () => paginas.volver());
     expect(ruta).toBe(`${BASE}/menu`);
+  });
+});
+
+/**
+ * En un navegador regresar tarda: la dirección cambia después de que se pide. La cuenta que cierra el personal puede llegar justo
+ * en medio, y quien no lo tome en cuenta regresa dos veces y se sale de Carta.
+ */
+describe('la cuenta que se abre sola con otra página en camino', () => {
+  /** jsdom también tarda en regresar; aquí corre el reloj de verdad. */
+  const seAsienta = () => act(async () => void (await new Promise((listo) => setTimeout(listo, 60))));
+  const enElNavegador = async (...abrir: (() => void)[]) => {
+    vi.useRealTimers();
+    window.history.pushState(null, '', '/otra');
+    window.history.pushState(null, '', `${BASE}/menu`);
+    render(
+      <BrowserRouter>
+        <Sonda />
+      </BrowserRouter>,
+    );
+    for (const paso of abrir) {
+      await act(async () => paso());
+      await seAsienta();
+    }
+  };
+  const aUnPlatillo = () => paginas.abrir({ platillo: 'p1' });
+  const aMiMesa = () => paginas.abrir('orden');
+
+  // @ac AC-29.19
+  it.each([
+    [
+      'justo al tocar la flecha',
+      () => {
+        paginas.volver();
+        paginas.ponerLaCuenta();
+      },
+    ],
+    [
+      'con «atrás» del teléfono, que mueve el historial antes que la pantalla',
+      () => {
+        window.addEventListener('popstate', () => paginas.ponerLaCuenta(), { once: true });
+        window.history.back();
+      },
+    ],
+  ])('%s en «Mi mesa»: espera a llegar al menú y se abre encima', async (_, aLaVez) => {
+    await enElNavegador(aMiMesa);
+    await act(async () => aLaVez());
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/cuenta`);
+    await act(async () => window.history.back());
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/menu`);
+  });
+
+  // @ac AC-29.19
+  it('desde un platillo y «Mi mesa», con dos páginas que quitar: no se sale de Carta', async () => {
+    await enElNavegador(aUnPlatillo, aMiMesa);
+    await act(async () => {
+      paginas.volver();
+      paginas.ponerLaCuenta();
+    });
+    await seAsienta();
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/cuenta`);
+    await act(async () => window.history.back());
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/menu`);
+  });
+
+  // @ac AC-29.19
+  it('si la persona ya iba a su cuenta, no se abre dos veces', async () => {
+    await enElNavegador(aMiMesa);
+    await act(async () => {
+      paginas.abrir('cuenta');
+      paginas.ponerLaCuenta();
+    });
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/cuenta`);
+    await act(async () => window.history.back());
+    await seAsienta();
+    expect(ruta).toBe(`${BASE}/orden`);
   });
 });

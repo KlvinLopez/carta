@@ -19,38 +19,43 @@ export interface PropsComoVa {
   onPedir: () => void;
   /** Los usarán lo pedido con su foto y «Comida entregada», que ofrece cerrar la cuenta (T-4.152). */
   delMenu: DelMenu;
+  /** Abre «Mi cuenta»: para cerrarla o, ya cerrada, para verla. */
   onCerrarCuenta: () => void;
+  /** Puede cerrarse con la página a la vista: la respuesta que tardó. Ya no se pide: en lugar de «Pedir otra vez», lo dice. */
+  cuentaCerrada?: boolean;
 }
 
 /**
- * En qué va lo que ya salió: las rondas de la mesa y, sin nada mío por confirmar, «Pedir otra vez». Se pinta siempre, también
+ * En qué va lo que ya salió: las rondas de la mesa y, sin nada mío por confirmar, «Pedir otra vez». Se monta siempre, también
  * sin rondas: así la primera que llega cuenta como algo que se movió solo.
  */
-export function ComoVa({ controlador, estado, partidas, onPedir }: PropsComoVa) {
+export function ComoVa({ controlador, estado, partidas, onPedir, onCerrarCuenta, cuentaCerrada = false }: PropsComoVa) {
   const comandas = estado?.comandas ?? [];
   const mias = partidas?.filter((p) => p.pidio === estado?.yo) ?? [];
   const conOrden = controlador.orden?.estado === "armando" || controlador.orden?.estado === "confirmada";
   useSeMueveSola(estado ? JSON.stringify([comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado])]) : undefined);
-  const yaSalio = comandas.length > 0 && !conOrden;
-  // Al salir la ronda se van la orden y el botón que tenía el foco: pasa aquí, que lo anuncia.
+  useSeMueveSola(cuentaCerrada);
+  const yaSalio = cuentaCerrada || (comandas.length > 0 && !conOrden);
+  // Al salir la ronda o cerrarse la cuenta se van la orden y el botón que tenía el foco: pasa aquí, que lo anuncia.
   const refSalio = useRef<HTMLElement>(null);
   const teniaOrden = useRef(conOrden);
   useEffect(() => {
-    if (teniaOrden.current && yaSalio && perdioElFoco()) refSalio.current?.focus();
-    teniaOrden.current = conOrden;
+    if (conOrden) teniaOrden.current = true;
+    if (!yaSalio) return; // la orden ya se mandó y la comanda aún no llega: se espera a que haya dónde ponerlo
+    if (teniaOrden.current && perdioElFoco()) refSalio.current?.focus();
+    teniaOrden.current = false;
   }, [conOrden, yaSalio]);
-  if (comandas.length === 0) return null;
   return (
     <>
       {yaSalio && (
-        <section aria-label="Mi orden" className={estilos.seccion} ref={refSalio} tabIndex={-1}>
-          <p className={estilos.salio}>Tu ronda ya salió. ¿Quieres algo más?</p>
-          <Boton ancho onClick={onPedir}>
-            Pedir otra vez
+        <section aria-label={cuentaCerrada ? "Mi cuenta" : "Mi orden"} className={estilos.seccion} ref={refSalio} tabIndex={-1}>
+          <p className={estilos.salio}>{cuentaCerrada ? "Tu cuenta está cerrada." : "Tu ronda ya salió. ¿Quieres algo más?"}</p>
+          <Boton ancho onClick={cuentaCerrada ? onCerrarCuenta : onPedir}>
+            {cuentaCerrada ? "Mi cuenta" : "Pedir otra vez"}
           </Boton>
         </section>
       )}
-      <EstadoRonda comandas={comandas} mias={mias} />
+      {comandas.length > 0 && <EstadoRonda comandas={comandas} mias={mias} />}
     </>
   );
 }

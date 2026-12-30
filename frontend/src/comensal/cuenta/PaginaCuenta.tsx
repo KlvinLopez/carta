@@ -8,7 +8,7 @@ import { Pagina, useSeMueveSola } from '../mesa/Pagina';
 import type { ControladorOrden } from '../orden/useOrden';
 import estilos from './Cuenta.module.css';
 import { CuentaCerrada } from './CuentaCerrada';
-import { AvisoYaPaso, ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, textoDeResultado } from './CuentasEnLaMesa';
+import { AvisoYaPaso, ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, loQueQuedo, textoDeResultado } from './CuentasEnLaMesa';
 import { MENSAJES, SIN_CONEXION_EN_DUDA } from './mensajes';
 import { PorCerrar, type OrdenParaCerrar } from './PorCerrar';
 import type { AlmacenPropina } from './propina';
@@ -58,6 +58,7 @@ function Contenido({ controlador, almacenPropina, controladorOrden, tomar, orden
   // «Llamar al mesero» se va a los 3 minutos) sube lo de abajo.
   useSeMueveSola(cuenta?.estado ?? 'sin leer');
   useSeMueveSola(controladorOrden.dudasResueltas);
+  useSeMueveSola(loQueQuedo(tomar));
   const refQuien = useRef<HTMLHeadingElement>(null);
   // Cerrada por el personal, el foco va a quién la cerró y el lector de pantalla lo dice.
   const cierreDelPersonal = cerrada && laCerroElPersonal(cuenta) ? cuenta.cerrada!.en : null;

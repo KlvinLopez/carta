@@ -8,13 +8,15 @@ export interface PropsSalidas {
   onAjustes: () => void;
 }
 
-/** Al final de «Mi mesa»: cerrar la cuenta y mis ajustes, que llevan a salir. */
-export function Salidas({ onCerrarCuenta, onAjustes }: PropsSalidas) {
+/** Al final de «Mi mesa»: cerrar la cuenta y mis ajustes, que llevan a salir. Ya cerrada, lo dice `ComoVa`. */
+export function Salidas({ onCerrarCuenta, onAjustes, cuentaCerrada }: PropsSalidas & { cuentaCerrada: boolean }) {
   return (
-    <section aria-label="Mi cuenta" className={estilos.salidas}>
-      <Boton ancho variante="secundario" onClick={onCerrarCuenta}>
-        Cerrar mi cuenta
-      </Boton>
+    <section aria-label={cuentaCerrada ? 'Mis ajustes' : 'Mi cuenta'} className={estilos.salidas}>
+      {!cuentaCerrada && (
+        <Boton ancho variante="secundario" onClick={onCerrarCuenta}>
+          Cerrar mi cuenta
+        </Boton>
+      )}
       <Boton ancho variante="fantasma" onClick={onAjustes}>
         Mis ajustes
       </Boton>

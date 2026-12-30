@@ -1,0 +1,83 @@
+/* La cuenta que quedó en la mesa (T-4.53): su tarjeta en «Mi mesa» y «Mi cuenta», y su aviso sobre el menú. Lo de adentro (platillos,
+   importes, notas) es de `Cuenta.module.css`. */
+.enMesa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.cuentaDejada {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-5);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta, 0 4px 16px rgba(79, 23, 40, 0.08));
+}
+.quien {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+}
+.quien .nombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: min(1.25rem, 9vw);
+}
+/* Un nombre largo dentro del botón se parte en dos renglones en vez de salirse de la hoja. */
+.botonLargo {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: var(--esp-2);
+}
+.botonLargo[aria-disabled='true'] {
+  cursor: default;
+}
+/* Con la letra grande, junto al avatar el nombre quedaba en una columna de ocho renglones: va debajo, y la tarjeta y su
+   botón dejan más ancho (T-4.92). */
+@container (max-width: 15rem) {
+  .quien {
+    flex-direction: column;
+  }
+  .cuentaDejada {
+    padding: var(--esp-3);
+  }
+  .botonLargo {
+    padding-inline: var(--esp-4);
+    text-wrap: balance;
+  }
+}
+
+/* El aviso, en la pila de los de la mesa y como ellos (`llave/PilaDeAvisos.tsx`). */
+.tarjeta {
+  font-size: 1rem;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema);
+  box-shadow: var(--sombra-flotante);
+}
+.tarjetaTexto {
+  margin: 0;
+  overflow-wrap: anywhere; /* el alias es de otra persona: texto, sin HTML, y no desborda */
+  font-weight: 600;
+  color: var(--carbon);
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.accion {
+  min-height: 44px;
+  padding: 0 var(--esp-5);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-baja);
+  color: var(--vino);
+  font: 600 0.9375rem var(--fuente-cuerpo);
+}

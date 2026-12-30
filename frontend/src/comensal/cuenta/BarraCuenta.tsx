@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 
-import estilos from '../orden/Orden.module.css';
+import estilos from '../menu/Barra.module.css';
 import { pesosDeCentavos } from './formato';
 import type { CuentaComensal } from './servicioCuenta';
 
@@ -12,7 +12,7 @@ export function BarraCuenta({ cuenta, onAbrir, refBoton }: { cuenta: CuentaComen
     <>
       <div className={estilos.espaciador} aria-hidden="true" />
       <div className={estilos.barra}>
-        <button ref={refBoton} type="button" className={estilos.barraBoton} onClick={onAbrir}>
+        <button ref={refBoton} type="button" className={estilos.botonAncho} onClick={onAbrir}>
           {texto}
         </button>
       </div>

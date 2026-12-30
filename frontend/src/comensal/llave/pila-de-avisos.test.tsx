@@ -317,6 +317,106 @@ describe('un aviso recién puesto no recibe toques (AC-42.15)', () => {
   });
 });
 
+describe('lo que un aviso destapa al irse tampoco recibe el segundo toque (AC-42.15)', () => {
+  /** Dos avisos (o los que diga) y, debajo, el botón que paga. «Está bien» quita el suyo. */
+  function montarSobrePagar(cuantos: number) {
+    const pagado = vi.fn();
+    const salido = vi.fn();
+    function Todo() {
+      const [quedan, setQuedan] = useState(cuantos);
+      return (
+        <>
+          <main data-y="0">
+            <button type="button" data-salida data-y="6" data-alto="44" onClick={salido}>
+              Menú
+            </button>
+            <button type="button" onClick={pagado}>
+              Yo pago la de Ana
+            </button>
+          </main>
+          {quedan > 0 && (
+            <PilaDeAvisos>
+              {Array.from({ length: quedan }, (_, i) => (
+                <button key={i} type="button" onClick={() => setQuedan((n) => n - 1)}>{`Está bien ${i}`}</button>
+              ))}
+            </PilaDeAvisos>
+          )}
+        </>
+      );
+    }
+    render(<Todo />);
+    return { pagado, salido };
+  }
+
+  // @ac AC-42.15
+  it.each([
+    ['la última, y la pila se va con ella', 1],
+    ['una de dos, y la pila se encoge', 2],
+  ])('al quitar %s, el botón que paga no atiende hasta 600 ms después', async (_, cuantos) => {
+    const { pagado } = montarSobrePagar(cuantos);
+    await pasan(600);
+    tocar(`Está bien ${cuantos - 1}`);
+    await pasan(150);
+    tocar('Yo pago la de Ana');
+    await pasan(449);
+    tocar('Yo pago la de Ana');
+    expect(pagado).not.toHaveBeenCalled();
+    await pasan(1);
+    tocar('Yo pago la de Ana');
+    expect(pagado).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-42.15
+  it('la salida de la pantalla, que nunca estuvo tapada, y el teclado o un lector pasan al momento', async () => {
+    const { pagado, salido } = montarSobrePagar(1);
+    await pasan(600);
+    tocar('Está bien 0');
+    tocar('Menú');
+    expect(salido).toHaveBeenCalledTimes(1);
+    tocar('Yo pago la de Ana', 0);
+    expect(pagado).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-42.15
+  it.each([
+    ['cambia de sitio', { y: 90 }, { y: 6 }],
+    ['se encoge sin que se vaya ninguna tarjeta', { alto: 200 }, { alto: 120 }],
+  ])('también si la pila %s', async (_, antes, despues) => {
+    const tocado = vi.fn();
+    const pantalla = ({ y = 6, alto = 200 }: { y?: number; alto?: number }) => (
+      <>
+        <Pantalla y={y} />
+        <button type="button" onClick={tocado}>
+          Agregar
+        </button>
+        <PilaDeAvisos data-alto={alto}>
+          <p>Entró Beto</p>
+        </PilaDeAvisos>
+      </>
+    );
+    const { rerender } = render(pantalla(antes));
+    await pasan(600);
+    tocar('Agregar');
+    expect(tocado).toHaveBeenCalledTimes(1);
+    rerender(pantalla(despues));
+    tocar('Agregar');
+    expect(tocado).toHaveBeenCalledTimes(1);
+    await pasan(600);
+    tocar('Agregar');
+    expect(tocado).toHaveBeenCalledTimes(2);
+  });
+
+  // @ac AC-42.15
+  it('si el reloj del teléfono retrocede, la pantalla no se queda sin atender', async () => {
+    const { pagado } = montarSobrePagar(1);
+    await pasan(600);
+    tocar('Está bien 0');
+    vi.setSystemTime(Date.now() - 3_600_000);
+    tocar('Yo pago la de Ana');
+    expect(pagado).toHaveBeenCalledTimes(1);
+  });
+});
+
 /** Yo llegué primero y Beto después: sale «Entró Beto». */
 const LLEGADA = Date.parse('2026-12-30T20:00:00Z');
 const estadoConBeto = {

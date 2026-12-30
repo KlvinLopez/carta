@@ -1,0 +1,49 @@
+/* La barra fija de abajo del menú: «Mi orden», «Mi cuenta» o, sin mesa, «Mi orden» y «Unirme». Áreas táctiles ≥ 44 px. */
+.barra {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.barra > * {
+  pointer-events: auto;
+}
+/* Con dos botones, el segundo baja si no cabe. */
+.conDos {
+  flex-wrap: wrap;
+  gap: var(--esp-3);
+}
+/* Reserva su alto para que el último platillo no quede tapado. No es ancla (T-4.121): con el menú cargando es lo único que
+   sigue cuando llega, y Chrome lo seguiría hasta el final. */
+.espaciador {
+  height: calc(72px + env(safe-area-inset-bottom, 0px));
+  overflow-anchor: none;
+}
+.espaciadorConDos {
+  composes: espaciador;
+  height: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+.boton {
+  min-height: 48px;
+  padding: 0 var(--esp-6);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+  font: 600 1rem var(--fuente-cuerpo);
+  box-shadow: var(--sombra-flotante);
+}
+.botonAncho {
+  composes: boton;
+  min-width: 56%;
+}
+.botonClaro {
+  composes: boton;
+  background: var(--crema);
+  color: var(--vino);
+}

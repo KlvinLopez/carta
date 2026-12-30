@@ -11,7 +11,8 @@ import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/uti
 import { crearAlmacenCierre } from './almacenCierre';
 import { laCerroElPersonal } from './quienCerro';
 import type { CuentaComensal } from './servicioCuenta';
-import { abrirCampana, alMenu, hayPagina, llamarAlMesero, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
+import { dejarCuenta } from './utilesPrueba';
+import { abrirCampana, alMenu, flecha, hayPagina, llamarAlMesero, paginaAbierta, regresar, tocar, verMiOrden } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -250,6 +251,26 @@ describe('una vez por cierre', () => {
     suelta();
     await abierta();
     await quien();
+  });
+
+  // @ac AC-29.19
+  it('si la persona iba saliendo justo cuando llegó, nadie lo leyó: vuelve a salir; leída, ya no', async () => {
+    const m = await montarMesa(RUTA);
+    const orden = await abrirMiOrden(m.u);
+    await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await paginaAbierta('Cerrar mi cuenta');
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    fireEvent.click(flecha(), { detail: 1 }); // el dedo ya iba a la flecha
+    await avanzar(100);
+    await quien();
+    expect(miCuenta()).not.toBeNull();
+    await regresar(m.u);
+    await avanzar(500);
+    expect(hayPagina()).toBeNull();
+    await recargar(m);
+    await yaLeida();
+    expect(miCuenta()).toBeNull();
   });
 
   // @ac AC-29.19
@@ -833,6 +854,30 @@ describe('con la cuenta cerrada', () => {
     // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
     fireEvent.click(yaPague, { detail: 1 });
     expect(avisado).not.toBeInTheDocument();
+    await avanzar(700);
+    expect(pagos()).toBe(0);
+    fireEvent.click(yaPague, { detail: 1 });
+    await avanzar(50);
+    expect(pagos()).toBe(1);
+  });
+
+  // @ac AC-12.3
+  // @ac AC-37.10
+  it('y la duda de una llamada sin respuesta, junto a la cuenta que quedó en la mesa, también se quita sola y sube lo de abajo', async () => {
+    const m = await montarMesa(RUTA);
+    dejarCuenta(m);
+    m.cuenta.cerrarPorPersonal('Marisol', 4800);
+    await quien();
+    m.orden.perderRespuesta('llamarMesero');
+    await tocar(m.u, screen.getByRole('button', { name: 'Llamar al mesero' }));
+    const duda = await screen.findByRole('alert');
+    await avanzar(170_000);
+    expect(duda).toBeInTheDocument();
+    const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
+    const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
+    await hastaQueSeQuite(duda, 15_000);
+    fireEvent.click(yaPague, { detail: 1 });
+    expect(duda).not.toBeInTheDocument();
     await avanzar(700);
     expect(pagos()).toBe(0);
     fireEvent.click(yaPague, { detail: 1 });

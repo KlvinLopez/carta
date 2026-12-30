@@ -10,7 +10,7 @@ import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 import { espiarDesplazamiento } from '../platillo/utilesPrueba';
 import { abrirCerrarMiCuenta, dejarCuenta } from '../cuenta/utilesPrueba';
 import { ESPERA_TRAS_CRECER_MS } from './esperas';
-import { hayPagina, paginaAbierta, pasaElFreno } from './utilesPrueba';
+import { hayPagina, paginaAbierta, pasaElFreno, tocar, verMiOrden } from './utilesPrueba';
 
 // T-4.147: «Mi mesa» y «Mi cuenta» son páginas encima del menú. Lo que guarda el historial, en `usePaginas.test.tsx`; el teclado,
 // el dedo y quién recibe el toque se miden en un navegador (`posicion-comensal.mjs`, `verificar-pwa.mjs`, `pruebas/telefonos/`).
@@ -245,5 +245,181 @@ describe('AC-50.25 · con un aviso de la mesa a la vista', () => {
     await m.u.keyboard('{Escape}');
     await m.u.click(flecha());
     await waitFor(() => expect(hayPagina()).toBeNull());
+  });
+
+  /** «Mi mesa» a la vista con un platillo por confirmar y Beto recién llegado. */
+  async function conEntroBeto() {
+    const m = await montarMesa(MENU, { entrada: { conUnidoEn: true } });
+    await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    const pagina = await abrirMiOrden(m.u);
+    act(() => m.entrada.fijarMiembro(m.entrada.sentarOtro().id, { alias: 'Beto' }));
+    await screen.findByText('Entró Beto');
+    await pasaElFreno();
+    return { m, pagina };
+  }
+  const avisos = () => screen.queryByRole('region', { name: 'Avisos de la mesa' });
+
+  // @ac AC-42.15
+  it('un doble toque en «Está bien» no quita el platillo que quedó debajo', async () => {
+    const { m, pagina } = await conEntroBeto();
+    await m.u.click(screen.getByRole('button', { name: 'Está bien' }));
+    expect(avisos()).toBeNull();
+    const quitar = within(pagina).getByRole('button', { name: 'Quitar' });
+    fireEvent.click(quitar, { detail: 2 });
+    expect(m.orden.llamadas.filter((l) => l.metodo === 'quitar')).toHaveLength(0);
+    await tocar(m.u, quitar);
+    await waitFor(() => expect(m.orden.llamadas.filter((l) => l.metodo === 'quitar')).toHaveLength(1));
+  });
+
+  // @ac AC-50.24
+  it('en «Mi cuenta» los avisos de la mesa esperan, abierta o cerrada, y salen al volver', async () => {
+    const { m, pagina } = await conEntroBeto();
+    await m.u.click(within(pagina).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
+    expect(avisos()).toBeNull();
+    await m.u.click(flecha('Volver a mi mesa'));
+    await paginaAbierta('Mi mesa');
+    expect(await screen.findByText('Entró Beto')).toBeInTheDocument();
+    // Contestado, no vuelve al ir y venir.
+    await m.u.click(screen.getByRole('button', { name: 'Está bien' }));
+    await pasaElFreno();
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await paginaAbierta('Cerrar mi cuenta');
+    // Quien llega mientras tanto se anuncia después; cerrada, tampoco tapa el total que ve el mesero.
+    act(() => m.entrada.fijarMiembro(m.entrada.sentarOtro().id, { alias: 'Carla' }));
+    await avanzar(200);
+    expect(avisos()).toBeNull();
+    expect(cuenta).not.toBeInTheDocument();
+    m.cuenta.cerrarPorPersonal('Marisol', 0);
+    await screen.findByRole('heading', { name: 'Marisol cerró tu cuenta.' });
+    await avanzar(ESPERA_TRAS_CRECER_MS);
+    expect(avisos()).toBeNull();
+    await m.u.click(flecha());
+    expect(await screen.findByText('Entró Carla')).toBeInTheDocument();
+    expect(screen.queryByText('Entró Beto')).toBeNull();
+  });
+
+  // @ac AC-50.24
+  it('lo que no subió a la orden también espera fuera de «Mi cuenta»', async () => {
+    const m = await montarMesa(MENU, { noSubieron: ['Flan'] });
+    const dice = () => screen.queryByText(/^No pudimos subir a tu orden: Flan/);
+    expect(dice()).toBeInTheDocument();
+    await pasaElFreno(); // el aviso acaba de ponerse en su sitio
+    await abrirCerrarMiCuenta(m);
+    expect(dice()).toBeNull();
+    await m.u.click(flecha('Volver a mi mesa'));
+    await paginaAbierta('Mi mesa');
+    expect(dice()).toBeInTheDocument();
+  });
+});
+
+describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
+  const COMANDA = { id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta' as const, creada_en: '2026-12-30T20:15:00Z' };
+  async function conUnPlatillo() {
+    const m = await montarMesa(MENU);
+    await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    const pagina = await abrirMiOrden(m.u);
+    return { m, pagina };
+  }
+
+  // @ac AC-50.24
+  // @ac AC-29.2
+  it('al salir la ronda el foco va a «Tu ronda ya salió», también si la comanda llega después que la orden', async () => {
+    const { m, pagina } = await conUnPlatillo();
+    const confirmar = within(pagina).getByRole('button', { name: 'Confirmar mi orden' });
+    act(() => confirmar.focus());
+    await act(async () => m.orden.cerrarRonda());
+    await avanzar(100);
+    expect(within(pagina).queryByText(/^Tu ronda ya salió/)).toBeNull();
+    await act(async () => m.entrada.fijarComandas([COMANDA]));
+    await within(pagina).findByText(/^Tu ronda ya salió/);
+    expect(within(pagina).getByRole('region', { name: 'Mi orden' })).toHaveFocus();
+  });
+
+  // @ac AC-50.24
+  it.each([
+    ['con una ronda enviada', true],
+    ['sin haber mandado nada', false],
+  ])('si mi cuenta se cierra, %s, la página se queda: dice que está cerrada y lleva a ella, sin ofrecer pedir ni cerrar', async (_, conRonda) => {
+    const m = await montarMesa(MENU);
+    if (conRonda) await act(async () => m.entrada.fijarComandas([COMANDA]));
+    // La respuesta de «Cerrar mi cuenta» tarda, y la persona regresa con la flecha.
+    const cuenta = await abrirCerrarMiCuenta(m);
+    const suelta = m.cuenta.retener('cerrar');
+    await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await m.u.click(flecha('Volver a mi mesa'));
+    const pagina = await paginaAbierta('Mi mesa');
+    await act(async () => suelta());
+    const miCuenta = await within(pagina).findByRole('button', { name: 'Mi cuenta' });
+    expect(within(pagina).getByText('Tu cuenta está cerrada.')).toBeInTheDocument();
+    expect(within(pagina).queryByRole('button', { name: /Pedir otra vez|Ver el menú|Cerrar mi cuenta|No voy a pedir|Confirmar/ })).toBeNull();
+    expect(within(pagina).getByRole('button', { name: 'Mis ajustes' })).toBeInTheDocument();
+    // Ocupa el lugar de «Pedir otra vez»: un toque que iba a éste no la abre.
+    fireEvent.click(miCuenta, { detail: 1 });
+    await avanzar(100);
+    expect(hayPagina()).toBe(pagina);
+    await tocar(m.u, miCuenta);
+    expect(await paginaAbierta('Mi cuenta')).toBeInTheDocument();
+  });
+
+  // @ac AC-50.8
+  it('con la cuenta ya cerrada, la dirección de «Mi mesa» lleva al menú: ahí no hay nada que pedir', async () => {
+    await montarMesa(`/m/${CODIGO_SEMILLA}/orden`, {
+      esperarMesa: false,
+      preparar: ({ cuenta }) => void cuenta.servicio.cerrar(null, null),
+    });
+    expect(await screen.findByRole('button', { name: /^Mi cuenta/ })).toBeInTheDocument();
+    await waitFor(() => expect(hayPagina()).toBeNull());
+    expect(elMenu()).toBeInTheDocument();
+  });
+
+  // @ac AC-50.24
+  it('el botón de abajo que llega solo tapa lo que había ahí: un toque que iba a eso no confirma', async () => {
+    const m = await montarMesa(MENU);
+    const pagina = await abrirMiOrden(m.u);
+    await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null))); // desde otra pestaña
+    const confirmar = await within(pagina).findByRole('button', { name: 'Confirmar mi orden' });
+    const confirmados = () => m.orden.llamadas.filter((l) => l.metodo === 'confirmar').length;
+    fireEvent.click(confirmar, { detail: 1 });
+    await avanzar(50);
+    expect(confirmados()).toBe(0);
+    await tocar(m.u, confirmar);
+    await waitFor(() => expect(confirmados()).toBe(1));
+  });
+});
+
+describe('AC-50.8 · ir y volver', () => {
+  // @ac AC-50.8
+  it('la cantidad elegida en un platillo sigue ahí al volver de «Ver mi orden»; agregado, vuelve a 1', async () => {
+    const m = await montarMesa(MENU);
+    await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
+    const cantidad = () => screen.getByRole('group', { name: 'Cantidad' });
+    await screen.findByRole('button', { name: 'Agregar · $145.00' });
+    await m.u.click(within(cantidad()).getByRole('button', { name: 'Agregar uno' }));
+    await m.u.click(within(cantidad()).getByRole('button', { name: 'Agregar uno' }));
+    await verMiOrden(m.u);
+    await act(async () => m.navegar(-1));
+    expect(cantidad()).toHaveTextContent('3');
+    await m.u.click(screen.getByRole('button', { name: 'Agregar · $435.00' }));
+    await screen.findByText('Agregado a tu orden');
+    expect(cantidad()).toHaveTextContent('1');
+    await verMiOrden(m.u);
+    await act(async () => m.navegar(-1));
+    expect(cantidad()).toHaveTextContent('1');
+  });
+
+  // @ac AC-50.8
+  it('sin mesa, al cerrar la hoja de las cifras que se abrió desde «Mi orden» el foco queda en la barra', async () => {
+    const { almacen } = almacenArmadoDePrueba();
+    armarDosGuacamoles(almacen);
+    const m = await montarVisita({ almacenArmado: almacen });
+    const pagina = await abrirMiOrden(m.u);
+    await m.u.click(within(pagina).getByRole('button', { name: 'Unirme a la mesa 7' }));
+    await screen.findByLabelText('Las seis cifras de la entrada');
+    await waitFor(() => expect(hayPagina()).toBeNull());
+    await m.u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await barra()).toHaveFocus();
   });
 });

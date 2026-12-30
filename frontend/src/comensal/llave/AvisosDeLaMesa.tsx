@@ -24,6 +24,8 @@ export interface PropsAvisosDeLaMesa {
   alSalirDeLaMesa?: () => void;
   /** 410 de la acción: la mesa se cerró. */
   alCerrarse?: () => void;
+  /** Esperan sin enseñarse y salen después: en «Mi cuenta» taparían lo que hay que leer antes de pagar o el total que ve el mesero. */
+  enEspera?: boolean;
   /** Otra tarjeta para la misma pila, después de las suyas: cada pila va fija arriba y dos se taparían. */
   children?: ReactNode;
 }
@@ -34,7 +36,7 @@ export interface PropsAvisosDeLaMesa {
  * es el segundo. Los dos votos son sólo sobre quien entró a la mesa después que yo (AC-42.27, A16): «Entró» no sale de quien
  * llegó antes o a la vez, y la pregunta tampoco. Nada de esto se guarda: lo ya visto sólo vive mientras la página está abierta.
  */
-export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse, children }: PropsAvisosDeLaMesa) {
+export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse, enEspera = false, children }: PropsAvisosDeLaMesa) {
   const [vistos, setVistos] = useState<ReadonlySet<string>>(new Set());
   const [dichos, setDichos] = useState<ReadonlyMap<string, string>>(new Map());
   const [enCurso, setEnCurso] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
   const cerrar = (clave: string) => setVistos((v) => new Set(v).add(clave));
 
   const visibles = tarjetas.filter((t) => !vistos.has(t.clave));
-  if (visibles.length === 0 && !children) return null;
+  if (enEspera || (visibles.length === 0 && !children)) return null;
   return (
     <PilaDeAvisos role="region" aria-label="Avisos de la mesa">
       {visibles.map((t) => {

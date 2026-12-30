@@ -3,7 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 
 import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
-import { MI_CUENTA, paginaAbierta } from '../mesa/utilesPrueba';
+import { MI_CUENTA, paginaAbierta, tocar } from '../mesa/utilesPrueba';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 
 export const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -39,7 +39,7 @@ export async function abrirCerrarMiCuenta(m: Mesa) {
 }
 /** De la tarjeta a la confirmación, y ya pasado el enfriamiento de lo recién abierto. */
 export async function elegirLaDe(m: Mesa, nombre = 'Ana') {
-  await m.u.click(await screen.findByRole('button', { name: `Yo pago la de ${nombre}` }));
+  await tocar(m.u, await screen.findByRole('button', { name: `Yo pago la de ${nombre}` }));
   const hoja = await paginaCuenta('Pagar otra cuenta');
   within(hoja).getByRole('heading', { name: `¿Pagas tú la cuenta de ${nombre}?` });
   await avanzar(700);

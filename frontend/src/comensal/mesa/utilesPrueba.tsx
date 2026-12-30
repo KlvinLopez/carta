@@ -28,6 +28,11 @@ export async function verMiOrden(u: Usuario) {
 export const hayPagina = () => document.querySelector<HTMLElement>('main[data-pagina]');
 
 type Usuario = ReturnType<typeof userEvent.setup>;
+/** El toque de quien ya vio lo que hay: después de que la página cambió sola, uno inmediato no cuenta. */
+export async function tocar(u: Usuario, que: Element) {
+  await pasaElFreno();
+  await u.click(que);
+}
 /** La flecha de la página, que lleva al menú o a «Mi mesa». */
 export const flecha = () => within(hayPagina()!).getByRole('button', { name: /^Volver a/ });
 /** Una vez la flecha, ya atendiendo la pantalla que quede. */

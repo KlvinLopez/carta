@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 
-import estilos from './Llave.module.css';
+import estilos from '../menu/Barra.module.css';
 import { pesos } from '../orden/textos';
 
 export interface PropsBarraUnirme {
@@ -18,14 +18,14 @@ export interface PropsBarraUnirme {
 export function BarraUnirme({ numeroMesa, cantidad, subtotal, refOrden, onVerOrden, onUnirme }: PropsBarraUnirme) {
   return (
     <>
-      <div className={estilos.espaciador} aria-hidden="true" />
-      <div className={estilos.barra}>
+      <div className={estilos.espaciadorConDos} aria-hidden="true" />
+      <div className={`${estilos.barra} ${estilos.conDos}`}>
         {cantidad > 0 && (
           <button ref={refOrden} type="button" className={estilos.botonClaro} onClick={onVerOrden}>
             {`Mi orden · ${cantidad}${subtotal !== null ? ` · ${pesos(subtotal)}` : ''}`}
           </button>
         )}
-        <button type="button" className={estilos.botonVino} onClick={onUnirme}>
+        <button type="button" className={estilos.boton} onClick={onUnirme}>
           {`Unirme a la mesa ${numeroMesa}`}
         </button>
       </div>

@@ -670,6 +670,7 @@ describe('una cookie que va y viene (AC-34.7)', () => {
       await alDetalle(u);
       ahora = ahora === d.la3 ? d.la5 : d.la3;
       d.cookieDe(ahora);
+      await pasoElFreno(); // el aviso de la mesa cambió de sitio con la pantalla
       await agregar(u);
       await avanzar(100);
     }

@@ -4,7 +4,7 @@
  * `recargar-en-la-mesa.test.tsx`: el área real, el historial del navegador y el espejo de verdad. Allá el servidor es el de
  * antes, que no manda el restaurante; aquí es el de ahora.
  */
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -734,6 +734,7 @@ describe('tras un rechazo, el botón pregunta antes de pintar (AC-01.4)', () => 
     cookie.cambiar();
     await act(async () => s.entrada.lineas.terminar('retirado'));
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
+    await avanzar(ESPERA_TRAS_CAMBIAR_MS); // el aviso de lo que no subió se fue con la mesa
     const contestar = s.entrada.retener('estado');
     await u.click(screen.getByRole('button', { name: 'Abrir la mesa de nuevo' }));
     await avanzar(500);
@@ -1025,7 +1026,8 @@ describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await screen.findByText('Pozole de Otra casa');
     expect(screen.getByText('Mesa 3')).toBeInTheDocument();
-    expect(hayPagina()).toBeNull();
+    // La carta de la nueva se pinta un instante antes de que la dirección deje de ser la de la página.
+    await waitFor(() => expect(hayPagina()).toBeNull());
     expect(screen.queryByText('Guacamole de la casa')).toBeNull();
   });
 });

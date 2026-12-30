@@ -16,6 +16,8 @@ export interface PropsLoQueSePide extends Pick<PropsPieDeLaOrden, 'previa'>, Omi
   delMenu: DelMenu;
   /** Entre la gente y mi orden: lo que es de toda la mesa. */
   children?: ReactNode;
+  /** Ya no se pide: ni mi orden ni su botón. */
+  cuentaCerrada?: boolean;
   /** Lleva al menú. */
   onPedir: () => void;
   /** Lleva el foco a la nota de ese ítem al abrir (desde «Unirme» o desde la cuenta); `n` cambia en cada petición. */
@@ -23,7 +25,7 @@ export interface PropsLoQueSePide extends Pick<PropsPieDeLaOrden, 'previa'>, Omi
 }
 
 /** Pedir: la gente de la mesa, mi orden y, en el pie, su botón. Lo que ya salió va en `ComoVa`. */
-export function LoQueSePide({ controlador, estado, previa, children, onPedir, enfocarNota, ...gente }: PropsLoQueSePide) {
+export function LoQueSePide({ controlador, estado, previa, children, cuentaCerrada = false, onPedir, enfocarNota, ...gente }: PropsLoQueSePide) {
   const { orden } = controlador;
   const armando = orden?.estado === 'armando';
   const armandose = armando || orden?.estado === 'confirmada';
@@ -66,8 +68,8 @@ export function LoQueSePide({ controlador, estado, previa, children, onPedir, en
     <>
       {estado && <Gente estado={estado} {...gente} />}
       {children}
-      {(armandose || !yaPidio) && <MisPlatillos controlador={controlador} refSeccion={refOrden} puedeNoPedir={puedeNoPedir} onPedir={onPedir} />}
-      <PieDeLaOrden controlador={controlador} previa={previa} onNotaLarga={enfocar} />
+      {!cuentaCerrada && (armandose || !yaPidio) && <MisPlatillos controlador={controlador} refSeccion={refOrden} puedeNoPedir={puedeNoPedir} onPedir={onPedir} />}
+      {!cuentaCerrada && <PieDeLaOrden controlador={controlador} previa={previa} onNotaLarga={enfocar} />}
     </>
   );
 }

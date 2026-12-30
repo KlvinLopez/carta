@@ -29,16 +29,17 @@ export interface PropsMiMesa extends PropsComunes, PropsSalidas, Required<Pick<P
 
 /** «Mi mesa»: la gente, lo que se pide y cómo va lo que ya salió. */
 export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, delMenu, enLaMesa, onVolver, onPedir, onCerrarCuenta, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
+  const cuentaCerrada = enLaMesa.miCuentaCerrada;
   return (
     <Pagina titulo="Mi mesa" bajoElTitulo={restaurante ? `Mesa ${numeroMesa} · ${restaurante}` : `Mesa ${numeroMesa}`} volverA="Volver al menú" onVolver={onVolver} campana={campana}>
       {/* Junto a la cuenta que quedó va «Llamar al mesero», que ya lo dice. */}
       {enLaMesa.tomar.cuentas.length === 0 && enLaMesa.tomar.intento === null && <MeseroAvisado controlador={controlador} />}
       <Avisos controlador={controlador} />
-      <LoQueSePide controlador={controlador} estado={estado} delMenu={delMenu} onPedir={onPedir} {...deLoQueSePide}>
+      <LoQueSePide controlador={controlador} estado={estado} delMenu={delMenu} cuentaCerrada={cuentaCerrada} onPedir={onPedir} {...deLoQueSePide}>
         <CuentaQueQuedo controlador={controlador} {...enLaMesa} />
       </LoQueSePide>
-      <ComoVa controlador={controlador} estado={estado} partidas={partidas} delMenu={delMenu} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} />
-      <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} />
+      <ComoVa controlador={controlador} estado={estado} partidas={partidas} delMenu={delMenu} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} cuentaCerrada={cuentaCerrada} />
+      <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} cuentaCerrada={cuentaCerrada} />
     </Pagina>
   );
 }
