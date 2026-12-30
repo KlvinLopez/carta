@@ -104,6 +104,11 @@ export class Android {
     return evaluar(pagina.webSocketDebuggerUrl, `(${funcion})(...${JSON.stringify(args)})`);
   }
 
+  /** Lo mismo en cada página abierta: la pestaña y, si la hay, la ventana de la app de un ícono. */
+  async enCada(funcion) {
+    return Promise.all((await this.paginas()).map((p) => evaluar(p.webSocketDebuggerUrl, `(${funcion})()`).catch((e) => e.message)));
+  }
+
   // ── La pantalla del sistema ────────────────────────────────────────────────────────────────────────────────────
 
   /** Todo lo que se ve, con lo que dice y dónde está. `uiautomator` falla mientras algo se mueve: se reintenta. */

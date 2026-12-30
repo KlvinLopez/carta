@@ -136,6 +136,14 @@ try {
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
     decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
     await ver('icono-despues');
+    // En la segunda visita la app ya está instalada en Safari (su worker) y la página puede salir de su copia.
+    await telefono.volverASafari();
+    await telefono.abrir(`${frente.carta}${STAFF}`);
+    await telefono.buscar(NOMBRES, { plazo: 60_000 });
+    await esperar(2000);
+    const segunda = await paso('segunda visita, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
+    const conWorker = frente.peticiones.some((p) => p.ruta === '/sw.js');
+    comprobar('en la segunda visita, con el worker, el ícono guarda la app del personal', conWorker && segunda?.nombre === 'Personal' && segunda.ruta === STAFF && segunda.sinBarra, `${loGuardado(segunda)}${conWorker ? '' : '; el teléfono nunca pidió el worker'}`);
     // Lo que no puede romperse al arreglar lo del personal: desde una mesa, el ícono es el de quien come.
     await telefono.volverASafari();
     await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
