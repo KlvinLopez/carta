@@ -5,6 +5,10 @@
  * tras escanear otra. Después, quien sale y entra con las seis cifras hace las dos primeras: la mirada sabe decir que sí.
  * Al final, otra vez con el QR, `/m/mesa` en una pestaña nueva, que además dice el nombre del restaurante.
  *
+ * Sin red (T-4.145): quien entró con las seis cifras recarga su mesa y sigue viendo la carta, con el nombre del
+ * restaurante. Con el QR del mesero se apunta sin juzgar. La red se corta en el frente en los dos; en Android además va
+ * el modo avión (el iPhone simulado no tiene).
+ *
  * No lleva `ROTO`: el 30 de diciembre de 2026 las comprobaciones del QR salían en rojo contra Carta tal cual, y ése es su
  * control hasta que llegue el arreglo.
  */
@@ -61,6 +65,46 @@ async function recargar(ruta = null) {
   }, ruta);
   if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
 }
+/** El modo avión sólo lo tiene el emulador; el teléfono llega por `adb reverse`, así que la red se corta aparte. */
+async function sinRed(si) {
+  frente.estado.cortado = si;
+  if (si) frente.cortarLoAbierto();
+  if (!EN_IPHONE && telefono.orden && !process.env.ENSAYO) await telefono.orden(`cmd connectivity airplane-mode ${si ? 'enable' : 'disable'}`);
+}
+/** El nombre del restaurante y cuántos precios hay a la vista: con eso se sabe si está la carta. */
+const laCarta = () =>
+  telefono.mirar(() => ({ nombre: document.body.textContent.includes('La Ceiba'), precios: (document.body.textContent.match(/\$\s?\d/g) ?? []).length }));
+/** Con el service worker ya al mando, corta la red, recarga, apunta lo que se ve y la devuelve. */
+async function recargarSinRed(nombre) {
+  const conWorker = await esperarA(() => telefono.mirar(() => Boolean(navigator.serviceWorker?.controller)), { plazo: 20_000 });
+  await esperar(3000);
+  await sinRed(true);
+  try {
+    await paso('recargar sin red', () => recargar());
+    await esperarA(async () => (await laCarta().catch(() => null))?.precios > 0, { plazo: 30_000 });
+    await esperar(3000);
+    const v = { ...(await loQueVe()), ...(await laCarta()), conWorker: Boolean(conWorker), red: await preguntar() };
+    vistas[nombre] = v;
+    await foto(nombre);
+    decir(`    ${nombre}: ${JSON.stringify(v)}`);
+    return v;
+  } finally {
+    await sinRed(false);
+    await esperar(3000);
+  }
+}
+/** Que la red sí esté cortada: sin esto, ver la carta no probaría nada. */
+async function preguntar() {
+  await telefono.mirar(() => {
+    window.__red = null;
+    fetch('/health', { cache: 'no-store' }).then((r) => (window.__red = r.status), () => (window.__red = 'sin red'));
+    return true;
+  });
+  await esperarA(() => telefono.mirar(() => window.__red !== null), { plazo: 20_000 });
+  return telefono.mirar(() => window.__red);
+}
+const deLaCopia = (v) =>
+  `${v.precios > 0 ? `${v.precios} precios a la vista` : `«${v.titulo}», sin precios`} (${v.ruta}); ${v.nombre ? 'dice' : 'no dice'} «La Ceiba»${v.red === 'sin red' ? '' : `; la red NO estaba cortada (/health: ${v.red})`}${v.conWorker ? '' : '; no se puede medir: la app no quedó guardada (sin worker)'}`;
 /** «Salir» de la mesa con la cookie de la página: aquí no se prueba el botón. */
 async function salir() {
   const salida = await telefono.mirar(() => {
@@ -86,6 +130,12 @@ try {
   const recargada = await mirarLo('tras-recargar');
   comprobar('quien se unió con el QR del mesero recarga y sigue en su mesa', recargada.mesa === una.numero, dice(recargada));
 
+  // Sin red con el QR del mesero: se apunta lo que se ve. La copia sin red se busca por el código de la mesa, que
+  // `/m/mesa` no tiene; antes de T-4.145 tampoco se veía.
+  const conQr = await recargarSinRed('sin-red-qr');
+  resultados.push({ nombre: 'sin red, con el QR del mesero: lo que enseña al recargar el menú', bien: null, sinJuzgar: true, detalle: deLaCopia(conQr) });
+  decir(`  ≈ sin red con el QR, medido sin juzgar: ${deLaCopia(conQr)}`);
+
   await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const aparte = await mirarLo('otra-pestana');
   comprobar('y al cargar /m/mesa de nuevo sigue en su mesa', aparte.mesa === una.numero, dice(aparte));
@@ -105,6 +155,8 @@ try {
   await paso('recargar', () => recargar());
   const conCifras = await mirarLo('cifras-tras-recargar');
   comprobar('con las seis cifras, recargar deja a la persona en su mesa', conCifras.mesa === otra.numero, dice(conCifras));
+  const conCopia = await recargarSinRed('sin-red-cifras');
+  comprobar('sin red, recargar la propia mesa la sigue enseñando, con su nombre y su carta', conCopia.red === 'sin red' && conCopia.nombre && conCopia.precios > 0, deLaCopia(conCopia));
   await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const conCifrasAparte = await mirarLo('cifras-otra-pestana');
   comprobar('y con las seis cifras, cargar /m/mesa de nuevo también', conCifrasAparte.mesa === otra.numero, dice(conCifrasAparte));
@@ -133,6 +185,7 @@ try {
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
-const mal = resultados.filter((r) => !r.bien);
-decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+const juzgadas = resultados.filter((r) => r.bien !== null);
+const mal = juzgadas.filter((r) => !r.bien);
+decir(`\n${juzgadas.length - mal.length} de ${juzgadas.length} comprobaciones bien.`);
 process.exit(mal.length ? 1 : 0);

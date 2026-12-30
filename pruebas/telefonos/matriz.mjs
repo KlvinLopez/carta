@@ -85,6 +85,10 @@ export const TRABAJOS = {
   'android-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia' },
   'android-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1' },
   // T-4.144: la misma recarga contra la rama del arreglo, antes de que entre a `master` y sin unirla aquí.
+  // T-4.145: la misma recarga contra su rama, antes de unirla.
+  'ios-recarga-145': { que: 'recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: '8d9ebe9a6191a3d49cdd930dfe43ffab7cfa85c1', ...IOS_26 },
+  'ios-recarga-145-18': { que: 'iOS 18: recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: '8d9ebe9a6191a3d49cdd930dfe43ffab7cfa85c1', ...IOS_18 },
+  'android-recarga-145': { que: 'recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: '8d9ebe9a6191a3d49cdd930dfe43ffab7cfa85c1' },
   'ios-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '7d489a74427084ebf18dde992be4d85b366c64eb', ...IOS_26 },
   'android-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '7d489a74427084ebf18dde992be4d85b366c64eb' },
   // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
