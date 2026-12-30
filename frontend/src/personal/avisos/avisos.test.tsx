@@ -990,7 +990,7 @@ describe('el ícono de la pantalla de inicio (AC-45.36)', () => {
   });
 
   // @ac AC-45.36
-  it.each(['/', '/m/abc', '/staff', '/staff/', '/staff/_avisos/', '/staff/La%20Ceiba', '/staff/a..b', '/admin'])('en %s queda un solo enlace, el de la carta', (donde) => {
+  it.each(['/', '/m/abc', '/staff', '/staff/', '/staff/_avisos/', '/staff/La%20Ceiba', '/staff/La-Ceiba', '/staff/a..b', '/admin'])('en %s queda un solo enlace, el de la carta', (donde) => {
     preparar();
     enlazarManifiesto(donde);
     enlazarManifiesto(donde);
