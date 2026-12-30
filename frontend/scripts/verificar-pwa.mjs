@@ -987,32 +987,36 @@ async function main() {
         };
       };
       const deOtra = (pagina) => pagina.getByText(/Otra casa|^Mesa 903$/).count();
+      /** Cuántas veces se ve algo de la otra casa mirando cada 100 ms: un solo instante no ve lo que vuelve a salir. */
+      const deOtraDurante = async (pagina, ms) => {
+        let veces = 0;
+        for (const fin = Date.now() + ms; Date.now() < fin; await pagina.waitForTimeout(100)) veces += await deOtra(pagina);
+        return veces;
+      };
+      // Quién es y en qué sesión, no sólo de qué restaurante: con la dirección buena y la sesión de la otra casa también estaría mal.
+      const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
+      const esElSuyo = (g) => Boolean(suEspejo?.miembro && suEspejo.sesion) && suEspejo.slug === SLUG && ['miembro', 'sesion', 'slug'].every((c) => g?.[c] === suEspejo[c]);
       const enLaSuya = async (pagina) =>
         (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: /^Mi orden/ }))) &&
-        (await deOtra(pagina)) === 0 && (await espejo())?.slug === SLUG;
+        (await deOtra(pagina)) === 0 && esElSuyo(await espejo());
 
       // Lo guardado y el historial dicen los dos que aquélla es su mesa (la pestaña de quien estaba allí): ésa sí se pinta. Va
       // primero, con la carta de «La Ceiba» todavía sin pedir en este contexto.
       const contestar = await recargarComo({ entrada: entradaDeOtra }, espejoDeOtra);
       const seVeia = (await seVe(vieja.getByText('Pozole de Otra casa'))) && (await seVe(vieja.getByText('Mesa 903', { exact: true })));
       comprobar('control: si lo guardado dice que aquélla es su mesa, su carta sí se ve', seVeia);
-      proxy.estado.demoraMenuMs = 2000;
+      proxy.estado.demoraMenuMs = 2500;
       contestar();
-      const sinCarta = await seVe(vieja.getByText('Preparando el menú…'));
-      comprobar('en cuanto contesta se quita, sin esperar a la carta de esta mesa', sinCarta && (await deOtra(vieja)) === 0 && (await vieja.getByRole('listitem').count()) === 0);
+      const sinCarta = (await seVe(vieja.getByText('Preparando el menú…'))) && (await vieja.getByRole('listitem').count()) === 0;
+      comprobar('en cuanto contesta se quita y no vuelve, sin esperar a la carta de esta mesa', sinCarta && (await deOtraDurante(vieja, 1500)) === 0);
       comprobar('y queda la suya, con su mesa y lo guardado', await enLaSuya(vieja));
       proxy.estado.demoraMenuMs = 0;
       comprobar('de aquel día no queda nada en el historial de la pestaña', (await vieja.evaluate(() => history.state?.usr ?? null)) === null);
       // Y la que se abre después de unirse a ésta: lo guardado ya es de ésta y el historial, de aquélla.
-      const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
       const pregunta = vieja.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/p/sesion', { timeout: 20000 }).then(() => true, () => false);
       const contestarALaVieja = await recargarComo({ entrada: entradaDeOtra }, suEspejo);
       const pregunto = await pregunta;
-      let deOtraVisto = 0;
-      for (let i = 0; i < 15; i += 1) {
-        deOtraVisto += await deOtra(vieja);
-        await vieja.waitForTimeout(100);
-      }
+      const deOtraVisto = await deOtraDurante(vieja, 1500);
       comprobar('una pestaña vieja de otro restaurante no enseña su carta mientras el servidor no contesta', pregunto && deOtraVisto === 0 && (await vieja.getByRole('listitem').count()) === 0);
       contestarALaVieja();
       comprobar('y al contestar queda la de esta mesa', await enLaSuya(vieja));

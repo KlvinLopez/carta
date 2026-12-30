@@ -44,8 +44,9 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+/** El servidor de antes de T-4.145: su estado no dice de qué restaurante es la mesa. */
 function servidores() {
-  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' } });
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: false });
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const menu = crearServicioMenuSimulado();
   return { entrada, menu };

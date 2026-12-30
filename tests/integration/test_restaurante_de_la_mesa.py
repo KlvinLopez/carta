@@ -52,7 +52,9 @@ async def test_dice_lo_mismo_que_la_entrada_y_es_igual_para_toda_la_mesa(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     await sesion.execute(
-        update(Restaurante).where(Restaurante.id == mesa.restaurante_id).values(logo_url=LOGO)
+        update(Restaurante)
+        .where(Restaurante.id == mesa.restaurante_id)
+        .values(logo_url=LOGO, tema="verde")
     )
     await sesion.commit()
     entrada, ana = await invitado_pruebas.entrar(cliente, mesa.codigo_publico)
@@ -63,6 +65,7 @@ async def test_dice_lo_mismo_que_la_entrada_y_es_igual_para_toda_la_mesa(
     assert de_ana["restaurante"] == entrada.json()["sesion"]["restaurante"]
     assert de_ana["restaurante"]["id"] == str(mesa.restaurante_id)
     assert de_ana["restaurante"]["logo_url"] == LOGO
+    assert de_ana["restaurante"]["tema"] == "verde"  # "vino" es el de omisión: no probaría nada
     assert de_beto["restaurante"] == de_ana["restaurante"]
 
 
@@ -132,7 +135,7 @@ async def _leer(http: AsyncClient, token: str, etag: str | None = None) -> Any:
 
 @pytest.mark.ac("AC-02.3")
 @pytest.mark.ac("AC-04.4")
-async def test_nombre_logo_y_direccion_nuevos_llegan_a_la_mesa_abierta_con_un_solo_aviso(
+async def test_nombre_logo_direccion_y_tema_nuevos_llegan_a_la_mesa_abierta_con_un_solo_aviso(
     mesa_abierta: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha
 ) -> None:
     assert servicio.cache_estados.vida == 60.0  # sin el aviso, la foto de antes duraría 60 s
@@ -143,7 +146,12 @@ async def test_nombre_logo_y_direccion_nuevos_llegan_a_la_mesa_abierta_con_un_so
     try:
         for linea in lineas.values():
             assert (await linea.siguiente()).evento == "hola"
-        for columna, valor in (("nombre", "La Ceiba Nueva"), ("logo_url", LOGO), ("slug", slug)):
+        for columna, valor in (
+            ("nombre", "La Ceiba Nueva"),
+            ("logo_url", LOGO),
+            ("slug", slug),
+            ("tema", "azul"),
+        ):
             antes = {token: (await _leer(http, token)).headers["etag"] for token in lineas}
             await _cambiar(mesa_abierta.restaurante, columna, valor)
             for token, linea in lineas.items():

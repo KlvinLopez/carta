@@ -11,7 +11,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
-import { crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
 import AreaComensal from '../Area';
@@ -25,8 +25,8 @@ import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
 import { avanzar } from '../orden/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
+import { marcaDeMesa } from './espejo';
 import type { EntrarRespuesta, ServicioEntrada, SesionEstado } from './servicio';
-import { PASOS_MAXIMOS, PASOS_VENTANA_MS } from './useEntrada';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -83,7 +83,7 @@ const entradaDeA: EntrarRespuesta = {
 };
 
 function servidores(opciones: OpcionesEntradaSimulado = {}) {
-  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: true, ...opciones });
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, ...opciones });
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const cartas: Record<string, MenuPublico> = { 'la-ceiba': crearMenuSemilla(), 'otra-casa': menuDeA() };
   const pedidas: string[] = [];
@@ -214,6 +214,16 @@ async function entrarConElQrDelMesero(s: Servidores) {
   await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa' }));
   await bienvenida();
   return u;
+}
+
+type Persona = Awaited<ReturnType<typeof entrarConElQrDelMesero>>;
+
+async function salirDeLaMesa(u: Persona) {
+  await u.click(await enLaMesa());
+  await u.click(await screen.findByRole('button', { name: 'Mis ajustes' }));
+  await u.click(await screen.findByRole('button', { name: 'Salir de la mesa' }));
+  await u.click(screen.getByRole('button', { name: 'Sí, salir de la mesa' }));
+  await screen.findByRole('heading', { name: 'Saliste de la mesa' });
 }
 
 const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
@@ -525,7 +535,6 @@ describe('una cookie que cambia sin parar (AC-01.4)', () => {
     };
     return { servicio, lecturas: () => n, parar: () => void (seguir = false) };
   }
-  type Persona = Awaited<ReturnType<typeof entrarConElQrDelMesero>>;
   async function hastaElTope(s: Servidores) {
     const u = await entrarConElQrDelMesero(s);
     const turnos = queSeTurna(s);
@@ -541,15 +550,15 @@ describe('una cookie que cambia sin parar (AC-01.4)', () => {
     const { u, turnos } = await hastaElTope(s);
     expect(algoDeA()).toEqual([]);
     expect(screen.queryByText('Guacamole de la casa')).toBeNull();
-    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 2); // al abrir, una por paso y la que ya no pasa
+    expect(turnos.lecturas()).toBe(7); // al abrir, una por cada uno de los 5 pasos y la que ya no pasa
     await avanzar(120_000);
-    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 2);
+    expect(turnos.lecturas()).toBe(7);
     // Con un toque se pregunta otra vez cuál es la mesa, antes de pintar ninguna.
     turnos.parar();
     const contestar = s.entrada.retener('estado');
     await u.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
     await avanzar(0);
-    expect(turnos.lecturas()).toBe(PASOS_MAXIMOS + 3);
+    expect(turnos.lecturas()).toBe(8);
     expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
     await act(async () => contestar());
     await enLaCeiba();
@@ -600,28 +609,41 @@ describe('una cookie que cambia sin parar (AC-01.4)', () => {
     expect(visto).toEqual(['Mesa 3', 'Mesa 7', 'Mesa 3', 'Mesa 7']);
   });
 
+  // Los números van a mano, no con la constante: atados a ella, un tope de un segundo o de un día salía verde.
+  // @ac AC-01.4
+  it('el quinto paso de un minuto pasa, y el sexto, a los 50 s, ya no', async () => {
+    const seCambia = await pestanaQueSigueALaPersona();
+    const visto = [];
+    for (let i = 0; i < 5; i += 1) visto.push(await seCambia());
+    expect(visto).toEqual(['Mesa 3', 'Mesa 7', 'Mesa 3', 'Mesa 7', 'Mesa 3']);
+    await pasan(50);
+    expect(await seCambia()).toBe('No pudimos guardar tu lugar');
+  });
+
   // @ac AC-01.4
   it.each([
-    ['pasado el minuto', () => avanzar(PASOS_VENTANA_MS)],
+    ['pasado el minuto', () => pasan(61)],
     ['con el reloj del teléfono una hora atrás', async () => void vi.setSystemTime(Date.now() - 3_600_000)],
-  ])('%s, el tope vuelve a empezar', async (_, pasa) => {
+  ])('%s, vuelve a empezar: otros cinco sí y el sexto no', async (_, pasa) => {
     const seCambia = await pestanaQueSigueALaPersona();
-    for (let i = 0; i < PASOS_MAXIMOS; i += 1) await seCambia();
+    for (let i = 0; i < 5; i += 1) await seCambia();
     await pasa();
     const visto = [];
-    for (let i = 0; i < PASOS_MAXIMOS; i += 1) visto.push(await seCambia());
-    expect(visto).toEqual(Array.from({ length: PASOS_MAXIMOS }, (__, i) => ((PASOS_MAXIMOS + i) % 2 === 0 ? 'Mesa 3' : 'Mesa 7')));
-    expect(await seCambia()).toBe('No pudimos guardar tu lugar');
+    for (let i = 0; i < 6; i += 1) visto.push(await seCambia());
+    expect(visto).toEqual(['Mesa 7', 'Mesa 3', 'Mesa 7', 'Mesa 3', 'Mesa 7', 'No pudimos guardar tu lugar']);
   });
 
   // @ac AC-01.4
   it('y con el toque de la persona también', async () => {
     const seCambia = await pestanaQueSigueALaPersona();
-    for (let i = 0; i < PASOS_MAXIMOS; i += 1) await seCambia();
+    for (let i = 0; i < 5; i += 1) await seCambia();
     expect(await seCambia()).toBe('No pudimos guardar tu lugar');
     fireEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
     await enLaCeiba();
-    expect(await seCambia()).toBe('Mesa 3');
+    // En el acto, sin que haya pasado el minuto: el toque puso la cuenta a cero, y los cinco están otra vez.
+    const visto = [];
+    for (let i = 0; i < 6; i += 1) visto.push(await seCambia());
+    expect(visto).toEqual(['Mesa 3', 'Mesa 7', 'Mesa 3', 'Mesa 7', 'Mesa 3', 'No pudimos guardar tu lugar']);
   });
 });
 
@@ -793,6 +815,99 @@ describe('el historial no prueba de qué mesa es (AC-01.4)', () => {
   });
 });
 
+describe('la pestaña de la mesa anterior no borra lo guardado de la de ahora (AC-01.4)', () => {
+  /** Como «Cambiarme a esta mesa»: la pestaña de A sigue abierta mientras otra entra a ésta, y a la de A le llega que ya no está. */
+  async function seCambioEnOtraPestana(s: Servidores) {
+    await entrarConElQrDelMesero(s);
+    const { entrada } = (window.history.state as { usr: { entrada: EntrarRespuesta } }).usr;
+    const deEstaMesa = espejo()!;
+    const cookie = await pestanaVivaEnA(s);
+    cookie.cambiar();
+    window.localStorage.setItem(ESPEJO, JSON.stringify(deEstaMesa));
+    await act(async () => s.entrada.lineas.terminar('retirado'));
+    await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
+    return { entrada, deEstaMesa };
+  }
+
+  // @ac AC-01.4
+  it('sin red, la de ahora se recarga en su mesa y con su carta', async () => {
+    const s = servidores();
+    const { entrada, deEstaMesa } = await seCambioEnOtraPestana(s);
+    expect(espejo()).toEqual(deEstaMesa);
+    conectar(s, { ...s.entrada.servicio, estado: () => Promise.reject(errorSimulado(0, 'SIN_CONEXION')) });
+    abrirPestana({ entrada }, '/m/mesa/menu');
+    await enLaCeiba();
+  });
+
+  // @ac AC-10.1
+  it('y con red sigue diciendo lo que no subió a la orden', async () => {
+    const s = servidores();
+    const { entrada } = await seCambioEnOtraPestana(s);
+    abrirPestana({ entrada, noSubieron: ['Flan napolitano'], notaLarga: ['Tostadas de atún'] }, '/m/mesa/menu');
+    await enLaCeiba();
+    expect(screen.getByText(/No pudimos subir a tu orden: Flan napolitano/)).toBeInTheDocument();
+    expect(screen.getByText(/No subimos Tostadas de atún a tu orden/)).toBeInTheDocument();
+  });
+
+  // @ac AC-01.4
+  it('«Salir» en la de antes tampoco lo borra', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const deEstaMesa = espejo()!;
+    await pestanaVivaEnA(s);
+    window.localStorage.setItem(ESPEJO, JSON.stringify(deEstaMesa));
+    await salirDeLaMesa(u);
+    expect(espejo()).toEqual(deEstaMesa);
+  });
+
+  // @ac AC-01.4
+  it.each<[string, (s: Servidores, u: Persona) => Promise<unknown>]>([
+    ['ya no está en ella', (s) => act(async () => s.entrada.lineas.terminar('retirado'))],
+    ['se cerró', (s) => act(async () => s.entrada.cerrar())],
+    ['sale', (_, u) => salirDeLaMesa(u)],
+  ])('quien sí pierde su mesa (%s) no la recuerda', async (caso, pierde) => {
+    // Al salir, sin línea: su aviso de «retirado» también olvida y taparía que «Salir» no lo hiciera.
+    const s = servidores(caso === 'sale' ? { linea: { modo: 'colgada' } } : {});
+    const u = await entrarConElQrDelMesero(s);
+    await u.click(screen.getByRole('button', { name: 'Ver el menú' }));
+    await enLaCeiba();
+    expect(espejo()).not.toBeNull();
+    await pierde(s, u);
+    await screen.findByRole('heading', { name: /^(Ya no estás en la mesa|La mesa se cerró|Saliste de la mesa)$/ });
+    expect(espejo()).toBeNull();
+  });
+
+  // Sin haber enseñado ninguna, lo que se pregunta es por la cookie: si esa mesa ya no es suya, no hay a quién recordar.
+  // @ac AC-01.4
+  it('y si la pestaña no llegó a enseñar ninguna, también se olvida', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    cleanup(); // si no, la olvida aquella pestaña
+    s.entrada.retirar();
+    expect(espejo()).not.toBeNull();
+    abrirPestana(null);
+    await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
+    expect(espejo()).toBeNull();
+  });
+});
+
+describe('un historial mal formado (AC-01.4)', () => {
+  // @ac AC-01.4
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['un texto', 'x'],
+    ['un objeto vacío', {}],
+    ['sin restaurante, con los ids guardados', 'sin restaurante'],
+  ])('entrada = %s cuenta como que no hay: se pregunta', async (_, rara) => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const { miembro, sesion } = espejo() as { miembro: string; sesion: string };
+    const entrada = rara === 'sin restaurante' ? { sesion: { id: sesion, mesa: { numero: 7 } }, miembro: { id: miembro, alias: 'Yo' } } : rara;
+    abrirPestana({ entrada, noSubieron: 7 }, '/m/mesa/menu');
+    await enLaCeiba();
+  });
+});
+
 describe('lo que quedó en la cola de la otra mesa no sale (AC-11.3)', () => {
   // @ac AC-11.3
   it('«Quitar» y «Confirmar» seguidos, y la mesa cambia mientras se quita: no se confirma la orden de ésta', async () => {
@@ -854,21 +969,23 @@ describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
   it('y si lo trae la relectura de una acción: su versión ya cuenta como leída y no habría otra', async () => {
     const s = servidores();
     const u = await entrarConElQrDelMesero(s);
-    let nombre: string | null = null;
+    let nuevo: { nombre: string; slug: string } | null = null;
     const servicio: ServicioEntrada = {
       ...s.entrada.servicio,
       async estado(...argumentos) {
-        const r = await s.entrada.servicio.estado(nombre ? null : argumentos[0], argumentos[1], argumentos[2]);
-        return !nombre || r.sinCambios ? r : { ...r, estado: { ...r.estado, restaurante: { ...r.estado.restaurante!, nombre } } };
+        const r = await s.entrada.servicio.estado(nuevo ? null : argumentos[0], argumentos[1], argumentos[2]);
+        return !nuevo || r.sinCambios ? r : { ...r, estado: { ...r.estado, restaurante: { ...r.estado.restaurante!, ...nuevo } } };
       },
     };
     const orden = await conUnPlatillo(s, servicio);
     abrirPestana(null);
     await u.click(await enLaMesa());
-    nombre = 'La Ceiba Nueva';
+    const antes = espejo()!;
+    nuevo = { nombre: 'La Ceiba Nueva', slug: 'ceiba-centro' };
     orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
     await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar' }));
     await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
+    expect(espejo()).toEqual({ ...antes, slug: 'ceiba-centro' });
   });
 
   // @ac AC-04.4
@@ -888,6 +1005,44 @@ describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
     cleanup();
     abrirLaPagina();
     await enLaCeiba();
+  });
+
+  // @ac AC-04.4
+  it('y con el código de la mesa en la dirección, igual', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    abrirPestana(null, `/m/${CODIGO_SEMILLA}/menu`);
+    await enLaCeiba();
+    s.cartas['ceiba-centro'] = { ...crearMenuSemilla(), restaurante: { nombre: 'La Ceiba', slug: 'ceiba-centro', logo_url: null, tema: 'vino' } };
+    delete s.cartas['la-ceiba'];
+    s.pedidas.length = 0;
+    await act(async () => s.entrada.cambiarRestaurante({ slug: 'ceiba-centro' }));
+    await enLaCeiba();
+    expect(new Set(s.pedidas)).toEqual(new Set(['ceiba-centro']));
+    expect(espejo()).toMatchObject({ slug: 'ceiba-centro', mesa: marcaDeMesa(CODIGO_SEMILLA) });
+  });
+
+  // Con su `mesa` y la dirección de ésta, al abrir sin red el código de aquella mesa saldría la carta equivocada.
+  // @ac AC-01.4
+  it('la dirección nueva no se anota en lo guardado de otra mesa', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const deOtraMesa = { ...ESPEJO_DE_A, mesa: marcaDeMesa('codigo-de-la-mesa-de-la-otra-casa') };
+    window.localStorage.setItem(ESPEJO, JSON.stringify(deOtraMesa));
+    await act(async () => s.entrada.cambiarRestaurante({ nombre: 'La Ceiba Nueva', slug: 'ceiba-centro' }));
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
+    expect(espejo()).toEqual(deOtraMesa);
+  });
+
+  // @ac AC-04.4
+  it('los avisos dicen el nombre nuevo', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    await act(async () => s.entrada.cambiarRestaurante({ nombre: 'La Ceiba Nueva' }));
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
+    await act(async () => s.entrada.cerrar());
+    await screen.findByRole('heading', { name: 'La mesa se cerró' });
+    expect(screen.getByText(/Gracias por visitar La Ceiba Nueva\. /)).toBeInTheDocument();
   });
 });
 

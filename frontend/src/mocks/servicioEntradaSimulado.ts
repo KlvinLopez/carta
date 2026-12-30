@@ -72,8 +72,8 @@ export interface OpcionesEntradaSimulado {
   /** Llena `unido_en` de cada comensal (AC-42.15): sólo lo hace el servidor de T-4.23; el modo `llave` lo trae. */
   conUnidoEn?: boolean;
   /**
-   * `estado` dice de qué restaurante es la mesa, como el servidor desde T-4.145. Apagado por omisión: así responde una API
-   * de antes, que es con la que corren sin cambiar las pruebas de T-4.144.
+   * `estado` dice de qué restaurante es la mesa, como el servidor desde T-4.145. Con `false` responde como una API de antes
+   * (durante un despliegue o tras volver de versión): así corre `recargar-en-la-mesa.test.tsx`.
    */
   conRestaurante?: boolean;
 }
@@ -264,7 +264,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
           { id: MIEMBRO_EN_LA_OTRA, alias: 'Ana', color_avatar: COLORES[1]!, rol: 'host', estado: 'listo' },
           { id: '00000000-0000-4000-8000-000000770002', alias: 'Beto', color_avatar: COLORES[2]!, rol: 'miembro', estado: 'armando' },
         ],
-        ...(opciones.conRestaurante ? { restaurante: { id: '00000000-0000-4000-8000-0000000a0077', logo_url: null, tema: 'vino', ...otra!.restaurante } } : {}),
+        ...(opciones.conRestaurante !== false ? { restaurante: { id: '00000000-0000-4000-8000-0000000a0077', logo_url: null, tema: 'vino', ...otra!.restaurante } } : {}),
         comandas: [],
         mi_orden: { id: '00000000-0000-4000-8000-0000000d0077', estado: 'confirmada', items, subtotal: 90 },
       },
@@ -439,7 +439,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         id: idSesion(),
         estado: 'activa',
         mesa: { numero: opciones.numeroMesa ?? 7, capacidad: 4 },
-        ...(opciones.conRestaurante ? { restaurante: { ...restaurante } } : {}),
+        ...(opciones.conRestaurante !== false ? { restaurante: { ...restaurante } } : {}),
         yo,
         total_miembros: enLaMesa.length,
         listos: enLaMesa.filter((m) => (datosDeMiembro.get(m.id)?.estado ?? m.estado) === 'listo').length,

@@ -3,7 +3,7 @@ import { useLocation, useNavigationType, useParams } from 'react-router-dom';
 
 import { espejoLocal } from './entrada/espejo';
 import { PantallaError } from './entrada/PantallaError';
-import type { EntrarRespuesta } from './entrada/servicio';
+import { esEntrarRespuesta, type EntrarRespuesta } from './entrada/servicio';
 import type { PaseInicial } from './entrada/useEntrada';
 import { PantallaLlave } from './llave/PantallaLlave';
 import { SesionMesa } from './SesionMesa';
@@ -13,7 +13,7 @@ export const CODIGO_MESA = /^[A-Za-z0-9_-]{22,100}$/;
 
 /** Lo que `navigate('/m/mesa', { state })` lleva: una entrada recién hecha (`/m/llave`) o el restaurante de «Seguir en la mesa N». */
 interface EstadoDePase {
-  entrada?: EntrarRespuesta;
+  entrada?: unknown;
   noSubieron?: string[];
   restaurante?: { nombre: string; slug: string } | null;
 }
@@ -23,7 +23,7 @@ const esTextos = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) 
 /** Lo último que este teléfono supo de su mesa es esa misma entrada: la misma sesión y la misma persona. */
 function esLaGuardada(entrada: EntrarRespuesta): boolean {
   const huella = espejoLocal.leer();
-  return huella !== null && huella.sesion === entrada.sesion?.id && huella.miembro === entrada.miembro?.id;
+  return huella !== null && huella.sesion === entrada.sesion.id && huella.miembro === entrada.miembro.id;
 }
 
 /**
@@ -38,8 +38,9 @@ function AreaMesa() {
   const navegacion = useNavigationType();
   const [inicio] = useState(() => {
     const e = state && typeof state === 'object' ? state : {};
-    const ajeno = e.entrada !== undefined && navegacion === 'POP' && !esLaGuardada(e.entrada);
-    const pase: PaseInicial = { entrada: ajeno ? undefined : e.entrada, restaurante: e.restaurante ?? null };
+    const entrada = esEntrarRespuesta(e.entrada) ? e.entrada : undefined;
+    const ajeno = e.entrada !== undefined && navegacion === 'POP' && !(entrada && esLaGuardada(entrada));
+    const pase: PaseInicial = { entrada: ajeno ? undefined : entrada, restaurante: e.restaurante ?? null };
     return { ajeno, pase, noSubieron: !ajeno && esTextos(e.noSubieron) ? e.noSubieron : [] };
   });
   return <SesionMesa codigo={null} pase={inicio.pase} noSubieron={inicio.noSubieron} historialAjeno={inicio.ajeno} />;

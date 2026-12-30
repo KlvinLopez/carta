@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { avisoUnico, type AvisoSondeo } from './AvisoConexion';
 import { espejoLocal, marcaDeMesa } from './espejo';
@@ -29,6 +29,18 @@ describe('espejo local (T-2.7: slug y huella de la mesa)', () => {
   ])('%s: queda {miembro, sesion} y sólo lo que tiene forma', (_n, extra, queda) => {
     poner({ ...base, ...extra });
     expect(espejoLocal.leer()).toStrictEqual({ ...base, ...queda });
+  });
+
+  // Más vale no saber que saber mal: con la mesa de antes ahí, cada recarga enseñaría aquella carta (T-4.145).
+  // @ac AC-01.4
+  it('si el teléfono no deja escribir, se quita lo de antes en vez de dejarlo', () => {
+    poner({ ...base, slug: 'otra-casa' });
+    const escribir = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('lleno', 'QuotaExceededError');
+    });
+    espejoLocal.guardar({ miembro: 'm-2', sesion: 's-2', slug: 'la-ceiba' });
+    escribir.mockRestore();
+    expect(espejoLocal.leer()).toBeNull();
   });
 
   it('la huella no es el código de la mesa ni lo contiene', () => {

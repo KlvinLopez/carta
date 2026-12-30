@@ -228,20 +228,29 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   /** La entrada que esta pantalla traía sabida pinta una sola vez: todo reintento, venga de donde venga, pregunta antes de pintar. */
   const sabida = useRef(pase.entrada);
 
+  /**
+   * Ya no hay a quién recordar en la mesa que se enseñó. Sólo si lo guardado es de ella (o si no se enseñó ninguna: entonces se
+   * preguntó por la cookie): quien se cambió de mesa en otra pestaña tiene ahí la de ahora, y sin eso al recargar no la vería
+   * sin red ni sabría qué no subió a su orden (T-4.145).
+   */
+  const olvidarLaEnsenada = useCallback(() => {
+    if (ensenada.current === null || espejo.leer()?.sesion === ensenada.current) espejo.olvidar();
+  }, [espejo]);
+
   const fallar = useCallback(
     (error: unknown): FalloEntrada => {
       const crudo = claseDeError(error);
       // `/m/mesa` sin un pase que sirva no es un navegador que bloquea cookies: ya no es comensal (A5).
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
       // Una mesa que no existe, una sesión cerrada o un lugar que ya no es nuestro no tienen a quién recordar.
-      if (clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa') espejo.olvidar();
+      if (clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa') olvidarLaEnsenada();
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const detalles = detallesDeRechazo(error);
       faseRef.current = 'error';
       setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles });
       return { clase, reintentarEn: espera };
     },
-    [espejo, codigo],
+    [olvidarLaEnsenada, codigo],
   );
 
   const aplicar = useCallback(
@@ -521,7 +530,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     try {
       await servicio.salir();
       if (!vivo.current) return { ok: true };
-      espejo.olvidar();
+      olvidarLaEnsenada();
       setVista({ fase: 'error', clase: 'salio', restaurante: restaurante.current, reintentarEn: null, detalles: null });
       return { ok: true };
     } catch (error) {
@@ -543,7 +552,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       }
       return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
     }
-  }, [servicio, espejo, fallar, reentrar]);
+  }, [servicio, olvidarLaEnsenada, fallar, reentrar]);
 
   /**
    * «Cambiarme a esta mesa» (AC-34.6, T-4.45): repite la última entrada con `cambiarme`. El espejo no se toca hasta que lo
