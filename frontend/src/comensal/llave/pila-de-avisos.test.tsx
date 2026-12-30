@@ -1,0 +1,186 @@
+// T-4.156: los avisos de la mesa van debajo de la salida de la pantalla y no reciben un toque recién puestos. jsdom no coloca
+// nada: las medidas se fingen aquí y quién recibe de verdad el toque se prueba en el navegador (`verificar-pwa.mjs`).
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BAJO_LA_SALIDA, ESPERA_DEL_AVISO_MS, PilaDeAvisos } from './PilaDeAvisos';
+
+/** Dónde está cada cosa en su pantalla: `data-y` desde quien la contiene y `data-alto`. */
+beforeEach(() => {
+  vi.useFakeTimers();
+  const medida = (atributo: string) => ({ configurable: true, get(this: HTMLElement) { return Number(this.getAttribute(atributo) ?? 0); } });
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', medida('data-y'));
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', medida('data-alto'));
+  Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.parentElement;
+    },
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  for (const nombre of ['offsetTop', 'offsetHeight', 'offsetParent']) Reflect.deleteProperty(HTMLElement.prototype, nombre);
+  document.documentElement.style.removeProperty(BAJO_LA_SALIDA);
+});
+
+const debajoDe = () => document.documentElement.style.getPropertyValue(BAJO_LA_SALIDA);
+const pasan = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+/** Un toque con el dedo (`detail` 1) o con el teclado (`detail` 0). */
+const tocar = (nombre: string, detail = 1) => fireEvent.click(screen.getByRole('button', { name: nombre }), { detail });
+
+function Pantalla({ y, alto = 44, detalle }: { y?: number; alto?: number; detalle?: number }) {
+  return (
+    <>
+      {y !== undefined && (
+        <main data-y="0">
+          <header data-y="32">
+            <button type="button" data-salida data-y={y} data-alto={alto}>
+              Mi mesa
+            </button>
+          </header>
+        </main>
+      )}
+      {detalle !== undefined && (
+        <main data-y="0">
+          <button type="button" data-salida data-y={detalle} data-alto="44">
+            Menú
+          </button>
+        </main>
+      )}
+    </>
+  );
+}
+
+function Avisos({ alTocar, cuantos = 1 }: { alTocar: (n: number) => void; cuantos?: number }) {
+  return (
+    <PilaDeAvisos>
+      {Array.from({ length: cuantos }, (_, i) => (
+        <div key={i}>
+          <button type="button" onClick={() => alTocar(i)}>{`Está bien ${i}`}</button>
+        </div>
+      ))}
+    </PilaDeAvisos>
+  );
+}
+
+describe('dónde van los avisos de la mesa (AC-42.15)', () => {
+  // @ac AC-42.15
+  it('debajo de la salida de la pantalla, contando dónde está quien la contiene', () => {
+    render(
+      <>
+        <Pantalla y={6} />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('82px'); // 32 del encabezado + 6 + 44 de alto
+  });
+
+  // @ac AC-42.15
+  it('con el detalle encima del menú manda la flecha, la última del documento', () => {
+    render(
+      <>
+        <Pantalla y={6} detalle={32} />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('76px');
+  });
+
+  // @ac AC-42.15
+  it('sin salida en la pantalla van arriba del todo', () => {
+    render(
+      <>
+        <Pantalla />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('');
+  });
+
+  // @ac AC-42.15
+  it('se recoloca cuando cambia la pantalla sin que el aviso se vuelva a pintar', async () => {
+    let poner!: (y: number) => void;
+    function Sola() {
+      const [y, setY] = useState(6);
+      poner = setY;
+      return <Pantalla y={y} />;
+    }
+    render(
+      <>
+        <Sola />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    // El encabezado se parte en dos renglones: sólo cambia la pantalla, y algo en ella aparece.
+    act(() => poner(70));
+    await act(async () => void document.body.appendChild(document.createElement('div')));
+    expect(debajoDe()).toBe('146px');
+  });
+});
+
+describe('un aviso recién puesto no recibe toques (AC-42.15)', () => {
+  // @ac AC-42.15
+  it('el toque que llega de golpe no hace nada; pasado el plazo, sí', async () => {
+    const tocado = vi.fn();
+    render(<Avisos alTocar={tocado} />);
+    tocar('Está bien 0');
+    expect(tocado).not.toHaveBeenCalled();
+    await pasan(ESPERA_DEL_AVISO_MS - 1);
+    tocar('Está bien 0');
+    expect(tocado).not.toHaveBeenCalled();
+    await pasan(1);
+    tocar('Está bien 0');
+    expect(tocado).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-42.15
+  it('con el teclado o un lector no se apunta a un sitio: pasa al momento', () => {
+    const tocado = vi.fn();
+    render(<Avisos alTocar={tocado} />);
+    tocar('Está bien 0', 0);
+    expect(tocado).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-42.15
+  it('otra tarjeta que aparece vuelve a detener los toques', async () => {
+    const tocado = vi.fn();
+    const { rerender } = render(<Avisos alTocar={tocado} />);
+    await pasan(ESPERA_DEL_AVISO_MS);
+    rerender(<Avisos alTocar={tocado} cuantos={2} />);
+    await pasan(0);
+    tocar('Está bien 0');
+    expect(tocado).not.toHaveBeenCalled();
+    await pasan(ESPERA_DEL_AVISO_MS);
+    tocar('Está bien 0');
+    expect(tocado).toHaveBeenCalledWith(0);
+  });
+
+  // @ac AC-42.15
+  it('y la pila que cambia de sitio bajo el dedo, también', async () => {
+    const tocado = vi.fn();
+    const { rerender } = render(
+      <>
+        <Pantalla y={6} />
+        <Avisos alTocar={tocado} />
+      </>,
+    );
+    await pasan(ESPERA_DEL_AVISO_MS);
+    rerender(
+      <>
+        <Pantalla y={6} detalle={90} />
+        <Avisos alTocar={tocado} />
+      </>,
+    );
+    tocar('Está bien 0');
+    expect(tocado).not.toHaveBeenCalled();
+    await pasan(ESPERA_DEL_AVISO_MS);
+    tocar('Está bien 0');
+    expect(tocado).toHaveBeenCalledTimes(1);
+  });
+});

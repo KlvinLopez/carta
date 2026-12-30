@@ -108,6 +108,8 @@ try {
   const lupita = await comun.PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'El del guion' });
   const otros = [await comun.ComensalHttp.sentar(servidor, lupita, mesa), await comun.ComensalHttp.sentar(servidor, lupita, mesa)];
   await enComensal.paso('el comensal contesta «Está bien» por cada uno que entró', async () => {
+    // Un aviso recién puesto no recibe toques (T-4.156): como una persona, se le da un momento.
+    await esperar(800);
     await comensal.tocar({ boton: 'Está bien' });
     await esperar(800);
     await comensal.tocar({ boton: 'Está bien' });

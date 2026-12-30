@@ -1,6 +1,7 @@
 import { MAX_NOTA } from '../orden/nota';
 import { textoDeNotasPerdidas } from '../orden/textos';
 import estilos from './Llave.module.css';
+import { PilaDeAvisos } from './PilaDeAvisos';
 
 /**
  * Lo armado antes de unirse que no subió a la orden, con el nombre de cada uno; se dice una vez y el teléfono ya lo quitó de
@@ -12,7 +13,7 @@ export function AvisoNoSubieron({ nombres, notaLarga = [], onCerrar, notasPerdid
   const sinSubir = nombres.length > 0 || notaLarga.length > 0;
   if (!sinSubir && notasPerdidas.length === 0) return null;
   return (
-    <div className={estilos.avisos}>
+    <PilaDeAvisos>
       {notasPerdidas.length > 0 && (
         <div className={estilos.tarjeta} role="alert">
           <p className={estilos.tarjetaTexto}>{textoDeNotasPerdidas(notasPerdidas)}</p>
@@ -44,6 +45,6 @@ export function AvisoNoSubieron({ nombres, notaLarga = [], onCerrar, notasPerdid
           </div>
         </div>
       )}
-    </div>
+    </PilaDeAvisos>
   );
 }

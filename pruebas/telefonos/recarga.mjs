@@ -5,9 +5,9 @@
  * tras escanear otra. Después, quien sale y entra con las seis cifras hace las dos primeras: la mirada sabe decir que sí.
  * Al final, otra vez con el QR, `/m/mesa` en una pestaña nueva, que además dice el nombre del restaurante.
  *
- * Sin red (T-4.145): quien entró con las seis cifras recarga su mesa y sigue viendo la carta, con el nombre del
- * restaurante. Con el QR del mesero se apunta sin juzgar. La red se corta en el frente en los dos; en Android además va
- * el modo avión (el iPhone simulado no tiene).
+ * Sin red (T-4.145 y T-4.156): quien entró con las seis cifras recarga su mesa y sigue viendo la carta, con el nombre del
+ * restaurante; quien entró con el QR del mesero, igual en `/m/mesa`. La red se corta en el frente en los dos; en Android
+ * además va el modo avión (el iPhone simulado no tiene).
  *
  * Hoy no tiene control: no lleva `ROTO`. El 30 de diciembre de 2026 las comprobaciones del QR salían en rojo contra Carta
  * tal cual, y ése fue su control hasta que llegó el arreglo (T-4.144).
@@ -130,11 +130,10 @@ try {
   const recargada = await mirarLo('tras-recargar');
   comprobar('quien se unió con el QR del mesero recarga y sigue en su mesa', recargada.mesa === una.numero, dice(recargada));
 
-  // Sin red con el QR del mesero: se apunta lo que se ve. La copia sin red se busca por el código de la mesa, que
-  // `/m/mesa` no tiene; antes de T-4.145 tampoco se veía.
+  // Sin red con el QR del mesero: `/m/mesa` no trae el código de la mesa, así que la copia sale por lo que el teléfono
+  // guardó de su restaurante (T-4.156).
   const conQr = await recargarSinRed('sin-red-qr');
-  resultados.push({ nombre: 'sin red, con el QR del mesero: lo que enseña al recargar el menú', bien: null, sinJuzgar: true, detalle: deLaCopia(conQr) });
-  decir(`  ≈ sin red con el QR, medido sin juzgar: ${deLaCopia(conQr)}`);
+  comprobar('sin red, con el QR del mesero, recargar sigue enseñando el nombre y la carta', conQr.red === 'sin red' && conQr.nombre && conQr.precios > 0, deLaCopia(conQr));
 
   await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const aparte = await mirarLo('otra-pestana');

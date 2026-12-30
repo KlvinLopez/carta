@@ -85,7 +85,7 @@ export function CapaPlatillo({ children }: { children: ReactNode }) {
 
 function BotonVolver({ onVolver }: { onVolver: () => void }) {
   return (
-    <Boton variante="secundario" compacto onClick={onVolver} aria-label="Volver al menú">
+    <Boton variante="secundario" compacto onClick={onVolver} aria-label="Volver al menú" data-salida>
       <span aria-hidden="true">← </span>Menú
     </Boton>
   );

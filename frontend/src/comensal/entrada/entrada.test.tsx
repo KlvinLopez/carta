@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PantallaEntrada } from './PantallaEntrada';
+import { marcaDeMesa } from './espejo';
 import { llamadasA, montarEntrada } from './utilesPrueba';
 
 const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
@@ -247,8 +248,9 @@ describe('pantallas de fallo en el lenguaje de la marca', () => {
     expect(llamadasA(sim, 'entrar')).toHaveLength(0);
   });
 
-  it('una mesa inexistente borra el espejo viejo', async () => {
-    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: 'a', sesion: 'b' }));
+  // @ac AC-10.3
+  it('una mesa que ya no existe borra lo que se guardó de ese código', async () => {
+    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: 'a', sesion: 'b', mesa: marcaDeMesa('OtroCodigoQueNoExiste123') }));
     montarEntrada({}, 'OtroCodigoQueNoExiste123');
     await screen.findByRole('heading', { name: 'No encontramos esta mesa' });
     expect(window.localStorage.getItem('carta:invitado:v1')).toBeNull();

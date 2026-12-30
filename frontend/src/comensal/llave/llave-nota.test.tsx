@@ -15,6 +15,7 @@ import { montarMesa } from '../orden/utilesPrueba';
 import { soltarLlaveDelEnlace } from './enlace';
 import { PantallaLlave } from './PantallaLlave';
 import { almacenArmadoDePrueba, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
+import { pasaElFrenoDelAviso } from './utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -186,6 +187,7 @@ describe('la mesa dice lo que no subió por su nota (AC-10.1)', () => {
     const m = await conPase({ notaLarga: ['Tostadas de atún'] });
     expect(await screen.findByText(AVISO_UNA)).toBeInTheDocument();
     expect(screen.queryByText(/No pudimos subir a tu orden/)).toBeNull();
+    await pasaElFrenoDelAviso();
     await m.u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(AVISO_UNA)).toBeNull();
   });

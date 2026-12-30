@@ -312,8 +312,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
    * API de antes, un código que ya no vale) se supone la que se enseñó o `preguntada`, la guardada al salir la petición, y la
    * orden sólo se borra si se enseñó aquí. `true`: se acabó otra, y la que se enseñaba sigue siendo la suya.
    *
-   * `inexistente` es la huella de un código que no es de ninguna mesa: sólo se lleva lo suyo, así que lo guardado de otra
-   * mesa se queda (T-4.156). Lo que no dice de qué mesa es, se olvida.
+   * `inexistente` es la huella de un código que no es de ninguna mesa: un 404 habla del código, no del pase, así que sólo se
+   * lleva lo guardado con esa huella. Lo de otra mesa se queda, y lo que no dice de qué mesa es (quien entró con el QR del
+   * mesero) también (T-4.156): si ya no está en ninguna, lo dirá el servidor en `/m/mesa`.
    */
   const olvidar = useCallback(
     (preguntada?: string, dicha: string | null = null, inexistente?: string): boolean => {
@@ -321,8 +322,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const huella = espejo.leer();
       const vista = ensenada.current;
       const eraLaGuardada = huella !== null && (dicha === null ? huella.sesion === vista || huella.sesion === preguntada : huella.sesion === dicha);
-      const esDeOtraMesa = inexistente !== undefined && huella?.mesa !== undefined && huella.mesa !== inexistente;
-      if (eraLaGuardada || (dicha === null && vista === null && !esDeOtraMesa)) espejo.olvidar();
+      const noEsDeEseCodigo = inexistente !== undefined && huella?.mesa !== inexistente;
+      if (eraLaGuardada || (dicha === null && vista === null && !noEsDeEseCodigo)) espejo.olvidar();
       // Quien sólo está viendo acaba de escanear esa mesa: lo que se acabó es la visita anterior (sin red, su menú vuelve: AC-42.1).
       if (eraLaGuardada && huella.mesa !== undefined && faseRef.current !== 'viendo') alOlvidarMesa?.(huella.mesa);
       if (dicha !== null) alOlvidarOrden?.(dicha);

@@ -7,7 +7,7 @@
  * en falla también lo pone el frente, y el paso h va sin *service worker* para que `page.route` vea el JS de entrada.
  *
  *   npm --prefix frontend run build
- *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n | --solo-v [carpeta para sus capturas]]
+ *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n | --solo-v [carpeta para sus capturas] | --solo-w]
  *
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
  * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
@@ -85,6 +85,13 @@
  *   p. (T-4.113, AC-49.2) con el worker al mando, las páginas de los textos legales salen del servidor; sin red ninguna
  *      sale de una copia, mientras la mesa sí (el control), y ninguna caché las guarda. Corre contra otra API con los
  *      textos publicados: con ellos apagados no existen.
+ *   w. (T-4.156, AC-42.15) con un aviso de la mesa a la vista, y con dos, el toque en el centro de «Mi mesa» y en el de la
+ *      flecha del platillo lo recibe la salida y no el aviso, a 320 y 390 px, con la letra al doble y con el margen de la
+ *      cámara del iPhone (éste, por CDP: sólo en Chromium); también con «No pudimos subir a tu orden», en la misma pila. El
+ *      aviso sigue a la mano. El control le quita a la pila el hueco de la salida y el aviso se queda con el toque. Y con la
+ *      pantalla a la vista: al recorrer el menú el aviso no se mueve; al girar el teléfono o cambiar la letra se vuelve a
+ *      medir; abrir un platillo y volver lo mueve una vez y no mueve el menú; en una pantalla baja sus botones se alcanzan,
+ *      y sin una salida que medir va arriba del todo.
  *   q. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
  *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
  *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
@@ -95,7 +102,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
+  abrirNavegador, abrirPerfil, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
   saltar, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
@@ -109,12 +116,13 @@ let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
 const SOLO_N = process.argv.includes('--solo-n');
 const SOLO_V = process.argv.includes('--solo-v');
+const SOLO_W = process.argv.includes('--solo-w');
 const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : undefined;
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 235;
+const PASOS = 249;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1209,8 +1217,233 @@ async function main() {
     }
   };
 
-    if (SOLO_F || SOLO_N || SOLO_V) {
-      await (SOLO_F ? pasoF : SOLO_N ? pasoN : pasoV)();
+  // ── w. los avisos de la mesa no tapan la salida (T-4.156) ────────────────
+  const pasoW = async () => {
+    decir('w. con un aviso de la mesa a la vista, «Mi mesa» y la flecha del platillo reciben su toque');
+    const mesa = servidor.mesas()[3];
+    const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+    try {
+      const p = await contexto.newPage();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}/menu`, { waitUntil: 'load' });
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      const flecha = p.getByRole('button', { name: 'Volver al menú' });
+      const miMesa = p.getByRole('button', { name: 'Mi mesa', exact: true });
+      const avisos = p.getByRole('region', { name: 'Avisos de la mesa' });
+      const cdp = WEBKIT ? null : await contexto.newCDPSession(p);
+      const margen = (alto) => cdp?.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: alto, topMax: alto } });
+      const letra = (porciento) => p.evaluate((v) => document.documentElement.style.setProperty('font-size', `${v}%`, 'important'), porciento);
+      /**
+       * Espera a que se pinten cuadros: el aviso se recoloca con ellos (y, con «reducir movimiento», tras una transición de
+       * 1 ms), y el navegador sin pantalla a veces no pinta ninguno mientras sólo se le pregunta.
+       */
+      const pintado = () => p.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(listo)))));
+      const hasta = (condicion) => esperarA(async () => (await pintado(), condicion()), { plazo: 3000 });
+      /** Quién se queda el toque en el centro de `salida`: `''` si ella. */
+      const seLoQueda = (salida) =>
+        salida.evaluate((boton) => {
+          const r = boton.getBoundingClientRect();
+          const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return boton.contains(el) ? '' : `${el?.tagName} «${(el?.textContent ?? '').trim().slice(0, 30)}»`;
+        });
+      const alMenu = async () => {
+        await p.goto(`${ORIGEN}/m/${mesa.codigo}/menu`, { waitUntil: 'load' });
+        await miMesa.waitFor({ timeout: 20_000 });
+      };
+      const alPlatillo = async () => {
+        await alMenu();
+        // Con el teclado: un aviso puede estar encima de la tarjeta.
+        await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().press('Enter');
+        await flecha.waitFor({ timeout: 20_000 });
+      };
+      const tamanos = [
+        { width: 320, height: 568, l: 100 },
+        { width: 320, height: 568, l: 200 },
+        { width: 390, height: 844, l: 100 },
+        { width: 390, height: 844, l: 200 },
+      ];
+      /**
+       * Los tamaños en que el toque de la salida se lo queda otro. Se carga una vez y se cambia de tamaño: una carga por
+       * tamaño se pasaba de las 120 peticiones por minuto que se le dejan a un comensal.
+       */
+      const tapada = async (ir, salida, alto = 0) => {
+        const malos = [];
+        await p.setViewportSize({ width: tamanos[0].width, height: tamanos[0].height });
+        await margen(alto);
+        await ir();
+        for (const t of tamanos) {
+          await p.setViewportSize({ width: t.width, height: t.height });
+          await letra(t.l);
+          // El aviso llega con la mesa y, al cambiar la letra o el margen, se recoloca.
+          await avisos.waitFor({ timeout: 20_000 });
+          await hasta(async () => (await seLoQueda(salida)) === '');
+          const quien = await seLoQueda(salida);
+          if (quien) malos.push(`${t.width}px ${t.l} %: ${quien}`);
+        }
+        await margen(0);
+        return malos;
+      };
+      const acompanante = async (alias) => {
+        const otro = await ComensalHttp.sentar(servidor, personal, mesa);
+        await otro.http.pedir('PATCH', '/miembro', { alias });
+      };
+      await acompanante('Beto');
+      for (const cuantos of ['un aviso', 'dos avisos']) {
+        if (cuantos === 'dos avisos') await acompanante('Carla');
+        await alMenu();
+        await p.getByText(cuantos === 'un aviso' ? 'Entró Beto' : 'Entró Carla').waitFor({ timeout: 30_000 });
+        const enElMenu = await tapada(alMenu, miMesa);
+        // @ac AC-42.15
+        comprobar(`w. con ${cuantos}, «Mi mesa» recibe su toque`, enElMenu.length === 0, enElMenu.join('; '));
+        const enElPlatillo = await tapada(alPlatillo, flecha);
+        // @ac AC-42.15
+        comprobar(`w. con ${cuantos}, la flecha del platillo recibe su toque`, enElPlatillo.length === 0, enElPlatillo.join('; '));
+      }
+      // Con la pantalla a la vista, sin volver a cargarla.
+      const sitio = () => p.evaluate(() => document.documentElement.style.getPropertyValue('--bajo-la-salida'));
+      const caja = () =>
+        avisos.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom), alto: window.innerHeight };
+        });
+      const conElMenu = async (width, height, l) => {
+        await p.setViewportSize({ width, height });
+        await alMenu();
+        await letra(l);
+        await avisos.waitFor({ timeout: 20_000 });
+        await hasta(async () => (await seLoQueda(miMesa)) === '');
+      };
+
+      await conElMenu(390, 844, 100);
+      const quieto = `${(await caja()).top} px (${await sitio()})`;
+      const saltos = [];
+      for (const y of [120, 400, 900, 100_000]) {
+        await p.evaluate((v) => window.scrollTo(0, v), y);
+        await espera(250);
+        await pintado();
+        const ahora = `${(await caja()).top} px (${await sitio()})`;
+        if (ahora !== quieto) saltos.push(`en ${y}: ${ahora}`);
+      }
+      // @ac AC-42.15
+      comprobar('w. al recorrer el menú el aviso se queda donde estaba', saltos.length === 0, `de ${quieto}; ${saltos.join('; ')}`);
+
+      const girado = [];
+      await p.evaluate(() => window.scrollTo(0, 0));
+      for (const [width, height, l] of [[844, 390, 100], [320, 568, 200], [390, 844, 100], [667, 375, 200]]) {
+        await p.setViewportSize({ width, height });
+        await letra(l);
+        await hasta(async () => (await seLoQueda(miMesa)) === '');
+        const quien = await seLoQueda(miMesa);
+        if (quien) girado.push(`${width}×${height} al ${l} %: ${quien}`);
+      }
+      // @ac AC-42.15
+      comprobar('w. al girar el teléfono o cambiar la letra con el aviso puesto se vuelve a medir', girado.length === 0, girado.join('; '));
+
+      await conElMenu(390, 844, 100);
+      const tarjeta = p.getByRole('button', { name: /^Ver Chile en nogada/ }).last();
+      await tarjeta.scrollIntoViewIfNeeded();
+      const recorrido = await p.evaluate(() => Math.round(window.scrollY));
+      await p.evaluate(() => {
+        window.__sitios = [];
+        let de = document.documentElement.style.getPropertyValue('--bajo-la-salida');
+        new MutationObserver(() => {
+          const a = document.documentElement.style.getPropertyValue('--bajo-la-salida');
+          if (a !== de) window.__sitios.push((de = a));
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+      });
+      await tarjeta.press('Enter');
+      await flecha.waitFor({ timeout: 20_000 });
+      await espera(700);
+      const alAbrir = await p.evaluate(() => window.__sitios.splice(0));
+      const enLaFlecha = await seLoQueda(flecha);
+      await flecha.press('Enter');
+      await flecha.waitFor({ state: 'detached', timeout: 20_000 });
+      await espera(700);
+      const alVolver = await p.evaluate(() => window.__sitios.splice(0));
+      const despues = await p.evaluate(() => Math.round(window.scrollY));
+      // @ac AC-42.15
+      comprobar(
+        'w. abrir un platillo con el menú recorrido y volver mueve el aviso una vez y no mueve el menú',
+        recorrido > 0 && despues === recorrido && alAbrir.length <= 1 && alVolver.length <= 1 && enLaFlecha === '',
+        `menú en ${recorrido} y luego ${despues}; al abrir ${JSON.stringify(alAbrir)}, al volver ${JSON.stringify(alVolver)}; ${enLaFlecha}`,
+      );
+
+      const sinAlcanzar = async () => {
+        const malos = [];
+        const c = await caja();
+        if (c.bottom > c.alto) malos.push(`la caja acaba en ${c.bottom} de ${c.alto}`);
+        const botones = avisos.getByRole('button');
+        for (let i = 0; i < (await botones.count()); i += 1) {
+          await botones.nth(i).evaluate((b) => b.scrollIntoView({ block: 'nearest' }));
+          if (await seLoQueda(botones.nth(i))) malos.push(`el botón ${i + 1}`);
+        }
+        return malos;
+      };
+      const enBaja = [];
+      for (const [width, height] of [[320, 568], [667, 375]]) {
+        await conElMenu(width, height, 200);
+        enBaja.push(...(await sinAlcanzar()).map((m) => `menú ${width}×${height}: ${m}`));
+        await alPlatillo();
+        await letra(200);
+        await avisos.waitFor({ timeout: 20_000 });
+        await hasta(async () => (await seLoQueda(flecha)) === '');
+        enBaja.push(...(await sinAlcanzar()).map((m) => `platillo ${width}×${height}: ${m}`));
+      }
+      // @ac AC-42.15
+      comprobar('w. en una pantalla baja, con la letra al doble y dos avisos, todos sus botones se alcanzan', enBaja.length === 0, enBaja.join('; '));
+
+      await conElMenu(390, 844, 100);
+      await miMesa.click();
+      await p.getByRole('heading', { name: /^Estás en la mesa \d+$/ }).waitFor({ timeout: 20_000 });
+      await avisos.waitFor({ timeout: 20_000 });
+      await hasta(async () => (await caja()).top === 0);
+      // @ac AC-42.15
+      comprobar('w. sin una salida que medir, el aviso va arriba del todo', (await sitio()) === '' && (await caja()).top === 0, `«${await sitio()}», a ${(await caja()).top} px`);
+
+      if (WEBKIT) saltar('w. y con el margen de la cámara del iPhone', 'el margen se finge por el protocolo de depuración de Chromium (CDP)');
+      else {
+        const conMargen = [...(await tapada(alMenu, miMesa, 47)), ...(await tapada(alPlatillo, flecha, 47))];
+        // @ac AC-42.15
+        comprobar('w. y con el margen de la cámara del iPhone', conMargen.length === 0, conMargen.join('; '));
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+      await letra(100);
+      await alPlatillo();
+      await avisos.waitFor();
+      const estaBien = avisos.getByRole('button', { name: 'Está bien' }).first();
+      // @ac AC-42.15
+      comprobar('w. y el aviso sigue a la mano', (await seLoQueda(estaBien)) === '', await seLoQueda(estaBien));
+      // Sin el hueco de la salida, como antes: el aviso se la queda (sin esto los de arriba saldrían verdes sin probar nada).
+      await p.evaluate(() => document.documentElement.style.setProperty('--bajo-la-salida', '0px'));
+      await hasta(async () => (await seLoQueda(flecha)) !== '');
+      comprobar('w. control: sin el hueco de la salida, el aviso se queda con el toque', (await seLoQueda(flecha)) !== '');
+      await alPlatillo();
+      await avisos.waitFor();
+      await espera(700);
+      await flecha.tap({ timeout: 5000 }).catch(() => {});
+      // @ac AC-42.15
+      comprobar('w. un toque de verdad en la flecha regresa al menú con el aviso a la vista', await miMesa.waitFor({ timeout: 5000 }).then(() => true, () => false));
+      // «No pudimos subir a tu orden» (y las notas perdidas) van en la misma pila: llegan en el historial de `/m/mesa`.
+      await p.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
+      await miMesa.waitFor({ timeout: 20_000 }).catch(async (e) => {
+        throw new Error(`sin «Mi mesa» en /m/mesa/menu; se ve: ${(await p.locator('body').innerText()).slice(0, 200)} · ${e.message.split('\n')[0]}`);
+      });
+      await p.evaluate(() => window.history.replaceState({ usr: { noSubieron: ['Guacamole de la casa'] }, key: 'w', idx: 0 }, ''));
+      await p.reload({ waitUntil: 'load' });
+      await p.getByText(/No pudimos subir a tu orden/).waitFor({ timeout: 20_000 });
+      const noSubio = await tapada(async () => {
+        await p.reload({ waitUntil: 'load' });
+        await miMesa.waitFor({ timeout: 20_000 });
+      }, miMesa);
+      // @ac AC-42.15
+      comprobar('w. y con «No pudimos subir a tu orden», también', noSubio.length === 0, noSubio.join('; '));
+    } finally {
+      await contexto.close();
+      if ((await personal.mesa(mesa.numero)).sesion_id) await personal.liberar(mesa.numero);
+    }
+  };
+
+    if (SOLO_F || SOLO_N || SOLO_V || SOLO_W) {
+      await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : pasoW)();
       return;
     }
 
@@ -1946,6 +2179,7 @@ async function main() {
 
     await pasoN();
     await pasoV();
+    await pasoW();
     await pasoF();
 
     await textosLegalesSinCopia(navegador, codigo);
@@ -1972,7 +2206,7 @@ try {
   await servidor?.detener();
 }
 // `--solo-f`, `--solo-n` y `--solo-v` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V ? corridos : PASOS);
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W ? corridos : PASOS);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);

@@ -2,6 +2,7 @@
  * Lo que encontró la revisión de T-4.97: la nota que se escribe mientras algo viaja, la respuesta que se pierde, la orden que
  * se confirma por otro camino, lo que va en la cola al tocar «Confirmar», los caracteres que el servidor rechaza y el foco.
  */
+import { pasaElFrenoDelAviso } from '../llave/utilesPrueba';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -211,6 +212,7 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
     await m.u.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(UNA_PERDIDA)).toBeInTheDocument();
+    await pasaElFrenoDelAviso();
     await m.u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(UNA_PERDIDA)).toBeNull();
   });

@@ -4,6 +4,7 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError } from '../entrada/errores';
 import type { NoLoConozcoRespuesta, ServicioEntrada, SesionEstado } from '../entrada/servicio';
 import estilos from './Llave.module.css';
+import { PilaDeAvisos } from './PilaDeAvisos';
 
 /** «Entró <alias>» sólo se dice de quien llegó hace poco; el reloj del teléfono puede ir algo desfasado, por eso el margen. */
 export const VIGENCIA_AVISO_ENTRO_MS = 10 * 60 * 1000;
@@ -101,7 +102,7 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
   const visibles = tarjetas.filter((t) => !vistos.has(t.clave));
   if (visibles.length === 0 && !children) return null;
   return (
-    <div className={estilos.avisos} role="region" aria-label="Avisos de la mesa">
+    <PilaDeAvisos role="region" aria-label="Avisos de la mesa">
       {visibles.map((t) => {
         const dicho = dichos.get(t.clave);
         const esEntro = t.clave.startsWith('entro:');
@@ -127,6 +128,6 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
         );
       })}
       {children}
-    </div>
+    </PilaDeAvisos>
   );
 }

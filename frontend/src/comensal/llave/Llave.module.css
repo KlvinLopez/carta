@@ -167,21 +167,23 @@
   color: var(--vino);
 }
 
-/* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono, sin tapar el menú. */
+/* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono y **bajo la salida de la pantalla**, que no
+   tapan: la flecha del platillo o «Mi mesa» (`--bajo-la-salida`, la mide `PilaDeAvisos`; T-4.156). */
 /* Con la letra grande dos avisos pasaban de tres cuartos de la pantalla y un tercero sacaba sus botones de ella: la caja
    tiene tope y se recorre (T-4.92). El relleno deja las tarjetas donde estaban; abajo mide lo que baja la sombra de la
-   última (`--sombra-flotante`: 12 + 32 px), o la caja la corta en raya. */
+   última (`--sombra-flotante`: 12 + 32 px), o la caja la corta en raya. Al bajar por la salida no llega hasta la barra de
+   «Mi orden» (`5rem`), sin quedar más baja de lo que deja ver una tarjeta. */
 .avisos {
   position: fixed;
-  top: env(safe-area-inset-top, 0px);
+  top: max(env(safe-area-inset-top, 0px), var(--bajo-la-salida, 0px));
   left: 0;
   right: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
-  max-height: 70vh;
-  max-height: 70dvh;
+  max-height: max(40vh, min(70vh, calc(100vh - var(--bajo-la-salida, 0px) - 5rem)));
+  max-height: max(40dvh, min(70dvh, calc(100dvh - var(--bajo-la-salida, 0px) - 5rem)));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--esp-3) var(--esp-4) 44px;

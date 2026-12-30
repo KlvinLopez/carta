@@ -326,6 +326,22 @@ describe('sin red, quien entró con el QR del mesero ve su carta (AC-42.1, AC-42
     await enLaMesa();
   });
 
+  // @ac AC-42.1 AC-42.15 AC-01.4
+  it('y abrir en medio un QR que no existe no le quita la carta', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const noExiste = () => Promise.reject(errorSimulado(404, 'MESA_NO_ENCONTRADA'));
+    const { ver, entrar } = s.entrada.servicio;
+    Object.assign(s.entrada.servicio, { ver: noExiste, entrar: noExiste });
+    await abrir('/m/AAAAAAAAAAAAAAAAAAAAAA');
+    await screen.findByRole('heading', { name: 'No encontramos esta mesa' });
+    Object.assign(s.entrada.servicio, { ver, entrar });
+    sinRed(s);
+    await abrir('/m/mesa');
+    await laCarta();
+    expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+  });
+
   // @ac AC-42.1
   it('sin espejo, «Sin conexión»: ni el historial dice de qué restaurante es', async () => {
     const s = servidores();

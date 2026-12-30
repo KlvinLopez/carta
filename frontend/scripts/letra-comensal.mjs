@@ -224,6 +224,28 @@ export function escenariosDelComensal(servidor, textos) {
       await menu();
       await pagina.getByText(`Entró ${ALIAS_PEOR}`).waitFor();
     });
+    // Los avisos van debajo de la salida de la pantalla, también cuando el encabezado se parte en dos renglones (T-4.156).
+    await menu();
+    await pagina.getByText(`Entró ${ALIAS_PEOR}`).waitFor();
+    const miMesa = pagina.getByRole('button', { name: 'Mi mesa', exact: true });
+    const tapada = [];
+    for (const width of [320, 375, 390]) {
+      for (const letra of [100, 200]) {
+        await pagina.setViewportSize({ width, height: 844 });
+        await pagina.evaluate((v) => document.documentElement.style.setProperty('font-size', `${v}%`, 'important'), letra);
+        await g.esperarUnRato();
+        const quien = await miMesa.evaluate((salida) => {
+          const r = salida.getBoundingClientRect();
+          const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return salida.contains(el) ? '' : `${el?.tagName} «${(el?.textContent ?? '').trim().slice(0, 30)}»`;
+        });
+        if (quien) tapada.push(`${width} px al ${letra} %: ${quien}`);
+      }
+    }
+    // @ac AC-42.15
+    g.comprobar('los avisos de la mesa no tapan «Mi mesa»', tapada.length === 0, tapada.join('; '));
+    await pagina.setViewportSize({ width: 390, height: 844 });
+    await pagina.evaluate(() => document.documentElement.style.setProperty('font-size', '100%', 'important'));
     await pantalla('el menú en la mesa', limpio);
     const laPantallaDeLaMesa = async () => {
       await limpio();

@@ -363,15 +363,26 @@ describe('un código que no existe sólo olvida lo suyo (T-4.156)', () => {
     await titulo('La Ceiba');
   });
 
-  // @ac AC-10.3 AC-42.1
-  it.each<[string, string | undefined]>([
-    ['es de ese código (lo regeneraron)', marcaDeMesa(QR_MALO)],
-    ['no dice de qué mesa es', undefined],
-  ])('se olvida si %s', async (_, mesa) => {
-    const d = await dosMesas();
+  /** Lo guardado, como quedaría con esa huella de mesa (o sin ninguna: entró con el QR del mesero). */
+  function conHuella(mesa: string | undefined) {
     const { miembro, sesion, slug } = JSON.parse(elEspejo()!) as Record<string, string>;
     window.localStorage.setItem(ESPEJO, JSON.stringify({ miembro, sesion, slug, mesa }));
+    return elEspejo();
+  }
+
+  // @ac AC-10.3 AC-42.1
+  it('se olvida si es de ese código (lo regeneraron)', async () => {
+    const d = await dosMesas();
+    conHuella(marcaDeMesa(QR_MALO));
     await abreElMalo(d);
     expect(elEspejo()).toBeNull();
+  });
+
+  // @ac AC-42.1 AC-42.15
+  it('se queda si no dice de qué mesa es: un 404 habla del código, no del pase', async () => {
+    const d = await dosMesas();
+    const antes = conHuella(undefined);
+    await abreElMalo(d);
+    expect(elEspejo()).toBe(antes);
   });
 });
