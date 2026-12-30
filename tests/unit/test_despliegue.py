@@ -215,6 +215,38 @@ def test_el_cmd_rechaza_workers_no_numerico_y_acepta_un_entero() -> None:
         assert r.returncode == 0 and "--port 8000 --workers 2" in r.stdout
 
 
+# Cuánto guarda una conexión callada hacia la aplicación cada proxy que puede ir delante, en
+# segundos, con su fuente (leídas el 30 de diciembre de 2026). uvicorn tiene que cerrar después
+# que todos: si cierra antes, una petición que el proxy mande en ese instante es un 502 que la
+# aplicación nunca recibe (T-4.136; medido en docs/plan/perf/2026-12-30-conexion-callada.md).
+PLAZOS_DE_LOS_PROXIES_S = {
+    # Borde de Railway: https://docs.railway.com/networking/public-networking/specs-and-limits
+    "railway": 60,
+    # `keepalive` de fábrica de reverse_proxy, la VM (deploy/vps/):
+    # https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+    "caddy": 120,
+    # `keepAliveTimeout` de fábrica, la otra salida de la VM (docker-compose.yml):
+    # https://developers.cloudflare.com/tunnel/reference/origin-parameters/
+    "cloudflared": 90,
+}
+
+
+def test_uvicorn_guarda_la_conexion_callada_mas_que_cualquier_proxy() -> None:
+    instrucciones = instrucciones_dockerfile(DOCKERFILE.read_text(encoding="utf-8"))
+    (cmd,) = [arg for ins, arg in instrucciones if ins == "CMD"]
+    orden = json.loads(cmd)[2].split("exec uvicorn ", 1)[1]
+    plazos = re.findall(r"--timeout-keep-alive[ =](\d+)(?!\S)", orden)
+    assert len(plazos) == 1, "sin el argumento, uvicorn cierra a los 5 s"
+    assert int(plazos[0]) > max(PLAZOS_DE_LOS_PROXIES_S.values()), PLAZOS_DE_LOS_PROXIES_S
+    # Con un `keepalive` propio en el Caddyfile, la cifra de Caddy de arriba ya no diría nada.
+    caddy = [
+        linea
+        for linea in CADDYFILE.read_text(encoding="utf-8").splitlines()
+        if not linea.lstrip().startswith("#")
+    ]
+    assert not [linea for linea in caddy if "keepalive" in linea]
+
+
 # De docs/ entran a la imagen sólo los textos legales que se publican (ADR-027, T-4.112).
 TEXTOS_EN_LA_IMAGEN = [f"docs/legal/{texto}.md" for texto in TEXTOS]
 

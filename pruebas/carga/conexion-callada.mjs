@@ -5,7 +5,7 @@
 //
 // Termina en 0 **sólo si** con lo de fábrica fallan peticiones a los 5 s, con el valor del `Dockerfile` no falla
 // ninguna, a los 3 s no falla ninguna con ninguno de los dos, y el apagado no tarda más. En 2, si con lo de fábrica
-// no falla ninguna a los 5 s (no hay hallazgo). En 1, cualquier otra cosa.
+// no falla ninguna a los 5 s (no hay hallazgo). En 1, cualquier otra cosa. El informe sólo se escribe si termina en 0.
 //
 // **Qué corre.** La orden del `CMD` del `Dockerfile`, tal cual (`sh -c …`), con dos workers, sobre una base nueva
 // (`carta_conexion_…`, nunca se borra) con la semilla «La Ceiba». «De fábrica» es esa orden **sin**
@@ -372,6 +372,11 @@ uno cada ${CADA_MS} ms: cada uno manda \`POST /p/mesa/ver\`, espera *espera* ± 
 base y no escribe nada, así que se puede repetir sin gastar la mesa. «De fábrica» es la misma orden sin
 \`--timeout-keep-alive\` (uvicorn: ${DE_FABRICA_S} s); «el nuevo», con \`--timeout-keep-alive ${valor}\`.
 
+Los clientes y el proxy son de Node, que no repite un \`POST\`. No se midió con un navegador hablando directo con
+uvicorn a propósito: Chromium vuelve a mandar solo el \`POST\` cuya conexión reutilizada se cierra sin contestar
+(comprobado aparte con el Chromium 159 de Playwright contra un servidor de juguete; este guion no lo repite), y
+eso taparía el corte. Con un proxy en medio el navegador recibe un 502, que es una respuesta, y no reenvía.
+
 ## Los cuatro números
 
 | uvicorn | Espera | \`POST\` | Segundas por la misma conexión | 502 | por cada mil \`POST\` | por cada mil segundas | \`POST\` que llegaron a la API |
@@ -410,6 +415,28 @@ De \`SIGTERM\` a que termina el proceso, con ${CONEXIONES_CALLADAS} conexiones c
 | uvicorn | Milisegundos | Mediana | Calladas abiertas → cerradas | La línea se cerró |
 |---|---|---|---|---|
 ${lineasApagado.join("\n")}
+
+## Qué ve quien pide cuando el borde contesta 502 (leído en el código, sin medir)
+
+Es un HTML sin la envoltura de la API: \`aErrorApi\` (\`comensal/entrada/servicio.ts\`) lo vuelve un error genérico de
+estado 502. En el fallo medido arriba la API **no recibió** la petición. Un 502 por otra causa (la aplicación muere
+después de guardar) puede llegar con lo pedido ya hecho, y el teléfono no distingue los dos casos.
+
+| Acción | Si no llegó | Si sí se hizo | Lo que dice hoy |
+|---|---|---|---|
+| Confirmar mi orden | La orden sigue armándose; al tocar otra vez va la misma \`Idempotency-Key\` | La misma clave devuelve la respuesta guardada; la lectura que trae la orden confirmada quita el aviso | «No pudimos completar la acción. Inténtalo de nuevo.» |
+| Agregar un platillo | No se agregó; tocar otra vez es correcto | Sin clave: tocar antes de que la lectura lo enseñe lo agrega dos veces (la clave al agregar es T-4.140; en el panel, T-4.141) | El mismo |
+| Llamar al mesero | No sonó | La clave se conserva 3 minutos: el segundo toque no llama dos veces | «No pudimos avisar al mesero. Inténtalo de nuevo.» |
+| «Atender» (personal) | Sigue sin atender | Repetir no da error | «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.» |
+
+Ninguna se repite sola. «Atender» dice la verdad; las tres del comensal dicen «no pudimos» de algo que quizá sí quedó.
+Eso no se cambia en esta tarea.
+
+## Antecedentes en el repositorio
+
+Guiones de Node que hablan directo con uvicorn ya caían por esto mismo: 15 de 250 peticiones antes y 0 después de
+dejar de reutilizar conexiones (skill \`/pruebas\`), y 56 de 250 antes en \`frontend/scripts/comun.mjs\`. Son
+mediciones de guiones, sin proxy en medio: no sustituyen la de arriba.
 `;
 }
 

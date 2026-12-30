@@ -332,7 +332,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Procesamiento de flujos | No aplica; analítica por consultas SQL diarias | > 10 M eventos → BigQuery/ClickHouse |
 | Consenso distribuido | No aplica (una base) | — |
 | Multi-región y DR | Una región; RPO ≤ 1 h con `pg_dump` cada hora (2 h si falló el último), RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
-| Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
+| Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018); uvicorn guarda 130 s la conexión callada (`--timeout-keep-alive`), más que todo proxy de delante (Railway 60 s, cloudflared 90 s, Caddy 120 s): si cierra antes, el `POST` que llega en ese instante es un 502 que la aplicación no recibe (T-4.136, [medición](perf/2026-12-30-conexion-callada.md)) | — |
 | Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
 | Estructuras probabilísticas | No aplica | — |
 | Idempotencia y reintentos | `Idempotency-Key` 24 h en PostgreSQL; comanda única por `(sesion_id, secuencia)`; el cliente reintenta `POST` sólo con la misma clave | — |
