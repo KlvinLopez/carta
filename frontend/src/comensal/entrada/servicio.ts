@@ -51,6 +51,14 @@ export interface Relectura {
   reintentarEnS: number | null;
 }
 
+/** Con qué sale una escritura (AC-34.7). Lo pone `mesaQueSeVe.ts`, no cada pantalla. */
+export interface ComoSale {
+  /** La sesión de la mesa que se veía al tocar (`X-Carta-Sesion`): si el pase ya es de otra, el servidor no hace nada. */
+  sesion?: string;
+  /** Sale detrás de otra que sí se hizo, con el mismo toque: rechazada, no se dice «lo que acabas de tocar no se hizo». */
+  sigueAOtra?: true;
+}
+
 /** Lo que la pantalla de entrada necesita de la API del comensal (la cookie viaja sola). */
 export interface ServicioEntrada {
   /** Escanear el QR de la mesa (AC-42.1): lee el restaurante y si este teléfono ya es comensal; no escribe nada. */
@@ -61,17 +69,18 @@ export interface ServicioEntrada {
    * Unirse con una llave (Spec 004). `clave` es el `Idempotency-Key` del **intento**: el mismo valor mientras se repite el
    * mismo intento tras un fallo transitorio, uno nuevo con otras cifras u otra llave.
    */
-  unirse(datos: DatosUnirse, clave: string, signal?: AbortSignal): Promise<EntrarRespuesta>;
+  /** Al cambiarse, `como` dice de qué mesa creía salir: sólo se compara si de verdad va a dejar una (AC-34.7). */
+  unirse(datos: DatosUnirse, clave: string, signal?: AbortSignal, como?: ComoSale): Promise<EntrarRespuesta>;
   /** «Agregar a alguien» (AC-42.5): una llave para una persona, 2 min. Las cifras y el enlace sólo salen aquí, una vez. */
-  agregar(signal?: AbortSignal): Promise<LlaveDada>;
+  agregar(como?: ComoSale): Promise<LlaveDada>;
   /** «No lo conozco» sobre otro comensal, o confirmar sacarlo (AC-42.16, AC-42.17). */
-  noLoConozco(miembroId: string, signal?: AbortSignal): Promise<NoLoConozcoRespuesta>;
+  noLoConozco(miembroId: string, como?: ComoSale): Promise<NoLoConozcoRespuesta>;
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   /** `esperada`: la versión que anunció la línea (T-4.87); quien conteste y no la tenga lee la base. */
   estado(etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<RespuestaEstado>;
-  cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
+  cambiarAlias(alias: string, como?: ComoSale): Promise<MiembroRespuesta>;
   /** «Salir de la mesa» (AC-34.4): 204, o 409 `CARGOS_SIN_PAGAR` con `detalles.restaurante.nombre`. */
-  salir(signal?: AbortSignal): Promise<void>;
+  salir(como?: ComoSale): Promise<void>;
   /** La línea de avisos de la mesa (`GET /p/sesion/eventos`, ADR-018): la cookie del propio origen viaja sola. */
   abrirLinea(): FuenteEventos;
 }
@@ -189,6 +198,13 @@ export type Peticion = <T>(
   opciones?: OpcionesPeticion,
 ) => Promise<{ datos: T; etag: string | null; copia?: boolean } | null>;
 
+/**
+ * AC-34.7: la mesa que se veía al tocar. Sólo viaja si se sabe cuál es; una API de antes la ignora y, sin ella, la de ahora
+ * responde como siempre. Está documentada en `docs/mvp/04_API_Spec.md` y no en el contrato generado.
+ */
+export const CABECERA_SESION = 'X-Carta-Sesion';
+export const deLaMesa = (como: ComoSale | undefined): Record<string, string> => (como?.sesion === undefined ? {} : { [CABECERA_SESION]: como.sesion });
+
 export const esObjetoJson = esObjeto;
 export const esTextoJson = esTexto;
 
@@ -270,7 +286,7 @@ export function crearServicioEntrada(
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo: { codigo_mesa: codigo }, signal });
       return r!.datos;
     },
-    async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal) {
+    async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal, como) {
       // Con el QR de la llave no se manda el código de la mesa: la llave vale sin importar el QR escaneado (AC-42.6).
       const cuerpo: Record<string, unknown> = { minutos_menu: minutosQueSalen(minutosMenu), orden };
       if (llave !== undefined) cuerpo.llave = llave;
@@ -279,18 +295,18 @@ export function crearServicioEntrada(
         if (cifras !== undefined) cuerpo.cifras = cifras;
       }
       if (cambiarme) cuerpo.cambiarme = true;
-      const cabeceras: Record<string, string> = { 'Idempotency-Key': clave };
+      const cabeceras: Record<string, string> = { 'Idempotency-Key': clave, ...deLaMesa(como) };
       const conteo = conteoQueSale();
       if (conteo !== undefined) cabeceras['X-Carta-Conteo'] = conteo;
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras, signal });
       return r!.datos;
     },
-    async agregar(signal) {
-      const r = await pedir('POST', '/mesa/agregar', esLlaveDada, { signal });
+    async agregar(como) {
+      const r = await pedir('POST', '/mesa/agregar', esLlaveDada, { cabeceras: deLaMesa(como) });
       return r!.datos;
     },
-    async noLoConozco(miembroId, signal) {
-      const r = await pedir('POST', `/miembros/${encodeURIComponent(miembroId)}/no-lo-conozco`, esNoLoConozcoRespuesta, { signal });
+    async noLoConozco(miembroId, como) {
+      const r = await pedir('POST', `/miembros/${encodeURIComponent(miembroId)}/no-lo-conozco`, esNoLoConozcoRespuesta, { cabeceras: deLaMesa(como) });
       return r!.datos;
     },
     async estado(etag, signal, esperada) {
@@ -298,12 +314,12 @@ export function crearServicioEntrada(
       const r = await pedir('GET', '/sesion', esSesionEstado, { etag, cabeceras, signal });
       return r === null ? { sinCambios: true } : { sinCambios: false, estado: r.datos, etag: r.etag };
     },
-    async cambiarAlias(alias, signal) {
-      const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, signal });
+    async cambiarAlias(alias, como) {
+      const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, cabeceras: deLaMesa(como) });
       return r!.datos;
     },
-    async salir(signal) {
-      await pedir('POST', '/mesa/salir', esVacio, { signal });
+    async salir(como) {
+      await pedir('POST', '/mesa/salir', esVacio, { cabeceras: deLaMesa(como) });
     },
     abrirLinea() {
       // Mismo origen: `EventSource` manda la cookie `carta_invitado` (Path `/api/v1/p`) sin `withCredentials`.

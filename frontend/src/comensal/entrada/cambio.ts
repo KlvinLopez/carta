@@ -3,6 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { ErrorApi } from '../../compartido/http';
 import { crearClaveDeIntento } from './claveDeIntento';
 import { claseDeError, detallesDeRechazo, type ClaseError } from './errores';
+import type { MesaCambiada } from './mesaQueSeVe';
+import { PLAZO_DE_REPETIR_MS } from './repetirCambio';
 import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from './servicio';
 
 /**
@@ -16,6 +18,9 @@ import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from './servicio';
  *
  * **Que no lo acepten no quiere decir que siga en la suya**: la mesa pudo cerrarse mientras miraba la pantalla. Sólo se le dice
  * si el servidor lo dijo en ese mismo rechazo (`sigue_en_mesa`); sin ese dato, lo explica la pantalla de cualquiera.
+ *
+ * **Sólo deja la mesa que veía** (AC-34.7): va con la petición y, si en otra pestaña ya pasó a otra, el servidor no la saca de
+ * ella y contesta otra vez en cuál está. No se pregunta antes de mandarlo: entre la pregunta y el cambio podría moverse.
  */
 
 /** Por qué no lo aceptaron: una respuesta definitiva, así que este cambio no se hizo. */
@@ -68,6 +73,10 @@ export interface OpcionesCambio {
   entrada: () => DatosUnirse;
   /** El número de la mesa nueva, si se escaneó su QR (el de una llave no lo dice): para cuando el servidor no lo repite. */
   mesaNueva?: () => number | null;
+  /** La sesión de la mesa en la que dice estar la pantalla, que es la que dejaría; `null` si el servidor no la dijo. */
+  veia: () => string | null;
+  /** Está en otra que la que veía, y no se cambió. Antes de `alCaminoNormal`, que pinta en cuál. */
+  alEstarEnOtra: (c: MesaCambiada) => void;
   alEntrar: (respuesta: EntrarRespuesta) => void;
   /** El rechazo no dice que siga en su mesa, o resulta que está en otra: lo explica la pantalla de siempre. */
   alCaminoNormal: (error: unknown) => void;
@@ -78,32 +87,50 @@ export interface Cambio {
   cambiarse: (signal?: AbortSignal) => Promise<ResultadoCambio>;
 }
 
-export function useCambio(opciones: OpcionesCambio): Cambio {
+export interface CambioEnCurso extends Cambio {
+  /** Hay un cambio en camino, o sin respuesta y repitiéndose: en qué mesa está lo va a decir él. */
+  sinContestar: () => boolean;
+}
+
+export function useCambio(opciones: OpcionesCambio): CambioEnCurso {
   const ultimas = useRef(opciones);
   ultimas.current = opciones;
   // Una clave por intento, que sólo se suelta con una respuesta definitiva: repetirlo tras una respuesta perdida devuelve la
   // misma entrada, sin gastar otro lugar de la llave ni volver a sacarlo de ningún lado.
   const [clave] = useState(crearClaveDeIntento);
+  const enCamino = useRef(0);
+  /** Desde cuándo no se sabe si este intento quedó. */
+  const enDudaDesde = useRef<number | null>(null);
 
   const cambiarse = useCallback(
     async (signal?: AbortSignal): Promise<ResultadoCambio> => {
-      const { servicio, entrada, alEntrar, alCaminoNormal } = ultimas.current;
+      const { servicio, entrada, veia, alEntrar, alEstarEnOtra, alCaminoNormal } = ultimas.current;
       const datos: DatosUnirse = { ...entrada(), cambiarme: true };
+      const sesion = veia();
+      enCamino.current += 1;
       try {
-        const respuesta = await servicio.unirse(datos, clave.para(JSON.stringify(datos)), signal);
+        const respuesta = await servicio.unirse(datos, clave.para(JSON.stringify(datos)), signal, sesion === null ? undefined : { sesion });
         clave.soltar();
+        enDudaDesde.current = null;
         alEntrar(respuesta);
         return { ok: true, noSubieron: respuesta.no_subieron ?? [] };
       } catch (error) {
         const r = rechazo(error);
+        if (r.motivo === 'sin_respuesta') enDudaDesde.current = Date.now();
         if (signal?.aborted || r.motivo === 'sin_respuesta' || r.motivo === 'limite') return r; // la clave se conserva: es el mismo intento
+        const quizaSi = enDudaDesde.current !== null;
         clave.soltar();
+        enDudaDesde.current = null;
+        if (sesion !== null && claseDeError(error) === 'ya_en_otra_mesa') alEstarEnOtra({ sesion, noSeHizo: !quizaSi });
         if (r.motivo === 'otra_pantalla') alCaminoNormal(error);
         return 'mesaNueva' in r ? { ...r, mesaNueva: r.mesaNueva ?? ultimas.current.mesaNueva?.() ?? null } : r;
+      } finally {
+        enCamino.current -= 1;
       }
     },
     [clave],
   );
+  const sinContestar = useCallback(() => enCamino.current > 0 || (enDudaDesde.current !== null && Math.abs(Date.now() - enDudaDesde.current) < PLAZO_DE_REPETIR_MS), []);
 
-  return { cambiarse };
+  return { cambiarse, sinContestar };
 }

@@ -7,7 +7,7 @@
  * en falla también lo pone el frente, y el paso h va sin *service worker* para que `page.route` vea el JS de entrada.
  *
  *   npm --prefix frontend run build
- *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n]
+ *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n | --solo-v [carpeta para sus capturas]]
  *
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
  * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
@@ -68,6 +68,12 @@
  *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
  *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
  *      WebKit no reenvía un `POST` (ahí el control se salta), pero un `DELETE` sí.
+ *   v. (T-4.146, AC-34.7) el teléfono tiene dos pestañas y en una pasó a otra mesa: lo que se toca en la que no se enteró (sin
+ *      línea, sin lecturas y sin el aviso `storage`, como una pestaña que iOS congeló) no queda en la base en ninguna de las dos,
+ *      y la persona ve su mesa de ahora y que no se hizo; con el código de la mesa, «Ya estás en la mesa N». El control le quita
+ *      a esa petición `X-Carta-Sesion`, como la app de antes, y el platillo queda en la otra mesa. Si ese «Agregar» ya había
+ *      quedado en la de antes y sólo se perdió la respuesta, volver a tocarlo tampoco lo pone en la de ahora, y no dice que no se
+ *      hizo. Y con el `storage` de verdad del navegador, la pestaña pasa sola a la de ahora sin decir que algo falló.
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -102,11 +108,13 @@ let ORIGEN = '';
 let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
 const SOLO_N = process.argv.includes('--solo-n');
+const SOLO_V = process.argv.includes('--solo-v');
+const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : undefined;
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 221;
+const PASOS = 235;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1025,8 +1033,184 @@ async function main() {
     }
   };
 
-    if (SOLO_F || SOLO_N) {
-      await (SOLO_F ? pasoF : pasoN)();
+  const pasoV = async () => {
+    decir('v. lo que se toca en la pestaña de una mesa no se hace en la otra (dos pestañas, una cookie)');
+    const mesas = servidor.mesas();
+    const viva = (mesa) => `(select s.id from sesion_grupal s join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero} and s.fin is null)`;
+    const itemsDe = (mesa, que) => servidor.sql(`select ${que} from item_orden i join orden_personal o on o.id = i.orden_id where o.sesion_id in ${viva(mesa)}`);
+    const platillosEn = (mesa) => Number(itemsDe(mesa, 'count(*)'));
+    const llamadasDe = (mesa) => Number(servidor.sql(`select count(*) from llamada_mesero where sesion_id in ${viva(mesa)}`));
+    const enSuMesa = (p, { numero }) => p.getByText(new RegExp(`^(Mesa|Estás en la mesa) ${numero}$`)).first();
+
+    /**
+     * Una pestaña queda en `una`, con el dedo en «Agregar a mi orden», y en otra la persona se cambia a `otra`. La primera nunca
+     * abre su línea; sin `seEntera` tampoco lee la mesa ni recibe el `storage` hasta que sale el toque.
+     */
+    const conDosPestanas = async (una, otra, { conCodigo = false, sinCabecera = false, seEntera = false, antesDeCambiar = async () => {} }, mirar) => {
+      const contexto = await contextoNuevo(navegador, 'block'); // sin worker: `page.route` ve todo lo que pide, en los dos motores
+      try {
+        const vieja = await contexto.newPage();
+        let lee = true;
+        let cambio = false;
+        await vieja.route(/\/api\/v1\/p\/sesion(\/eventos)?(\?.*)?$/, (ruta) => {
+          const { url, cabeceras } = { url: ruta.request().url(), cabeceras: ruta.request().headers() };
+          // Con `storage`, o ya con el toque, se contesta sólo a quien pregunta desde cero: si no, la lectura de cada pocos segundos
+          // la pasaría de mesa y el paso saldría en verde aunque el 409 no hiciera nada.
+          const deTurno = 'if-none-match' in cabeceras;
+          return url.includes('/eventos') || (deTurno ? !lee || cambio : !lee && !seEntera) ? ruta.abort() : ruta.fallback();
+        });
+        await vieja.route('**/api/v1/p/orden/items', (ruta) => {
+          if (cambio) lee = true;
+          const headers = { ...ruta.request().headers() };
+          if (sinCabecera) delete headers['x-carta-sesion'];
+          return ruta.continue({ headers });
+        });
+        if (!seEntera) await vieja.addInitScript(() => window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true));
+        await vieja.goto(`${ORIGEN}/m/${una.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(vieja, (await personal.darEntrada(una.numero)).cifras);
+        if (!conCodigo) await vieja.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
+        await vieja.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
+        const agregar = vieja.getByRole('button', { name: /^Agregar a mi orden/ });
+        await agregar.waitFor();
+        lee = false;
+        await antesDeCambiar({ vieja, agregar });
+        const nueva = await contexto.newPage();
+        await nueva.goto(`${ORIGEN}/m/${otra.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(nueva, (await personal.darEntrada(otra.numero)).cifras);
+        await nueva.getByRole('button', { name: /^Cambiarme a esta mesa/ }).click({ timeout: 20_000 });
+        await enSuMesa(nueva, otra).waitFor({ timeout: 20_000 });
+        cambio = true;
+        await mirar({ vieja, agregar });
+      } finally {
+        await contexto.close();
+        for (const mesa of [una, otra]) if ((await personal.mesa(mesa.numero)).sesion_id) await personal.liberar(mesa.numero);
+      }
+    };
+    const retratar = async (p, nombre) => {
+      if (!CAPTURAS) return;
+      await espera(700);
+      await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`) });
+    };
+    const aparece = (loc) => loc.first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+
+    await conDosPestanas(mesas[4], mesas[5], { sinCabecera: true }, async ({ agregar }) => {
+      await agregar.click();
+      const quedo = await esperarA(() => platillosEn(mesas[5]) === 1, { plazo: 10_000 });
+      comprobar('control: sin la cabecera, como la app de antes, el platillo queda en la mesa que no se veía', quedo, `${platillosEn(mesas[4])} y ${platillosEn(mesas[5])}`);
+    });
+    await conDosPestanas(mesas[4], mesas[5], {}, async ({ vieja, agregar }) => {
+      await agregar.click();
+      // @ac AC-34.7
+      comprobar('en /m/mesa la pestaña pasa a la mesa de ahora', await aparece(enSuMesa(vieja, mesas[5])));
+      const frase = `Ahora estás en la mesa ${mesas[5].numero} de La Ceiba. Lo que acabas de tocar no se hizo.`;
+      // @ac AC-34.7
+      comprobar('y lo dice arriba del menú', await aparece(vieja.getByRole('alert').filter({ hasText: frase })), limpio((await vieja.getByRole('alert').allInnerTexts()).join(' | ')));
+      await retratar(vieja, 'ahora-estas-y-no-se-hizo');
+      // @ac AC-34.7
+      comprobar('en la base no quedó en ninguna de las dos', platillosEn(mesas[4]) + platillosEn(mesas[5]) === 0, `${platillosEn(mesas[4])} y ${platillosEn(mesas[5])}`);
+      await espera(700); // recién cambiada no atiende el toque que iba a la otra
+      await vieja.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click();
+      const seFue = (await vieja.getByRole('alert').count()) === 0;
+      await agregar.click();
+      // @ac AC-34.7
+      comprobar('al hacer otra cosa el aviso se va, y lo que se toca ya queda en la mesa de ahora', (await esperarA(() => platillosEn(mesas[5]) === 1, { plazo: 10_000 })) && seFue, `${platillosEn(mesas[5])} en la base; el aviso ${seFue ? 'se fue' : 'sigue'}`);
+    });
+    {
+      let quedo = 0;
+      const seQuedaSinRespuesta = async ({ vieja, agregar }) => {
+        proxy.estado.alMandar = (r) => (r.method === 'POST' && r.url === '/api/v1/p/orden/items' ? 'despues' : undefined);
+        await agregar.click();
+        await vieja.getByRole('alert').first().waitFor({ timeout: 20_000 });
+        proxy.estado.alMandar = null;
+        quedo = platillosEn(mesas[4]);
+      };
+      await conDosPestanas(mesas[4], mesas[5], { antesDeCambiar: seQuedaSinRespuesta }, async ({ vieja, agregar }) => {
+        await agregar.click();
+        await aparece(enSuMesa(vieja, mesas[5]));
+        await retratar(vieja, 'repetido-solo-ahora-estas');
+        // @ac AC-34.7
+        comprobar('lo que quedó en la de antes sin respuesta, al volver a tocarlo no se pone en la de ahora', quedo === 1 && platillosEn(mesas[5]) === 0, `${quedo} en la de antes, ${platillosEn(mesas[5])} en la de ahora`);
+        const dice = limpio((await vieja.getByRole('alert').allInnerTexts()).join(' | '));
+        // @ac AC-34.7
+        comprobar('y no se dice que no se hizo: sólo en qué mesa está', dice.includes(`Ahora estás en la mesa ${mesas[5].numero} de La Ceiba.`) && !dice.includes('no se hizo'), dice);
+      });
+    }
+    await conDosPestanas(mesas[6], mesas[7], { conCodigo: true }, async ({ vieja, agregar }) => {
+      await agregar.click();
+      const titulo = vieja.getByRole('heading', { name: `Ya estás en la mesa ${mesas[7].numero} de La Ceiba` });
+      const dice = (await aparece(titulo)) && (await vieja.getByText('Lo que acabas de tocar no se hizo.', { exact: true }).isVisible());
+      await retratar(vieja, 'ya-estas-en-la-mesa');
+      // @ac AC-34.7
+      comprobar('con el código de la mesa queda «Ya estás en la mesa N», con que no se hizo', dice && platillosEn(mesas[6]) + platillosEn(mesas[7]) === 0, limpio((await vieja.getByRole('main').first().innerText()).slice(0, 200)));
+    });
+    await conDosPestanas(mesas[6], mesas[7], { seEntera: true }, async ({ vieja }) => {
+      // @ac AC-34.7
+      comprobar('con el `storage` del navegador la pestaña pasa sola, sin que nadie toque', await aparece(enSuMesa(vieja, mesas[7])));
+      comprobar('y sin decir que algo no se hizo', (await vieja.getByText('Lo que acabas de tocar no se hizo.').count()) === 0);
+    });
+    for (const { sinCabecera = false, conLlave = false } of [{ sinCabecera: true }, {}, { conLlave: true }]) {
+      const [una, otra] = [mesas[4], mesas[5]];
+      const contexto = await contextoNuevo(navegador, 'block');
+      try {
+        // Con algo en la cocina no puede cambiarse: al escanear la otra se le ofrece llamar.
+        const primera = await contexto.newPage();
+        await primera.goto(`${ORIGEN}/m/${una.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(primera, (await personal.darEntrada(una.numero)).cifras);
+        await primera.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
+        await primera.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+        await esperarA(() => platillosEn(una) === 1);
+        await primera.evaluate(() => fetch('/api/v1/p/orden/confirmar', { method: 'POST', headers: { 'Idempotency-Key': 'guion-paso-v' } }));
+        const vieja = await contexto.newPage();
+        await vieja.addInitScript(() => window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true));
+        await vieja.route('**/api/v1/p/llamar-mesero', (ruta) => {
+          const headers = { ...ruta.request().headers() };
+          if (sinCabecera) delete headers['x-carta-sesion'];
+          return ruta.continue({ headers });
+        });
+        if (conLlave) {
+          await vieja.goto(`${ORIGEN}${(await personal.darEntrada(otra.numero)).rutaLlave}`, { waitUntil: 'load' });
+          await vieja.getByRole('button', { name: 'Unirme a la mesa' }).click({ timeout: 20_000 });
+        } else {
+          await vieja.goto(`${ORIGEN}/m/${otra.codigo}`, { waitUntil: 'load' });
+          await unirseEnPantalla(vieja, (await personal.darEntrada(otra.numero)).cifras);
+        }
+        const llamar = vieja.getByRole('button', { name: 'Llamar a mi mesero' });
+        const antes = (await aparece(vieja.getByRole('heading', { name: `Ya estás en la mesa ${una.numero} de La Ceiba` }))) && (await aparece(llamar));
+        // El personal cancela lo que pidió, y en la primera pestaña se cambia.
+        const { sesion_id } = await personal.mesa(una.numero);
+        const cancelado = await personal.http.pedir('POST', `/items/${itemsDe(una, 'i.id')}/cancelar`, { sesion_id });
+        await primera.goto(`${ORIGEN}/m/${otra.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(primera, (await personal.darEntrada(otra.numero)).cifras);
+        await primera.getByRole('button', { name: /^Cambiarme a esta mesa/ }).click({ timeout: 20_000 });
+        await enSuMesa(primera, otra).waitFor({ timeout: 20_000 });
+        await llamar.click();
+        const listo = antes && cancelado.estado === 200;
+        if (sinCabecera) {
+          const llamo = await esperarA(() => llamadasDe(otra) === 1, { plazo: 10_000 });
+          comprobar('control: sin la cabecera, «Ya estás en la mesa N», atrasada, llama al personal de la otra', listo && llamo, `${llamadasDe(otra)} en la de ahora`);
+          continue;
+        }
+        if (conLlave) {
+          const vuelve = (await aparece(vieja.getByRole('heading', { name: 'Te dieron entrada a una mesa' }))) && (await aparece(vieja.getByRole('alert').filter({ hasText: 'Lo que acabas de tocar no se hizo.' })));
+          await retratar(vieja, 'llamar-con-el-qr-de-la-llave');
+          // @ac AC-34.7
+          comprobar('con el QR de una llave tampoco: vuelve a preguntar si se une y dice que no se hizo', listo && vuelve && llamadasDe(otra) === 0, `${llamadasDe(otra)} llamadas; ${limpio((await vieja.getByRole('main').first().innerText()).slice(0, 200))}`);
+          continue;
+        }
+        // @ac AC-34.7
+        comprobar('«Ya estás en la mesa N», atrasada, no llama en la de ahora: pasa a ella y lo dice', listo && (await aparece(enSuMesa(vieja, otra))) && (await aparece(vieja.getByRole('alert').filter({ hasText: `Ahora estás en la mesa ${otra.numero} de La Ceiba. Lo que acabas de tocar no se hizo.` }))), limpio((await vieja.getByRole('alert').allInnerTexts()).join(' | ')));
+        await retratar(vieja, 'llamar-desde-ya-estas');
+        // @ac AC-34.7
+        comprobar('y en la base no hay ninguna llamada de la mesa de ahora', llamadasDe(otra) === 0, `${llamadasDe(otra)}`);
+      } finally {
+        await contexto.close();
+        for (const mesa of [una, otra]) if ((await personal.mesa(mesa.numero)).sesion_id) await personal.liberar(mesa.numero);
+      }
+    }
+  };
+
+    if (SOLO_F || SOLO_N || SOLO_V) {
+      await (SOLO_F ? pasoF : SOLO_N ? pasoN : pasoV)();
       return;
     }
 
@@ -1761,6 +1945,7 @@ async function main() {
     await menuConMalaRed(navegador, proxy, codigo);
 
     await pasoN();
+    await pasoV();
     await pasoF();
 
     await textosLegalesSinCopia(navegador, codigo);
@@ -1786,8 +1971,8 @@ try {
 } finally {
   await servidor?.detener();
 }
-// `--solo-f` y `--solo-n` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N ? corridos : PASOS);
+// `--solo-f`, `--solo-n` y `--solo-v` son para depurar un paso: ahí no se cuenta.
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V ? corridos : PASOS);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);

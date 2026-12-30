@@ -1,8 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ErrorApi } from '../../compartido/http';
 import { crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { ServicioOrden } from '../orden/servicioOrden';
@@ -290,5 +291,116 @@ describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
     expect(uniones(sim)).toHaveLength(2);
     expect(uniones(sim)[1]!.argumentos[0]).toMatchObject({ llave: SECRETO });
     expect(uniones(sim)[1]!.argumentos[0]).not.toHaveProperty('cambiarme');
+  });
+});
+
+/** «Ya estás en la mesa 7», atrasada: en otra pestaña ya pasó a otra (AC-34.7). */
+describe('con el QR de una llave tampoco se hace nada en una mesa que no se ve (AC-34.7)', () => {
+  const EN_LA_OTRA = 'otra-sesion-de-la-otra-pestana';
+  const NO_VIGENTE = () => errorSimulado(409, 'SESION_NO_VIGENTE');
+  const boton = (name: string) => screen.findByRole('button', { name });
+  const primerPaso = () => screen.findByRole('heading', { name: 'Te dieron entrada a una mesa' });
+  const guardar = (sesion: string, miembro = 'otro') => window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro, sesion, slug: 'la-ceiba' }));
+  const deOtraPestana = () => act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: 'carta:invitado:v1' })));
+
+  async function enLaSiete(conDeuda = false) {
+    const sim = crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 } });
+    if (conDeuda) sim.conCargosPorPagar('Tienes consumo por pagar.');
+    const orden = crearServicioOrdenSimulado();
+    orden.compararCon(() => SESION_DE_LA_OTRA);
+    const { u } = montar(`/m/llave#${SECRETO}`, sim, undefined, orden.servicio);
+    sim.darLlave({ cifras: '482913', secreto: SECRETO, cupo: 1 });
+    await u.click(await boton('Unirme a la mesa'));
+    await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
+    return { sim, orden, u };
+  }
+
+  // @ac AC-34.7
+  it('«Llamar a mi mesero» y «Cambiarme» van con la mesa que dice la pantalla', async () => {
+    const { orden, u } = await enLaSiete(true);
+    await u.click(await boton('Llamar a mi mesero'));
+    await screen.findByText('Avisamos al personal de la mesa 7: va para allá.');
+    expect(orden.salidas).toEqual([{ metodo: 'llamarMesero', sesion: SESION_DE_LA_OTRA }]);
+    cleanup();
+    const otra = await enLaSiete();
+    await otra.u.click(await boton('Cambiarme a esta mesa'));
+    await screen.findByText(/En la mesa con el pase/);
+    expect(otra.sim.salidas.map((s) => s.sesion)).toEqual([undefined, SESION_DE_LA_OTRA]);
+  });
+
+  // @ac AC-34.7
+  it('si al llamar resulta que ya no es ésa, vuelve a preguntar si se une, sin haber llamado, y lo dice', async () => {
+    const { orden, u } = await enLaSiete(true);
+    orden.fallarUnaVez('llamarMesero', NO_VIGENTE());
+    await u.click(await boton('Llamar a mi mesero'));
+    await primerPaso();
+    expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');
+    expect(orden.avisosAlMesero()).toBe(0);
+  });
+
+  /** A «Cambiarme»: no se hizo, y está en la 5. */
+  const enLaCinco = () => new ErrorApi(409, 'YA_EN_OTRA_MESA', 'x', { mesa_numero: 5, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, puede_llamar: true, sesion_id: EN_LA_OTRA, sigue_en_mesa: 5 }, 'r', null);
+
+  // El toque iba a la pantalla de antes, y en ese sitio quedó un botón que sienta a la persona o la cambia de mesa.
+  // @ac AC-34.7
+  it.each<[string, (sim: Awaited<ReturnType<typeof enLaSiete>>['sim'], tocarEn: (nombre: string) => void) => Promise<unknown>, string, string]>([
+    ['al volver al primer paso', async () => (guardar(EN_LA_OTRA), deOtraPestana()), 'Te dieron entrada a una mesa', 'Unirme a la mesa'],
+    ['al resultar que está en otra', async (sim, tocarEn) => (sim.fallarUnaVez('unirse', enLaCinco()), tocarEn('Cambiarme a esta mesa')), 'Ya estás en la mesa 5 de La Ceiba', 'Cambiarme a esta mesa'],
+  ])('%s, un toque no manda nada hasta los 600 ms', async (_, cambia, dice, queda) => {
+    const { sim } = await enLaSiete();
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const tocarEn = (nombre: string) => void fireEvent.click(screen.getByRole('button', { name: nombre }), { detail: 1 });
+    const salieron = () => sim.llamadas.filter((l) => l.metodo === 'unirse').length;
+    await cambia(sim, tocarEn);
+    await pasan(0);
+    expect(screen.getByRole('heading', { name: dice })).toBeInTheDocument();
+    const antes = salieron();
+    tocarEn(queda);
+    await pasan(590);
+    tocarEn(queda);
+    await pasan(0);
+    expect(salieron()).toBe(antes);
+    await pasan(20);
+    tocarEn(queda);
+    await pasan(0);
+    expect(salieron()).toBe(antes + 1);
+  });
+
+  // @ac AC-34.7
+  it('si al cambiarse resulta que está en otra, dice en cuál y que no se hizo', async () => {
+    const { sim, u } = await enLaSiete();
+    sim.fallarUnaVez('unirse', enLaCinco());
+    await u.click(await boton('Cambiarme a esta mesa'));
+    await screen.findByRole('heading', { name: 'Ya estás en la mesa 5 de La Ceiba' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');
+    expect(sim.otraMesa()).toBe('dentro');
+    // Si antes de leerlo otra pestaña guarda otra mesa, el aviso pasa a la pantalla nueva; y ya leído, no vuelve.
+    guardar('una-tercera');
+    await deOtraPestana();
+    await primerPaso();
+    expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');
+    await new Promise((r) => setTimeout(r, 650));
+    await u.click(await boton('Unirme a la mesa'));
+    await screen.findByRole('heading', { name: /^Ya estás en la mesa/ });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-34.7
+  it('si otra pestaña guarda otra mesa, vuelve a preguntar una vez, sin dar nada por no hecho', async () => {
+    guardar(SESION_DE_LA_OTRA, MIEMBRO_EN_LA_OTRA);
+    const { u } = await enLaSiete();
+    await deOtraPestana();
+    await boton('Cambiarme a esta mesa'); // guardó la misma: sigue igual
+    guardar(EN_LA_OTRA);
+    await deOtraPestana();
+    await primerPaso();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await new Promise((r) => setTimeout(r, 650));
+    await u.click(await boton('Unirme a la mesa'));
+    await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
+    await deOtraPestana(); // lo guardado sigue diciendo otra, pero ya se preguntó por eso
+    expect(await boton('Cambiarme a esta mesa')).toBeEnabled();
   });
 });

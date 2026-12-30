@@ -1,6 +1,7 @@
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import type { ErrorApi } from '../compartido/http';
 import type { ItemDeOrden, LlamadaRespuesta, MiOrden, ServicioOrden } from '../comensal/orden/servicioOrden';
+import { comoCompara, type Salida } from './mesaQueSeVe';
 import { errorSimulado } from './servicioEntradaSimulado';
 
 type Metodo = keyof ServicioOrden;
@@ -52,6 +53,9 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   let rondaEnviada = false;
   /** Mi cuenta está cerrada: ya no se agrega ni se confirma nada (llamar al mesero sí). */
   let cuentaCerrada = false;
+  /** La sesión del pase, para comparar la mesa que se veía (AC-34.7); sin ella responde como una API de antes. */
+  let sesionDelPase: () => string | null = () => null;
+  const salidas: Salida[] = [];
 
   const claves = () => llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0] as string);
   const total = (items: ItemDeOrden[]) => items.reduce((t, i) => t + centavos(i.subtotal), 0) / 100;
@@ -205,10 +209,16 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     };
     Object.assign(servicio, { [metodo]: conPerdida });
   }
+  comoCompara(servicio, { agregar: 4, cambiar: 2, quitar: 1, confirmar: 1, deshacer: 0, noVoyAPedir: 1, llamarMesero: 1 }, () => sesionDelPase(), salidas);
 
   return {
     servicio,
     llamadas,
+    /** Toda escritura que salió del teléfono, también las que el servidor rechazó por ser de otra mesa. */
+    salidas,
+    compararCon(sesion: () => string | null) {
+      sesionDelPase = sesion;
+    },
     /** Las `Idempotency-Key` de cada intento de confirmar, incluso los que fallaron. */
     clavesConfirmar: claves,
     orden: () => (orden ? structuredClone(orden) : null),

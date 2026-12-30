@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { Boton } from '../../compartido/componentes';
@@ -6,11 +6,14 @@ import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantal
 import { almacenArmadoLocal, type AlmacenArmado } from '../armado/almacenArmado';
 import { conNotaLarga, ordenParaSubir } from '../armado/servicioArmado';
 import { useCambio } from '../entrada/cambio';
+import { NO_SE_HIZO, useSinToquesTrasCambiar } from '../entrada/CambioDeMesa';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
 import { dondeEstoy } from '../entrada/dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from '../entrada/errores';
 import estilosEntrada from '../entrada/Entrada.module.css';
 import { espejoLocal as espejo } from '../entrada/espejo';
+import { conLaMesaQueSeVe, DE_LA_ORDEN, type EnDuda } from '../entrada/mesaQueSeVe';
+import { useOtraPestana } from '../entrada/otraPestana';
 import { PantallaError } from '../entrada/PantallaError';
 import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
 import { servicioEntradaReal } from '../entrada/PantallaEntrada';
@@ -19,7 +22,7 @@ import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
 import type { Analitica } from '../analitica/cola';
 import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
 import { usePedirTextos } from '../textos/servicioTextos';
-import type { ServicioOrden } from '../orden/servicioOrden';
+import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
 import { MENSAJES_UNIRSE } from './HojaUnirme';
 
@@ -39,7 +42,7 @@ type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
  * Se une con un toque —lo armado antes sube con la persona— y sigue en `/m/mesa`, que lee su mesa con el pase. Una llave
  * que ya no vale, o una dirección sin secreto, dicen lo mismo: «Esta entrada ya no vale».
  */
-export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden, analitica }: PropsPantallaLlave) {
+export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden = servicioOrdenReal, analitica }: PropsPantallaLlave) {
   // Antes de pintar: el secreto sale de la barra en el primer render.
   const [secreto] = useState(() => leerLlaveDelEnlace());
   const navigate = useNavigate();
@@ -63,6 +66,21 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
     almacenArmado.limpiar();
     navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron, notaLarga } });
   };
+  /** «Ya estás en la mesa N»: la sesión de la que habla (AC-34.7). Con ella sale lo que se toque ahí. */
+  const seVe = fallo?.clase === 'ya_en_otra_mesa' ? fallo.detalles.sesion : null;
+  const [enDuda] = useState<EnDuda>(() => new Map());
+  const [noSeHizo, setNoSeHizo] = useState(false);
+  /** Cuántas veces cambió sola la pantalla: durante un momento no responde a un toque que iba a la de antes. */
+  const [cambiadas, setCambiadas] = useState(0);
+  useSinToquesTrasCambiar(cambiadas > 0 ? String(cambiadas) : null);
+  /** Ya no está en la que se dice. En cuál está lo contesta «Unirme», con sus botones: hasta ese toque no se mueve a nadie. */
+  const yaNoEsEsa = useCallback((sinHacer: boolean) => {
+    setFallo(null);
+    setAviso(sinHacer ? NO_SE_HIZO : null);
+    setNoSeHizo(false);
+    setCambiadas((n) => n + 1);
+  }, []);
+  const ordenDeLaMesa = useMemo(() => conLaMesaQueSeVe(servicioOrden, DE_LA_ORDEN, seVe, enDuda, (c) => yaNoEsEsa(c.noSeHizo)), [servicioOrden, seVe, enDuda, yaNoEsEsa]);
   const alFallar = (error: unknown) => {
     const clase = claseDeError(error);
     if (clase === 'ya_en_otra_mesa' || clase === 'llave_vencida' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'cerrada' || clase === 'mesa_invalida') {
@@ -75,8 +93,20 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   const cambio = useCambio({
     servicio,
     entrada: () => ultimaEntrada.current ?? { llave: secreto ?? undefined, minutosMenu: 0, orden: [] },
+    veia: () => seVe,
+    alEstarEnOtra: (c) => {
+      setNoSeHizo(c.noSeHizo);
+      setCambiadas((n) => n + 1);
+    },
     alEntrar: yaEnLaMesa,
     alCaminoNormal: alFallar,
+  });
+  /** Una sola vez por cada quien: si el servidor sigue diciendo ésta, lo guardado es lo viejo (`useEntrada`). */
+  const preguntadoPor = useRef<string | null>(null);
+  useOtraPestana(seVe, espejo, ({ miembro }) => {
+    if (miembro === preguntadoPor.current || cambio.sinContestar()) return;
+    preguntadoPor.current = miembro;
+    yaNoEsEsa(noSeHizo); // lo que todavía no se leyó pasa a la pantalla nueva
   });
 
   useEffect(() => {
@@ -121,8 +151,10 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
       <PantallaOtraMesa
         restaurante={fallo.detalles.restauranteNombre}
         detalles={fallo.detalles}
-        {...cambio}
-        servicioOrden={servicioOrden}
+        cambiarse={cambio.cambiarse}
+        servicioOrden={ordenDeLaMesa}
+        noSeHizo={noSeHizo}
+        callarNoSeHizo={() => setNoSeHizo(false)}
         analitica={analitica}
         // La mesa de antes ya se cerró: la llave sigue en memoria y con ella entra directo, como cualquiera.
         onVolverAEntrar={() => {

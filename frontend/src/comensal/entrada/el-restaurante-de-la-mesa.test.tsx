@@ -14,6 +14,7 @@ import { validador } from '../../admin/gestion/utilesContrato';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
+import { ErrorApi } from '../../compartido/http';
 import AreaComensal from '../Area';
 import { soltarLlaveDelEnlace } from '../llave/enlace';
 import type { PantallaLlave } from '../llave/PantallaLlave';
@@ -25,6 +26,7 @@ import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
 import { avanzar } from '../orden/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
+import { ESPERA_TRAS_CAMBIAR_MS } from './CambioDeMesa';
 import { marcaDeMesa } from './espejo';
 import { VERSION_DE_NINGUNA, type EntrarRespuesta, type ServicioEntrada, type SesionEstado } from './servicio';
 
@@ -140,6 +142,8 @@ function conCookie(s: Servidores, deA: boolean) {
       if (!suya || r.sinCambios) return r;
       return { sinCambios: false, etag: '"a"', estado: { ...r.estado, id: SESION_DE_A, mesa: entradaDeA.sesion.mesa, restaurante: entradaDeA.sesion.restaurante } };
     },
+    // El simulador es uno solo y su sesión es la de ahora: con la cookie de aquélla, la mesa que se ve sí es la del pase (AC-34.7).
+    salir: (como) => s.entrada.servicio.salir(enA && como?.sesion === SESION_DE_A ? undefined : como),
   };
   return {
     servicio,
@@ -226,6 +230,8 @@ async function salirDeLaMesa(u: Persona) {
   await screen.findByRole('heading', { name: 'Saliste de la mesa' });
 }
 
+/** Recién cambiada de mesa la pantalla no responde a un toque, que iba a la de antes (AC-34.7). */
+const pasoElFreno = () => avanzar(ESPERA_TRAS_CAMBIAR_MS);
 const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
 const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
 const cartaDeLaCeiba = () => screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
@@ -304,6 +310,21 @@ describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta 
   });
 
   // @ac AC-01.4
+  it('sustituye la página del historial: «atrás» no regresa a la de la otra casa', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    const cookie = await pestanaVivaEnA(s, { entrada: entradaDeA }, `/m/mesa/platillo/${PLATILLO_DE_A}`);
+    const paginas = window.history.length;
+    const apila = vi.spyOn(window.history, 'pushState');
+    cookie.cambiar();
+    await cookie.avisar();
+    await enLaCeiba();
+    expect(window.location.pathname).toBe('/m/mesa/menu');
+    expect(apila).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(paginas);
+  });
+
+  // @ac AC-01.4
   it('con un platillo de la otra casa abierto, se cierra y queda la carta de esta mesa', async () => {
     const s = servidores();
     await entrarConElQrDelMesero(s);
@@ -366,6 +387,7 @@ describe('la pestaña vieja no borra lo de la mesa buena (AC-10.3)', () => {
     await act(async () => contestar());
     await enLaCeiba();
     expect(guardadas()).toEqual(notas);
+    await pasoElFreno();
     await u.click(await enLaMesa());
     expect(within(await screen.findByRole('dialog')).getByDisplayValue('Soy alérgica al cacahuate')).toBeInTheDocument();
     // Ya contestó: ahora sí se borra lo que quedó de aquella mesa.
@@ -426,7 +448,7 @@ describe('mientras la carta de esta mesa no llega (AC-01.4)', () => {
 async function capaConError() {
   return vi.waitFor(() => {
     const capa = within(document.querySelector<HTMLElement>('.capa')!);
-    expect(capa.getByRole('heading').textContent).toMatch(/^(Este menú ya no está disponible|Algo salió mal|Sin conexión)$/);
+    expect(capa.getByRole('heading').textContent).toMatch(/^(Este menú ya no está disponible|Algo salió mal|Sin conexión|Vamos un poco rápido)$/);
     return capa;
   });
 }
@@ -467,6 +489,41 @@ describe('y se recupera solo (AC-01.4)', () => {
     falla = false;
     await avanzar(REINTENTO_SOLO_MS * (1 + AZAR_DEL_REINTENTO_SOLO));
     expect(within(document.querySelector<HTMLElement>('.capa')!).getByRole('heading', { name: 'Guacamole de la casa' })).toBeInTheDocument();
+  });
+});
+
+describe('o con «Reintentar» (AC-01.4)', () => {
+  /** El platillo de `/m/mesa` sin carta con qué saber de quién es: cuántas veces se pidió el menú. */
+  async function sinCarta(error: () => ReturnType<typeof errorSimulado>) {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const falla = { ahora: true };
+    const menu = vi.fn((slug: string, senal?: AbortSignal) => (falla.ahora ? Promise.reject(error()) : s.menu.menu(slug, senal)));
+    simulados.mesa.servicioMenu = { menu };
+    abrirPestana(null, `/m/mesa/platillo/${crearMenuSemilla().categorias[0]!.platillos[0]!.id}`);
+    return { u, menu, falla, capa: await capaConError() };
+  }
+
+  // @ac AC-01.4
+  it('el toque pide la carta otra vez y sale el platillo', async () => {
+    const { u, menu, falla, capa } = await sinCarta(() => errorSimulado(500, 'ERROR_INTERNO'));
+    falla.ahora = false;
+    const antes = menu.mock.calls.length;
+    await u.click(capa.getByRole('button', { name: 'Reintentar' }));
+    await avanzar(0);
+    expect(menu.mock.calls.length).toBe(antes + 1);
+    expect(within(document.querySelector<HTMLElement>('.capa')!).getByRole('heading', { name: 'Guacamole de la casa' })).toBeInTheDocument();
+  });
+
+  // @ac AC-01.4
+  it('si el servidor dijo cuánto esperar, el botón cuenta y no deja pedir antes', async () => {
+    const { u, menu, capa } = await sinCarta(() => new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'Espera.', {}, 'req-simulado', 40));
+    const contando = () => capa.getByRole('button', { name: /^Reintentar \(\d+ s\)$/ });
+    const antes = menu.mock.calls.length;
+    await u.click(contando());
+    for (let s = 0; s < 30; s += 1) await avanzar(1_000); // de uno en uno, como cuenta el botón
+    expect(contando()).toBeDisabled();
+    expect(menu.mock.calls.length).toBe(antes);
   });
 });
 
@@ -541,6 +598,7 @@ describe('una cookie que cambia sin parar (AC-01.4)', () => {
     conectar(s, turnos.servicio);
     abrirPestana({ entrada: entradaDeA }, '/m/mesa/menu');
     await screen.findByRole('heading', { name: 'No pudimos guardar tu lugar' });
+    await pasoElFreno();
     return { u, turnos };
   }
 

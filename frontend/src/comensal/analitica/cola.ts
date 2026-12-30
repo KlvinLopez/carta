@@ -23,6 +23,9 @@
  * estaba en la mesa cuando lo aceptó se le tira lo de antes; a quien se le enseñó junto al botón de unirse, no: al tocarlo
  * aceptó el conteo de lo que miró (ADR-027 §4).
  * Con el interruptor apagado la cabecera tampoco va: así no se le cuenta al llegar desde la red del local (AC-49.32).
+ *
+ * Cada lote dice en qué mesa se vio (`X-Carta-Sesion`, AC-34.7): el pase es de la pestaña que se unió al último, y lo que se mira
+ * en la de antes no se cuenta en la de ahora.
  */
 import { textosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenConteo, type AlmacenConteo } from './preferencia';
@@ -37,8 +40,11 @@ export interface EventoAnalitica {
 
 export interface Analitica {
   registrar(tipo: TipoEvento, platilloId?: string): void;
-  /** Qué menú se ve (`slug`, o `null` si ninguno) y si ya se es comensal de la mesa: sólo entonces sale algo. */
-  situar(restaurante: string | null, enLaMesa: boolean): void;
+  /**
+   * Qué menú se ve (`slug`, o `null` si ninguno) y si ya se es comensal de la mesa: sólo entonces sale algo. `sesion`, la de la
+   * mesa que se ve: con el pase de otra, el servidor no lo cuenta (AC-34.7).
+   */
+  situar(restaurante: string | null, enLaMesa: boolean, sesion?: string): void;
   /** Envía ya lo que haya (al ocultarse la página). */
   vaciar(): void;
   detener(): void;
@@ -75,6 +81,8 @@ export interface OpcionesEnvio {
   loteId: string;
   /** `X-Carta-Conteo`, como en `entrar`. */
   conteo?: string;
+  /** `X-Carta-Sesion`: la mesa en la que se vio. */
+  sesion?: string;
 }
 
 export type EnviarLote = (eventos: EventoAnalitica[], opciones: OpcionesEnvio) => Promise<unknown>;
@@ -138,6 +146,7 @@ export function crearColaAnalitica({
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   let enLaMesa = deEntrada;
   let restaurante: string | null = null; // de quién es lo que hay en la cola
+  let sesion: string | undefined; // y en qué mesa se vio, si ya se está en una
   const vistos = new Map<string, number>(); // platillo → cuándo se contó su último dish_view
   let apagados = conteo.leer().apagados; // cuántos «no» había cuando se anotó lo que hay en la cola
 
@@ -169,7 +178,7 @@ export function crearColaAnalitica({
       cola = cola.slice(MAXIMO_POR_LOTE);
       try {
         // Sin await y sin reintento: lo que falle se pierde, y eso está bien.
-        void Promise.resolve(enviar(lote, { keepalive, loteId: nuevoLoteId(), conteo: visto })).catch(() => undefined);
+        void Promise.resolve(enviar(lote, { keepalive, loteId: nuevoLoteId(), conteo: visto, ...(sesion !== undefined && { sesion }) })).catch(() => undefined);
       } catch {
         // Un envío que lanza de forma síncrona tampoco debe llegar a la pantalla.
       }
@@ -214,7 +223,7 @@ export function crearColaAnalitica({
       cola.push(evento);
       programar();
     },
-    situar(slug, dentro) {
+    situar(slug, dentro, mesa) {
       if (slug !== null) {
         if (restaurante !== null && restaurante !== slug) {
           cola = [];
@@ -224,6 +233,9 @@ export function crearColaAnalitica({
       }
       const antes = enLaMesa;
       enLaMesa = dentro;
+      // De una mesa a otra sin pasar por ninguna: lo de la primera tampoco sale con el pase de la segunda.
+      if (antes && dentro && sesion !== mesa) cola = [];
+      sesion = dentro ? mesa : undefined;
       if (dentro && !antes) mandar(false);
       else if (!dentro) {
         clearTimeout(temporizador);
@@ -260,10 +272,10 @@ export function crearColaAnalitica({
 }
 
 /** `POST /api/v1/p/eventos` con la cookie del invitado; `keepalive` para que sobreviva al cierre de la página. */
-export const enviarLoteReal: EnviarLote = (eventos, { keepalive, loteId, conteo }) =>
+export const enviarLoteReal: EnviarLote = (eventos, { keepalive, loteId, conteo, sesion }) =>
   fetch('/api/v1/p/eventos', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(conteo !== undefined && { 'X-Carta-Conteo': conteo }) },
+    headers: { 'Content-Type': 'application/json', ...(conteo !== undefined && { 'X-Carta-Conteo': conteo }), ...(sesion !== undefined && { 'X-Carta-Sesion': sesion }) },
     body: JSON.stringify({ lote_id: loteId, eventos }),
     credentials: 'same-origin',
     keepalive,

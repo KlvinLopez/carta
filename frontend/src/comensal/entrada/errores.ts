@@ -10,6 +10,11 @@ export type ClaseError =
   | 'fuera_de_la_mesa'
   /** Escaneó otra mesa mientras sigue en una abierta (409 `YA_EN_OTRA_MESA`, AC-34.1). */
   | 'ya_en_otra_mesa'
+  /**
+   * El pase ya es de otra mesa que la que se veía al tocar (409 `SESION_NO_VIGENTE`, AC-34.7). No tiene aviso propio: lo reconoce
+   * `mesaQueSeVe.ts` y `useEntrada` lleva a la mesa de ahora; toda otra pantalla se calla.
+   */
+  | 'mesa_cambiada'
   /** La mesa está cerrando su cuenta y él no es miembro (409 `MESA_CERRANDO_CUENTA`, AC-29.5). */
   | 'mesa_cerrando'
   /** Acaba de salir de la mesa por su propio pie (`POST /p/mesa/salir`, AC-34.4): no es un fallo. */
@@ -48,6 +53,7 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 404) return 'no_disponible';
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
   if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
+  if (error.estado === 409 && error.codigo === 'SESION_NO_VIGENTE') return 'mesa_cambiada';
   if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
   if (error.estado === 409 && error.codigo === 'LLAVE_NECESARIA') return 'llave_necesaria';
   if (error.estado === 409 && error.codigo === 'CODIGO_INCORRECTO') return 'codigo_incorrecto';
@@ -84,6 +90,17 @@ export function esTransitorio(error: unknown): boolean {
  */
 export const dijoQueNo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && error.estado !== 401 && !esTransitorio(error);
 
+/** Un no que no cambia por insistir, también el 401: el servidor contestó y no hay a quién seguir preguntando. */
+export const esDefinitivo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && !esTransitorio(error);
+
+/**
+ * Un 4xx sin la envoltura de Carta (`aErrorApi` lo llama `ERROR_INTERNO`): lo contestó algo del camino, y no dice nada de lo que
+ * se pidió. El 408 es de la red.
+ */
+export const sinEnvoltura = (error: unknown): boolean => error instanceof ErrorApi && error.codigo === 'ERROR_INTERNO' && error.estado >= 400 && error.estado < 500 && error.estado !== 408;
+
+export const esLaMesaCambiada = (error: unknown): boolean => claseDeError(error) === 'mesa_cambiada';
+
 export const MAX_ALIAS = 24;
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -93,6 +110,11 @@ export interface DetallesRechazo {
   restauranteNombre: string | null;
   restauranteSlug: string | null;
   mesaNumero: number | null;
+  /**
+   * De qué sesión habla el servidor (AC-34.7): en `YA_EN_OTRA_MESA`, la de la mesa en la que está; en el 403 y el 410 de su mesa, la
+   * que ya no tiene. `null` si no lo dijo (una API de antes, o un rechazo que no habla de la suya).
+   */
+  sesion: string | null;
   /**
    * Sólo en `YA_EN_OTRA_MESA` (AC-34.1, T-4.16): `salir` no se negaría hoy por cargos, así que se ofrece «Cambiarme a esta mesa».
    * `null` si el servidor no lo dijo (se trata como «no»: lo prudente es llamar al mesero).
@@ -114,6 +136,7 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     restauranteNombre: typeof r.nombre === 'string' ? r.nombre : null,
     restauranteSlug: typeof r.slug === 'string' ? r.slug : null,
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
+    sesion: typeof d.sesion_id === 'string' ? d.sesion_id : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
     puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
     sigueEnMesa: typeof d.sigue_en_mesa === 'number' ? d.sigue_en_mesa : null,

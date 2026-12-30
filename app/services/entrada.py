@@ -100,6 +100,13 @@ hoy recibe la misma respuesta.
 suya pudo cerrarse, o validarse su pago, mientras miraba la pantalla. Sale de su pase: de la mesa
 nueva no dice nada.
 
+**Sólo sale de la mesa que veía** (`es_la_vista`, AC-34.7, T-4.146). Una pantalla atrasada decía «Ya
+estás en la mesa 3» y la persona ya está en la 7: sin compararlo, «Cambiarme» la sacaba de la 7, con
+la ronda de los demás enviada. Se compara la mesa que **se va a dejar**, después de seguir el registro
+del cambio, así que recuperar una respuesta perdida no cambia: con el pase de antes o con el nuevo ya
+no tiene otra mesa. El rechazo es el mismo `YA_EN_OTRA_MESA`, que dice en cuál está, para decidir otra
+vez.
+
 **Regenerar el código** conserva la sesión y la entrada cerrada (AC-33.6): la sesión no
 depende del código, sólo la mesa (decisión de T-2.1).
 
@@ -110,7 +117,7 @@ cierra antes de abrir cierra en la madrugada del día siguiente; sin horario se 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -621,7 +628,8 @@ async def _ya_en_otra_mesa(sesion: AsyncSession, otra: _OtraMesa) -> ErrorCarta:
     Spec 004): escanear otra mesa sólo enseña su menú. `puede_cambiarse` es una pista para
     «Cambiarme a esta mesa» (sólo lectura y sin candados, T-4.16; `_dejar_la_mesa` decide de
     verdad) y «Seguir en la mesa N» vuelve con el pase (A5): el 409 ya no trae el código de la
-    mesa, que dejó de ser una credencial."""
+    mesa, que dejó de ser una credencial. `sesion_id` es la de quien pregunta: la pantalla la manda
+    al llamar a su mesero o al cambiarse, para que no se haga en otra mesa (AC-34.7)."""
     puede_cambiarse = (
         await _lo_que_impide_salir(sesion, otra.invitado.miembro_id, bloquear=False) is None
     )
@@ -634,6 +642,7 @@ async def _ya_en_otra_mesa(sesion: AsyncSession, otra: _OtraMesa) -> ErrorCarta:
             "restaurante": {"nombre": otra.nombre, "slug": otra.slug},
             "puede_cambiarse": puede_cambiarse,
             "puede_llamar": True,
+            "sesion_id": str(otra.invitado.sesion_id),
         },
     )
 
@@ -960,6 +969,7 @@ async def entrar(
     armados: Sequence[orden.Armado] = (),
     clave: str | None = None,
     cambiarme: bool = False,
+    es_la_vista: Callable[[Invitado], bool] | None = None,
     ahora: datetime | None = None,
 ) -> Entrada:
     """Unirse a la mesa (Spec 004): el miembro nuevo o el reanudado; si no, un `ErrorCarta`
@@ -994,7 +1004,9 @@ async def entrar(
     - `minutos_menu`: lo que el teléfono dice que miró el menú; se guarda si abre la mesa.
     - `cambiarme` («Cambiarme a esta mesa», AC-34.6): si sigue en otra mesa, sale de ella y entra
       a ésta en una sola transacción, o no cambia nada (docstring del módulo). A quien está libre,
-      o ya está en esta mesa, no le cambia nada."""
+      o ya está en esta mesa, no le cambia nada.
+    - `es_la_vista`: ¿es ésa la mesa que la persona veía al tocar «Cambiarme»? (AC-34.7). Sólo se
+      pregunta por la que se va a dejar; si no lo es, 409 `YA_EN_OTRA_MESA` con la de verdad."""
     momento = ahora or servicio_sesion.hora_actual()
     al_empezar = _AlEmpezar()
     for _ in range(servicio_sesion.MAX_VUELTAS_ENTRAR):
@@ -1013,6 +1025,7 @@ async def entrar(
                 armados=armados,
                 clave=clave,
                 cambiarme=cambiarme,
+                es_la_vista=es_la_vista,
                 momento=momento,
                 al_empezar=al_empezar,
             )
@@ -1067,6 +1080,7 @@ async def _intentar_entrar(
     armados: Sequence[orden.Armado],
     clave: str | None,
     cambiarme: bool,
+    es_la_vista: Callable[[Invitado], bool] | None,
     momento: datetime,
     al_empezar: _AlEmpezar,
 ) -> Entrada:
@@ -1114,7 +1128,13 @@ async def _intentar_entrar(
             invitado = cambio = None
         if al_empezar.olvidado is None:
             al_empezar.olvidado = olvidado
-        if otra is not None and not cambiarme:
+        # Con los cambios ya seguidos: quien repite uno que sí se hizo no está en otra mesa, y no se
+        # compara. Sin candados: si otra petición la cambia después, `_bloquear_al_que_se_cambia` ya
+        # no la encuentra y se vuelve a empezar por aquí.
+        viendo_otra = (
+            otra is not None and es_la_vista is not None and not es_la_vista(otra.invitado)
+        )
+        if otra is not None and (not cambiarme or viendo_otra):
             raise await _ya_en_otra_mesa(sesion, otra)
         if otra is None and cambio is not None:
             repetida = await _la_misma_entrada(

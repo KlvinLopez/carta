@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { iniciarCanal, type Canal, type Lectura } from '../../compartido/eventos/canal';
+import { iniciarSondeo } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
-import { esPasajero, regresosDeLaRed, useReintentoSolo } from '../menu/useReintentoSolo';
+import { AZAR_DEL_REINTENTO_SOLO, esPasajero, regresosDeLaRed, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS, useReintentoSolo } from '../menu/useReintentoSolo';
 import { crearEscrituras } from '../orden/escrituras';
 import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
 import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
-import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
+import { claseDeError, detallesDeRechazo, esDefinitivo, esTransitorio, sinEnvoltura, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
+import { conLaMesaQueSeVe, DE_LA_ENTRADA, type EnDuda, type MesaCambiada } from './mesaQueSeVe';
+import { useOtraPestana } from './otraPestana';
 import { RUTA_EVENTOS_COMENSAL, VERSION_DE_NINGUNA, type DatosUnirse, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type Relectura, type RespuestaEstado, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
 
 /**
@@ -22,8 +25,8 @@ const REENTRADAS_MAXIMAS = 1;
 const MAX_RELECTURAS = 5;
 
 /**
- * Cuántas veces pasa sola una pestaña de `/m/mesa` a la mesa de la cookie en un minuto (T-4.145). Es sólo un seguro contra una
- * cookie que cambie sin parar: cambiarse de mesa un par de veces seguidas no debe llegar. No lo borra una lectura buena, porque
+ * Cuántas veces pasa sola una pestaña a la mesa de la cookie, o pregunta cuál es (AC-34.7), en un minuto (T-4.145). Es sólo un
+ * seguro contra una cookie que cambie sin parar: cambiarse de mesa un par de veces seguidas no debe llegar. No lo borra una lectura buena, porque
  * tras pasar siempre hay una. Supuesto: 5 (dato por conseguir en el piloto: cuántas veces se cambia de mesa una persona).
  */
 export const PASOS_MAXIMOS = 5;
@@ -45,7 +48,16 @@ export type VistaEntrada =
   /** Escaneó el QR y todavía no es comensal (AC-42.1): ve el menú y arma su orden en su teléfono; no cuenta en la mesa. */
   | { fase: 'viendo'; mesa: MesaVista }
   | ({ fase: 'lista' } & DatosMesa)
-  | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null; fallo: FalloEntrada | null };
+  | {
+      fase: 'error';
+      clase: ClaseError;
+      restaurante: string | null;
+      reintentarEn: number | null;
+      detalles: DetallesRechazo | null;
+      fallo: FalloEntrada | null;
+      /** Lo que se acabó es otra mesa, y la que se enseñaba sigue siendo la suya: lo que tenía guardado de ella se queda (AC-34.7). */
+      eraOtra?: boolean;
+    };
 
 /**
  * El fallo con que se abrió la pantalla de error. Su identidad es la de la espera del reintento solo (T-4.106): un reintento
@@ -101,6 +113,18 @@ export interface PasoDeMesa {
   pasar: (entrada: EntrarRespuesta) => void;
 }
 
+/** Lo que la pantalla hace cuando la entrada sabe algo que no es sólo suyo. */
+export interface AvisosDeLaEntrada {
+  /** Se tocó algo en una mesa que ya no es la del pase: hay que decirlo, aunque esta pantalla ya no esté (AC-34.7). */
+  alCambiarDeMesa?: (c: MesaCambiada) => void;
+  /** Se quita la mesa mientras se pregunta cuál es: nada de lo que tuviera encima vuelve con la que resulte. */
+  alPreguntar?: () => void;
+  /** Ya no está en esa sesión: la orden que se armaba en ella se borra del teléfono. */
+  alOlvidarOrden?: (sesion: string) => void;
+  /** Ni en esa mesa (su huella). */
+  alOlvidarMesa?: (mesa: string) => void;
+}
+
 export type ResultadoAlias =
   | { ok: true }
   | { ok: false; motivo: 'alias_no_permitido' | 'invalido' | 'credencial' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
@@ -110,6 +134,8 @@ export type ResultadoAlias =
 // cancelar: una entrada lenta de otra mesa no debe dejar su cookie por encima de la de la mesa actual. «Entrar» es
 // **ver** la mesa (AC-42.1) y, sólo si este teléfono ya es comensal de ella, reanudarla.
 type ResultadoEntrada = { tipo: 'dentro'; respuesta: EntrarRespuesta } | { tipo: 'viendo'; mesa: MesaVista };
+/** `otra`: no es comensal de la mesa que se abrió porque su pase es de ésa (AC-34.7). */
+type ResultadoPregunta = ResultadoEntrada | { tipo: 'otra'; estado: SesionEstado };
 interface EnVuelo {
   promesa: Promise<ResultadoEntrada>;
   control: AbortController;
@@ -230,7 +256,7 @@ const SIN_PASE: PaseInicial = {};
  * si no, queda `viendo` el menú hasta que se una con una llave (`unirse`). Con `codigo = null` (`/m/mesa`, A5) vuelve a su
  * mesa con el pase.
  */
-export function useEntrada(codigo: string | null, servicio: ServicioEntrada, espejo: Espejo = espejoLocal, pase: PaseInicial = SIN_PASE, paso?: PasoDeMesa) {
+export function useEntrada(codigo: string | null, servicio: ServicioEntrada, espejo: Espejo = espejoLocal, pase: PaseInicial = SIN_PASE, paso?: PasoDeMesa, avisos: AvisosDeLaEntrada = {}) {
   const [vista, setVista] = useState<VistaEntrada>({ fase: 'cargando' });
   const [ciclo, setCiclo] = useState(0);
   const vivo = useRef(true);
@@ -263,30 +289,61 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const ensenada = useRef<string | null>(null);
   /** La entrada que esta pantalla traía sabida pinta una sola vez: todo reintento, venga de donde venga, pregunta antes de pintar. */
   const sabida = useRef(pase.entrada);
+  const avisosRef = useRef(avisos);
+  avisosRef.current = avisos;
+  /** Sin pantalla que lo cuente (`/m/<codigo>` no se monta otra vez), las veces se cuentan aquí. */
+  const cuentaPropia = useRef<PasoDeMesa['cuenta']>({ horas: [] });
+  /** Se está preguntando de qué mesa es el pase; sigue puesto mientras nadie conteste, también entre reintentos. */
+  const preguntando = useRef(false);
+  /** Cuántas de esas preguntas se contestaron: la pantalla cambió bajo el dedo. */
+  const [contestadas, setContestadas] = useState(0);
+  /** Lo que salió de esta pantalla sin saberse si quedó. */
+  const [enDuda] = useState<EnDuda>(() => new Map());
+  /** «Ya estás en la mesa N», como lo dijo el servidor: si al preguntar resulta ser la misma, vuelve con sus botones. */
+  const yaEnOtra = useRef<DetallesRechazo | null>(null);
+  /** El comensal que otra pestaña había guardado cuando se preguntó por él, sin que la mesa resultara ser la suya. */
+  const preguntadoPor = useRef<string | null>(null);
 
   /**
-   * Ya no hay a quién recordar en la mesa que se enseñó. Sólo si lo guardado es de ella (o si no se enseñó ninguna: entonces se
-   * preguntó por la cookie): quien se cambió de mesa en otra pestaña tiene ahí la de ahora, y sin eso al recargar no la vería
-   * sin red ni sabría qué no subió a su orden (T-4.145).
+   * Ya no está en una mesa: se olvida lo guardado de ésa y de ninguna otra. Quien se cambió en otra pestaña tiene ahí la de ahora
+   * (T-4.145), y su orden puede llevar una nota sin mandar.
+   *
+   * Cuál es lo dice el servidor (`dicha`), que habla de la cookie: puede haber vuelto a una mesa que ya dejó. Si no lo dice (una
+   * API de antes, un código que ya no vale) se supone la que se enseñó o `preguntada`, la guardada al salir la petición, y la
+   * orden sólo se borra si se enseñó aquí. `true`: se acabó otra, y la que se enseñaba sigue siendo la suya.
    */
-  const olvidarLaEnsenada = useCallback(() => {
-    if (ensenada.current === null || espejo.leer()?.sesion === ensenada.current) espejo.olvidar();
-  }, [espejo]);
+  const olvidar = useCallback(
+    (preguntada?: string, dicha: string | null = null): boolean => {
+      const { alOlvidarOrden, alOlvidarMesa } = avisosRef.current;
+      const huella = espejo.leer();
+      const vista = ensenada.current;
+      const eraLaGuardada = huella !== null && (dicha === null ? huella.sesion === vista || huella.sesion === preguntada : huella.sesion === dicha);
+      if (eraLaGuardada || (dicha === null && vista === null)) espejo.olvidar();
+      // Quien sólo está viendo acaba de escanear esa mesa: lo que se acabó es la visita anterior (sin red, su menú vuelve: AC-42.1).
+      if (eraLaGuardada && huella.mesa !== undefined && faseRef.current !== 'viendo') alOlvidarMesa?.(huella.mesa);
+      if (dicha !== null) alOlvidarOrden?.(dicha);
+      const sigueSiendoSuya = dicha !== null && dicha !== vista && huella?.sesion === vista;
+      if (vista !== null && !sigueSiendoSuya) alOlvidarOrden?.(vista);
+      return sigueSiendoSuya;
+    },
+    [espejo],
+  );
 
   const fallar = useCallback(
-    (error: unknown, salida?: number) => {
+    (error: unknown, salida?: number, preguntada?: string) => {
       const crudo = claseDeError(error);
       // `/m/mesa` sin un pase que sirva no es un navegador que bloquea cookies: ya no es comensal (A5).
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
-      // Una mesa que no existe, una sesión cerrada o un lugar que ya no es nuestro no tienen a quién recordar.
-      if (clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa') olvidarLaEnsenada();
-      const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const detalles = detallesDeRechazo(error);
+      // Una mesa que no existe, una sesión cerrada o un lugar que ya no es nuestro no tienen a quién recordar.
+      const eraOtra = clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa' ? olvidar(preguntada, detalles.sesion) : false;
+      if (clase === 'ya_en_otra_mesa') yaEnOtra.current = detalles;
+      const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       faseRef.current = 'error';
       const fallo = { clase, reintentarEn: espera, pasajero: esPasajero(error), salida };
-      setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles, fallo });
+      setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles, fallo, eraOtra });
     },
-    [olvidarLaEnsenada, codigo],
+    [olvidar, codigo],
   );
 
   const aplicar = useCallback(
@@ -303,6 +360,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       restaurante.current = r.sesion.restaurante.nombre;
       yoActual.current = r.miembro.id;
       ultimaEntrada.current = null; // ya está dentro: las cifras no hacen falta
+      preguntadoPor.current = null; // lo guardado vuelve a ser de la que se ve
       setVista({
         fase: 'lista',
         sesion: r.sesion,
@@ -315,10 +373,29 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     [espejo, codigo],
   );
 
-  /** Lo que contestó una entrada: se pinta la mesa o queda viéndola. */
+  /** En `/m/mesa` se pregunta por la mesa del pase: la que esté guardada al salir la petición. Con código se pregunta por ése. */
+  const laDelPase = useCallback(() => (codigo === null ? espejo.leer()?.sesion : undefined), [codigo, espejo]);
+
+  /** Lo que contestó una entrada: se pinta la mesa, queda viéndola o se dice en cuál está. */
   const pintar = useCallback(
-    (r: ResultadoEntrada) => {
-      if (r.tipo === 'viendo') {
+    (r: ResultadoPregunta) => {
+      if (preguntando.current) {
+        preguntando.current = false;
+        setContestadas((n) => n + 1);
+      }
+      if (r.tipo === 'otra') {
+        const suya = r.estado.id;
+        // La que se enseñaba se dejó: lo que se armaba en ella no se queda en el teléfono. El espejo ya es de la otra pestaña.
+        if (ensenada.current !== null) avisosRef.current.alOlvidarOrden?.(ensenada.current);
+        // No se sabe si podría cambiarse ni si ahí debe algo: eso lo dice el servidor al unirse. La única salida segura es la suya.
+        const de = r.estado.restaurante;
+        const detalles =
+          yaEnOtra.current?.sesion === suya
+            ? yaEnOtra.current
+            : { restauranteNombre: de?.nombre ?? null, restauranteSlug: de?.slug ?? null, mesaNumero: r.estado.mesa.numero, sesion: suya, puedeCambiarse: false, puedeLlamar: false, sigueEnMesa: null };
+        faseRef.current = 'error';
+        setVista({ fase: 'error', clase: 'ya_en_otra_mesa', restaurante: null, reintentarEn: null, detalles, fallo: null });
+      } else if (r.tipo === 'viendo') {
         restaurante.current = r.mesa.restaurante.nombre;
         mesaEscaneada.current = r.mesa.mesa_numero;
         faseRef.current = 'viendo';
@@ -328,19 +405,42 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     [aplicar],
   );
 
+  /**
+   * Ver la mesa o, con el pase, cuál es. Si se pregunta por la de ahora (AC-34.7) y la del código ya no es suya, se lee con el
+   * pase en cuál está: nunca se vuelve a sentar a nadie, que en la variante cómoda sería unirse a la que ya dejó.
+   */
+  const pedir = useCallback(
+    async (vuelo: EnVuelo): Promise<ResultadoPregunta> => {
+      const r = await vuelo.promesa;
+      if (r.tipo !== 'viendo' || !preguntando.current) return r;
+      const preguntada = espejo.leer()?.sesion;
+      try {
+        const e = await servicio.estado(null);
+        return e.sinCambios ? r : { tipo: 'otra', estado: e.estado };
+      } catch (error) {
+        if (!esDefinitivo(error)) throw error;
+        const clase = claseDeError(error);
+        if (vivo.current && (clase === 'cerrada' || clase === 'fuera_de_la_mesa')) olvidar(preguntada, detallesDeRechazo(error).sesion);
+        return r;
+      }
+    },
+    [servicio, espejo, olvidar],
+  );
+
   const entrar = useCallback(async () => {
     const mio = ++intento.current;
     setVista({ fase: 'cargando' });
     const con = { ...pase, entrada: sabida.current };
     sabida.current = undefined;
+    const preguntada = laDelPase();
     const vuelo = entrarUnica(servicio, codigo, con, espejo);
     try {
-      const r = await vuelo.promesa;
+      const r = await pedir(vuelo);
       if (vivo.current && mio === intento.current) pintar(r);
     } catch (error) {
-      if (vivo.current && mio === intento.current) fallar(error, vuelo.salida);
+      if (vivo.current && mio === intento.current) fallar(error, vuelo.salida, preguntada);
     }
-  }, [servicio, codigo, pase, espejo, pintar, fallar]);
+  }, [servicio, codigo, pase, espejo, laDelPase, pedir, pintar, fallar]);
 
   useEffect(() => {
     vivo.current = true;
@@ -388,6 +488,22 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio, codigo, espejo, aplicar, fallar]);
 
+  /** Una vez más que esta pestaña cambia de mesa sola. Pasado el tope lo dice y deja de repetirlo: `false`. */
+  const cabeOtroPaso = useCallback((): boolean => {
+    const cuenta = pasoRef.current?.cuenta ?? cuentaPropia.current;
+    const ahora = Date.now();
+    // Una hora por delante de la de ahora es de antes de que el reloj del teléfono se moviera: no cuenta.
+    cuenta.horas = cuenta.horas.filter((hora) => hora <= ahora && ahora - hora < PASOS_VENTANA_MS);
+    if (cuenta.horas.length < PASOS_MAXIMOS) {
+      cuenta.horas.push(ahora);
+      return true;
+    }
+    intento.current += 1; // lo que siga en camino ya no pinta
+    faseRef.current = 'error';
+    setVista({ fase: 'error', clase: 'credencial', restaurante: null, reintentarEn: null, detalles: null, fallo: null });
+    return false;
+  }, []);
+
   /**
    * El estado es de otra sesión que la que se enseña. En `/m/mesa`, si dice quién es y de qué restaurante, se pasa a ésa (lo de
    * antes se quita con la pantalla entera). `false` si no se puede: sin código, sólo queda que el lugar venció.
@@ -397,20 +513,36 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     const entrada = destino && entradaDelEstado(e, e.restaurante);
     if (!entrada) return false;
     if (!vivo.current || pasando.current) return true;
-    const { cuenta } = destino;
-    const ahora = Date.now();
-    // Una hora por delante de la de ahora es de antes de que el reloj del teléfono se moviera: no cuenta.
-    cuenta.horas = cuenta.horas.filter((hora) => hora <= ahora && ahora - hora < PASOS_VENTANA_MS);
-    if (cuenta.horas.length >= PASOS_MAXIMOS) {
-      faseRef.current = 'error';
-      setVista({ fase: 'error', clase: 'credencial', restaurante: null, reintentarEn: null, detalles: null, fallo: null });
-      return true;
-    }
-    cuenta.horas.push(ahora);
+    if (!cabeOtroPaso()) return true;
     pasando.current = true;
     destino.pasar(entrada);
     return true;
-  }, []);
+  }, [cabeOtroPaso]);
+
+  /**
+   * AC-34.7: el pase puede ser ya de otra mesa que la que se enseña. Se quita de la vista y se pregunta cuál es, como al abrir la
+   * página: mientras nadie conteste no vuelve la de antes, y si no se pudo, lo dice y se reintenta.
+   */
+  const preguntarCualEs = useCallback(() => {
+    if (!vivo.current || pasando.current || preguntando.current) return;
+    if (!cabeOtroPaso()) return;
+    preguntando.current = true;
+    avisosRef.current.alPreguntar?.();
+    void entrar();
+  }, [cabeOtroPaso, entrar]);
+
+  /**
+   * El servidor no hizo lo que se tocó porque el pase ya es de otra mesa. Lo dice todo servicio de la mesa, y se decide sólo aquí.
+   * Un «no» tardío de una mesa que ya no se ve no dice nada de la que sí: se cuenta y no se pregunta otra vez.
+   */
+  const aLaVista = useRef<string | null>(null);
+  const mesaCambio = useCallback(
+    (c: MesaCambiada) => {
+      avisosRef.current.alCambiarDeMesa?.(c);
+      if (c.sesion === aLaVista.current) preguntarCualEs();
+    },
+    [preguntarCualEs],
+  );
 
   /** El nombre para los avisos y el `slug` guardado de esta sesión, con lo que dice el servidor (el dueño pudo cambiarlos). */
   const anotarRestaurante = useCallback(
@@ -423,18 +555,58 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     [espejo],
   );
 
+  // Escaneó la mesa que el teléfono recordaba y ya no es comensal de ella (se cerró o la quitaron con la app cerrada): lo que se
+  // guardó no se queda (AC-10.3). De cuál habla lo dice su pase, que pudo volver a otra: hasta que conteste Carta se vuelve a
+  // preguntar, con las esperas de todo lo que se pide solo. Si se cierra antes, lo guardado vence solo.
+  const soloMira = vista.fase === 'viendo';
+  useEffect(() => {
+    if (!soloMira || codigo === null) return;
+    const guardada = espejo.leer();
+    if (guardada?.mesa !== marcaDeMesa(codigo)) return;
+    const sondeo = iniciarSondeo({
+      cada: REINTENTO_SOLO_MS,
+      retrocesoMax: REINTENTO_SOLO_MAX_MS,
+      azar: AZAR_DEL_REINTENTO_SOLO,
+      retryAfterComoMinimo: true,
+      leer: async (_etag, signal) => {
+        try {
+          const r = await servicio.estado(null, signal);
+          if (!signal.aborted && !r.sinCambios && r.estado.id !== guardada.sesion) avisosRef.current.alOlvidarOrden?.(guardada.sesion);
+        } catch (error) {
+          if (signal.aborted) return { tipo: 'detenida' }; // el sondeo ya no escucha
+          if (esPasajero(error) || sinEnvoltura(error)) return { tipo: 'fallo', reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+          // Una API de antes no dice de cuál habla: no se olvida ninguna.
+          const { sesion } = detallesDeRechazo(error);
+          if (sesion !== null) olvidar(undefined, sesion);
+          else if (claseDeError(error) === 'credencial') avisosRef.current.alOlvidarOrden?.(guardada.sesion); // sin pase no está en ninguna
+        }
+        return { tipo: 'detenida' };
+      },
+    });
+    return () => sondeo.detener();
+  }, [soloMira, codigo, servicio, espejo, olvidar]);
+
   // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura
   // `GET /p/sesion` con su ETag sólo cuando la versión anunciada no es la propia. El sondeo vive dentro del
   // canal, como respaldo y modo degradado por fase de la mesa. `private, no-store`: el 304 es cosa nuestra.
   faseRef.current = vista.fase;
   const clave = vista.fase === 'lista' ? vista.sesion.id : null;
+  /** La sesión de la mesa que dice la pantalla, también «Ya estás en la mesa N»: con ella sale lo que se toque (AC-34.7). */
+  const seVe = vista.fase === 'error' && vista.clase === 'ya_en_otra_mesa' ? (vista.detalles?.sesion ?? null) : clave;
+  aLaVista.current = seVe;
+  const deLaMesa = useMemo(() => conLaMesaQueSeVe(servicio, DE_LA_ENTRADA, clave, enDuda, mesaCambio), [servicio, clave, enDuda, mesaCambio]);
+
   useEffect(() => {
     if (!clave) return;
     let estadoActual: SesionEstado | null = null;
     /** Se ve la mesa de una versión y mi orden de otra: no hay ninguna que mandar, y un 304 las dejaría así para siempre. */
     let aMedias = false;
 
+    /** De quién era lo guardado al abrir la línea: si dice que se acabó, habla de ésa. */
+    let deLaLinea: string | undefined;
+
     const leer = async (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
+      const preguntada = espejo.leer()?.sesion;
       const versionAlias = cambiosAlias.current;
       const escritas = escrituras.terminadas();
       try {
@@ -443,9 +615,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
         if (cambiosAlias.current !== versionAlias) return { tipo: 'otra_vez' };
         if (!r.sinCambios && r.estado.id !== clave) {
-          // El servidor nos tiene en otra sesión que la de esta entrada: se vuelve a entrar con el código o, en `/m/mesa`, se
-          // pasa a la de la cookie.
-          if (!pasarALaDelPase(r.estado)) void reentrar();
+          // El servidor nos tiene en otra sesión que la de esta entrada: en `/m/mesa` se pasa a la de la cookie y, con código, se
+          // pregunta si es otra de esta mesa o la de otra (AC-34.7).
+          if (codigo !== null) preguntarCualEs();
+          else if (!pasarALaDelPase(r.estado)) void reentrar();
           return { tipo: 'detenida' };
         }
         reentradas.current = 0;
@@ -477,7 +650,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         // Retirado o flotante (403): la pantalla «ya no estás en la mesa» y el canal se apaga. Sin esto el sondeo
         // degradado preguntaría para siempre con el aviso «servidor».
         if (clase === 'cerrada' || clase === 'mesa_invalida' || clase === 'fuera_de_la_mesa') {
-          fallar(error);
+          fallar(error, undefined, preguntada);
           return { tipo: 'detenida' };
         }
         if (clase === 'credencial') {
@@ -492,15 +665,18 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
 
     const canal = iniciarCanal({
       ruta: RUTA_EVENTOS_COMENSAL,
-      abrir: () => servicio.abrirLinea(),
+      abrir: () => {
+        deLaLinea = espejo.leer()?.sesion;
+        return servicio.abrirLinea();
+      },
       leer,
       intervaloDegradado: () => intervaloPorFase(estadoActual),
       // Quien escucha ya no vale: la línea ya se detuvo, sin reentrada. Retirado: «ya no estás en la mesa»; el resto
       // (mesa limpia, pase vencido…): «La mesa se cerró».
       alFin: (motivo) => {
         if (motivo === 'reemplazada') return;
-        if (motivo === 'retirado') fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
-        else fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+        if (motivo === 'retirado') fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'), undefined, deLaLinea);
+        else fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'), undefined, deLaLinea);
       },
     });
     canalVivo.current = { canal, sesion: clave };
@@ -508,7 +684,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       canalVivo.current = null;
       canal.detener();
     };
-  }, [clave, ciclo, servicio, fallar, reentrar, escrituras, pasarALaDelPase, anotarRestaurante]);
+  }, [clave, ciclo, servicio, espejo, codigo, fallar, reentrar, escrituras, preguntarCualEs, pasarALaDelPase, anotarRestaurante]);
 
   // Un fallo pasajero se vuelve a pedir solo (T-4.106), sin pasar por «cargando»: ver la mesa y, si ya es comensal,
   // reanudarla. Nunca `unirse`. Con la copia del menú a la vista también lo genérico, porque su aviso dice «Seguimos
@@ -516,12 +692,14 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const [copiaALaVista, ponerCopiaALaVista] = useState(false);
   const seRepite = (pasajero: boolean, clase: ClaseError) => pasajero || (copiaALaVista && clase === 'generico');
   const falloVisto = vista.fase === 'error' ? vista.fallo : null;
-  useReintentoSolo<ResultadoEntrada>({
+  const preguntadaAlReintentar = useRef<string | undefined>(undefined);
+  useReintentoSolo<ResultadoPregunta>({
     fallo: falloVisto && seRepite(falloVisto.pasajero, falloVisto.clase) ? falloVisto : null,
     pedir: async (signal) => {
+      preguntadaAlReintentar.current = laDelPase();
       try {
         // Como todo reintento, pregunta antes de pintar: nunca con la entrada que traía la pantalla (T-4.145).
-        return await entrarUnica(servicio, codigo, { ...pase, entrada: undefined }, espejo, signal).promesa;
+        return await pedir(entrarUnica(servicio, codigo, { ...pase, entrada: undefined }, espejo, signal));
       } catch (error) {
         // El aviso de la copia dice lo último que falló (la red o el servidor); sin copia la pantalla no cambia.
         const clase = claseDeError(error);
@@ -530,7 +708,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       }
     },
     alLlegar: pintar,
-    alRendirse: fallar,
+    alRendirse: (error) => fallar(error, undefined, preguntadaAlReintentar.current),
     seRepite: (error) => seRepite(esPasajero(error), claseDeError(error)),
   });
 
@@ -540,7 +718,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       cambiando.current = true;
       cambiosAlias.current += 1;
       try {
-        const m = await servicio.cambiarAlias(alias);
+        const m = await deLaMesa.cambiarAlias(alias);
         cambiosAlias.current += 1;
         if (m.id !== yoActual.current) {
           // Reentramos como otro comensal mientras tanto: este cambio ya no es de quien está en pantalla.
@@ -575,20 +753,21 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           if (vivo.current) void reentrar();
           return { ok: false, motivo: 'credencial' };
         }
+        if (clase === 'mesa_cambiada') return { ok: false, motivo: 'ocupado' }; // la hoja no dice nada: ya lo dice `mesaCambio`
         return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
       } finally {
         cambiando.current = false;
       }
     },
-    [servicio, fallar, reentrar],
+    [deLaMesa, fallar, reentrar],
   );
 
   /** «Salir de la mesa» (AC-34.4). Con consumo por pagar o platillos por servir el servidor dice no, con su mensaje. */
   const salir = useCallback(async (): Promise<ResultadoSalir> => {
     try {
-      await servicio.salir();
+      await deLaMesa.salir();
       if (!vivo.current) return { ok: true };
-      olvidarLaEnsenada();
+      olvidar();
       setVista({ fase: 'error', clase: 'salio', restaurante: restaurante.current, reintentarEn: null, detalles: null, fallo: null });
       return { ok: true };
     } catch (error) {
@@ -608,9 +787,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         if (vivo.current) void reentrar();
         return { ok: false, motivo: 'credencial' };
       }
+      if (clase === 'mesa_cambiada') return { ok: false, motivo: 'ocupado' };
       return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
     }
-  }, [servicio, olvidarLaEnsenada, fallar, reentrar]);
+  }, [deLaMesa, olvidar, fallar, reentrar]);
 
   /**
    * «Cambiarme a esta mesa» (AC-34.6, T-4.45): repite la última entrada con `cambiarme`. El espejo no se toca hasta que lo
@@ -620,6 +800,12 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     servicio,
     entrada: () => ultimaEntrada.current ?? { codigo: codigo ?? undefined, minutosMenu: 0, orden: [] },
     mesaNueva: () => mesaEscaneada.current,
+    veia: () => aLaVista.current,
+    alEstarEnOtra: (c) => {
+      if (!vivo.current) return;
+      avisosRef.current.alCambiarDeMesa?.(c);
+      setContestadas((n) => n + 1);
+    },
     alEntrar: (r) => {
       if (vivo.current) aplicar(r);
     },
@@ -629,6 +815,14 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       if (SE_DICEN_EN_LA_HOJA.includes(claseDeError(error))) void entrar();
       else fallar(error);
     },
+  });
+
+  // Con un cambio en camino o por confirmar no se pregunta: en qué mesa está lo dirá él. Y una sola vez por cada quien: si la
+  // cookie volvió a la que se ve (T-4.157), lo guardado sigue diciendo otra y se preguntaría sin fin.
+  useOtraPestana(seVe, espejo, ({ miembro }) => {
+    if (miembro === preguntadoPor.current || (clave === null && cambio.sinContestar())) return;
+    preguntadoPor.current = miembro;
+    preguntarCualEs();
   });
 
   /** «Ver mi mesa» sin saber si el cambio se hizo: entra a ésta si ya es suya y, si no tiene ninguna, vuelve a verla. */
@@ -730,9 +924,11 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
 
   /** Lo toca la persona: el tope de pasar de mesa vuelve a cero. */
   const reintentar = useCallback(() => {
-    if (pasoRef.current) pasoRef.current.cuenta.horas = [];
+    (pasoRef.current?.cuenta ?? cuentaPropia.current).horas = [];
     return entrar();
   }, [entrar]);
 
-  return { vista, escrituras, releer, reintentar, ponerCopiaALaVista, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  /** Preguntando, la copia guardada del menú no se enseña: puede ser la carta de la mesa de antes. */
+  const sinCopia = preguntando.current;
+  return { vista, deLaMesa, seVe, enDuda, mesaCambio, contestadas, sinCopia, escrituras, releer, reintentar, ponerCopiaALaVista, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

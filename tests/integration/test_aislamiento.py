@@ -717,6 +717,12 @@ async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada
                 assert _codigo(respuesta) == CON_OTRA_RESPUESTA[clave], detalle
             else:
                 assert _codigo(respuesta) in respuestas, detalle
-            assert not [t for t in textos if t in respuesta.text], detalle
+            suyo = textos
+            if clave == ("GET", f"{API}/p/sesion"):
+                # De qué mesa habla: la que trae el pase de quien pregunta, y nada más (AC-34.7). No sale de
+                # la base: el teléfono olvida ésa y ninguna otra.
+                assert respuesta.json()["error"]["detalles"] == {"sesion_id": a.ids["sesion_id"]}
+                suyo = textos - {a.ids["sesion_id"]}
+            assert not [t for t in suyo if t in respuesta.text], detalle
         assert await huella(sesion, sin=sin) == antes, f"{metodo} {ruta} cambió algo"
     assert recorridas >= 20

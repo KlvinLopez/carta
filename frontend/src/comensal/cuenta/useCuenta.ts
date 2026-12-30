@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { iniciarSondeo, SONDEO_RETRY_AFTER_MAX_MS } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
-import { claseDeError, esTransitorio } from '../entrada/errores';
-import type { SesionEstado } from '../entrada/servicio';
+import { claseDeError, esTransitorio, sinEnvoltura } from '../entrada/errores';
+import type { ComoSale, SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
 import { useLecturaDeLasRondas, useLecturaPorComandaNueva } from './useLecturaDeLasRondas';
 
@@ -149,7 +149,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   // mucho después.
   useEffect(() => setAviso((v) => (v?.deLectura ? v : null)), [activa]);
 
-  /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
+  /** Lo que se hace con un fallo que no es propio de la acción: 410, 403, 401 y el pase de otra mesa son de la mesa. */
   const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
     const clase = claseDeError(error);
     if (clase === 'cerrada') {
@@ -160,6 +160,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
       alSalirRef.current?.();
       return null;
     }
+    if (clase === 'mesa_cambiada') return null; // lo dice y lo resuelve la entrada (AC-34.7)
     if (clase === 'sin_conexion') return 'sin_conexion';
     if (clase === 'limite') return 'limite';
     if (clase === 'credencial') return 'credencial';
@@ -314,9 +315,9 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
 
   /** Cambia la propina declarada hasta que el personal valide el pago (AC-37.8). */
   const cambiarPropina = useCallback(
-    (propinaCentavos: number) =>
+    (propinaCentavos: number, como?: ComoSale) =>
       accion(
-        () => servicio.cambiarPropina(propinaCentavos),
+        () => servicio.cambiarPropina(propinaCentavos, como),
         (error) => {
           const codigo = codigoDe(error);
           if (codigo === 'PAGO_YA_VALIDADO') {
@@ -370,8 +371,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
           const reintentarEn = error instanceof ErrorApi ? error.reintentarEn : null;
           const clase = claseDeError(error);
           if (clase === 'limite') return { ok: false, motivo: 'limite', reintentarEn };
-          // `ERROR_INTERNO` con 4xx es como `aErrorApi` llama a un cuerpo sin la envoltura de Carta.
-          if (codigo === 'ERROR_INTERNO' && error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408) return { ok: false, motivo: 'generico', sinEnvoltura: true };
+          if (sinEnvoltura(error)) return { ok: false, motivo: 'generico', sinEnvoltura: true };
           // Sin respuesta, 408, 5xx o un 200 que no se deja leer: la petición pudo llegar.
           if (!(error instanceof ErrorApi) || error.estado < 400 || error.estado === 408 || error.estado >= 500) return { ok: false, motivo: 'sin_respuesta', reintentarEn };
           // Un rechazo sin más lo cuenta la confirmación: el aviso de la cuenta lo diría dos veces.

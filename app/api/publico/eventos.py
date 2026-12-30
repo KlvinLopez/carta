@@ -5,7 +5,8 @@ responde **202 sin cuerpo** a todo lote válido: si la base falla, si el lote ya
 `lote_id` en 24 h) o si el miembro ya mandó más de `LIMITE_EVENTOS_POR_TOKEN` eventos en el
 último minuto, el lote se descarta en silencio (04_API_Spec §2.6: un fallo de analítica nunca
 se ve en la app). También si, con los textos legales publicados, no dice qué aviso se le enseñó
-(`X-Carta-Conteo`, AC-49.11). El límite general de 120 peticiones por minuto (`limites.limite_comensal`) sí
+(`X-Carta-Conteo`, AC-49.11), o si lo que se vio era la carta de otra mesa (`X-Carta-Sesion`,
+AC-34.7). El límite general de 120 peticiones por minuto (`limites.limite_comensal`) sí
 responde 429. De la petición sólo se lee el *user agent* (para su familia): nada de la IP.
 """
 
@@ -17,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.publico import limites
 from app.api.publico.conteo import ConteoDelAviso, se_puede_contar
 from app.api.publico.tope import RutaComensal
-from app.core.seguridad import Invitado, invitado_actual
+from app.core.seguridad import Invitado, es_la_mesa_que_se_ve, invitado_actual
 from app.db import get_db_session
 from app.schemas.comun import errores
 from app.schemas.eventos import EventosLote
@@ -47,7 +48,8 @@ async def eventos(
     sin_cuerpo = Response(
         status_code=status.HTTP_202_ACCEPTED, headers={"Cache-Control": "no-store"}
     )
-    if not se_puede_contar(conteo):
+    # Lo que se vio en la carta de otra mesa no se cuenta en ésta (AC-34.7): aquí no hay 409.
+    if not es_la_mesa_que_se_ve(request, invitado) or not se_puede_contar(conteo):
         return sin_cuerpo
     if limites.eventos_por_token.intentar(str(invitado.miembro_id), len(cuerpo.eventos)):
         return sin_cuerpo

@@ -9,6 +9,10 @@ cabeceras y la forma de la respuesta. Ninguna respuesta se guarda en el navegado
 clave devuelve la respuesta original con `Idempotent-Replay: true` (`app.core.idempotencia`). Una
 clave de más de 200 caracteres es 422 (la declara el contrato); a la base sólo llega su SHA-256.
 `POST /orden/items` también la acepta (T-4.140), y su repetición devuelve la orden como está ahora.
+
+Toda escritura del comensal depende de `invitado_de_la_mesa` (T-4.146, AC-34.7): si el teléfono dice qué
+sesión tenía a la vista (`X-Carta-Sesion`) y no es la de su pase, 409 `SESION_NO_VIGENTE` antes de buscar
+la clave.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.contrato import MAX_IDEMPOTENCY_KEY
 from app.api.publico.tope import RutaComensal
 from app.core import idempotencia
-from app.core.seguridad import Invitado, invitado_actual
+from app.core.seguridad import Invitado, invitado_de_la_mesa
 from app.db import get_db_session
 from app.schemas.comun import errores
 from app.schemas.orden import ItemCambios, ItemCrear, MiOrden
@@ -93,7 +97,7 @@ def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
 async def agregar_item(
     cuerpo: ItemCrear,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
     idempotency_key: ClaveDeAgregar = None,
 ) -> MiOrden:
@@ -125,7 +129,7 @@ async def cambiar_item(
     item_id: UUID,
     cuerpo: ItemCambios,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiOrden:
     """Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia). Subir
@@ -148,7 +152,7 @@ async def cambiar_item(
 async def quitar_item(
     item_id: UUID,
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiOrden:
     """Quita el ítem de la orden que se arma; un ítem cancelado por el personal no se quita."""
@@ -171,7 +175,7 @@ async def quitar_item(
     },
 )
 async def confirmar(
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
     idempotency_key: ClaveIdempotencia = None,
 ) -> Response:
@@ -210,7 +214,7 @@ def _confirmacion(resultado: servicio.Confirmacion) -> Response:
     },
 )
 async def no_voy_a_pedir(
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
     idempotency_key: ClaveIdempotencia = None,
 ) -> Response:
@@ -232,7 +236,7 @@ async def no_voy_a_pedir(
 )
 async def deshacer(
     response: Response,
-    invitado: Invitado = Depends(invitado_actual),
+    invitado: Invitado = Depends(invitado_de_la_mesa),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiOrden:
     """La orden vuelve a armarse mientras no salió en una comanda (AC-11.3); si ya salió, 409
