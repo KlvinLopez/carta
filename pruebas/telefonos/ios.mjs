@@ -418,19 +418,27 @@ export class Iphone {
     await this.sesion.movil('activateApp', { bundleId: 'com.apple.mobilesafari' });
     await esperar(1500);
   }
-  /** Va a la pantalla de inicio y toca ese ícono. */
+  /**
+   * Va a la pantalla de inicio y toca ese ícono. Contesta si se abrió: con el ícono todavía a la vista, el toque no hizo nada
+   * (pasó en la Biblioteca de apps) y se intenta una vez más desde el principio (T-4.139).
+   */
   async abrirIcono(nombre, ver = async () => undefined) {
-    await this.sesion.movil('pressButton', { name: 'home' });
-    await esperar(1500);
-    await this.sesion.movil('activateApp', { bundleId: 'com.apple.springboard' });
     const icono = `type == "XCUIElementTypeIcon" AND label == ${comillas(nombre)}`;
-    for (let vez = 0; vez < 3 && !(await this.hay(`${icono} AND visible == 1`)); vez += 1) {
-      await this.sesion.movil('swipe', { direction: 'left' });
-      await esperar(1000);
+    for (let intento = 1; intento <= 2; intento += 1) {
+      await this.sesion.movil('pressButton', { name: 'home' });
+      await esperar(1500);
+      await this.sesion.movil('activateApp', { bundleId: 'com.apple.springboard' });
+      for (let vez = 0; vez < 3 && !(await this.hay(`${icono} AND visible == 1`)); vez += 1) {
+        await this.sesion.movil('swipe', { direction: 'left' });
+        await esperar(1000);
+      }
+      await ver('inicio');
+      await this.tocarBarra(icono, { que: `el ícono «${nombre}»` });
+      await esperar(2500);
+      if (await esperarA(async () => !(await this.hay(`${icono} AND visible == 1`)), { plazo: 6000, paso: 500 })) return true;
+      decir(`  ▪ el ícono «${nombre}» no se abrió${intento === 1 ? ': se intenta otra vez' : ''}`);
     }
-    await ver('inicio');
-    await this.tocarBarra(icono, { que: `el ícono «${nombre}»` });
-    await esperar(2500);
+    return false;
   }
 
   /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */

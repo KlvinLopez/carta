@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { entrarAlPanel } from './duena.mjs';
+import { medida, signo } from './resultados.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
@@ -19,10 +20,11 @@ const { frente, servidor, duena, apagar } = await levantar({ duena: true });
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
-const comprobar = (nombre, bien, detalle = '') => {
-  resultados.push({ nombre, bien, detalle });
-  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+const anotar = (c) => {
+  resultados.push(c);
+  decir(`  ${signo(c)} ${c.nombre}${c.detalle ? `: ${c.detalle}` : ''}`);
 };
+const comprobar = (nombre, bien, detalle = '') => anotar({ nombre, bien, detalle });
 let n = 0;
 const ver = async (nombre) => {
   await foto(nombre);
@@ -95,12 +97,14 @@ async function todo() {
   const enSafari = await paso('aprobarlo pasa solo a los nombres', () => aprobar('iPhone de prueba'));
   comprobar('en 10 segundos o menos', enSafari.tardo !== null && enSafari.tardo <= 10_000, `${enSafari.tardo} ms`);
   if (EN_IPHONE) {
-    await paso('abrirlo desde el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
+    const abierto = await paso('abrirlo desde el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
     await esperar(4000);
     await ver('desde-el-icono');
-    const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
+    const que = !abierto ? 'no se abrió' : (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
     decir(`  ▪ desde el ícono, ${que}`);
-    comprobar('el ícono abre la entrada del personal', !que.startsWith('otra'), que);
+    // Sin abrirlo no se sabe qué hace Carta: no es un fallo suyo.
+    if (abierto) comprobar('el ícono abre la entrada del personal', !que.startsWith('otra'), que);
+    else anotar(medida('el ícono abre la entrada del personal', false, false, 'el ícono no se abrió, ni al segundo intento'));
     if (que === 'pide otro código') await paso('aprobar también el del ícono', () => aprobar('iPhone de prueba, el ícono'));
     // Lo que sigue va en Safari: dentro de la app del ícono los botones de la página no se encuentran.
     await telefono.volverASafari();
@@ -134,9 +138,9 @@ async function todo() {
   comprobar('«Usar este teléfono» lleva a los nombres sin escribir ningún código', servidor.sql('select count(*) from aparato_personal where activo') === '1');
   await foto('sin-codigo');
   if (EN_IPHONE) {
-    await paso('abrir otra vez el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
+    const otraVez = await paso('abrir otra vez el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
     await esperar(4000);
-    const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
+    const que = !otraVez ? 'no se abrió' : (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
     decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
     await ver('icono-despues');
     // En la segunda visita la app ya está instalada en Safari (su worker) y la página puede salir de su copia.
