@@ -3707,6 +3707,35 @@ Aprobada por Calvin el 30 de diciembre de 2026 (registro B65 a B71). Sus criteri
 - `presupuesto.mjs`: la entrada pesa 144.0 KB de 250 (medido el 30 de diciembre). Las páginas van en la entrada, sin `React.lazy`.
 - **Los avisos de la mesa se ponen solos debajo de la salida** (T-4.156, `comensal/llave/PilaDeAvisos.tsx`): buscan `data-salida` sólo en la pantalla de encima, el último `<main>` del documento. Cada página lleva su propio `<main>` y pone `data-salida` en su encabezado, que es `position: fixed` y no `sticky` (con `sticky` la medida crece al recorrer la página). Sin él, los avisos van arriba del todo.
 
+**Lo que hay hoy y a qué pieza va (AC-50.24).** Hecho antes de tocar código, leyendo `HojaOrden.tsx`, `HojaCuenta.tsx` y `SesionMesa.tsx`. «Igual» quiere decir cuándo sale, qué dice y cuándo se quita.
+
+| Hoy | Pieza | Qué cambia aquí |
+|---|---|---|
+| **«Mi orden»** · título y «×»; Escape; fondo que se detiene; foco que entra y regresa; teclado (T-4.104) | `mesa/Pagina.tsx`, el marco de las dos páginas | Flecha «Volver al menú». Ya no hay fondo que tocar ni Escape: regresa la flecha o «atrás» |
+| Lo que no se pudo o no se sabe (`textoDeAviso`), traído a la vista al salir; «La última nota de … no se guardó» y su «Entendido» | `orden/AvisosDeLaOrden.tsx` | Igual |
+| «N de M listos» y cuándo se ve (`hayQueContar`), con su rebote; los avatares; al tocar a otra persona, su orden, «Ya confirmó…», «Todavía no agrega nada.», «No va a pedir…» y abrir un platillo suyo | `mesa/Gente.tsx` | Círculos con su nombre, en una fila que se desliza. Tocar el mío cambia mi nombre (antes, en la bienvenida, a la que llevaba «Mi mesa») |
+| «Agregar a alguien» | `mesa/Gente.tsx` | El círculo del final |
+| La cuenta que quedó en la mesa, lo que pasó con ella y «sí pasó a la tuya» | `cuenta/CuentaQueQuedo.tsx` | Igual, entre la gente y mi orden |
+| Platillos: nombre, precio, «−», «+», «Quitar», nota, quién la lee, frase legal, «sobran N»; subtotal; vacía; confirmada; «no vas a pedir» y «Deshacer»; «No voy a pedir» | `orden/MisPlatillos.tsx` | Igual |
+| «Confirmar mi orden», que se detiene en la nota que no cabe, y «Deshacer confirmación»; sin mesa, «Unirme» | `orden/PieDeLaOrden.tsx` | Al pie de la página, siempre a la vista |
+| El foco a «Mi orden» tras confirmar o deshacer; volver arriba al salir la ronda si no hay un dedo puesto (T-4.124); el foco a la nota pedida | `mesa/LoQueSePide.tsx`, que junta gente, platillos y pie | Igual |
+| «Tu ronda ya salió. ¿Quieres algo más?» y «Pedir otra vez»; las rondas, su brillo, lo pedido, lo cancelado y «Lo tuyo» | `mesa/ComoVa.tsx` | Igual |
+| 600 ms tras crecer sola (`alto`) | `mesa/MiMesa.tsx`, que arma la página | Igual, y además 600 ms al aparecer la página |
+| «Llamar al mesero», su cuenta atrás y lo que se lee en minutos | `llamar/`: `Campana`, `HojaCampana` y `LlamarMesero` | En la hoja de la campana, desde el menú y las dos páginas |
+| El renglón «Mesero avisado · otra llamada en 2:56», que se veía en ese botón | `llamar/MeseroAvisado.tsx` | Arriba de las dos páginas |
+| «Cerrar mi cuenta» y «Mis ajustes» | `mesa/Salidas.tsx` | Igual. Quien todavía no ha mandado nada los sigue teniendo ahí |
+| **La cuenta** · los tres títulos, avisos de red (con lo que se calla), «Cargando…», los cinco focos, 600 ms tras una duda que se va | `cuenta/PaginaCuenta.tsx` | El título, en el encabezado |
+| La confirmación de «Yo pago la de Ana», que esconde lo demás sin desmontarlo | `cuenta/CuentasEnLaMesa.tsx` | Igual |
+| Lo que consumí, «tu parte de», lo cancelado | `cuenta/Consumo.tsx` | Igual |
+| Consumo, propina y total | `cuenta/Totales.tsx` | Igual |
+| Propina, «Es un total estimado», lo que no se pudo, «platillos sin confirmar» con sus tres salidas, «Cerrar mi cuenta», «Seguir pidiendo»; empezar de cero al abrir | `cuenta/PorCerrar.tsx` | «Seguir pidiendo» y la flecha regresan a «Mi mesa», como en la maqueta |
+| Quién la cerró, «Ya no puedes pedir…», «no se pidió», «Enséñale esta pantalla…», pago validado o avisado, cambiar la propina, «Ya pagué» | `cuenta/CuentaCerrada.tsx` | Igual; llamar al mesero, en la campana |
+| **`SesionMesa.tsx`** · las tres barras de abajo | `menu/BarraDeAbajo.tsx`, que elige cuál | Igual |
+| Confeti, «Entró Beto», «¿Lo sacamos?», el aviso de datos tardío, «sí pasó a la tuya» en el menú, lo que no subió, «Ahora estás en la mesa…» | Se quedan en `SesionMesa.tsx` | Sobre las páginas salen debajo del encabezado |
+| Lo que se abre solo: la cuenta que cierra el personal (AC-29.19) y la nota que no cabe | `SesionMesa.tsx`, que cambia de dirección | Sustituyen a la página o al platillo de encima |
+| Lo que se repite solo: «Yo pago la de Ana» sin respuesta, la mesa y la cuenta que se releen | `useTomarCuenta`, `useCuenta`, `useEntrada` | No se tocan |
+| Lo que pasa al cerrar: dar por visto el cierre del personal, salir de la confirmación, olvidar el resultado y la nota pedida | `SesionMesa.tsx`, al cambiar la dirección | También con «atrás» del teléfono |
+
 **Verificar:** además de lo de todas, `verificar-pwa.mjs`, `verificar-letra.mjs`, `posicion-comensal.mjs` y los teléfonos simulados (nota con teclado, arrastre, «atrás» del teléfono). Mutaciones en rojo: el menú que se desmonta; «atrás» que sale de la mesa; el aviso encima de la flecha; una página que sobrevive al cambio de mesa.
 
 ### T-4.148 — «Mi mesa» mientras se pide: la gente, el platillo con foto y el pie
