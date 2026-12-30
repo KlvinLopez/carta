@@ -85,18 +85,27 @@
 main.detalle {
   padding-top: env(safe-area-inset-top, 0px);
 }
-main.detalle .foto {
-  width: calc(100% + 2 * var(--esp-5));
+/* Sale de lado a lado el artículo, no la foto: nada se sale de su caja. El texto conserva su margen. */
+main.detalle .contenido {
   margin-inline: calc(-1 * var(--esp-5));
+}
+main.detalle .texto {
+  padding-inline: var(--esp-5);
+}
+main.detalle .foto {
   border-radius: 0 0 var(--radio-hoja) var(--radio-hoja);
 }
 /* Con un aviso de red arriba, el aviso baja de la fila y la foto queda debajo de él, entera. */
 main.detalle .avisoRed {
   margin-top: 72px;
 }
-main.detalle .avisoRed ~ .contenido .foto {
-  width: 100%;
+main.detalle .avisoRed ~ .contenido {
   margin-inline: 0;
+}
+main.detalle .avisoRed ~ .contenido .texto {
+  padding-inline: 0;
+}
+main.detalle .avisoRed ~ .contenido .foto {
   border-radius: var(--radio-grande);
 }
 
@@ -397,12 +406,11 @@ div.pie[data-vacio='si'] {
     max-width: 760px;
   }
   main.detalle .foto {
-    width: calc(100% + var(--esp-5));
-    margin-inline: calc(-1 * var(--esp-5)) 0;
     border-radius: 0 0 var(--radio-hoja) 0;
   }
   /* El nombre no empieza bajo «Mi orden». */
-  .texto {
+  main.detalle .texto {
+    padding-inline: 0 var(--esp-5);
     padding-top: 64px;
   }
   .contenido {
