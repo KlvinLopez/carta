@@ -189,11 +189,16 @@ async function main() {
     console.log('2. Marcar agotado no espera');
     const esquites = salen.find((n) => n.startsWith('Esquites'));
     const interruptor = pagina.getByRole('switch', { name: new RegExp(`Disponible.*${esquites}|${esquites}.*Disponible`) });
+    // La base cambia antes de que la respuesta llegue al navegador, y hasta entonces el interruptor dice `aria-busy`: un
+    // «No lo lleva» tocado en ese hueco se contesta con «se estaba guardando otro cambio» y no guarda nada (T-4.137).
+    const enReposo = () => esperarA(async () => (await interruptor.getAttribute('aria-busy')) === null);
     await interruptor.tap();
     // @ac AC-47.21
     comprobar('un platillo por revisar se marca agotado de un toque', await esperarA(() => guardado(esquites).disponible === false));
+    await enReposo();
     await interruptor.tap();
     await esperarA(() => guardado(esquites).disponible === true);
+    await enReposo();
 
     console.log('3. Contestar');
     await lista.getByRole('button', { name: `No lo lleva: Huevo, ${esquites}` }).tap();
@@ -208,12 +213,15 @@ async function main() {
     // Con el dedo en el mismo lugar, dos veces seguidas: la segunda cae donde ya quedó otra pregunta.
     const primera = await lista.getByRole('button', { name: /^Marcar / }).first().boundingBox();
     const punto = [primera.x + primera.width / 2, primera.y + primera.height / 2];
+    // Contra las que había justo antes: con un número fijo, un primer toque que no quitó nada pasaba en verde con dos dadas.
+    const habia = (await porRevisar()).length;
     await pagina.touchscreen.tap(...punto);
-    await esperarA(async () => (await porRevisar()).length === 3, { paso: 10 });
+    const quito = await esperarA(async () => (await porRevisar()).length === habia - 1, { paso: 10 });
     await pagina.touchscreen.tap(...punto);
     await esperar(RATO_MS);
+    const despues = (await porRevisar()).length;
     // @ac AC-47.9
-    comprobar('un doble toque contesta una sola', (await porRevisar()).length === 3);
+    comprobar('un doble toque contesta una sola', quito && despues === habia - 1, `había ${habia} y quedan ${despues}`);
     // Otra persona cambió el texto: la fila se va, pero lo que se contestó no se guardó y hay que decirlo (T-4.82).
     const cambiado = (await porRevisar()).find((n) => n.startsWith('Churros'));
     const suyos = guardado(cambiado).alergenos.join();
