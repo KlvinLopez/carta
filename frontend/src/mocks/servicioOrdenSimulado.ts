@@ -39,6 +39,9 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
+  /** Cada `Idempotency-Key` que ya agregó, con la orden que recibió el platillo (T-4.140). */
+  const agregadas = new Map<string, MiOrden>();
+  let respuestaPerdida: ErrorApi | null = null;
   let llamadasAlMesero = 0;
   /** La mesa ya mandó una comanda (ronda ≥ 2 para quien pida ahora): «No voy a pedir» da 409. */
   let rondaEnviada = false;
@@ -84,30 +87,32 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     if (errores) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
   };
 
-  const servicio: ServicioOrden = {
-    async agregar(platilloId, cantidad, notas) {
-      await entrar('agregar', platilloId, cantidad, notas);
+  /** La clave es opcional, como en el servidor: sin ella (una prueba que sólo prepara la orden) cada llamada agrega. */
+  const servicio: ServicioOrden & { agregar(platilloId: string, cantidad: number, notas: string | null, clave?: string): Promise<MiOrden> } = {
+    async agregar(platilloId, cantidad, notas, clave?: string) {
+      await entrar('agregar', platilloId, cantidad, notas, clave);
+      if (clave && agregadas.has(clave)) return orden ? respuesta() : structuredClone(agregadas.get(clave)!);
       validar('ItemCrear', notas ? { platillo_id: platilloId, cantidad, notas } : { platillo_id: platilloId, cantidad });
       const platillo = catalogo[platilloId];
       if (!platillo) throw errorSimulado(404, 'PLATILLO_NO_ENCONTRADO', 'Ese platillo ya no está en el menú.');
       const o = editable();
-      const previo = o.items.find((i) => i.platillo_id === platilloId && (i.notas ?? null) === (notas ?? null));
-      if (previo) {
-        previo.cantidad += cantidad;
-      } else {
-        o.items.push({
-          id: `00000000-0000-4000-8000-0000000e${String(++n).padStart(4, '0')}`,
-          platillo_id: platilloId,
-          nombre: platillo.nombre,
-          cantidad,
-          notas: notas ?? null,
-          precio_unitario: platillo.precio,
-          subtotal: 0,
-        });
-      }
+      o.items.push({
+        id: `00000000-0000-4000-8000-0000000e${String(++n).padStart(4, '0')}`,
+        platillo_id: platilloId,
+        nombre: platillo.nombre,
+        cantidad,
+        notas: notas ?? null,
+        precio_unitario: platillo.precio,
+        subtotal: 0,
+      });
       o.items = o.items.map((i) => ({ ...i, subtotal: (centavos(i.precio_unitario) * i.cantidad) / 100 }));
       o.subtotal = total(o.items);
-      return respuesta();
+      if (clave) agregadas.set(clave, o);
+      const contesta = respuesta();
+      const perdida = respuestaPerdida;
+      respuestaPerdida = null;
+      if (perdida) throw perdida;
+      return contesta;
     },
     async cambiar(itemId, cambios) {
       await entrar('cambiar', itemId, cambios);
@@ -204,6 +209,10 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     fijar(o: MiOrden | null) {
       orden = o ? structuredClone(o) : null;
       publicar();
+    },
+    /** El siguiente «agregar» queda en la orden, pero su respuesta no llega (T-4.140). */
+    perderAgregar(error: ErrorApi = errorSimulado(0, 'SIN_RED', 'Sin conexión.')) {
+      respuestaPerdida = error;
     },
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       (pendientes[metodo] ??= []).push(error);
