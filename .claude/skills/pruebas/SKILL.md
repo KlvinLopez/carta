@@ -177,6 +177,8 @@ httpx siempre manda el `Content-Length` real. Para probar un 413/401/404 **sin l
 
 S3 falso = `moto.server.ThreadedMotoServer(ip_address="127.0.0.1", port=0)` (dependencia de desarrollo). Crea los buckets con un cliente `region_name="us-east-1"`: moto rechaza `CreateBucket` con la región `auto` que usa la aplicación (para R2), aunque acepta `auto` en `PutObject`/`HeadBucket`. Un `Settings(ENTORNO="staging"|"produccion")` válido exige las seis `R2_*` desde T-1.4: pásalas (`R2_COMPLETO` en `tests/unit/test_config.py`) o, si la prueba no es de configuración, `Settings.model_construct(...)`.
 
+**`ThreadedMotoServer` no guarda conexiones** (T-4.138): contesta `Connection: close` a todo, así que cualquier prueba de reuso, *keep-alive* o conexión muerta sale verde con el producto roto. `tests/intermediario_pruebas.py` sirve el mismo moto con `uvicorn` (`s3_que_guarda_conexiones`) y pone delante un `Intermediario` que olvida una conexión callada sin cerrarla, con reloj de la prueba; no ve las sondas TCP (`SO_KEEPALIVE`): ésas se comprueban en las opciones del socket. Quitarle a `werkzeug` la cabecera no basta: se traga lo que llega 10 ms después de contestar.
+
 ## 3c. API de Claude sin llave (importación, T-1.8)
 
 - Cliente falso = **SDK real** sobre `httpx2.MockTransport`: `anthropic.AsyncAnthropic(api_key="sk-ant-prueba", max_retries=0, http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(manejador)))`. Así se prueban el cuerpo enviado y el mapeo 429/400/5xx → excepciones del SDK; no simules `messages.create` a mano. Usa `httpx2` (el SDK 1.x+ lo exige), nunca `httpx`.
@@ -226,7 +228,7 @@ uv run python scripts/pruebas_en_grupos.py --cobertura   # con cobertura
 uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o carpetas
 ```
 
-**En la CI va en dos máquinas** (T-4.74): los trabajos «Pruebas, parte 1 de 2» y «parte 2 de 2» corren `--parte K/2` (cada uno recoge la suite entera y corre la mitad por peso), y «Lint, tipos, pruebas y auditoría», el que exige la regla de `master`, las junta con `--reunir`: corre siempre y es rojo si una parte falló, se canceló o se saltó, o si la unión de lo corrido no es, por id, lo recogido. El porqué de un rojo está en el trabajo de la parte. Lint, tipos y la vigilancia de `app/services/` corren en la parte 1. En local no hacen falta las partes.
+**En la CI va en dos máquinas** (T-4.74): los trabajos «Pruebas, parte 1 de 2» y «parte 2 de 2» corren `--parte K/2` (cada uno recoge la suite entera y corre la mitad por peso), y «Lint, tipos, pruebas y auditoría», el que exige la regla de `master`, las junta con `--reunir`: corre siempre y es rojo si una parte falló, se canceló o se saltó, o si la unión de lo corrido no es, por id, lo recogido. El porqué de un rojo está en el trabajo de la parte. Lint, tipos y la vigilancia de `app/services/` corren en la parte 1. En local no hacen falta las partes, **salvo en una sesión de nube**, donde una llamada en primer plano dura 10 min como mucho: `--parte 1/2` y después `--parte 2/2` (cada una ≈ 5 min, T-4.138), y las dos con salida 0 son la suite entera.
 
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
