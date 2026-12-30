@@ -49,7 +49,7 @@
  *      de que la API contestó: Chromium manda otra vez, solo, ese `POST`. El control le quita la clave y deja dos. Sin
  *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
  *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
- *      WebKit no reenvía: ahí el control se salta.
+ *      WebKit no reenvía un `POST` (ahí el control se salta), pero un `DELETE` sí.
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -656,7 +656,7 @@ async function main() {
       // @ac AC-10.1
       comprobar('al final hay en la base los que tocaban, ni uno más', total === esperados, `${total} de ${esperados}`);
 
-      // «Quitar» también se manda dos veces: la segunda copia recibe un 404, y el platillo sí se quitó.
+      // «Quitar» también se manda dos veces, en los dos motores: la segunda copia recibe un 404, y el platillo sí se quitó.
       let borrados = 0;
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
       await p.getByRole('button', { name: 'Ver mi orden' }).click();
@@ -671,9 +671,8 @@ async function main() {
       // La fila se va de la hoja al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
       const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
       const dice = (await hoja.getByRole('alert').allInnerTexts()).join(' ');
-      const copias = WEBKIT ? 1 : 2;
       // @ac AC-10.2
-      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === copias && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
