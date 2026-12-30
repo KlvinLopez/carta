@@ -147,7 +147,9 @@ svg{display:block;flex:none}
 /* detalle */
 .portada{height:clamp(240px,42vh,340px);background:#1c1310;border-radius:0 0 32px 32px;overflow:hidden;flex:none}
 .portada img{object-fit:contain}
-.sobre-foto{position:absolute;top:0;left:0;right:0;background:none;z-index:4}
+/* Flota: no se va con la foto al deslizar. Mide 72 px y no ocupa lugar; sólo sus botones reciben el dedo. */
+.sobre-foto{background:none;z-index:4;height:72px;margin-bottom:-72px;flex:none;pointer-events:none}
+.sobre-foto .redondo{pointer-events:auto}
 .cantidad{display:flex;align-items:center;flex:none;background:var(--crema-baja);border-radius:9999px;padding:4px}
 .cantidad button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--vino)}
 .cantidad button:disabled{color:#a5988c}

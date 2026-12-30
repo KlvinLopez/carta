@@ -15,7 +15,7 @@ En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de
 | Tú dijiste | Cómo queda |
 |---|---|
 | Las dos formas de agregar | Un «+» en cada platillo del menú, y también al abrir el platillo |
-| Al abrir el platillo, menos cosas apiladas | Cantidad y «Agregar» en un solo renglón. «Ver mi orden» es un botón redondo |
+| Al abrir el platillo, menos cosas apiladas | Cantidad y «Agregar» en un solo renglón. «Ver mi orden» es una bolita que flota: sigue ahí aunque deslices |
 | «Mi orden» como página completa, dentro de «Mi mesa» | «Mi mesa» es una página: arriba la gente, abajo «Mi orden» con la foto de cada platillo |
 | La hoja que sube también se queda | «¿Qué necesitas?» sube desde abajo cuando tocas la campana |
 | «Llamar al mesero» y «Agregar a alguien», en otro lado | La campana va arriba. «Agregar a alguien» es un círculo con una persona y un «+», al final de la fila de la gente |
@@ -39,8 +39,6 @@ En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de
 - Una de esas medidas, M2, cambia de sentido con el «+» (lectura 13).
 
 Si hay prisa, la app del mesero puede ir después. Lo de quien come va junto.
-
-**Lo que no pude leer.** Tu página cortaba las respuestas a 300 letras. La de «Agregar un platillo» llegó a medias y la de «La hoja que sube» quizá también. Lo que falte puede cambiar esta spec.
 
 ---
 
@@ -79,7 +77,7 @@ Ana pide desde el menú, sin salir de él. En «Mi mesa» ve quién está y qué
 - **AC-50.3** — MIENTRAS un platillo no se pueda pedir (agotado, orden ya confirmada, cuenta cerrada, o sin red y sin mesa), EL sistema NO DEBERÁ enseñar el «+».
 - **AC-50.4** — MIENTRAS la persona sólo haya escaneado y no esté en la mesa, EL sistema DEBERÁ dejarle usar el «+» y guardar lo que arme sólo en su teléfono (AC-42.1).
 - **AC-50.5** — SI un toque en «+» no se pudo guardar, ENTONCES EL sistema DEBERÁ decirlo sobre la barra de abajo y regresar el número a lo último que sí quedó.
-- **AC-50.6** — CUANDO se abra un platillo, EL sistema DEBERÁ enseñar la cantidad y «Agregar» en un solo renglón, siempre a la vista, y su orden como un botón redondo con el número de piezas, sin tapar lo que hay que preguntar.
+- **AC-50.6** — CUANDO se abra un platillo, EL sistema DEBERÁ enseñar la cantidad y «Agregar» en un solo renglón, siempre a la vista, y su orden como un botón redondo con el número de piezas, que flota a la vista aunque la persona deslice, sin impedir que lea completo lo que hay que preguntar.
 - **AC-50.7** — MIENTRAS la persona esté en el menú, EL sistema DEBERÁ enseñar abajo una barra que lleva a «Mi mesa»: con cuántos platillos lleva y cuánto suman si está pidiendo, y si no, en qué va lo último que pidió.
 
 ### Mi mesa
@@ -123,7 +121,7 @@ La app del mesero no tiene criterios todavía: se escriben cuando contestes [ACL
 - **AC-50.3** · Dado el pulpo agotado · Entonces no tiene «+» y dice «Agotado hoy». Y dado Ana con su orden confirmada · Entonces ningún platillo tiene «+» y la barra dice «Orden confirmada».
 - **AC-50.4** · Dado Carla, que sólo escaneó la mesa 7 · Cuando toca «+» en el flan · Entonces la barra dice «1 platillo · $95.00» con «Unirme a la mesa 7», y Marisol no recibe nada.
 - **AC-50.5** · Dado Ana con 1 mole y sin señal · Cuando toca «+» otra vez · Entonces ve 2, luego lee «Sin conexión…» sobre la barra y el número vuelve a 1.
-- **AC-50.6** · Dado Ana con dos platillos · Cuando abre el pescado · Entonces abajo ve «− 1 +» junto a «Agregar · $340.00», y arriba a la derecha un botón redondo con un 2.
+- **AC-50.6** · Dado Ana con dos platillos · Cuando abre el pescado · Entonces abajo ve «− 1 +» junto a «Agregar · $340.00», y arriba a la derecha un botón redondo con un 2, que sigue ahí al bajar a leer los alérgenos.
 - **AC-50.7** · Dado que la primera orden ya está en la cocina · Cuando Ana mira el menú sin agregar nada · Entonces la barra dice «Mi mesa · En la cocina».
 - **AC-50.8** · Dado Ana viendo los postres · Cuando abre «Mi mesa» y regresa · Entonces sigue en los postres.
 - **AC-50.9** · Dado Ana, Beto y Carla, con Beto confirmado · Entonces Ana ve a Beto con su palomita, la barra a un tercio, «1 de 3 listos» y su mole con foto, «$385.00» y «Sin ajonjolí».
@@ -290,7 +288,7 @@ Son cosas que decidí para que todo cuadre. Cambia la que quieras.
 2. **La hoja dice «¿Qué necesitas?»** y no «¿Qué deseas hacer?». Suena más a la mesa. Si prefieres la del prototipo, es cambiar una línea.
 3. **El aviso al mesero dura hasta que alguien toca «Atender».** Entonces la página pasa sola a «En la cocina».
 4. **La fila de la gente pierde las palomitas cuando sale la orden,** porque ya empieza otra cuenta. Es lo decidido en B59.
-5. **El botón redondo va arriba a la derecha, sobre la foto.** Abajo taparía lo que se lee de los alérgenos.
+5. **La bolita de «Ver mi orden» flota arriba a la derecha.** Abajo taparía lo que se lee de los alérgenos.
 6. **«Top 3 del chef» no lleva «+».** Esas tarjetas no dicen qué contienen. El mismo platillo está más abajo, con su «+» y sus alérgenos.
 7. **Con la orden confirmada no hay «+».** Primero se toca «Cambiar orden». Hoy el botón está y contesta que ya no se puede.
 8. **«Agregar a mi orden · $385.00» se acorta a «Agregar · $385.00».** Si no, no cabe junto a la cantidad.
