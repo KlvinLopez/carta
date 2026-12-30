@@ -126,6 +126,19 @@ const loDeLaTarjeta = (selector) => ({
   mesaAbierta: [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '← Mesas'),
   abierta: Boolean(document.querySelector(`${selector} details[open]`)),
 });
+/** Qué hay en el punto donde se va a tocar, antes de que llegue la tarjeta: la mesa, o lo que sea, y dónde está la mesa 1. */
+const enElPunto = ({ x, y, tarjeta }) => {
+  const e = document.elementFromPoint(x, y);
+  const r = document.querySelector('button[aria-label^="Mesa 1,"]')?.getBoundingClientRect();
+  return {
+    mesa: e?.closest('button[aria-label^="Mesa "]')?.getAttribute('aria-label') ?? null,
+    que: e ? `${e.tagName.toLowerCase()} «${e.textContent.trim().slice(0, 30)}»` : null,
+    tarjeta: Boolean(document.querySelector(tarjeta)),
+    mesa1: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null,
+    punto: [Math.round(x), Math.round(y)],
+    desplazado: Math.round(window.scrollY),
+  };
+};
 const lasMesas = () =>
   Object.fromEntries(
     [...document.querySelectorAll('button[aria-label^="Mesa "]')]
@@ -196,7 +209,9 @@ export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar
     await recargar(telefono);
     await telefono.mirar(() => window.scrollTo(0, 0));
     await esperar(500);
-    const debajo = await telefono.mirar(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, enLaPagina);
+    const antesDeLlegar = await telefono.mirar(enElPunto, { ...enLaPagina, tarjeta: TARJETA });
+    const debajo = antesDeLlegar.mesa;
+    if (!debajo) decir(`    antes de llegar la tarjeta, en el punto: ${JSON.stringify(antesDeLlegar)}`);
     await telefono.mirar(vigilarLaTarjeta, TARJETA);
     if (adelanto >= 0) {
       const toque = tocarEnPunto(telefono, punto);
@@ -211,7 +226,7 @@ export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar
     await esperar(1500);
     const v = await telefono.mirar(loDeLaTarjeta, TARJETA);
     const tras = v.clics.length && v.aparecio !== null ? v.clics[0] - v.aparecio : null;
-    vueltas.push({ vez, debajo, tras, pidio: v.pidio, mesaAbierta: v.mesaAbierta, abierta: v.abierta });
+    vueltas.push({ vez, debajo, antesDeLlegar, tras, pidio: v.pidio, mesaAbierta: v.mesaAbierta, abierta: v.abierta });
     decir(`    vuelta ${vez}: en ese punto estaba «${debajo}»; el toque llegó ${tras === null ? 'no se sabe cuándo' : `${tras} ms tras aparecer la tarjeta`}${v.pidio ? '; pidió el permiso de avisos' : ''}${v.abierta ? '; abrió «Cómo ponerla»' : ''}${v.mesaAbierta ? '; abrió una mesa' : ''}`);
     // Que la siguiente caiga a unos 200 ms de llegada la tarjeta.
     if (tras !== null) adelanto = Math.max(-300, Math.min(3000, adelanto + (tras - 200)));
