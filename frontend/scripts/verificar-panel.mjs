@@ -53,7 +53,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 123;
+const PASOS = 124;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);

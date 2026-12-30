@@ -2,7 +2,7 @@
  * T-4.63 · Lo que quedó sin confirmar en Ajustes es de quien lo escribió: se olvida al salir y cuando entra otra cuenta,
  * y se queda si la sesión vence y vuelve a entrar la misma persona.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -148,5 +148,22 @@ describe('lo que se pidió crear y no se sabe si quedó, y la cuenta (T-4.134)',
     await screen.findByText('Sin sesión');
     await entrar(despues);
     expect(leerIntento('restaurante')).toEqual(queda);
+  });
+
+  it.each([
+    ['entra otra cuenta', OTRA, null],
+    ['vuelve la misma persona', DUENA, PEDIDO],
+  ] as const)('vence la sesión, se cierra la pestaña y %s', async (_caso, despues, queda) => {
+    const primera = montar(crearServicioAjustesSimulado());
+    await screen.findByText('Sin sesión');
+    await primera.entrar(DUENA);
+    guardarIntento('restaurante', PEDIDO);
+    await primera.entrar(null);
+    cleanup();
+    const { entrar } = montar(crearServicioAjustesSimulado());
+    await screen.findByText('Sin sesión');
+    await entrar(despues);
+    expect(leerIntento('restaurante')).toEqual(queda);
+    expect(window.localStorage.getItem('carta.panel.intento.restaurante') !== null).toBe(queda !== null);
   });
 });

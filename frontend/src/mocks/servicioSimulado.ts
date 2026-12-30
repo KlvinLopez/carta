@@ -1,4 +1,5 @@
 import type { ServicioAlta } from '../admin/alta/servicio';
+import { lasDe } from '../admin/mesas/pedido';
 import type { Importacion, Mesa, Personal, Resultado, Restaurante } from '../admin/alta/tipos';
 import { ErrorApi } from '../compartido/http';
 import { menuSemilla } from './menuSemilla';
@@ -66,6 +67,12 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   }
 
   const servicio: ServicioAlta = {
+    async consultarRestaurante(rid) {
+      registrar('consultarRestaurante', rid);
+      const suyo = restaurantes.find((r) => r.id === rid);
+      if (!suyo) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos este recurso.');
+      return { ...suyo };
+    },
     async crearRestaurante({ nombre, direccion, telefono, email, logo_url }, _signal, acepta, unaVez) {
       const fallo = anotar('crearRestaurante', { nombre, direccion, telefono, email, logo_url }, acepta, unaVez?.clave);
       return altas.atender(unaVez, fallo, () => {
@@ -196,6 +203,10 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         mesas = [...mesas, ...nuevas];
         return nuevas.map((m) => m.id);
       });
+    },
+    async consultarMesas(rid, ids) {
+      registrar('consultarMesas', rid, ids);
+      return lasDe(mesas, ids);
     },
     async descargarQr(rid) {
       registrar('descargarQr', rid);

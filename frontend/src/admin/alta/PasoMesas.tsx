@@ -4,7 +4,7 @@ import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { AvisoEnDuda } from '../gestion/AvisoEnDuda';
 import { useCrearUnaVez } from '../gestion/useCrearUnaVez';
-import { aclaraLasMesas, lugarDeMesas, mismoPedido, recuperarPedido, textoDeDuda, yaEstaban, type PedidoDeMesas } from '../mesas/pedido';
+import { aclaraLasMesas, lugarDeMesas, mismoPedido, recuperarPedido, sinLaDuda, textoDeDuda, yaEstaban, type PedidoDeMesas } from '../mesas/pedido';
 import c from './Alta.module.css';
 import { guardarComoArchivo } from './descarga';
 import type { ServicioAlta } from './servicio';
@@ -103,15 +103,20 @@ export default function PasoMesas({
       if (!Array.isArray(nuevas)) throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'La respuesta llegó incompleta.');
       return nuevas;
     },
-    contenido: (pedido) => pedido,
     recordar: (pedido) => pedido,
     recuperar: recuperarPedido,
     aclara: aclaraLasMesas,
-    alCrear(nuevas, { repetida, otro }) {
-      setAviso(repetida && otro ? yaEstaban(nuevas) : null);
+    ids: (nuevas) => nuevas.map((m) => m.id),
+    releer: (ids, signal) => servicio.consultarMesas(restaurante.id, ids, signal),
+    alCrear(nuevas, { repetida, otro, cambio }) {
+      setAviso(cambio || (repetida && otro) ? yaEstaban(nuevas) : null);
       alCrear(nuevas);
     },
     alNegar: (e) => setError(e.message),
+    alQuitarLaDuda(porque, datos) {
+      setError(sinLaDuda(porque, datos));
+      return true;
+    },
   });
   const { duda } = alta;
   const [cantidad, setCantidad] = useState(duda?.pedido?.cantidad ?? 8);

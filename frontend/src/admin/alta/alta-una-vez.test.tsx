@@ -8,7 +8,7 @@ import { ErrorApi } from '../../compartido/http';
 import { crearServicioSimulado, type Simulado } from '../../mocks/servicioSimulado';
 import { crearTextosSimulados, SIN_TEXTOS, textosPublicados } from '../../mocks/textosDelPanelSimulados';
 import { SIN_RESPUESTA } from '../../mocks/unaVez';
-import { guardarIntento, leerIntento } from '../gestion/intentos';
+import { guardarIntento, leerIntento, VIGENCIA_INTENTO_MS } from '../gestion/intentos';
 import { PLAZO_MS } from '../gestion/plazo';
 import { ContextoTextos } from '../textos/textosDelPanel';
 import { AsistenteConServicio } from './Asistente';
@@ -39,6 +39,14 @@ const comprobar = () => screen.queryByRole('button', { name: 'Comprobar' });
 const enLaCarta = () => screen.findByRole('heading', { name: 'Sube tu carta' });
 const altas = (sim: Simulado) => sim.llamadas.filter((l) => l.metodo === 'crearRestaurante');
 const claves = (sim: Simulado) => new Set(altas(sim).map((l) => l.argumentos[2]));
+/** Lo que oye esta pestaña cuando otra escribe en el almacenamiento, que ya lo trae. */
+const desdeOtraPestana = (cambio: Record<string, unknown>) =>
+  act(async () => {
+    const clave = 'carta.panel.intento.restaurante';
+    const crudo = JSON.stringify({ ...JSON.parse(window.localStorage.getItem(clave)!), ...cambio });
+    window.localStorage.setItem(clave, crudo);
+    window.dispatchEvent(new StorageEvent('storage', { key: clave, newValue: crudo, storageArea: window.localStorage }));
+  });
 const nombres = (sim: Simulado) => sim.restaurantes().map((r) => r.nombre);
 
 beforeEach(() => {
@@ -365,6 +373,43 @@ describe('las mesas del asistente, si se pierde la respuesta', () => {
   });
 
   // @ac AC-21.1
+  it('la respuesta llega a una pantalla que ya se cerró: la de ahora las lee y lo dice', async () => {
+    const sim = crearServicioSimulado();
+    const primera = await hastaMesas(sim);
+    const deVerdad = sim.servicio.crearMesas;
+    let contestar!: () => void;
+    vi.spyOn(sim.servicio, 'crearMesas').mockImplementationOnce(async (...a) => {
+      const nuevas = await deVerdad(...a);
+      await new Promise<void>((r) => (contestar = r));
+      return nuevas;
+    });
+    await primera.u.click(crear());
+    primera.vista.unmount();
+    montar(sim);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pediste 8 mesas y no sabemos');
+    await act(async () => contestar());
+    expect(await screen.findByText(/Creamos 8 mesas/)).toBeInTheDocument();
+    expect(screen.getByText(/Las 8 mesas que pediste antes ya estaban creadas/)).toBeInTheDocument();
+    expect(sim.veces('crearMesas')).toBe(1);
+  });
+
+  // @ac AC-21.1
+  it('cambiar la cantidad antes de que contesten: dice cuáles quedaron', async () => {
+    const { sim, u } = await hastaMesas();
+    const deVerdad = sim.servicio.crearMesas;
+    let contestar!: () => void;
+    vi.spyOn(sim.servicio, 'crearMesas').mockImplementationOnce(async (...a) => {
+      await new Promise<void>((r) => (contestar = r));
+      return deVerdad(...a);
+    });
+    await u.click(crear());
+    await u.click(screen.getByRole('button', { name: 'Más mesas' }));
+    await act(async () => contestar());
+    expect(await screen.findByText(/Creamos 8 mesas/)).toBeInTheDocument();
+    expect(screen.getByText(/Las 8 mesas que pediste antes ya estaban creadas/)).toBeInTheDocument();
+  });
+
+  // @ac AC-21.1
   it('recargar en duda: con los mismos números puestos, «Comprobar» trae las que quedaron', async () => {
     const sim = crearServicioSimulado();
     const primera = await hastaMesas(sim);
@@ -380,5 +425,145 @@ describe('las mesas del asistente, si se pierde la respuesta', () => {
     await u.click(comprobar()!);
     expect(await screen.findByText(/Creamos 9 mesas/)).toBeInTheDocument();
     await waitFor(() => expect(sim.mesas()).toHaveLength(9));
+  });
+});
+
+describe('una duda que se aclara en otra pestaña', () => {
+  /** «La Ceiba» quedó y nadie lo sabe; esta pestaña se abre con la duda. */
+  async function enDuda() {
+    const sim = crearServicioSimulado();
+    const primera = montar(sim);
+    sim.perderRespuesta('crearRestaurante');
+    await primera.u.type(nombre(), 'La Seiba');
+    await primera.u.click(seguir());
+    await screen.findByRole('alert');
+    primera.vista.unmount();
+    const { u } = montar(sim);
+    expect(screen.getByRole('alert')).toHaveTextContent('Pediste crear «La Seiba» y no sabemos si quedó.');
+    return { sim, u, quedo: () => ({ quedo: Date.now(), ids: [sim.restaurantes()[0]!.id] }) };
+  }
+
+  // @ac AC-49.17
+  it('lo oye: sigue con ése sin un toque ni otra petición, y lo dice', async () => {
+    const { sim, quedo } = await enDuda();
+    await desdeOtraPestana(quedo());
+    await enLaCarta();
+    expect(altas(sim)).toHaveLength(1);
+    expect(screen.getByText(/ya se había creado como «La Seiba», así que seguimos con él/)).toBeInTheDocument();
+  });
+
+  // @ac AC-49.17
+  it.each([
+    ['no lo oyó', false],
+    ['lo oyó y no pudo leerlo', true],
+  ])('%s: con el nombre corregido y el aviso a la vista, sigue con el que quedó', async (_caso, loOye) => {
+    const { sim, u, quedo } = await enDuda();
+    if (loOye) {
+      sim.fallarUnaVez('consultarRestaurante', SIN_RESPUESTA);
+      await desdeOtraPestana(quedo());
+    } else guardarIntento('restaurante', { ...leerIntento('restaurante')!, quedo: Date.now() });
+    await u.clear(nombre());
+    await u.type(nombre(), 'La Ceiba');
+    expect(screen.getByRole('alert')).toHaveTextContent('si ya existe, seguimos con él y no se crea otro');
+    await u.click(seguir());
+    await enLaCarta();
+    expect(nombres(sim)).toEqual(['La Seiba']);
+    expect(claves(sim).size).toBe(1);
+  });
+
+  it('allá le dijeron que no: el aviso se quita diciéndolo, y el siguiente es otro intento', async () => {
+    const sim = crearServicioSimulado();
+    guardarIntento('restaurante', { clave: 'k-1', desde: Date.now(), datos: { nombre: 'La Ceiba' } });
+    const { u } = montar(sim);
+    await desdeOtraPestana({ no: true });
+    expect(screen.getByRole('alert')).toHaveTextContent('«La Ceiba» no se creó. Puedes intentarlo otra vez.');
+    await u.click(seguir());
+    await enLaCarta();
+    expect([...claves(sim)]).not.toContain('k-1');
+  });
+});
+
+describe('lo que dice un rechazo, el tiempo y lo que se cambia con la petición en camino', () => {
+  // @ac AC-49.17
+  it.each([
+    ['una dirección ocupada con otro nombre', new ErrorApi(409, 'CONFLICTO', 'Ya hay un restaurante con esa dirección.')],
+    ['los términos, con otro nombre', CAMBIADOS],
+    ['un teléfono mal escrito', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa el teléfono.')],
+  ])('%s no dice nada del que venía en camino', async (_caso, rechazo) => {
+    const { sim, u } = montar();
+    sim.fallarUnaVez('crearRestaurante', SIN_RESPUESTA);
+    sim.fallarUnaVez('crearRestaurante', rechazo);
+    await u.type(nombre(), 'La Ceiba');
+    await u.click(seguir());
+    await screen.findByRole('alert');
+    await u.type(nombre(), ' Norte');
+    await u.click(seguir());
+    expect(await screen.findByText(/Pediste crear «La Ceiba» y no sabemos si quedó/)).toBeInTheDocument();
+    const [clave] = [...claves(sim)] as string[];
+    await sim.servicio.crearRestaurante({ nombre: 'La Ceiba' }, undefined, undefined, { clave: clave!, alRepetir: () => undefined });
+    await u.click(seguir());
+    await enLaCarta();
+    expect(nombres(sim)).toEqual(['La Ceiba']);
+    expect(screen.getByText(/ya se había creado como «La Ceiba»/)).toBeInTheDocument();
+  });
+
+  // @ac AC-49.17
+  it('mandado sin aceptar y repetido aceptando: que cambiaran los términos no dice nada del primero, que no los llevaba', async () => {
+    const textos = crearTextosSimulados();
+    const { sim, u } = montar(undefined, textos);
+    sim.fallarUnaVez('crearRestaurante', SIN_RESPUESTA);
+    sim.fallarUnaVez('crearRestaurante', CAMBIADOS);
+    await u.type(nombre(), 'La Ceiba');
+    await u.click(seguir());
+    await screen.findByRole('alert');
+    textos.responderCon(textosPublicados(2));
+    let hora = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => (hora += 1_000)); // ningún toque va pegado al cambio de la frase
+    await act(async () => textos.contestar(textosPublicados(1)));
+    await avanzar(200);
+    await u.click(screen.getByRole('button', { name: 'Acepto y sigo' }));
+    expect(await screen.findByText(CAMBIADOS.message)).toBeInTheDocument();
+    expect(screen.getByText(/Pediste crear «La Ceiba» y no sabemos si quedó/)).toBeInTheDocument();
+    await avanzar(200); // con el dedo todavía encima no cambian los términos que se ven
+    await u.click(seguir());
+    await enLaCarta();
+    expect(altas(sim).map((l) => l.argumentos[1])).toEqual([undefined, 1, 2]);
+    expect(claves(sim).size).toBe(1);
+  });
+
+  // @ac AC-49.17
+  it('pasadas las 23 h un toque no crea otro: lo dice, y hace falta tocar otra vez', async () => {
+    const { sim, u } = montar();
+    sim.perderRespuesta('crearRestaurante');
+    await u.type(nombre(), 'La Ceiba');
+    await u.click(seguir());
+    await screen.findByRole('alert');
+    await u.type(nombre(), '!');
+    vi.setSystemTime(Date.now() + VIGENCIA_INTENTO_MS);
+    await u.click(seguir());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Pasó demasiado tiempo y ya no podemos comprobar si «La Ceiba» quedó. Búscalo en tu panel antes de crear otro.',
+    );
+    expect(altas(sim)).toHaveLength(1);
+    expect(leerIntento('restaurante')).toBeNull();
+  });
+
+  // @ac AC-49.17
+  it('corregir el nombre antes de que conteste: al seguir dice con cuál quedó', async () => {
+    const { sim, u } = montar();
+    const deVerdad = sim.servicio.crearRestaurante;
+    let contestar!: () => void;
+    vi.spyOn(sim.servicio, 'crearRestaurante').mockImplementationOnce(async (...a) => {
+      await new Promise<void>((r) => (contestar = r));
+      return deVerdad(...a);
+    });
+    await u.type(nombre(), 'La Ceiva');
+    await u.click(seguir());
+    await u.clear(nombre());
+    await u.type(nombre(), 'La Ceiba');
+    await act(async () => contestar());
+    await enLaCarta();
+    expect(nombres(sim)).toEqual(['La Ceiva']);
+    expect(screen.getByText(/ya se había creado como «La Ceiva».*Si cambiaste algún dato, corrígelo en Ajustes\./)).toBeInTheDocument();
   });
 });

@@ -90,12 +90,13 @@ export async function crearUnaVez({ contexto, pagina, panel, frente, sql, compro
   const solas = claves(desde, esAlta).length;
   const guardado = await pagina.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   frente.estado.alMandar = null;
-  await Promise.all([pagina, otra].map((p) => boton(p).click()));
+  // La que toque después puede haberse enterado ya por la otra y no tener botón.
+  const tocadas = await Promise.all([pagina, otra].map((p) => boton(p).click({ timeout: 5_000 }).then(() => true, () => false)));
   const llegaron = await Promise.all([pagina, otra].map(enLaCarta));
   // @ac AC-49.17
   comprobar('una vez: al recargar lo dice y no manda nada sin un toque; no guarda el domicilio', avisadas.every(Boolean) && solas === 0 && !guardado.includes('Ejemplo 134'), `${avisadas.join()}; ${solas}`);
   // @ac AC-49.17
-  comprobar('una vez: dos pestañas que tocan a la vez siguen con el mismo restaurante', llegaron.every(Boolean) && restaurantes('Dos Pestañas') === 1 && aceptaciones('Dos Pestañas') === 1, `${llegaron.join()}; ${restaurantes('Dos Pestañas')}`);
+  comprobar('una vez: dos pestañas que tocan a la vez siguen con el mismo restaurante', tocadas.some(Boolean) && llegaron.every(Boolean) && restaurantes('Dos Pestañas') === 1 && aceptaciones('Dos Pestañas') === 1, `${tocadas.join()}; ${llegaron.join()}; ${restaurantes('Dos Pestañas')}`);
   await otra.close();
 
   // ── Las mesas, en su pantalla ──
@@ -114,11 +115,23 @@ export async function crearUnaVez({ contexto, pagina, panel, frente, sql, compro
   comprobar('una vez: las mesas quedaron y la respuesta no llegó: lo dice, también al cerrar la hoja', enLaHoja && enLaLista && mesas('Una Vez') === 3, `${enLaHoja}, ${enLaLista}, ${mesas('Una Vez')}`);
   await pagina.reload(); // la lista ya las trae
   await aviso(pagina, 'Pediste 3 mesas y no sabemos si quedaron creadas');
+  const vecina = await contexto.newPage(); // otra pestaña con la misma duda a la vista
+  await vecina.goto(`${panel}/admin/mesas`);
+  const enLasDos = await aviso(vecina, 'Pediste 3 mesas y no sabemos si quedaron creadas');
   frente.estado.alMandar = null;
+  desde = frente.peticiones.length;
   await pagina.getByRole('button', { name: 'Comprobar' }).click();
   const filas = () => pagina.getByRole('heading', { name: /^Mesa \d+$/ }).count();
   const termino = await esperarA(async () => (await pagina.getByRole('alert').count()) === 0 && (await filas()) === 3, { plazo: 10_000 });
   // @ac AC-21.1
   comprobar('una vez: tras recargar, «Comprobar» las encuentra: tres en la base y tres en la lista', termino && mesas('Una Vez') === 3, `${mesas('Una Vez')} y ${await filas()}`);
+  const seEntero = await vecina.getByText('ya estaban creadas').waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  // @ac AC-21.1
+  comprobar(
+    'una vez: la otra pestaña se entera sin un toque ni otra petición, y ya no pregunta por ellas',
+    enLasDos && seEntero && (await vecina.getByRole('alert').count()) === 0 && claves(desde, esDeMesas).length === 1,
+    `${enLasDos}, ${seEntero}; ${claves(desde, esDeMesas).length} peticiones`,
+  );
+  await vecina.close();
   pagina.off('dialog', salir);
 }

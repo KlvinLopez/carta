@@ -145,7 +145,7 @@ describe('reanudar el asistente (A1)', () => {
     const perdura = () => Object.fromEntries(Object.entries(window.localStorage));
     const soloElElegido = { [CLAVE_RESTAURANTE]: leerProgreso()!.restaurante.id, 'carta.panel.intento.restaurante': expect.any(String) as string };
     expect(perdura()).toEqual(soloElElegido);
-    expect(leerIntento('restaurante')).toEqual({ clave: expect.any(String), desde: expect.any(Number), datos: { nombre: leerProgreso()!.restaurante.nombre }, quedo: expect.any(Number) });
+    expect(leerIntento('restaurante')).toEqual({ clave: expect.any(String), desde: expect.any(Number), datos: { nombre: leerProgreso()!.restaurante.nombre }, quedo: expect.any(Number), ids: [leerProgreso()!.restaurante.id] });
     // Sigue hasta el personal: el PIN se envía y no queda en ningún almacén.
     const cecina = screen.getAllByLabelText('Platillo').find((el) => (el as HTMLInputElement).value === 'Cecina enchilada')!.closest('li') as HTMLElement;
     await u.type(within(cecina).getByLabelText('Precio'), '38');

@@ -1,12 +1,12 @@
 // Pedir mesas en el panel cuando se pierde la respuesta (T-4.134).
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioMesasSimulado, mesaDe, type MesasSimulado } from '../../mocks/servicioMesasSimulado';
 import { SIN_RESPUESTA } from '../../mocks/unaVez';
-import { leerIntento } from '../gestion/intentos';
+import { guardarIntento, leerIntento, VIGENCIA_INTENTO_MS } from '../gestion/intentos';
 import { PantallaMesasConServicio } from './PantallaMesas';
 import { lugarDeMesas } from './pedido';
 import { RESTAURANTE } from './utilesPrueba';
@@ -31,6 +31,30 @@ const abrir = async (u: ReturnType<typeof userEvent.setup>) => {
 const crear = (hoja: HTMLElement) => within(hoja).getByRole('button', { name: 'Crear mesas' });
 /** El de abajo, que sin duda dice «Cancelar». */
 const cerrar = (u: ReturnType<typeof userEvent.setup>, hoja: HTMLElement) => u.click(within(hoja).getAllByRole('button', { name: 'Cerrar' }).at(-1)!);
+const escribir = async (u: ReturnType<typeof userEvent.setup>, hoja: HTMLElement, cuantas: string) => {
+  await u.clear(within(hoja).getByLabelText('Cuántas mesas'));
+  await u.type(within(hoja).getByLabelText('Cuántas mesas'), cuantas);
+};
+const LUGAR = lugarDeMesas(RESTAURANTE.id);
+/** Lo que oye esta pestaña cuando otra escribe en el almacenamiento, que ya lo trae. */
+const desdeOtraPestana = (cambio: Record<string, unknown>) =>
+  act(async () => {
+    const clave = `carta.panel.intento.${LUGAR}`;
+    const crudo = JSON.stringify({ ...JSON.parse(window.localStorage.getItem(clave)!), ...cambio });
+    window.localStorage.setItem(clave, crudo);
+    window.dispatchEvent(new StorageEvent('storage', { key: clave, newValue: crudo, storageArea: window.localStorage }));
+  });
+/** Retiene la respuesta del próximo `crear`; las mesas ya quedaron. */
+function retener(sim: MesasSimulado) {
+  const deVerdad = sim.servicio.crear;
+  let soltar!: () => void;
+  vi.spyOn(sim.servicio, 'crear').mockImplementationOnce(async (...a) => {
+    const creadas = await deVerdad(...a);
+    await new Promise<void>((r) => (soltar = r));
+    return creadas;
+  });
+  return () => act(async () => soltar());
+}
 const titulos = () => screen.getAllByRole('heading', { name: /^Mesa \d+$/ }).map((h) => h.textContent);
 
 let habia: number;
@@ -194,5 +218,271 @@ describe('agregar mesas, si se pierde la respuesta', () => {
     const hoja = await abrir(u);
     await u.click(crear(hoja));
     expect(await within(hoja).findByRole('alert')).toHaveTextContent('no sabemos si tus 4 mesas');
+  });
+});
+
+describe('una duda que se aclara fuera de esta pantalla', () => {
+  /** Pide 4 y se va de Mesas con la respuesta en camino; al volver, está en duda. */
+  async function irseYVolver() {
+    const primera = await montar();
+    const { sim } = primera;
+    const contestar = retener(sim);
+    await primera.u.click(crear(await abrir(primera.u)));
+    primera.vista.unmount();
+    const { u } = await montar(sim);
+    expect(screen.getByRole('alert')).toHaveTextContent('Pediste 4 mesas y no sabemos si quedaron creadas.');
+    return { sim, u, contestar };
+  }
+
+  // @ac AC-21.1
+  it('la respuesta llega con la pantalla otra vez abierta: lo dice y las enseña sin otro toque ni otra petición', async () => {
+    const { sim, contestar } = await irseYVolver();
+    await contestar();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('Las 4 mesas que pediste antes ya estaban creadas, así que no creamos otras.');
+    expect(titulos()).toHaveLength(habia + 4);
+    expect(sim.veces('crear')).toBe(1);
+  });
+
+  // @ac AC-21.1
+  it('si no se pudieron leer, el aviso sigue y cumple: pedir 6 encuentra las 4', async () => {
+    const { sim, u, contestar } = await irseYVolver();
+    for (const _ of [1, 2]) sim.fallarUnaVez('listar', SIN_RESPUESTA);
+    await contestar();
+    const hoja = await abrir(u);
+    await escribir(u, hoja, '6');
+    expect(within(hoja).getByRole('alert')).toHaveTextContent('si ya están, no se crean otras');
+    await u.click(crear(hoja));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.mesas()).toHaveLength(habia + 4);
+    expect(new Set(sim.claves).size).toBe(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Las 4 mesas que pediste antes ya estaban creadas');
+  });
+
+  // @ac AC-21.1
+  it('llegó antes de que cargara la lista: espera a la de ahora y no la pisa la de antes', async () => {
+    const primera = await montar();
+    const { sim } = primera;
+    const contestar = retener(sim);
+    await primera.u.click(crear(await abrir(primera.u)));
+    primera.vista.unmount();
+    // Las dos lecturas con que se abre salieron antes de que quedaran.
+    const viejas = sim.mesas().slice(0, habia);
+    const soltar: (() => void)[] = [];
+    const espia = vi.spyOn(sim.servicio, 'listar');
+    for (const _ of [1, 2]) {
+      espia.mockImplementationOnce(async (_rid, opciones) => {
+        await new Promise<void>((r) => soltar.push(r));
+        return viejas.filter((m) => m.activa === opciones?.activa);
+      });
+    }
+    render(<PantallaMesasConServicio servicio={sim.servicio} restaurante={RESTAURANTE} />);
+    await contestar();
+    await act(async () => soltar.forEach((s) => s()));
+    await waitFor(() => expect(titulos()).toHaveLength(habia + 4));
+    expect(screen.getByRole('status')).toHaveTextContent('ya estaban creadas');
+  });
+
+  // @ac AC-21.1
+  it('otra pestaña lo aclaró y pidió otras sin que ésta lo oyera: «Comprobar» sigue preguntando por las suyas', async () => {
+    const primera = await montar();
+    const { sim } = primera;
+    sim.perderRespuesta();
+    await primera.u.click(crear(await abrir(primera.u)));
+    await screen.findByText(/no sabemos si tus 4 mesas/);
+    primera.vista.unmount();
+    const { u } = await montar(sim);
+    guardarIntento(LUGAR, { clave: 'de-otras', desde: Date.now(), datos: { cantidad: 9, capacidad: 4 }, quedo: Date.now() });
+    await u.click(screen.getByRole('button', { name: 'Comprobar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Las 4 mesas que pediste antes ya estaban creadas');
+    expect(sim.mesas()).toHaveLength(habia + 4);
+    expect(new Set(sim.claves).size).toBe(1);
+  });
+
+  it('otra pestaña supo que quedaron, o que no: ésta lo dice', async () => {
+    const primera = await montar();
+    const { sim } = primera;
+    sim.perderRespuesta();
+    await primera.u.click(crear(await abrir(primera.u)));
+    await screen.findByText(/no sabemos si tus 4 mesas/);
+    primera.vista.unmount();
+
+    const segunda = await montar(sim);
+    await desdeOtraPestana({ quedo: Date.now(), ids: sim.mesas().slice(-4).map((m) => m.id) });
+    expect(await screen.findByRole('status')).toHaveTextContent('ya estaban creadas');
+    expect(sim.veces('crear')).toBe(1);
+    segunda.vista.unmount();
+
+    guardarIntento(LUGAR, { clave: 'k-2', desde: Date.now(), datos: { cantidad: 1, capacidad: 4 } });
+    const { u } = await montar(sim);
+    await desdeOtraPestana({ no: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('La mesa que pediste antes no se creó. Puedes pedirla otra vez.');
+    expect(screen.queryByRole('button', { name: 'Comprobar' })).toBeNull();
+    await u.click(crear(await abrir(u)));
+    await waitFor(() => expect(sim.mesas()).toHaveLength(habia + 8));
+    expect(sim.claves.at(-1)).not.toBe('k-2');
+  });
+
+  it('el no llega a una pantalla que ya se cerró: la de ahora lo dice', async () => {
+    const primera = await montar();
+    const { sim } = primera;
+    const mensaje = 'Cada restaurante puede tener hasta 500 mesas activas.';
+    let negar!: () => void;
+    vi.spyOn(sim.servicio, 'crear').mockImplementationOnce(
+      () =>
+        new Promise((_, r) => {
+          negar = () => r(new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: 'body.cantidad', mensaje, tipo: 'limite_de_mesas' }] }));
+        }),
+    );
+    await primera.u.click(crear(await abrir(primera.u)));
+    primera.vista.unmount();
+    await montar(sim);
+    expect(screen.getByRole('alert')).toHaveTextContent('Pediste 4 mesas y no sabemos');
+    await act(async () => negar());
+    expect(await screen.findByText('Las 4 mesas que pediste antes no se crearon. Puedes pedirlas otra vez.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Comprobar' })).toBeNull();
+  });
+
+  it('quedaron mientras ésta seguía esperando la suya, que se perdió: las lee sin pedirlas otra vez', async () => {
+    const { sim, u } = await montar();
+    let perder!: () => void;
+    const deVerdad = sim.servicio.crear;
+    vi.spyOn(sim.servicio, 'crear').mockImplementationOnce(async (...a) => {
+      await deVerdad(...a);
+      await new Promise<void>((r) => (perder = r));
+      throw SIN_RESPUESTA;
+    });
+    await u.click(crear(await abrir(u)));
+    await desdeOtraPestana({ quedo: Date.now(), ids: sim.mesas().slice(-4).map((m) => m.id) });
+    await act(async () => perder());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('ya estaban creadas');
+    expect(sim.veces('crear')).toBe(1);
+  });
+
+  it('si en la lista falta alguna de las que quedaron, no lo da por visto', async () => {
+    guardarIntento(LUGAR, { clave: 'k-1', desde: Date.now(), datos: { cantidad: 2, capacidad: 4 } });
+    const { sim } = await montar();
+    await desdeOtraPestana({ quedo: Date.now(), ids: [sim.mesas()[0]!.id, 'una-que-no-viene'] });
+    expect(screen.getByRole('alert')).toHaveTextContent('Pediste 2 mesas y no sabemos si quedaron creadas.');
+  });
+
+  // @ac AC-21.1
+  it('otra pestaña mandó otra cantidad con la misma clave: el no a ésta no olvida lo de aquélla', async () => {
+    const { sim, u } = await montar();
+    const mensaje = 'Cada restaurante puede tener hasta 500 mesas activas.';
+    let negar!: () => void;
+    vi.spyOn(sim.servicio, 'crear').mockImplementationOnce(
+      () =>
+        new Promise((_, r) => {
+          negar = () => r(new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: 'body.cantidad', mensaje, tipo: 'limite_de_mesas' }] }));
+        }),
+    );
+    const hoja = await abrir(u);
+    await u.click(crear(hoja));
+    const { clave } = leerIntento(LUGAR)!;
+    await desdeOtraPestana({ datos: { cantidad: 3, capacidad: 4 } });
+    await act(async () => negar());
+    expect(await within(hoja).findByText(mensaje)).toBeInTheDocument();
+    expect(leerIntento(LUGAR)).toMatchObject({ clave, datos: { cantidad: 3, capacidad: 4 } });
+  });
+
+  // @ac AC-21.1
+  it('a otra pestaña le dijeron que no a otra cantidad: las de ésta siguen en duda', async () => {
+    guardarIntento(LUGAR, { clave: 'k-1', desde: Date.now(), datos: { cantidad: 3, capacidad: 4 } });
+    await montar();
+    await desdeOtraPestana({ no: true, datos: { cantidad: 100, capacidad: 4 } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Pediste 3 mesas y no sabemos si quedaron creadas.');
+    expect(screen.queryByText(/no se crearon/)).toBeNull();
+  });
+});
+
+describe('cuando el servidor ya no recuerda la clave', () => {
+  async function enDudaDesdeAyer() {
+    const m = await montar();
+    m.sim.perderRespuesta();
+    const hoja = await abrir(m.u);
+    await m.u.click(crear(hoja));
+    await within(hoja).findByRole('alert');
+    await avanzar(1);
+    await cerrar(m.u, hoja);
+    m.vista.unmount();
+    const otra = await montar(m.sim);
+    vi.setSystemTime(Date.now() + VIGENCIA_INTENTO_MS);
+    return { sim: m.sim, u: otra.u };
+  }
+  const CADUCO =
+    'Pasó demasiado tiempo y ya no podemos comprobar si las 4 mesas que pediste quedaron creadas. Búscalas en Mesas antes de pedirlas otra vez.';
+
+  // @ac AC-21.1
+  it.each(['Comprobar', 'Crear mesas'])('«%s» no manda nada: quita la duda, relee la lista y lo dice', async (boton) => {
+    const { sim, u } = await enDudaDesdeAyer();
+    const lecturas = sim.veces('listar');
+    if (boton === 'Crear mesas') await u.click(crear(await abrir(u)));
+    else await u.click(screen.getByRole('button', { name: boton }));
+    expect(await screen.findByText(CADUCO)).toBeInTheDocument();
+    expect(sim.veces('crear')).toBe(1);
+    expect(sim.veces('listar')).toBe(lecturas + 2);
+    expect(sim.mesas()).toHaveLength(habia + 4);
+    expect(screen.queryByText(/no sabemos si/)).toBeNull();
+  });
+
+  it('sin poder releer la lista no la manda a buscar en una vieja: la duda se queda', async () => {
+    const { sim, u } = await enDudaDesdeAyer();
+    sim.fallarUnaVez('listar', SIN_RESPUESTA);
+    await u.click(screen.getByRole('button', { name: 'Comprobar' }));
+    expect(await screen.findByText('No pudimos cargar tus mesas. Inténtalo de nuevo.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comprobar' })).toBeInTheDocument();
+    expect(sim.veces('crear')).toBe(1);
+  });
+});
+
+describe('lo que dice un rechazo, y lo que se cambia con la petición en camino', () => {
+  // @ac AC-21.1
+  it('que no quepan 100 no dice nada de las 3 que venían en camino', async () => {
+    const { sim, u } = await montar();
+    const mensaje = 'Cada restaurante puede tener hasta 500 mesas activas.';
+    sim.fallarUnaVez('crear', SIN_RESPUESTA);
+    sim.fallarUnaVez('crear', new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: 'body.cantidad', mensaje, tipo: 'limite_de_mesas' }] }));
+    const hoja = await abrir(u);
+    await escribir(u, hoja, '3');
+    await u.click(crear(hoja));
+    await within(hoja).findByRole('alert');
+    await escribir(u, hoja, '100');
+    await u.click(crear(hoja));
+    expect(await within(hoja).findByText(mensaje)).toBeInTheDocument();
+    // Lo que sigue en duda son las 3, también para quien recargue.
+    expect(within(hoja).getByText(/Pediste 3 mesas y no sabemos si quedaron creadas/)).toBeInTheDocument();
+    expect(leerIntento(LUGAR)).toMatchObject({ clave: sim.claves[0], datos: { cantidad: 3, capacidad: 4 } });
+    await sim.servicio.crear(RESTAURANTE.id, { cantidad: 3, capacidad: 4 }, undefined, { clave: sim.claves[0]!, alRepetir: () => undefined });
+    await escribir(u, hoja, '3');
+    await u.click(crear(hoja));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.mesas()).toHaveLength(habia + 3);
+  });
+
+  it('dos envíos en el mismo instante son una petición', async () => {
+    const { sim, u } = await montar();
+    const hoja = await abrir(u);
+    const formulario = crear(hoja).closest('form')!;
+    act(() => {
+      fireEvent.submit(formulario);
+      fireEvent.submit(formulario);
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.veces('crear')).toBe(1);
+  });
+
+  // @ac AC-21.1
+  it('si se cambia la cantidad antes de que conteste, dice cuántas quedaron', async () => {
+    const { sim, u } = await montar();
+    const contestar = retener(sim);
+    const hoja = await abrir(u);
+    await u.click(crear(hoja));
+    await escribir(u, hoja, '6');
+    await contestar();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sim.mesas()).toHaveLength(habia + 4);
+    expect(screen.getByText('Listo: tus 4 mesas quedaron creadas.')).toBeInTheDocument();
   });
 });

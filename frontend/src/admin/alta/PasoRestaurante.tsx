@@ -6,7 +6,7 @@ import { Trozos } from '../../compartido/textos/TextoLegal';
 import { PARA_QUE_EL_CORREO, problemaDelCorreo, problemaDelTelefono, QUIEN_LOS_VE, TOPES_AJUSTES } from '../ajustes/servicio';
 import { AvisoEnDuda } from '../gestion/AvisoEnDuda';
 import { errorDeCampo, largoEnPuntos } from '../gestion/mensajes';
-import { useCrearUnaVez } from '../gestion/useCrearUnaVez';
+import { useCrearUnaVez, type Aclara } from '../gestion/useCrearUnaVez';
 import { useToquePegado } from '../menu/useToquePegado';
 import { AvisoDelDueno } from '../textos/AvisoDelDueno';
 import estilosTextos from '../textos/Textos.module.css';
@@ -32,8 +32,16 @@ interface Pedido {
   acepta?: number;
 }
 
-/** Los que contesta el servidor después de buscar el intento (`operadores.dar_de_alta`): no se creó otro. */
-const ACLARAN: readonly string[] = ['TERMINOS_CAMBIADOS', 'TOPE_DE_RESTAURANTES', 'CONFLICTO', 'RESTAURANTE_YA_NO_ESTA'];
+/**
+ * Los que contesta el servidor después de buscar el intento (`operadores.dar_de_alta`). El tope no depende de lo que se pida y
+ * no baja: los dados de baja también cuentan. Los términos o una dirección ocupada, sí: con otro nombre o sin aceptar, pudo pasar.
+ */
+const ACLARAN: Partial<Record<string, Aclara>> = {
+  TOPE_DE_RESTAURANTES: 'todo',
+  RESTAURANTE_YA_NO_ESTA: 'todo',
+  TERMINOS_CAMBIADOS: 'lo_mismo',
+  CONFLICTO: 'lo_mismo',
+};
 
 const nombreDe = (datos: unknown): string => {
   const nombre = (datos as { nombre?: unknown } | null)?.nombre;
@@ -43,6 +51,12 @@ const nombreDe = (datos: unknown): string => {
 /** Lo que se dice en el paso siguiente cuando el restaurante ya estaba y en medio pudo cambiar lo que se pedía. */
 const yaSeHabiaCreado = (nombre: string) =>
   `Tu restaurante ya se había creado como «${nombre}», así que seguimos con él y no creamos otro. Si cambiaste algún dato, corrígelo en Ajustes.`;
+
+/** La duda se quitó sin que contestaran a esta pantalla (`Opciones.alQuitarLaDuda`). */
+const sinLaDuda = (porque: 'no_quedo' | 'caduco', nombre: string) =>
+  porque === 'no_quedo'
+    ? `«${nombre}» no se creó. Puedes intentarlo otra vez.`
+    : `Pasó demasiado tiempo y ya no podemos comprobar si «${nombre}» quedó. Búscalo en tu panel antes de crear otro.`;
 
 const SIN_LOS_DE_AHORA =
   'Los términos cambiaron y no pudimos traer los de ahora. Puedes continuar sin aceptar nada: te los pedimos después, en tu panel.';
@@ -72,12 +86,17 @@ export default function PasoRestaurante({
       if (typeof creado?.id !== 'string') throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'La respuesta llegó incompleta.');
       return creado;
     },
-    contenido: ({ datos }) => datos,
     recordar: ({ datos }) => ({ nombre: datos.nombre }),
     recuperar: () => null, // el domicilio, el teléfono y el correo no se guardan
-    aclara: (error) => ACLARAN.includes(error.codigo),
-    alCrear: (creado, { repetida, otro }) => alCrear(creado, repetida && otro ? yaSeHabiaCreado(creado.nombre) : null),
+    aclara: (error) => ACLARAN[error.codigo] ?? 'nada',
+    ids: (creado) => [creado.id],
+    releer: async ([id], signal) => (id ? servicio.consultarRestaurante(id, signal) : null),
+    alCrear: (creado, { repetida, otro, cambio }) => alCrear(creado, cambio || (repetida && otro) ? yaSeHabiaCreado(creado.nombre) : null),
     alNegar,
+    alQuitarLaDuda(porque, datos) {
+      setErrorEnvio(sinLaDuda(porque, nombreDe(datos)));
+      return true;
+    },
   });
   const { enviando, duda } = alta;
   const [nombre, setNombre] = useState(() => nombreDe(duda?.datos));
