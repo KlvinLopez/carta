@@ -23,7 +23,8 @@ const PLATILLO = 'Guacamole de la casa';
 const [PEGADOS, TARDE, VUELTAS] = [3, 2, Number(process.env.VUELTAS ?? '14')];
 const PEDIR = { boton: 'Pedir otra vez' };
 // La guarda de `HojaOrden`: sin ella, ningún clic se frena.
-const SIN_GUARDA = [/(onClickCapture:([\w$]+)=>\{)\2\.detail!==0&&([\w$]+)\(\)&&/g, '$1!1&&$3()&&', 1];
+// La guarda es `frenarToques` (`movimiento.ts`), que usan las hojas: rota, ninguna frena el toque (T-4.142 la cambió de sitio).
+const SIN_GUARDA = [/([\w$]+)\.detail!==0&&([\w$]+)\(\)&&\(\1\.preventDefault\(\),\1\.stopPropagation\(\)\)/g, '!1&&$2()&&($1.preventDefault(),$1.stopPropagation())', 1];
 const { frente, servidor, apagar } = await levantar({ dist: ROTO ? distRoto([SIN_GUARDA]) : undefined });
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
