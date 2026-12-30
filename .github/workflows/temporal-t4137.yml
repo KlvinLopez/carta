@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        que: [w-1, w-2, w-3, w-4, w-5]
+        que: [wf-1, wf-2, wf-3, wf-4, wf-5]
     runs-on: ubuntu-latest
     # Lo normal son unos 6 min. El margen es para el peor día de apt (lo guardado no sirve y el
     # espejo va lento): hasta 12 min antes de los guiones.
