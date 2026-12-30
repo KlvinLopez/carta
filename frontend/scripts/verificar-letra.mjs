@@ -233,6 +233,21 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       return null;
     };
     const aparte = (a, b) => (barraDe(a) === null) !== (barraDe(b) === null);
+    /** La caja en que va algo, si desplaza a lo alto. */
+    const ventanaDe = (el) => {
+      for (let de = el; de && de !== document.body; de = de.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(de).overflowY) && de.scrollHeight > de.clientHeight + 1) return de;
+      }
+      return null;
+    };
+    /**
+     * El alto en que dos cajas se pisan. Si van en ventanas distintas, sólo en lo que las dos dejan ver: lo que una hoja
+     * subió por detrás de su encabezado está recortado y no se encima con él (T-4.137).
+     */
+    const altoCompartido = (a, b, unaVentana, otraVentana) => {
+      const marcos = unaVentana === otraVentana ? [] : [unaVentana, otraVentana].filter(Boolean).map((v) => v.getBoundingClientRect());
+      return Math.min(a.b, b.b, ...marcos.map((m) => m.bottom)) - Math.max(a.t, b.t, ...marcos.map((m) => m.top));
+    };
     for (const barra of barras) {
       const c = barra.getBoundingClientRect();
       // Una pegada no sale de su caja: si la caja apenas asoma por abajo, la barra asoma con ella y no es que no quepa.
@@ -261,7 +276,8 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
           const deTitulo = el.closest('h1, h2, h3') !== null && palabra[0].length <= 12;
           if (!comensal || (visibles.length > 0 && (deTitulo || anchoDe(el, palabra[0]) <= disponible(el) - 16))) partidos.add(`«${palabra[0]}»`);
         }
-        for (const v of visibles) trozos.push({ nodo, el, texto: palabra[0], ...v });
+        const ventana = ventanaDe(el);
+        for (const v of visibles) trozos.push({ nodo, el, ventana, texto: palabra[0], ...v });
       }
     }
     for (let i = 0; i < trozos.length; i++) {
@@ -270,7 +286,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const b = trozos[j];
         if (a.nodo === b.nodo || (comensal && aparte(a.el, b.el))) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        const dy = altoCompartido(a, b, a.ventana, b.ventana);
         // Contra el alto entero del texto: el que asoma por el borde de la ventana no se «encima» con el renglón de arriba.
         if (dx > 1 && dy > 0.3 * Math.min(a.alto, b.alto)) mayor(encimados, `«${a.texto}» y «${b.texto}»`, redondo(dx));
       }
@@ -354,7 +370,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const [a, b] = [sueltos[i], sueltos[j]].map((el) => aLaVista(el, el.getBoundingClientRect()));
         if (!a || !b) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        const dy = altoCompartido(a, b, ventanaDe(sueltos[i]), ventanaDe(sueltos[j]));
         if (dx > 1 && dy > 1) pisados.add(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
       }
     }

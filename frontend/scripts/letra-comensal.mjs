@@ -384,11 +384,12 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('heading', { name: /^¿Pagas tú la cuenta de / }).waitFor();
     };
     await pantalla('yo pago la de otra persona', confirmar);
-    await confirmar();
-    await g.esperarUnRato();
-    await hoja.getByRole('button', { name: /^Yo pago la de .*\(/ }).click();
-    await pagina.getByText(/^Listo: la cuenta de /).waitFor();
+    // Lo que abre la cuenta va dentro de su paso: un rojo fuera tiraba los pasos que quedaban del grupo (T-4.137).
     await pantalla('lo de la otra persona, en mi cuenta', async () => {
+      await confirmar();
+      await g.esperarUnRato();
+      await hoja.getByRole('button', { name: /^Yo pago la de .*\(/ }).click();
+      await pagina.getByText(/^Listo: la cuenta de /).waitFor();
       await miCuenta();
     });
   };
@@ -462,16 +463,6 @@ export function escenariosDelComensal(servidor, textos) {
     const { pagina, boton, hoja } = g;
     const pantalla = medir(g);
     const personal = await entrarElPersonal('Teléfono de la salida');
-    await sentarse(g, personal, 7);
-    await agregarEn(g, 7, 'Chile en nogada');
-    await carta(g, 7).menu();
-    await boton(/^Mi orden/).click();
-    await boton('Confirmar mi orden').click();
-    await hoja.getByText('Ronda 1:').waitFor();
-    await atenderComandas(personal, 7, true);
-    await abrirElCierre(g, 7);
-    await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-    await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     g.titulo('13. La cuenta cerrada');
     const abrirCuenta = async () => {
       await carta(g, 7).menu();
@@ -480,6 +471,17 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     };
     await pantalla('la cuenta cerrada', async () => {
+      // La preparación va dentro del paso: fuera, un rojo al abrir la cuenta se llevaba los pasos de todo el grupo (T-4.137).
+      await sentarse(g, personal, 7);
+      await agregarEn(g, 7, 'Chile en nogada');
+      await carta(g, 7).menu();
+      await boton(/^Mi orden/).click();
+      await boton('Confirmar mi orden').click();
+      await hoja.getByText('Ronda 1:').waitFor();
+      await atenderComandas(personal, 7, true);
+      await abrirElCierre(g, 7);
+      await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
       await abrirCuenta();
       // T-4.131 (AC-37.10).
       await hoja.getByText('Enséñale esta pantalla a tu mesero para pagar.').waitFor();
@@ -489,9 +491,11 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('button', { name: 'Ya pagué' }).click();
       await hoja.getByText('Avisamos a tu mesero que ya pagaste. Él lo confirma.').waitFor();
     });
-    const antes = await detalle(personal, 7);
-    await delPersonal(personal, `/miembros/${antes.miembros[0].id}/pago/validar`, { sesion_id: antes.mesa.sesion_id });
-    await pantalla('el pago validado', abrirCuenta);
+    await pantalla('el pago validado', async () => {
+      const antes = await detalle(personal, 7);
+      await delPersonal(personal, `/miembros/${antes.miembros[0].id}/pago/validar`, { sesion_id: antes.mesa.sesion_id });
+      await abrirCuenta();
+    });
 
     // Otra visita, en otra mesa y con el teléfono como nuevo: el personal cierra la cuenta y la hoja se abre sola.
     await pagina.evaluate(() => localStorage.clear());
