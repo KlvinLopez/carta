@@ -277,18 +277,21 @@ const loGrabado = () => [window.__traza, (window.__traza = null)][0];
 
 /**
  * De la traza. `recorrido`: cuánto subió en la pantalla lo que se iba leyendo, sumando cuadro por cuadro; no depende de cuántos
- * cuadros pintó el teléfono. «Llegar» es que la página crezca lo de una comanda (la franja de otra mesa mide menos). `antes`:
- * lo más rápido que iba en los 100 ms previos; `hueco`: cuánto dejó de pintar al llegar (el Android simulado, hasta 0.9 s).
+ * cuadros pintó el teléfono. «Llegar» es que la página crezca lo de una comanda (la franja de otra mesa mide menos). Los ms
+ * se cuentan desde que la lista arranca: `duro`, hasta que para; `entro`, hasta que la página cambia por primera vez (en el
+ * iPhone la franja entra antes que la comanda, y ahí ya puede cortarse la inercia).
  */
 function analizar(cuadros) {
   const recorrido = redondear(-cuadros.reduce((suma, c) => suma + (c[2] ?? 0), 0));
   const alFinal = cuadros.at(-1);
   const alFondo = alFinal[3] - alFinal[4] - alFinal[1] < 40;
-  const dura = (i) => Math.max(1, cuadros[i][0] - cuadros[i - 1][0]);
-  const i = cuadros.findIndex((c, n) => n > 1 && c[3] - cuadros[n - 1][3] >= 200);
-  if (i < 0) return { llego: false, recorrido, alFondo };
-  const previas = cuadros.map((c, n) => (n > 0 && n < i && c[0] >= cuadros[i - 1][0] - 100 && c[2] !== null ? Math.abs(c[2]) / dura(n) : 0));
-  return { llego: true, recorrido, alFondo, antes: redondear(Math.max(0, ...previas)), hueco: Math.round(dura(i)) };
+  const movidos = cuadros.filter((c) => Math.abs(c[2] ?? 0) >= 1);
+  const arranco = movidos[0]?.[0] ?? cuadros[0][0];
+  const duro = Math.round((movidos.at(-1)?.[0] ?? arranco) - arranco);
+  const comanda = cuadros.findIndex((c, n) => n > 1 && c[3] - cuadros[n - 1][3] >= 200);
+  if (comanda < 0) return { llego: false, recorrido, alFondo, duro };
+  const primero = cuadros.find((c) => c[3] - cuadros[0][3] >= 10);
+  return { llego: true, recorrido, alFondo, duro, entro: Math.round(primero[0] - arranco), crecio: Math.round(alFinal[3] - cuadros[0][3]) };
 }
 
 /** Un dedo que sube rápido un quinto de pantalla y se levanta sin frenar: la lista sigue sola sin llegar al fondo. */
@@ -384,6 +387,7 @@ export async function pasoDeslice(contexto) {
   };
   // Primero, el mismo dedo sin que llegue nada: a dónde va a parar lo que se lee.
   const sinPedidos = [];
+  const duran = [];
   for (let vez = 0; vez < 3; vez += 1) {
     await enLasPersonas();
     await telefono.mirar(grabar);
@@ -392,9 +396,11 @@ export async function pasoDeslice(contexto) {
     const v = await grabado();
     if (v.alFondo) throw new Error('Sin pedidos la lista llegó al fondo: no hay con qué comparar.');
     sinPedidos.push(v.recorrido);
+    duran.push(v.duro);
   }
   const base = mediana(sinPedidos);
-  decir(`    sin pedidos, lo leído sube ${sinPedidos.join(' · ')} px`);
+  const inercia = mediana(duran);
+  decir(`    sin pedidos, lo leído sube ${sinPedidos.join(' · ')} px, en ${duran.join(' · ')} ms`);
 
   // Después, con pedidos. Se sueltan cuando la página avisa que el dedo se levantó: la orden de deslizar no vuelve hasta que
   // la lista para.
@@ -405,8 +411,8 @@ export async function pasoDeslice(contexto) {
     salida.writeHead(204).end();
   });
   const vueltas = [];
-  /** Las que llegaron con la lista moviéndose y sin tocar el fondo. */
-  const enMarcha = () => vueltas.filter((v) => v.llego && v.antes >= 0.15 && !v.alFondo);
+  /** Las que llegaron cuando, sin pedidos, la lista todavía se habría movido, y sin tocar el fondo. */
+  const enMarcha = () => vueltas.filter((v) => v.llego && v.porElDedo && v.entro < inercia - 200 && !v.alFondo);
   for (let vez = 1; vez <= Math.min(VUELTAS, 5) && enMarcha().length < 3; vez += 1) {
     await enLasPersonas();
     soltar = frente.retener(delPiso);
@@ -454,17 +460,28 @@ export async function pasoDeslice(contexto) {
   const [atender, leido] = await cuanto();
   await foto('quieta');
 
-  medidas.deslice = { sinPedidos, vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, trazas };
+  medidas.deslice = { duran, sinPedidos, vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, trazas };
 
   const conInercia = enMarcha();
   const lista = (f) => vueltas.map(f).join(' · ');
-  comprobar('los pedidos llegan con la lista todavía moviéndose', conInercia.length >= 3, lista((v) => (v.llego ? `${v.antes} px/ms${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar')));
-  // Una comanda mide más de 300 px: sin compensar, o con la inercia cortada, la diferencia es de cientos.
-  const parejas = Math.max(...sinPedidos) - Math.min(...sinPedidos) <= 48;
+  comprobar(
+    'los pedidos llegan con la lista todavía moviéndose',
+    conInercia.length >= 3,
+    `sin pedidos se mueve ${inercia} ms; ${lista((v) => (v.llego ? `a los ${v.entro} ms${v.porElDedo ? '' : ', sin aviso del dedo'}${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar'))}`,
+  );
+  // Sin compensar, lo leído acaba una comanda más abajo (más de 300 px). El dedo no sale igual dos veces (en Android simulado,
+  // 100 px de diferencia sin pedidos), así que se comparan las medianas con media comanda de margen: esto ve un salto o una
+  // inercia cortada de ese tamaño, no uno menor. Si sin pedidos ya varía más que eso, no hay con qué medir y sale en rojo.
+  const margen = Math.round(mediana(conInercia.map((v) => v.crecio)) / 2);
+  const ruido = Math.round(Math.max(...sinPedidos) - Math.min(...sinPedidos));
+  const lejos = Math.round(Math.abs(mediana(conInercia.map((v) => v.recorrido)) - base));
   comprobar(
     'lo que se leía no salta ni la inercia se corta: acaba donde habría acabado sin los pedidos',
-    parejas && conInercia.length > 0 && conInercia.every((v) => Math.abs(v.recorrido - base) <= 48),
-    `sin pedidos subió ${sinPedidos.join(' · ')} px; con ellos ${conInercia.map((v) => `${v.recorrido} px`).join(' · ') || 'ninguna vuelta en marcha'}`,
+    conInercia.length > 0 && ruido < margen && lejos < margen,
+    conInercia.length === 0
+      ? 'ningún pedido llegó con la lista en marcha'
+      : `sin pedidos subió ${sinPedidos.join(' · ')} px; con ellos ${conInercia.map((v) => `${v.recorrido} px`).join(' · ')}; entre medianas, ${lejos} px de ${margen}` +
+          (ruido < margen ? '' : `; no se puede medir: sin pedidos ya varía ${ruido} px`),
   );
   comprobar(
     'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
@@ -549,7 +566,7 @@ export async function pasoAtender(contexto) {
   /** Los pegados que cayeron en el botón: uno en el aire no habría atendido nada de ningún modo. */
   const enElBoton = () => pegados().filter((v) => v.debajo === 'Atender' || v.debajo === 'Servida');
   const tardios = () => vueltas.filter((v) => v.tras !== null && v.tras >= 700);
-  for (let vez = 1; vez <= 8 && (enElBoton().length < 2 || tardios().length < 1); vez += 1) {
+  for (let vez = 1; vez <= 12 && (enElBoton().length < 2 || tardios().length < 1); vez += 1) {
     const tarde = enElBoton().length >= 2;
     await preparar();
     const punto = await puntoDe(telefono, { boton: 'Atender' });
