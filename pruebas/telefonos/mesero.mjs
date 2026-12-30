@@ -183,6 +183,7 @@ try {
     decir('▶ Bloqueado mientras piden');
     await telefono.ponerPin?.('2580');
     const alDia = [];
+    const suena = [];
     const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
     for (const [i, s] of segundos.entries()) {
       await decirAudio(Date.now(), ', antes de bloquear');
@@ -195,12 +196,16 @@ try {
       await telefono.desbloquear();
       const despierto = Date.now();
       alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
+      await esperar(1500);
+      const campanas = oido?.entre(en) ?? [];
+      suena.push(campanas.length === 1 ? Math.max(0, campanas[0].t - despierto) : null);
       await decirAudio(en, ', al desbloquear');
       decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();
     }
     comprobar(`tras el bloqueo (${segundos.join(', ')} s) está al día en 3 segundos o menos`, enMenosDe(alDia, 3000), lista(alDia));
+    comprobarSonido('y al volver suena una sola vez, sin tocar la pantalla', enMenosDe(suena, 5000), lista(suena));
   }
 
   if (PASOS.includes('sin-internet')) {

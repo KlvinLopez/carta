@@ -54,12 +54,12 @@ export const TRABAJOS = {
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   // T-4.135: en qué queda el sonido tras bloquear el iPhone. No se oye nada: son estados, relojes y campanas que terminan.
-  'ios-sonido': { que: 'el sonido del mesero tras bloquear el iPhone', aparte: '1', guion: 'sonido', ...IOS_26 },
+  'ios-sonido': { que: 'el sonido del mesero tras bloquear el iPhone', aparte: '1', guion: 'sonido', pasos: 'app', ...IOS_26 },
   // Sin bloquear nada: la página que se lleva a un iPhone de verdad y el camino que hizo Calvin, con tres minutos sin tocar.
   'ios-recorrido': { que: 'el sonido del mesero, del panel a la comanda', aparte: '1', guion: 'sonido', pasos: 'prueba,recorrido', ...IOS_26 },
   'ios-recorrido-18': { que: 'el sonido del mesero, del panel a la comanda, en iOS 18', aparte: '1', guion: 'sonido', pasos: 'prueba,recorrido', ...IOS_18 },
   'ios-sonido-antes': { que: 'control: el sonido del mesero, con el código de antes de T-4.135', aparte: '1', guion: 'sonido', pasos: 'app', rama: '9b1efa1ece565af795440e5020dcd87d38b9502b', cae: 'el primer toque estrena contexto', ...IOS_26 },
-  'ios-sonido-18': { que: 'el sonido del mesero tras bloquear el iPhone, en iOS 18', aparte: '1', guion: 'sonido', ...IOS_18 },
+  'ios-sonido-18': { que: 'el sonido del mesero tras bloquear el iPhone, en iOS 18', aparte: '1', guion: 'sonido', pasos: 'app', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
   'android-nota': { que: 'la nota', guion: 'nota' },
