@@ -371,6 +371,21 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
                 assert re.fullmatch(ACCION_POR_SHA, paso["uses"]), paso["uses"]
 
 
+def test_la_base_de_la_ci_no_espera_al_disco_y_dice_quien_retiene() -> None:
+    """Una parada del disco de la máquina detenía el `COMMIT` de otra base y dejaba en rojo una
+    carrera que no se había equivocado (04 §11, 30 de diciembre de 2026)."""
+    servicios = [
+        job["services"]["postgres"]["env"]
+        for job in yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"].values()
+        if "postgres" in job.get("services", {})
+    ]
+    assert len(servicios) >= 5
+    for env in servicios:
+        ajustes = env.get("POSTGRES_INITDB_ARGS", "")
+        for ajuste in ("fsync=off", "log_lock_waits=on", "log_min_duration_statement=1000"):
+            assert f"-c {ajuste}" in ajustes, ajuste
+
+
 @pytest.mark.ac("AC-43.19")
 def test_ci_no_puede_saltarse_ni_tragarse_la_comprobacion_de_cabeceras() -> None:
     imagen = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["imagen"]
