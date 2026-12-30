@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "../../compartido/http";
+import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
+import { crearClavesDeAgregar } from "./clavesDeAgregar";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type { Escrituras } from "./escrituras";
 import { notaALaVista, sobranEnLaNota, type NotasEscritas, limpiarNota, notaParaEnviar } from "./nota";
@@ -98,14 +100,6 @@ function preciosCambiados(antes: MiOrden | null, ahora: MiOrden) {
       : [];
   });
 }
-
-/** `Idempotency-Key`: `randomUUID`, o 128 bits de `getRandomValues` (nunca `Math.random`). */
-const nuevaClave = () => {
-  const c = globalThis.crypto;
-  if (typeof c.randomUUID === 'function') return c.randomUUID();
-  const bytes = c.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-};
 
 /**
  * La orden del comensal. La verdad está en el servidor: llega con el estado de la mesa (`mi_orden`, por el canal) y
@@ -220,6 +214,7 @@ export function useOrden({
   const cola = useRef<Promise<unknown>>(Promise.resolve());
   const ultimaSesion = useRef<string | null>(sesionId);
   if (sesionId) ultimaSesion.current = sesionId;
+  const clavesDeAgregar = useRef(crearClavesDeAgregar());
   const claveConfirmar = useRef<string | null>(null);
   /** La clave de «No voy a pedir» es de un intento, como la de confirmar. */
   const claveNoVoy = useRef<string | null>(null);
@@ -243,6 +238,8 @@ export function useOrden({
     almacen.purgarOtras(sesionId);
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
+    clavesDeAgregar.current = crearClavesDeAgregar();
+    clavesDeAgregar.current.ver(guardada);
     setOrden(guardada);
     dejarNotas(almacen.leerNotas(sesionId));
     setPorPedir([]);
@@ -296,6 +293,7 @@ export function useOrden({
       if (terminada.current) return;
       anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
+      clavesDeAgregar.current.ver(nueva);
       setOrden(nueva);
       anotarPorPedir(nueva);
       // Lo escrito se va con su platillo, con la orden confirmada o cuando el servidor ya lo tiene tal cual.
@@ -470,6 +468,7 @@ export function useOrden({
           const cambios = preciosCambiados(alTocar ?? servidorRef.current, nueva);
           anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
           servidorRef.current = nueva;
+          clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
           if (enVuelo.current === 1) {
@@ -508,14 +507,17 @@ export function useOrden({
   );
 
   const agregar = useCallback(
-    (platilloId: string, cantidad = 1, notas: string | null = null) =>
-      accion(() => servicio.agregar(platilloId, cantidad, notas), undefined, {
+    (platilloId: string, cantidad = 1, notas: string | null = null) => {
+      const intento = clavesDeAgregar.current.para(platilloId, cantidad, notas);
+      return accion(() => servicio.agregar(platilloId, cantidad, notas, intento.clave), undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
+          clavesDeAgregar.current.fallo(intento, error);
           if (error instanceof ErrorApi && error.codigo === 'CUENTA_CERRADA') setPerdidos((n) => n + 1);
         },
         quedo: (antes) => (ahora) => piezasDe(ahora, platilloId) >= piezasDe(antes, platilloId) + cantidad,
-      }),
+      });
+    },
     [accion, servicio],
   );
 

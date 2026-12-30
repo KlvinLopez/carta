@@ -66,8 +66,8 @@ INTERVALO_PURGA_SEGUNDOS = 3600.0  # 03 §7: purga horaria
 LOTE_PURGA = 1000
 # Tope de claves vivas por ámbito (revisión A1 de T-3.2). Una clave sólo se guarda cuando la
 # petición cambió algo (confirmar: la orden pasó de `armando` a `confirmada`), así que cada fila es
-# una ronda distinta del miembro (al agregar, un platillo); el teléfono sólo reintenta la última (o la penúltima, si se
-# cruzó un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien
+# una ronda distinta del miembro (al agregar, un platillo); el teléfono sólo reintenta la última
+# (o la penúltima, si se cruzó un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien
 # confirme y deshaga en bucle: como mucho 3 filas por comensal.
 MAX_CLAVES_POR_AMBITO = 3
 # La purga vacía lo vencido en lotes hasta este plazo total; lo que quede, en la siguiente hora.
