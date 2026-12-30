@@ -668,11 +668,13 @@ async with async_session() as s:
 
 ## Una respuesta que se pierde (T-4.142)
 
-`perderRespuesta(metodo, error)` (los simuladores de la orden y de `/op`; el de la cuenta, sin `error`) hace la acción y después lanza. `fallarUnaVez` y `fallarSiguiente` lanzan **sin** hacerla: con ésos «no pudimos» es cierto y la prueba no ve nada.
+`perderRespuesta(metodo, error)` (los simuladores de la orden y de `/op`; el de la cuenta, sin `error`) hace la acción y después lanza. `fallarUnaVez` y `fallarSiguiente` lanzan **sin** hacerla: con ésos «no pudimos» es cierto y la prueba no ve nada. Y al revés: «no cuenta dos veces» necesita que el segundo toque **llegue**; con `fallarUnaVez` no puede caer.
 
 - **Son tres formas de perderla, y las tres se prueban:** sin red (estado 0), un 500 y un 200 con el cuerpo cortado (`ErrorApi(200, 'RESPUESTA_INVALIDA')`). La tercera es la que se olvida: no es «transitoria».
 - **La pantalla se entera sola si el simulador avisa.** Para ver lo que se dice mientras no se sabe hay que callarlo (`alCambiar: () => undefined`, línea `muda`, `op.silenciarAvisos()`), y decidir cuándo lo enseña.
 - **Un `avanzar(1)` después de la respuesta y antes de adelantar el reloj.** Dentro de un `act` los efectos corren al final: lo que uno programa con `setTimeout` empieza a contar después del salto, y «con la página oculta no se busca nada» pasaba en verde buscando.
+- **Una lectura vieja y otra nueva en camino:** retén la siguiente (`m.entrada.retener('estado')`) justo después de soltar la primera. Soltadas juntas, `act` junta los dos pintados y lo que la vieja hace decir no se ve.
+- **El simulador contesta la clave repetida como el servidor:** la mira antes que nada y devuelve lo de entonces, aunque la orden ya no esté así. Si no, tapa justo lo que se arregla. «Deshecho en otra pestaña» es llamar al servicio del simulador sin que la pantalla se entere.
 - **«Ni un momento» se mira con un `MutationObserver`** que apunta todo lo que se pintó; la foto del final no ve un aviso que duró un cuadro, y un lector de pantalla sí lo lee.
 - **Lo que se promete de un segundo toque** («no cuenta dos veces») se cuenta en la base: filas antes y después (`test_confirmar_una_vez_carreras.py`), también con otra clave, que es lo que queda si la app se recargó.
 - **La lista de «qué pasa si lo repito» se saca probando, no leyendo:** una sonda desechable que pierde cada acción y escribe lo que dice la pantalla tarda 20 segundos y sirve también para lo que no se va a cambiar.
