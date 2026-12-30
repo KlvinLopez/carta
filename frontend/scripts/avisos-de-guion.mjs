@@ -64,7 +64,6 @@ export function pushSimulado({ destino, p256dh, auth, iphone }) {
   document.addEventListener('securitypolicyviolation', (e) => window.__vetado.push(`${e.effectiveDirective} ${e.blockedURI}`));
 }
 
-/** En la página: si el navegador sigue suscrito. */
 /**
  * En una página, en los dos motores: un Android que ya recibe avisos, sin worker ni servicio de push. Sirve para medir lo
  * que la pantalla le dice (T-4.126); lo que Carta sabe de él lo contesta quien lo usa, con `route`.
@@ -82,6 +81,7 @@ export function yaRecibeEnAndroid(agente) {
   });
 }
 
+/** En la página: si el navegador sigue suscrito. */
 export const estaSuscrito = () => Object.keys(localStorage).some((clave) => clave.startsWith('guion-push:'));
 
 /** En la página: las notificaciones que enseña el worker de ese alcance. */

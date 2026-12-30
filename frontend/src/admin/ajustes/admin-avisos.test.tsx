@@ -261,7 +261,7 @@ describe('la batería de un Android (AC-45.38)', () => {
 
     expect(await screen.findByText('Activado. Este teléfono ya recibe tus avisos.')).toBeInTheDocument();
     expect(dondeVa()).toBeInTheDocument();
-    expect(screen.getByText('Si no lo cambias, un aviso puede tardar un cuarto de hora. Conectado al cargador, el teléfono no se duerme.')).toBeInTheDocument();
+    expect(screen.getByText('Si no lo cambias, un aviso puede tardar un cuarto de hora. Conectado al cargador no pasa.')).toBeInTheDocument();
     // No espera a que se cambie nada: queda activado, sin botón ni pregunta aparte.
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /listo|ya lo|batería|sin restricciones/i })).not.toBeInTheDocument();
@@ -274,6 +274,8 @@ describe('la batería de un Android (AC-45.38)', () => {
     expect(await screen.findByText('Este teléfono te avisa.')).toBeInTheDocument();
     expect(dondeVa()).toBeInTheDocument();
     expect(sinElla()).toBeInTheDocument();
+    // En Ajustes se quedan a la vista: aquí no hay botón que los recoja.
+    expect(screen.queryByRole('button', { name: '¿Tarda en avisar?' })).not.toBeInTheDocument();
   });
 
   // @ac AC-45.38

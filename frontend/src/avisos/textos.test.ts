@@ -32,18 +32,22 @@ describe('los dos renglones de la batería', () => {
   // @ac AC-45.38
   it('en un Android dicen dónde, con el nombre de su navegador, qué pasa si no y lo del cargador', () => {
     expect(renglonesDeBateria(SAMSUNG)).toEqual([
-      'Para que te avise antes con el teléfono guardado: Ajustes → Aplicaciones → Samsung Internet → Batería → Sin restricciones. Cada marca lo llama a su manera.',
-      'Si no lo cambias, un aviso puede tardar un cuarto de hora. Conectado al cargador, el teléfono no se duerme.',
+      'Para que te avise antes con la pantalla apagada: Ajustes → Aplicaciones → Samsung Internet → Batería → Sin restricciones. Cada marca lo llama a su manera.',
+      'Si no lo cambias, un aviso puede tardar un cuarto de hora. Conectado al cargador no pasa.',
     ]);
     expect(renglonesDeBateria(CHROME)[0]).toContain('Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones');
     expect(renglonesDeBateria(HUAWEI)[0]).toContain('Ajustes → Aplicaciones → tu navegador → Batería');
   });
 
   // @ac AC-45.38
+  it('en una tableta Android también, aunque no diga «Mobile»', () => {
+    expect(renglonesDeBateria(UA.tablet)[0]).toContain('Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones');
+  });
+
+  // @ac AC-45.38
   it.each([
     ['un iPhone', UA.iphone],
     ['una computadora', UA.computadora],
-    ['una tablet Android', UA.tablet],
     ['un iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'],
   ])('en %s no dice nada', (_cual, agente) => expect(renglonesDeBateria(agente)).toEqual([]));
 });

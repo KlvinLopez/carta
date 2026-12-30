@@ -422,41 +422,82 @@ describe('«Activar avisos» (AC-45.35)', () => {
 describe('la batería de un Android (AC-45.38)', () => {
   const dondeVa = () => screen.queryByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/);
   const sinElla = () => screen.queryByText(/cargador/);
+  const boton = () => screen.queryByRole('button', { name: '¿Tarda en avisar?' });
+  const recibiendo = (navegadorCon: Opciones = {}) => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    return { avisos, navegadorCon: { suscrito: true, permiso: 'granted' as const, ...navegadorCon } };
+  };
+  /** A una mesa y de vuelta: la tarjeta se desmonta, como al salir de Mesas. */
+  const salirYVolver = async (u: ReturnType<typeof userEvent.setup>) => {
+    await quieta();
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await u.click(await screen.findByRole('button', { name: '← Mesas' }));
+    await screen.findByText('Este aparato te avisa');
+  };
 
   // @ac AC-45.38
-  it('salen al activar, junto a «Este aparato te avisa», y no detienen la activación ni la de prueba', async () => {
+  it('recién activado salen abiertos, sin detener la activación ni la de prueba, y el botón los recoge', async () => {
     const { u, avisos } = await montar();
     await activar();
     expect(dondeVa()).not.toBeInTheDocument();
+    expect(boton()).not.toBeInTheDocument();
 
     await u.click(await activar());
     await screen.findByText('Este aparato te avisa');
     expect(within(await tarjeta()).getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/)).toBeInTheDocument();
-    expect(within(await tarjeta()).getByText(/Conectado al cargador, el teléfono no se duerme\./)).toBeInTheDocument();
+    expect(within(await tarjeta()).getByText(/Conectado al cargador no pasa\./)).toBeInTheDocument();
+    expect(boton()).toHaveAttribute('aria-expanded', 'true');
     expect(avisos.servicio.activar).toHaveBeenCalledTimes(1);
 
     await quieta();
     await u.click(screen.getByRole('button', { name: 'Mandar una de prueba' }));
     expect(await screen.findByText(textos.COMO_SALIO.si)).toBeInTheDocument();
     expect(dondeVa()).toBeInTheDocument();
+
+    await quieta();
+    await u.click(boton()!);
+    expect(boton()).toHaveAttribute('aria-expanded', 'false');
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(sinElla()).not.toBeInTheDocument();
   });
 
   // @ac AC-45.38
-  it('a quien ya recibe se le quedan puestos al abrir', async () => {
-    const avisos = avisosFalsos();
-    avisos.ponerActivado(DESTINO);
-    await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
+  it('al salir de Mesas y volver quedan recogidos, y el botón los abre', async () => {
+    const { u } = await montar();
+    await u.click(await activar());
     await screen.findByText('Este aparato te avisa');
     expect(dondeVa()).toBeInTheDocument();
+
+    await salirYVolver(u);
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(boton()).toHaveAttribute('aria-expanded', 'false');
+    await u.click(boton()!);
+    expect(dondeVa()).toBeInTheDocument();
+    expect(boton()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  // @ac AC-45.38
+  it.each([
+    ['un Android', {}],
+    ['una tableta Android', { agente: UA.tablet }],
+  ])('en %s que ya recibía salen recogidos bajo «¿Tarda en avisar?»', async (_cual, navegadorCon) => {
+    const { u } = await montar(recibiendo(navegadorCon));
+    await screen.findByText('Este aparato te avisa');
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(boton()).toHaveAttribute('aria-expanded', 'false');
+    await u.click(boton()!);
+    expect(dondeVa()).toBeInTheDocument();
+    expect(sinElla()).toBeInTheDocument();
   });
 
   // @ac AC-45.38
   it('al quitar los avisos se van con ellos', async () => {
-    const avisos = avisosFalsos();
-    avisos.ponerActivado(DESTINO);
-    const { u } = await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
-    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    const { u } = await montar(recibiendo());
+    await u.click(await screen.findByRole('button', { name: '¿Tarda en avisar?' }));
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
     expect(await activar()).toBeInTheDocument();
+    expect(boton()).not.toBeInTheDocument();
     expect(dondeVa()).not.toBeInTheDocument();
     expect(sinElla()).not.toBeInTheDocument();
   });
@@ -464,13 +505,12 @@ describe('la batería de un Android (AC-45.38)', () => {
   // @ac AC-45.38
   it.each([
     ['un iPhone con la app en la pantalla de inicio', { agente: UA.iphone, instalada: true }],
+    ['un iPad con la app en la pantalla de inicio', { agente: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Mobile/15E148', instalada: true }],
     ['una computadora', { agente: UA.computadora }],
-    ['una tablet', { agente: UA.tablet }],
-  ])('en %s que recibe no salen', async (_cual, navegadorCon) => {
-    const avisos = avisosFalsos();
-    avisos.ponerActivado(DESTINO);
-    await montar({ avisos, navegadorCon: { ...navegadorCon, suscrito: true, permiso: 'granted' } });
+  ])('en %s que recibe no hay renglones ni botón', async (_cual, navegadorCon) => {
+    await montar(recibiendo(navegadorCon));
     await screen.findByText('Este aparato te avisa');
+    expect(boton()).not.toBeInTheDocument();
     expect(dondeVa()).not.toBeInTheDocument();
     expect(sinElla()).not.toBeInTheDocument();
   });

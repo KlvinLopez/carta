@@ -84,8 +84,8 @@
  *      queda a la vista (T-4.115).
  *   AD. los avisos en un aparato del personal (T-4.71, AC-45.34 a AC-45.36): la app enlaza el manifiesto del personal y
  *      la carta el suyo; la tarjeta llega después de las mesas y el toque que iba a una no la abre ni pide el permiso, que
- *      sólo se pide al tocar «Activar avisos»; como es un Android, ya activado dice lo de la batería (T-4.126); la de
- *      prueba se enseña, la de comandas
+ *      sólo se pide al tocar «Activar avisos»; como es un Android, recién activado dice lo de la batería y al volver a
+ *      Mesas lo guarda bajo «¿Tarda en avisar?» (T-4.126); la de prueba se enseña, la de comandas
  *      sustituye a la anterior, tocarla abre la mesa (con la ventana abierta y sin ella), «Salir» cierra la sesión del
  *      aparato sin soltar su suscripción, otro toque pide el PIN y después enseña la mesa, y quien entra recibe sin
  *      activar otra vez hasta que toca «Quitar». El servicio de push no se llama (`avisos-de-guion.mjs`). Sólo en
@@ -516,8 +516,18 @@ async function avisosEnElAparato(mesa) {
     const entregar = await entregador(contexto, pagina, ORIGEN, ALCANCE);
     await tocarYaQuieta(activarBoton);
     const activado = (await se(teAvisa.waitFor())) && (await registrado()) && suscripciones() === '1';
-    const bateria =
-      (await pagina.getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/).isVisible()) && (await pagina.getByText(/puede tardar un cuarto de hora/).isVisible());
+    // Recién activado salen abiertos; a una mesa y de vuelta quedan recogidos, y el botón los abre (T-4.126).
+    const dondeVa = pagina.getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/);
+    const tarda = pagina.getByRole('button', { name: '¿Tarda en avisar?' });
+    const abiertos = async () => (await dondeVa.isVisible()) && (await pagina.getByText(/puede tardar un cuarto de hora/).isVisible()) && (await tarda.getAttribute('aria-expanded')) === 'true';
+    const bateria = activado && (await abiertos());
+    await espera(700);
+    await pagina.getByRole('button', { name: /^Mesa \d+,/ }).first().click();
+    await pagina.getByRole('button', { name: '← Mesas' }).click();
+    await tarda.waitFor();
+    const quedanRecogidos = (await dondeVa.count()) === 0 && (await tarda.getAttribute('aria-expanded')) === 'false';
+    await tocarYaQuieta(tarda);
+    const recogidos = quedanRecogidos && (await abiertos());
 
     await tocarYaQuieta(pagina.getByRole('button', { name: 'Mandar una de prueba' }));
     const prueba = await envioA(telefono);
@@ -594,7 +604,7 @@ async function avisosEnElAparato(mesa) {
     const quitado = (await se(activarBoton.waitFor())) && suscripciones() === '0' && !(await pagina.evaluate(estaSuscrito));
     const sinVetos = (await pagina.evaluate(() => window.__vetado)).length === 0;
 
-    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, noRobaElToque, activado, bateria, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
+    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, noRobaElToque, activado, bateria, recogidos, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
     const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
     anotar('AD. avisos en el aparato: permiso sólo al tocar, sin robar el toque de una mesa, decir lo de la batería, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
   } finally {
