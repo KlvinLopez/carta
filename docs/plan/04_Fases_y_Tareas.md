@@ -3412,6 +3412,10 @@ Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §
 
 **Textos.** Los dos de arriba los aprobó Calvin en B64. Cualquier otro, también el de la repetición, va a la maestra con su captura a 390 px antes de cerrar.
 
+**Lo que quedó de T-4.145** (la v0.3.0 no lo espera; está en los mismos archivos)
+- Tres pruebas que faltan; el código está bien, pero romperlo no pone nada en rojo: pasar a la otra mesa **sustituye** la página del historial (`replace` en `SesionMesa.pasar`), y en el platillo sin carta de `/m/mesa` el botón «Reintentar» pide otra vez y respeta `Retry-After`.
+- Si la pestaña de la mesa A pregunta con el pase de B y el servidor contesta que B ya se cerró, lo guardado de B se queda, porque esa pestaña enseñó A. Sin red, la pestaña de B enseñaría su propia mesa ya cerrada (nunca la de otro restaurante). Con la respuesta ya a la mano se sabe de qué mesa habla: olvídala también.
+
 **Verificar:** `uv run python scripts/pruebas_en_grupos.py`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.146 --estricto`; `npm --prefix frontend run sincronizar` sin cambios pendientes; `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`, en los dos motores en la CI; `uv run python scripts/probar_contrato.py`; `node frontend/scripts/noche.mjs`.
 
 **Marcha atrás:** la versión anterior; la cabecera es opcional y una API de antes la ignora.
