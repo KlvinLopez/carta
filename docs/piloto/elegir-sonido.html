@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Elegir el sonido de Carta</title>
+<!--
+  Una prueba, no es parte de Carta (T-4.135). El aviso de la app sí suena en un iPhone, pero no se oiría en un restaurante con
+  ruido, y con el iPhone en silencio no se oye. Aquí se elige un sonido más fuerte y después se ve, con el iPhone en silencio y
+  música puesta, qué pasa con cada tipo de sesión de audio que Safari deja pedir. Cada tipo va en una carga nueva, y el primero
+  es el de la app (`auto`): si ése se oye, el iPhone no estaba en silencio y lo demás no dice nada.
+  `?medir` enseña la fuerza de cada sonido, calculada sin tocarlo (`OfflineAudioContext`).
+  Se abre por GitHub Pages, fuera de la app. Lo que contestas se queda en el teléfono y no se manda a ningún lado.
+-->
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #FEF9F1; color: #1A1A1A; font: 17px/1.5 -apple-system, system-ui, sans-serif; }
+  main { max-width: 30rem; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-family: Georgia, serif; font-weight: 400; font-size: 1.9rem; line-height: 1.2; margin: 0 0 12px; }
+  .paso { color: #6B2D3E; font-weight: 600; margin: 0 0 4px; }
+  .tarjeta { background: #fff; border-radius: 20px; padding: 20px; box-shadow: 0 6px 24px rgba(79, 23, 40, .08); }
+  .tarjeta p { margin: 0 0 14px; white-space: pre-line; }
+  button { display: block; width: 100%; min-height: 52px; margin: 10px 0 0; border: 0; border-radius: 999px; font: inherit; font-weight: 600; background: #4F1728; color: #fff; }
+  button.claro { background: #EFE7DC; color: #1A1A1A; }
+  button:disabled { opacity: .45; }
+  .fila { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; margin-top: 12px; }
+  .fila button { width: auto; min-width: 76px; margin: 0; padding: 0 16px; }
+  :focus-visible { outline: 3px solid #B8860B; outline-offset: 2px; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 14rem; border: 0; border-radius: 16px; padding: 12px; background: #F6F0E6; font: 14px/1.4 ui-monospace, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>¿Cuál se oye en un restaurante?</h1>
+  <p class="paso" id="paso" role="status"></p>
+  <div class="tarjeta">
+    <p id="texto"></p>
+    <textarea id="resultado" readonly hidden aria-label="Resultado de la prueba"></textarea>
+    <div id="botones"></div>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const dormir = (ms) => new Promise((sigue) => setTimeout(sigue, ms));
+
+// ── Los sonidos ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** Cada nota: qué tan aguda (Hz), cuándo empieza y cuánto dura (s). */
+const DE_HOY = [[880, 0, 0.16], [1175, 0.18, 0.16]];
+/** Los armónicos de una nota de 880 o 1175 Hz caen entre 1 y 4.7 kHz, donde más oye el oído y más rinde una bocina chica. */
+const BRILLANTE = [1, 0.7, 0.6, 0.45];
+const SONIDOS = [
+  { nombre: 'El de hoy', notas: DE_HOY, fuerza: 0.25 },
+  { nombre: 'El de hoy, a todo', notas: DE_HOY, fuerza: 0.95 },
+  { nombre: 'Dos notas largas', notas: [[880, 0, 0.45], [1175, 0.45, 0.6]], timbre: BRILLANTE, fuerza: 0.95 },
+  { nombre: 'Tres golpes', notas: [[1175, 0, 0.14], [1175, 0.22, 0.14], [1175, 0.44, 0.3]], timbre: BRILLANTE, fuerza: 0.95 },
+  { nombre: 'Dos notas, tres veces', notas: [0, 0.42, 0.84].flatMap((en) => [[880, en, 0.16], [1175, en + 0.16, 0.18]]), timbre: BRILLANTE, fuerza: 0.95 },
+];
+const duraDe = ({ notas }) => Math.max(...notas.map(([, en, dura]) => en + dura));
+
+function programar(c, { notas, timbre, fuerza }, salida = c.destination, t = c.currentTime) {
+  // La onda sale con el pico en 1; así `fuerza` es el pico de cada nota y nada se recorta (las notas no se enciman).
+  const onda = timbre && c.createPeriodicWave(new Float32Array(timbre.length + 1), new Float32Array([0, ...timbre]));
+  for (const [hz, en, dura] of notas) {
+    const osc = c.createOscillator();
+    const volumen = c.createGain();
+    if (onda) osc.setPeriodicWave(onda);
+    osc.frequency.value = hz;
+    const g = volumen.gain;
+    g.setValueAtTime(0.0001, t + en);
+    g.exponentialRampToValueAtTime(fuerza, t + en + 0.02);
+    if (onda) g.setValueAtTime(fuerza, t + en + dura - 0.06); // se sostiene; el de hoy empieza a bajar en cuanto llega arriba
+    g.exponentialRampToValueAtTime(0.0001, t + en + dura);
+    osc.connect(volumen);
+    volumen.connect(salida);
+    osc.start(t + en);
+    osc.stop(t + en + dura + 0.02);
+  }
+}
+
+let ctx = null;
+/** Un contexto nuevo en cada toque: así el anterior se calla y ninguno llega cansado. */
+async function tocar(sonido) {
+  void ctx?.close().catch(() => undefined);
+  const c = (ctx = new (window.AudioContext ?? window.webkitAudioContext)());
+  await Promise.race([c.resume(), dormir(2000)]);
+  const antes = c.currentTime;
+  programar(c, sonido, c.destination, antes + 0.05);
+  await dormir(duraDe(sonido) * 1000 + 500);
+  return `${c.state}, reloj +${Math.round((c.currentTime - antes) * 1000)} ms`;
+}
+
+// ── Lo que se guarda entre una carga y otra ───────────────────────────────────────────────────────────────────────
+const LLAVE = 'carta:elegir-sonido:1';
+const DE_CERO = { oidos: SONIDOS.map(() => 0), elegido: null, conRuido: null, silencio: null, pruebas: [] };
+const g = JSON.parse(localStorage.getItem(LLAVE) ?? 'null') ?? DE_CERO;
+const guardar = () => localStorage.setItem(LLAVE, JSON.stringify(g));
+/** Guarda la respuesta y vuelve a cargar: el tipo de sesión de una prueba no debe llegar a la siguiente. */
+const seguir = (cambio) => () => { Object.assign(g, cambio); guardar(); location.reload(); };
+
+// ── La pantalla ───────────────────────────────────────────────────────────────────────────────────────────────────
+function boton(rotulo, hacer, claro) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = rotulo;
+  if (claro) b.className = 'claro';
+  b.onclick = hacer;
+  return b;
+}
+function pintar(paso, texto, botones) {
+  $('paso').textContent = paso;
+  $('texto').textContent = texto;
+  $('botones').replaceChildren(...botones.map((b) => (Array.isArray(b) ? boton(...b) : b)));
+}
+
+const PASO_1 = 'Parte 1 de 2: el sonido';
+function elegir() {
+  const faltan = g.oidos.filter((n) => n === 0).length;
+  const filas = SONIDOS.map((sonido, i) => {
+    const fila = document.createElement('div');
+    fila.className = 'fila';
+    const nombre = document.createElement('span');
+    nombre.textContent = `${i + 1}. ${sonido.nombre}`;
+    const oir = boton('Oír', () => { g.oidos[i] += 1; guardar(); void tocar(sonido); elegir(); }, true);
+    const este = boton('Éste', () => { g.elegido = i; guardar(); preguntarPorElRuido(); });
+    oir.setAttribute('aria-label', `Oír el ${i + 1}, ${sonido.nombre}`);
+    este.setAttribute('aria-label', `Elegir el ${i + 1}, ${sonido.nombre}`);
+    este.disabled = faltan > 0;
+    fila.append(nombre, oir, este);
+    return fila;
+  });
+  pintar(
+    `${PASO_1}${faltan ? ` · te ${faltan === 1 ? 'falta' : 'faltan'} ${faltan} por oír` : ''}`,
+    `Quita el modo silencio. Pon ruido como el de un restaurante lleno, por ejemplo un video en la computadora, y deja el iPhone a un brazo de distancia. Sube el volumen al máximo mientras suena uno.\n\nÓyelos las veces que quieras y elige el que se oiga con el ruido y no te canse en toda una noche.`,
+    filas,
+  );
+}
+function preguntarPorElRuido() {
+  pintar(PASO_1, `Elegiste el ${g.elegido + 1}, «${SONIDOS[g.elegido].nombre}». Con ese ruido y el iPhone en la mesa, ¿te darías cuenta de que sonó?`, [
+    ...['Sí', 'Apenas', 'No'].map((r) => [r, seguir({ conRuido: r.toLowerCase() })]),
+    ['Oírlos otra vez', elegir, true],
+  ]);
+}
+
+/** El primero es el de la app. `playback` va al final porque quizá pare la música. */
+const TIPOS = navigator.audioSession ? ['auto', 'transient', 'transient-solo', 'playback'] : [];
+function preguntarPorElSilencio() {
+  pintar(
+    'Parte 2 de 2: en silencio',
+    'Quita el ruido y pon el iPhone en modo silencio: mantén apretado el botón de acción, o en Ajustes → Sonidos y vibración. Luego pon música en otra app del iPhone y regresa aquí.\n\n¿El iPhone dice que está en silencio?',
+    [['Sí, está en silencio', seguir({ silencio: 'sí' })], ['No lo sé', seguir({ silencio: 'no lo sé' })], ['No quiero hacer esta parte', seguir({ silencio: 'no se hizo' }), true]],
+  );
+}
+function probarEnSilencio() {
+  const [k, tipo] = [g.pruebas.length, TIPOS[g.pruebas.length]];
+  const cual = `Parte 2 de 2: en silencio, prueba ${k + 1} de ${TIPOS.length}`;
+  const anotar = (prueba) => seguir({ pruebas: [...g.pruebas, { tipo, ...prueba }] });
+  const empezar = async () => {
+    try { navigator.audioSession.type = tipo; } catch { /* lo dice la línea siguiente */ }
+    const quedo = navigator.audioSession.type;
+    if (quedo !== tipo) return anotar({ apunte: `no existe aquí (quedó ${quedo})` })();
+    const sonando = tocar(SONIDOS[g.elegido]);
+    pintar(cual, 'Escucha…', []);
+    const apunte = await sonando;
+    const musica = (seOyo) => () => pintar(cual, '¿Qué le pasó a tu música?', [
+      ...['Siguió igual', 'Bajó y volvió a subir', 'Se paró', 'No tenía música'].map((m) => [m, anotar({ seOyo, musica: m.toLowerCase(), apunte })]),
+    ]);
+    pintar(cual, '¿Se oyó el sonido de Carta?', [['Sí', musica('sí')], ['No', musica('no')], ['No puse atención: repetir', () => location.reload(), true]]);
+  };
+  pintar(cual, `${g.pruebas.at(-1)?.musica === 'se paró' ? 'Tu música se paró: vuelve a ponerla y regresa aquí. ' : ''}Con el iPhone en silencio y tu música sonando, toca Oír.`, [['Oír', empezar]]);
+}
+
+function terminar() {
+  const todo = [
+    `Elegido: ${g.elegido + 1} (${SONIDOS[g.elegido].nombre}). Con ruido se oye: ${g.conRuido}`,
+    `Veces que oyó cada uno: ${g.oidos.map((n, i) => `${i + 1} → ${n}`).join(' · ')}`,
+    TIPOS.length ? `En modo silencio: ${g.silencio}` : 'Este navegador no tiene tipos de sesión de audio',
+    ...g.pruebas.map(({ tipo, seOyo, musica, apunte }) => (seOyo ? `${tipo}: se oyó ${seOyo}; la música ${musica}; ${apunte}` : `${tipo}: ${apunte}`)),
+    navigator.userAgent,
+  ].join('\n');
+  $('resultado').value = todo;
+  $('resultado').hidden = false;
+  $('resultado').style.height = `${$('resultado').scrollHeight}px`; // entera a la vista, para copiarla a mano si hace falta
+  pintar('Listo', `Copia esto y pégaselo a Claude.${g.pruebas.length ? ' Ya puedes quitar el modo silencio.' : ''}`, [
+    ['Copiar', async () => {
+      $('resultado').select();
+      const bien = await navigator.clipboard?.writeText(todo).then(() => true, () => false);
+      $('paso').textContent = bien ? 'Copiado' : 'No se copió solo: mantén el dedo sobre el texto y elige Copiar';
+    }],
+    ['Empezar de nuevo', () => { localStorage.removeItem(LLAVE); location.reload(); }, true],
+  ]);
+}
+
+// ── `?medir`: la fuerza de cada sonido, sin tocarlo ───────────────────────────────────────────────────────────────
+/** Ponderación A a 48 kHz: cuánto pesa cada tono para el oído. Coeficientes de la transformada bilineal de la curva de IEC 61672. */
+const A_B = [0.2343017922995132, -0.4686035845990264, -0.2343017922995132, 0.9372071691980528, -0.2343017922995132, -0.4686035845990264, 0.2343017922995132];
+const A_A = [1, -4.113043408775872, 6.553121752655048, -4.990849294163383, 1.785737302937575, -0.2461905953194876, 0.01122425003323123];
+async function render(sonido, ponderado) {
+  const c = new OfflineAudioContext(1, Math.ceil((duraDe(sonido) + 0.1) * 48000), 48000);
+  let salida = c.destination;
+  if (ponderado) {
+    salida = c.createIIRFilter(A_B, A_A);
+    salida.connect(c.destination);
+  }
+  programar(c, sonido, salida, 0);
+  return (await c.startRendering()).getChannelData(0);
+}
+const energia = (x) => x.reduce((suma, v) => suma + v * v, 0) / 48000;
+/** La energía de los 125 ms más fuertes: qué tan fuerte se oye. La total crece además con lo que dura. */
+function enSuMomento(x) {
+  let [suma, mayor] = [0, 0];
+  for (let i = 0; i < x.length; i += 1) {
+    suma += x[i] ** 2 - (i >= 6000 ? x[i - 6000] ** 2 : 0);
+    mayor = Math.max(mayor, suma);
+  }
+  return mayor;
+}
+async function medir() {
+  const todos = [];
+  for (const sonido of SONIDOS) {
+    const [x, a] = [await render(sonido, false), await render(sonido, true)];
+    todos.push({ pico: x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), dura: duraDe(sonido), total: energia(x), oido: enSuMomento(a), oidoTotal: energia(a) });
+  }
+  const db = (campo) => (m) => `${(10 * Math.log10(m[campo] / todos[0][campo])).toFixed(1)} dB`;
+  $('resultado').value = todos.map((m, i) => `${i + 1}. ${SONIDOS[i].nombre}: pico ${m.pico.toFixed(3)}, ${m.dura.toFixed(2)} s, energía ${db('total')(m)}, para el oído ${db('oidoTotal')(m)}, en su momento más fuerte ${db('oido')(m)}`).join('\n');
+  $('resultado').hidden = false;
+  pintar('Medidas', 'Comparadas con el sonido de hoy. Un pico de 1 o más se recortaría.', []);
+}
+
+if (new URLSearchParams(location.search).has('medir')) void medir();
+else if (g.conRuido === null) (g.elegido === null ? elegir : preguntarPorElRuido)();
+else if (TIPOS.length && g.silencio === null) preguntarPorElSilencio();
+else if (g.silencio !== 'no se hizo' && g.pruebas.length < TIPOS.length) probarEnSilencio();
+else terminar();
+</script>
+</body>
+</html>
