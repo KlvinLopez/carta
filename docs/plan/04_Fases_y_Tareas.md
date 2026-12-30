@@ -3555,7 +3555,7 @@ El peor es salir: con la respuesta perdida la persona ya no está en la mesa, le
 - «Agregar a alguien» da una llave: si se perdió la respuesta, pedir otra da otras cifras. No es daño, pero el texto no dice «es la misma».
 - Fuera: `personal/{Area,Entrada,DetalleMesa}.tsx`, `HojaInferior.*`, todo `.module.css`, `app/`, migraciones y `docs/legal/`.
 
-**Textos.** Los ve Calvin: van a la maestra con su captura de antes y ahora (`capturas-sin-saber.mjs`, con un paso por fila) **antes** de unir la rama.
+**Textos.** La regla ya está aprobada por Calvin (30 de diciembre, §11): «No pudimos…» sólo si el servidor contestó que no; si no se sabe, «No sabemos si…» y qué hacer. Reusa las frases de T-4.126, T-4.134, T-4.141, T-4.142 y T-4.146, que entraron sin cambios. **Una que no esté ahí la ve Calvin:** va a la maestra con su captura de antes y ahora (`capturas-sin-saber.mjs`, con un paso por fila) antes de unir la rama.
 
 **Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/capturas-sin-saber.mjs <carpeta>` contra la base; `verificar-pwa.mjs` y `verificar-letra.mjs` en los dos motores en la CI; `noche.mjs`, porque cambia textos que ella lee.
 
