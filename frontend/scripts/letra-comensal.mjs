@@ -78,6 +78,9 @@ export function escenariosDelComensal(servidor, textos) {
     /** El menú sin los filtros de la pantalla anterior, que quedan guardados en el teléfono: se quitan con el botón de la app. */
     const sinFiltros = async () => {
       await menu();
+      // El menú lleva el foco a su título un momento después de pintarse. Si eso cae entre que `fill` enfoca el buscador y que
+      // escribe, el texto se pierde sin ningún error: en WebKit, 34 de 2077 veces sin esta espera y ninguna de 2076 con ella (T-4.137).
+      await pagina.locator('main h1:focus').waitFor();
       await boton(/^Filtros/).waitFor();
       if ((await boton(/^Filtros, \d+ activos$/).count()) > 0) {
         await boton(/^Filtros/).click();
