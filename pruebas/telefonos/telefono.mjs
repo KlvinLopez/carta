@@ -131,6 +131,31 @@ export async function tocarUnirme(telefono, { boton = 'Unirme a la mesa', antes 
   return hechos;
 }
 
+/**
+ * El centro de un control en la pantalla, ya quieto, en la medida que entiende el dedo de cada teléfono. Sirve para un toque
+ * que no puede esperar a que se busque nada: el que tiene que caer justo después de que algo cambie.
+ */
+export async function puntoDe(telefono, que) {
+  if (telefono.quieto) {
+    const r = await telefono.quieto(que);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }
+  let antes = await telefono.buscar(que);
+  for (let vez = 0; vez < 30; vez += 1) {
+    await esperar(150);
+    const r = await telefono.buscar(que);
+    if (Math.abs(r.x - antes.x) < 1 && Math.abs(r.y - antes.y) < 1) {
+      const inicio = await telefono.inicioDeLaPagina(r.interior);
+      return { x: inicio.x + r.x * r.escala, y: inicio.y + r.y * r.escala };
+    }
+    antes = r;
+  }
+  throw new Error(`No se queda quieto: ${JSON.stringify(que)}`);
+}
+
+/** El dedo en ese punto, sin mirar nada antes. */
+export const tocarEnPunto = (telefono, { x, y }) => (telefono.sesion ? telefono.sesion.tocarEn(x, y) : telefono.tocarEn(x, y));
+
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
 export function pasosDe(telefono, carpeta) {
   const pasos = [];

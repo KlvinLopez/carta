@@ -54,6 +54,11 @@ export const TRABAJOS = {
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
+  // T-4.139, para T-4.131: lo que se pidió llega con «Mi orden» abierta y la hoja crece bajo el dedo.
+  'ios-pegado': { que: 'el toque pegado en «Mi orden»', corta: '1', guion: 'pegado', ...IOS_26 },
+  'ios-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió', ...IOS_26 },
+  'android-pegado': { que: 'el toque pegado en «Mi orden»', guion: 'pegado' },
+  'android-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió' },
   // T-4.130, una medición: cuánto crece cada texto de Carta con la letra grande del teléfono y del navegador.
   'ios-letra': { que: 'la letra grande del iPhone', aparte: '1', guion: 'letra', minutos: 60, ...IOS_26 },
   'ios-letra-18': { que: 'la letra grande del iPhone, en iOS 18', aparte: '1', guion: 'letra', minutos: 60, ...IOS_18 },

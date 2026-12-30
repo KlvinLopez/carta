@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+/**
+ * El toque pegado en «Mi orden» (T-4.139, para T-4.131; AC-12.7). Lo que la persona pidió en la ronda llega con la hoja ya
+ * abierta y la hoja crece bajo el dedo: un toque en los 600 ms siguientes no hace nada, y el de después sí.
+ *
+ * La lectura de la cuenta se retiene en el camino y se suelta cuando el dedo ya va a tocar «Pedir otra vez». Cuándo creció la
+ * hoja y cuándo llegó el toque lo anota la propia página: sólo cuentan los toques que sí le llegaron, y cada uno en su tramo.
+ * Un toque antes de que creciera o entre 500 y 700 ms después no dice nada y se repite.
+ *
+ * `ROTO=1` es el control: Carta sin la guarda, así que el toque pegado cierra la hoja. Tiene que salir en rojo.
+ */
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
+import { distRoto } from './roto.mjs';
+import { abrirTelefono, EN_IPHONE, pasosDe, puntoDe, tocarEnPunto, unirseConElQr } from './telefono.mjs';
+
+const ROTO = process.env.ROTO === '1';
+const PLATILLO = 'Guacamole de la casa';
+/** Cuántos toques pegados tienen que contar, cuántos de después, y en cuántas vueltas a lo más. */
+const [PEGADOS, TARDE, VUELTAS] = [3, 2, Number(process.env.VUELTAS ?? '14')];
+const PEDIR = { boton: 'Pedir otra vez' };
+// La guarda de `HojaOrden`: sin ella, ningún clic se frena.
+const SIN_GUARDA = [/(onClickCapture:([\w$]+)=>\{)\2\.detail!==0&&([\w$]+)\(\)&&/g, '$1!1&&$3()&&', 1];
+const { frente, servidor, apagar } = await levantar({ dist: ROTO ? distRoto([SIN_GUARDA]) : undefined });
+let telefono;
+const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+const resultados = [];
+const vueltas = [];
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+
+/** Corre en la página: cuándo se leyó lo pedido en la hoja y qué clics llegaron, con su hora. */
+const vigilar = (platillo) => {
+  const v = (window.__pegado = { crecio: null, clics: [] });
+  const mira = () => {
+    if (v.crecio === null && document.querySelector('[role="dialog"]')?.innerText.includes(platillo)) v.crecio = Date.now();
+  };
+  new MutationObserver(mira).observe(document.body, { subtree: true, childList: true, characterData: true });
+  document.addEventListener('click', (e) => v.clics.push({ t: Date.now(), en: (e.target.closest('button')?.textContent ?? e.target.nodeName).replace(/\s+/g, ' ').trim().slice(0, 30) }), true);
+  mira();
+};
+const loVigilado = () => telefono.mirar(() => ({ ...window.__pegado, abierta: Boolean(document.querySelector('[role="dialog"]')) }));
+/**
+ * La página otra vez desde cero, como quien vuelve a escanear el QR de su mesa: reanuda su lugar sin la cuenta leída. No con
+ * «recargar»: quien se unió con el QR del mesero y recarga ve «Tu lugar en la mesa venció» (T-4.139, hallazgo).
+ */
+async function recargar() {
+  await telefono.mirar((ruta) => {
+    window.__antes = true;
+    location.assign(ruta);
+  }, `/m/${servidor.mesas()[0].codigo}/menu`);
+  if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
+}
+const abrirMiOrden = async () => {
+  await telefono.tocar({ empieza: 'Mi orden' });
+  await telefono.buscar(PEDIR);
+};
+const loPedido = () => telefono.mirar((p) => Boolean(document.querySelector('[role="dialog"]')?.innerText.includes(p)), PLATILLO);
+
+try {
+  const mesero = await comun.PersonalDeGuion.entrar(servidor);
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  const mesa = servidor.mesas()[0];
+  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  await paso('pedir una ronda', async () => {
+    await telefono.tocar({ boton: `Ver ${PLATILLO}` });
+    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ boton: 'Volver al menú' });
+    await telefono.tocar({ empieza: 'Mi orden' });
+    await telefono.tocar({ boton: 'Confirmar mi orden' });
+    await telefono.buscar(PEDIR);
+  });
+  // Dónde queda «Pedir otra vez» con todo leído: ahí va el dedo.
+  const punto = await paso('ver dónde queda «Pedir otra vez» con lo pedido a la vista', async () => {
+    await recargar();
+    await abrirMiOrden();
+    if (!(await esperarA(loPedido, { plazo: 15_000 }))) throw new Error('La hoja no dice lo que se pidió.');
+    await esperar(1000);
+    await foto('mi-orden-con-lo-pedido');
+    return puntoDe(telefono, PEDIR);
+  });
+
+  /** Cuánto se espera para soltar la lectura tras empezar el toque; negativo, se suelta antes de tocar. Se ajusta solo. */
+  let adelanto = 150;
+  const cuentan = (clase) => vueltas.filter((v) => v.clase === clase);
+  for (let vez = 1; vez <= VUELTAS && (cuentan('pegado').length < PEGADOS || cuentan('tarde').length < TARDE); vez += 1) {
+    const tarde = cuentan('pegado').length >= PEGADOS || (vez % 4 === 0 && cuentan('tarde').length < TARDE);
+    const soltar = frente.retener((p) => p.metodo === 'GET' && p.ruta.endsWith('/p/cuenta'));
+    await recargar();
+    await abrirMiOrden();
+    await esperar(700); // la hoja termina de subir
+    if (await loPedido()) throw new Error('La hoja ya dice lo pedido con la cuenta retenida: no hay nada que ver llegar.');
+    await telefono.mirar(vigilar, PLATILLO);
+    const espera = tarde ? -1500 : adelanto;
+    let sueltas;
+    if (espera >= 0) {
+      const toque = tocarEnPunto(telefono, punto);
+      await esperar(espera);
+      sueltas = soltar();
+      await toque;
+    } else {
+      sueltas = soltar();
+      await esperar(-espera);
+      await tocarEnPunto(telefono, punto);
+    }
+    await esperar(1000);
+    const v = await loVigilado();
+    const clic = v.clics[0];
+    const tras = clic && v.crecio !== null ? clic.t - v.crecio : null;
+    const clase = tras === null || tras < 0 || (tras >= 500 && tras < 700) ? 'no cuenta' : tras < 500 ? 'pegado' : 'tarde';
+    vueltas.push({ vez, clase, tras, en: clic?.en ?? null, abierta: v.abierta, sueltas });
+    decir(`    vuelta ${vez}: el toque llegó ${tras === null ? 'no se sabe cuándo' : `${tras} ms tras crecer`} en «${clic?.en ?? 'nada'}»; la hoja ${v.abierta ? 'sigue abierta' : 'se cerró'} (${clase})`);
+    // Que la siguiente caiga a unos 200 ms de crecida la hoja.
+    if (!tarde && tras !== null) adelanto = Math.max(-300, Math.min(3000, adelanto + (tras - 200)));
+    else if (!tarde && v.crecio === null) adelanto = Math.max(-300, adelanto - 300);
+    if (vez === 1) await foto('tras-el-primer-toque');
+  }
+  const [pegados, despues] = [cuentan('pegado'), cuentan('tarde')];
+  const lista = (l) => l.map((v) => `${v.tras} ms ${v.abierta ? 'sin efecto' : 'cerró'}`).join(' · ') || 'ninguno';
+  comprobar('un toque pegado a lo que se pidió, que acaba de llegar, no hace nada', pegados.length >= PEGADOS && pegados.every((v) => v.abierta && v.en === 'Pedir otra vez'), lista(pegados));
+  comprobar('y el botón no se queda muerto: pasados los 600 ms contesta', despues.length >= TARDE && despues.every((v) => !v.abierta), lista(despues));
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+  await telefono?.captura(SALIDA, 'fallo').catch(() => undefined);
+} finally {
+  writeFileSync(join(SALIDA, 'pegado.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, vueltas, pasos }, null, 1)));
+  await telefono?.cerrar().catch(() => undefined);
+  await apagar();
+}
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);
