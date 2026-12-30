@@ -2398,13 +2398,53 @@ def test_estado_no_dice_nada_de_una_orden_de_arranque_vacia(vacia: str | None) -
     assert falso.campos().count("serviceInstance") == 1, "callar sólo vale si se miró"
 
 
+# Un `CMD` de prueba con sus propios valores: que cambie el de verdad no toca estas pruebas. Lleva
+# `--proxy-headers`, un argumento sin valor, delante de otro que sí lo tiene.
+CMD_DE_PRUEBA = "CMD " + json.dumps(
+    [
+        "sh",
+        "-c",
+        'exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers '
+        '--workers "${WORKERS:-2}" --timeout-keep-alive 77 --timeout-graceful-shutdown 9 '
+        "--log-config registro.json",
+    ]
+)
+CMD_COMPLETO = (
+    "uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --workers 4 "
+    "--timeout-keep-alive 77 --timeout-graceful-shutdown 9 --log-config registro.json"
+)
+KEEP_ALIVE = "--timeout-keep-alive 77"
+SIN_UVICORN = "como no nombra uvicorn, no puedo saber qué argumentos conserva"
+
+
+def _con_dockerfile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str | None) -> None:
+    copia = tmp_path / "Dockerfile"
+    if texto is not None:
+        copia.write_text(texto, encoding="utf-8")
+    monkeypatch.setattr(railway, "DOCKERFILE", copia)
+
+
+@pytest.fixture
+def dockerfile_de_prueba(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _con_dockerfile(tmp_path, monkeypatch, CMD_DE_PRUEBA + "\n")
+
+
+@pytest.mark.usefixtures("dockerfile_de_prueba")
 @pytest.mark.parametrize(
-    "orden",
-    [f"uvicorn app.main:app --port 8000 --header x-clave:{PEGADO}", PEGADO, " ", "\u200b"],
+    ("orden", "dice"),
+    [
+        (
+            f"uvicorn app.main:app --port 8000 --header x-clave:{PEGADO}",
+            "le faltan: --host 0.0.0.0, --proxy-headers, --workers, --timeout-keep-alive 77",
+        ),
+        (PEGADO, SIN_UVICORN),
+        (" ", SIN_UVICORN),
+        ("\u200b", SIN_UVICORN),
+    ],
     ids=["uvicorn", "otra-cosa", "un-espacio", "invisible"],
 )
 def test_estado_avisa_de_una_orden_de_arranque_puesta_sin_imprimirla(
-    orden: str, capsys: pytest.CaptureFixture[str]
+    orden: str, dice: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     falso = _sano()
     falso.orden_de_arranque = orden
@@ -2412,30 +2452,29 @@ def test_estado_avisa_de_una_orden_de_arranque_puesta_sin_imprimirla(
     assert codigo == 0, "sin --estricto los avisos no cambian el código de salida"
     (aviso,) = _arranques(salida)
     assert aviso.startswith(PUESTA)
-    assert "sustituye el CMD del Dockerfile" in aviso
-    assert "--timeout-keep-alive 130" in aviso and "--timeout-graceful-shutdown 3" in aviso
+    assert "sustituye el CMD del Dockerfile" in aviso and dice in aviso
     assert "Settings → Deploy → Custom Start Command" in aviso
     assert PEGADO not in salida + capsys.readouterr().err
     assert correr(falso, "estado", "--estricto")[0] == 1
     assert not any(m.startswith("mutation") for m in falso.consultas()), "avisar no es corregir"
 
 
-CMD_COMPLETO = (
-    "uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 4 --timeout-keep-alive 130 "
-    "--timeout-graceful-shutdown 3 --log-config deploy/uvicorn_log.json"
-)
-KEEP_ALIVE = "--timeout-keep-alive 130"
-
-
+@pytest.mark.usefixtures("dockerfile_de_prueba")
 @pytest.mark.parametrize(
     ("orden", "faltan"),
     [
         (CMD_COMPLETO, []),
-        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive=130"), []),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive=77"), []),
         (f'sh -c "{CMD_COMPLETO}"', []),
+        (f"sh -c '{CMD_COMPLETO}'", []),
+        (f"{CMD_COMPLETO};", []),
+        (f"/app/.venv/bin/{CMD_COMPLETO}", []),
+        # Un argumento sin valor, al final de la orden.
+        (CMD_COMPLETO.replace(" --proxy-headers", "") + " --proxy-headers", []),
+        (CMD_COMPLETO.replace(" --proxy-headers", ""), ["--proxy-headers"]),
         (CMD_COMPLETO.replace(KEEP_ALIVE, ""), [KEEP_ALIVE]),
         (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive 5"), [KEEP_ALIVE]),
-        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive 1300"), [KEEP_ALIVE]),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive 770"), [KEEP_ALIVE]),
         # Repetido, uvicorn se queda con el último.
         (f"{CMD_COMPLETO} --timeout-keep-alive 5", [KEEP_ALIVE]),
         # El puerto y los workers salen del entorno: basta con que el argumento esté.
@@ -2455,20 +2494,42 @@ def test_estado_dice_que_argumentos_del_dockerfile_le_faltan_a_la_orden(
         dicho = aviso.split("le faltan: ")[1].split(" (quítala")[0]
         assert dicho.split(", ") == faltan
     else:
-        assert "le faltan: " not in aviso and "trae todos sus argumentos" in aviso
+        assert "le faltan: " not in aviso and "los nombra todos" in aviso
+
+
+@pytest.mark.usefixtures("dockerfile_de_prueba")
+@pytest.mark.parametrize(
+    "orden",
+    [
+        f"sh scripts/arranque.sh {PEGADO}",
+        "sh scripts/arranque.sh --log-config deploy/uvicorn_log.json",
+    ],
+    ids=["guion", "guion-que-menciona-uvicorn-en-una-ruta"],
+)
+def test_de_una_orden_sin_uvicorn_no_se_afirma_que_le_falte_nada(orden: str) -> None:
+    """Un guion puede pasar los argumentos por dentro: desde aquí no se ve."""
+    falso = _sano()
+    falso.orden_de_arranque = orden
+    codigo, salida = correr(falso, "estado", "--estricto")
+    (aviso,) = _arranques(salida)
+    assert codigo == 1 and aviso.startswith(PUESTA)
+    assert SIN_UVICORN in aviso and "le faltan" not in aviso and PEGADO not in salida
 
 
 def test_los_argumentos_de_arranque_salen_del_dockerfile_de_verdad() -> None:
-    """Si el `CMD` cambia de forma y deja de entenderse, esta prueba lo dice."""
+    """Si el `CMD` cambia de forma y deja de entenderse, esta prueba lo dice. Mira los nombres, no
+    los valores: ésos son de `test_despliegue.py`."""
     dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text(encoding="utf-8")
-    assert railway.argumentos_de_arranque(dockerfile) == [
-        ("--host", "0.0.0.0"),
-        ("--port", "${PORT:-8000}"),
-        ("--workers", "${WORKERS:-2}"),
-        ("--timeout-keep-alive", "130"),
-        ("--timeout-graceful-shutdown", "3"),
-        ("--log-config", "deploy/uvicorn_log.json"),
+    pares = railway.argumentos_de_arranque(dockerfile)
+    assert [nombre for nombre, _ in pares] == [
+        "--host",
+        "--port",
+        "--workers",
+        "--timeout-keep-alive",
+        "--timeout-graceful-shutdown",
+        "--log-config",
     ]
+    assert all(valor and not valor.startswith("--") for _, valor in pares)
 
 
 @pytest.mark.parametrize(
@@ -2483,22 +2544,29 @@ def test_los_argumentos_de_arranque_salen_del_dockerfile_de_verdad() -> None:
             'CMD ["uvicorn", "app.main:app", \\\n     "--timeout-keep-alive", "77"]\n',
             "le faltan: --timeout-keep-alive 77 (",
         ),
-        ('CMD ["sh", "-c", "python -m otra"]\n', "no pude leer del Dockerfile"),
+        # Los argumentos de otro programa no son los de uvicorn.
+        ('CMD ["sh", "-c", "exec gunicorn --timeout 5"]\n', "no pude leer del Dockerfile"),
+        ('CMD ["uvicorn", "app.main:app", "--port", 8000]\n', "no pude leer del Dockerfile"),
         ("CMD uvicorn app.main:app\n", "no pude leer del Dockerfile"),
         ("FROM python\n", "no pude leer del Dockerfile"),
         (None, "no pude leer del Dockerfile"),
     ],
-    ids=["otro-cmd", "cmd-partido", "sin-uvicorn", "forma-de-shell", "sin-cmd", "sin-archivo"],
+    ids=[
+        "otro-cmd",
+        "cmd-partido",
+        "sin-uvicorn",
+        "cmd-con-un-numero",
+        "forma-de-shell",
+        "sin-cmd",
+        "sin-archivo",
+    ],
 )
 def test_el_aviso_sigue_al_dockerfile_y_sin_entenderlo_no_calla(
     dockerfile: str | None, dice: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    copia = tmp_path / "Dockerfile"
-    if dockerfile is not None:
-        copia.write_text(dockerfile, encoding="utf-8")
-    monkeypatch.setattr(railway, "DOCKERFILE", copia)
+    _con_dockerfile(tmp_path, monkeypatch, dockerfile)
     falso = _sano()
-    falso.orden_de_arranque = PEGADO
+    falso.orden_de_arranque = f"uvicorn {PEGADO}"
     codigo, salida = correr(falso, "estado", "--estricto")
     (aviso,) = _arranques(salida)
     assert codigo == 1 and aviso.startswith(PUESTA)
@@ -2520,6 +2588,9 @@ def _respuesta_de_la_orden(instancia: object) -> httpx.Response:
         httpx.Response(429, text="Too Many"),
         httpx.Response(502, text=PEGADO),
         httpx.ConnectError(PEGADO),
+        OSError(PEGADO),
+        RuntimeError(PEGADO),
+        httpx.Response(200, content=b"[" * 200_000, headers={"Content-Type": "application/json"}),
         httpx.Response(200, json={"data": {}}),
         _respuesta_de_la_orden(None),
         _respuesta_de_la_orden({}),
@@ -2536,6 +2607,9 @@ def _respuesta_de_la_orden(instancia: object) -> httpx.Response:
         "429",
         "502",
         "sin-red",
+        "error-del-sistema",
+        "error-imprevisto",
+        "json-abismal",
         "sin-datos",
         "instancia-nula",
         "sin-el-campo",

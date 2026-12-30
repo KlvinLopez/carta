@@ -460,7 +460,10 @@ class Railway:
                 CONSULTA_ORDEN_DE_ARRANQUE,
                 {"environment": contexto.environment_id, "servicio": servicio.id},
             )["serviceInstance"]["startCommand"]
-        except (ErrorRailway, KeyError, TypeError):
+        except Exception:  # noqa: BLE001
+            # Cualquier fallo de esta consulta es «no pude leerlo», también uno que no se prevé
+            # (un JSON demasiado hondo, un error del sistema): si saliera de aquí, `estado` se
+            # caería entero y se perderían los demás avisos.
             return None
         if orden is None:
             return ""
@@ -847,9 +850,11 @@ def argumentos_de_arranque(dockerfile: str) -> list[tuple[str, str]]:
         return []
     try:
         partes = json.loads(ordenes[-1])
-        _, _, resto = " ".join(partes).rpartition("uvicorn ")
+        _, separador, resto = " ".join(partes).rpartition("uvicorn ")
     except (ValueError, TypeError):
         return []
+    if not separador:
+        return []  # los argumentos de otro programa no son los de uvicorn
     palabras = _palabras(resto)
     return [
         (nombre, "" if valor.startswith("--") else valor)
@@ -888,12 +893,15 @@ def aviso_de_arranque(orden: str | None) -> str | None:
         esperados = argumentos_de_arranque(DOCKERFILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         esperados = []
-    if not esperados:
+    if not any(palabra.split("/")[-1] == "uvicorn" for palabra in _palabras(orden)):
+        # Un guion puede pasarlos por dentro: desde aquí no se ve.
+        detalle = "como no nombra uvicorn, no puedo saber qué argumentos conserva"
+    elif not esperados:
         detalle = "no pude leer del Dockerfile qué argumentos le faltan"
     elif faltan := argumentos_que_faltan(orden, esperados):
         detalle = f"le faltan: {', '.join(faltan)}"
     else:
-        detalle = "hoy trae todos sus argumentos, pero deja de seguirlo cuando cambie"
+        detalle = "hoy los nombra todos, pero deja de seguir al Dockerfile cuando cambie"
     return (
         "api: hay una orden de arranque puesta, que sustituye el CMD del Dockerfile; "
         f"{detalle} (quítala en {donde})"

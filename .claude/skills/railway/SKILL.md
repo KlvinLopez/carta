@@ -131,7 +131,12 @@ ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
   nombra los argumentos de ahí que se pierden (sin `--timeout-keep-alive` vuelve el 502 de la
   conexión callada y sin `--timeout-graceful-shutdown` cada despliegue corta las líneas). Si dice
   «no pude leer la orden de arranque», no quiere decir que esté vacía: se mira en el panel. Sólo
-  la lee de `api`, que es donde la guía la pide vacía; vaciarla es de Calvin, en el panel.
+  la lee de `api`, que es donde la guía la pide vacía; vaciarla es de Calvin, en el panel. Sin
+  `uvicorn` en la orden (un guion) no dice qué falta, porque desde fuera no se ve.
+  - `estado` lee lo **configurado**, no lo que corre: si se vació sin volver a desplegar, o
+    tras un *rollback*, el contenedor puede seguir con la de antes [sin comprobar].
+  - Con este aviso puesto, los logs de `api` podrían repetir la orden: se mira en el panel, no
+    con `logs`.
 - **Tras un merge a `master`:** `esperar api` y luego `curl -sf https://staging.carta.cooking/ready`.
   Si termina en `FAILED`: `logs api --tipo construccion` (falló la imagen o el comando previo) o
   `logs api` (arrancó y se cayó). `esperar` aguanta hasta tres fallos transitorios seguidos de
