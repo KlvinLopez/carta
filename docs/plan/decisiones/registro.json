@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-30",
-  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas aquí. Tu prueba dijo que el iPhone sí sabe sonar, de las nueve maneras: lo que falla es cómo lo usa la app, y eso ya se está arreglando. La v0.3.0 lo espera. De tu lado, lo primero es volver a oírlo cuando te escriba «sonido listo» (P1). Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas aquí. Tu prueba dijo que el iPhone sí sabe sonar, de las nueve maneras: lo que falla es cómo lo usa la app. De tu lado, lo primero es otra prueba de 5 minutos con tu iPhone, que dice cuál es la causa (P26); con ella lo arreglo y lo vuelves a oír (P1). La v0.3.0 lo espera. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Con tu iPhone en la mano, cuando te escriba que está el arreglo del sonido",
+    "telefono": "Primero: con tu iPhone en la mano, 5 minutos hoy y 8 cuando esté el arreglo",
     "navegador": "Cortos y sólo con el navegador",
     "cuentas": "Después: tres cuentas gratis y su prueba",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
@@ -3294,6 +3294,21 @@
   ],
   "pasos": [
     {
+      "id": "P26",
+      "tanda": "telefono",
+      "corto": "la segunda prueba de sonido",
+      "titulo": "Cinco minutos para saber qué calla a la app en tu iPhone",
+      "tiempo": "5 min",
+      "con": "Tu iPhone, sin audífonos",
+      "por_que": "En la prueba de antes el primer sonido salía al tocar el botón. En la app no: la tocas, se queda callada y suena sola minutos después. Esta página hace lo mismo que la app, de cuatro maneras, y dice cuál se oye.",
+      "sirve": "Con tu respuesta sé qué cambiar. La v0.3.0 espera ese arreglo.",
+      "pasos": [
+        "Quita el modo silencio y sube el volumen al máximo. En el iPhone abre con Safari [la prueba de sonido](https://klvinlopez.github.io/carta/docs/piloto/prueba-de-sonido.html). Debe decir «Sonido 1 de 4»; si dice otra cosa, recárgala.",
+        "Toca **Empezar**, deja el iPhone en la mesa con la pantalla encendida y no lo toques durante un minuto. Te pregunta si oíste dos tonos cortos. Son cuatro veces.",
+        "Toca **Copiar** y pégame aquí lo que copió."
+      ]
+    },
+    {
       "id": "P1",
       "tanda": "telefono",
       "corto": "oír la comanda en tu iPhone",
@@ -3309,31 +3324,25 @@
         "Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
         "Pon el iPhone en silencio, toca **Mesas** en él y pide otra cosa desde la computadora. Apunta si suena.",
         "Escribe «iPhone listo», con si se oiría con ruido y si suena en silencio. Si no sonó: «iPhone sigue callado»."
-      ]
+      ],
+      "antes": ["P26"]
     },
     {
       "id": "P15",
       "tanda": "navegador",
-      "corto": "probar la baja de un restaurante",
-      "titulo": "Dar de baja un restaurante de prueba y volver a abrirlo",
-      "tiempo": "20 min, contando dos esperas de 5",
+      "corto": "la baja con el enlace del correo",
+      "titulo": "Dar de baja un restaurante de prueba con el enlace del correo",
+      "tiempo": "8 min, contando una espera de 5",
       "con": "Computadora",
-      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Es en staging, con restaurantes de prueba. Con uno solo también se puede, pero la segunda vuelta tendría que esperar 24 horas.",
+      "por_que": "Con Google ya la probaste y salió bien. El segundo restaurante no te pidió entrar otra vez porque acababas de hacerlo con el primero: Carta te lo recuerda 5 minutos. Falta verlo con el enlace, que es como entra quien no usa Google.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "Entra a [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Necesitas dos restaurantes de prueba sin mesas abiertas, y pueden ser los dos de tu misma cuenta. Si te falta uno, créalo en [staging.carta.cooking/admin/alta](https://staging.carta.cooking/admin/alta): basta con el primer paso, y te quedas en él.",
-        "Para pasar de uno a otro, toca el nombre del restaurante, arriba, el que tiene la flecha ▾. Elige el primero.",
-        "Espera más de 5 minutos sin volver a entrar. La baja sólo se la acepta a quien entró hace poco, y eso es lo que vas a probar.",
-        {"parte": "El primer restaurante, con Google"},
-        "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez», sin sacarte del panel.",
-        "Toca **Entrar con Google**. Si tu cuenta ya está abierta en ese navegador, Google te deja pasar sin preguntar cuál: es normal, porque Carta le dice con qué cuenta estás en el panel. Debe decir «Listo, ya entraste otra vez. Todavía no se ha dado de baja nada.»",
-        "Antes de 5 minutos, toca **Dar de baja**: la pantalla cambia a «… está de baja». Si pasaron más, te pide entrar otra vez y es normal. Si te lo pide cuando acabas de entrar, detente y dímelo.",
-        "Toca **Volver a abrir**: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
-        {"parte": "El segundo, con el enlace del correo"},
-        "Arriba, en el nombre con la flecha ▾, elige el segundo restaurante. Espera otros 5 minutos y repite, pero toca **Enviarme un enlace al correo**.",
-        "Abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
+        "Hazlo a partir del 31 de diciembre: los dos restaurantes de prueba se abrieron la noche del 29 y no se pueden dar de baja otra vez hasta que pasen 24 horas.",
+        "Entra a [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) y elige uno de los dos, arriba, en el nombre con la flecha ▾. **Espera más de 5 minutos** sin volver a entrar.",
+        "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez»; si no lo dice, no han pasado los 5 minutos.",
+        "Toca **Enviarme un enlace al correo** y abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
         "Regresa a la primera pestaña: también debe decir que está de baja. Toca **Volver a abrir**.",
-        "Escribe «baja probada» y lo que haya sido distinto."
+        "Escribe «enlace probado» y lo que haya sido distinto."
       ]
     },
     {
