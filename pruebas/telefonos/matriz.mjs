@@ -53,6 +53,9 @@ export const TRABAJOS = {
   'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1', ...IOS_18 },
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
+  // T-4.135: en qué queda el sonido tras bloquear el iPhone. No se oye nada: son estados, relojes y campanas que terminan.
+  'ios-sonido': { que: 'el sonido del mesero tras bloquear el iPhone', aparte: '1', guion: 'sonido', ...IOS_26 },
+  'ios-sonido-18': { que: 'el sonido del mesero tras bloquear el iPhone, en iOS 18', aparte: '1', guion: 'sonido', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
   'android-nota': { que: 'la nota', guion: 'nota' },
