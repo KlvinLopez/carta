@@ -246,6 +246,7 @@ Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ign
 - **Lo que no aguanta compañía corre solo y al final:** `EN_SOLITARIO`, cada archivo con su motivo (hoy `test_avisos_dos_workers.py`: arranca uvicorn con un plazo de 30 s). Un archivo que falle sólo acompañado entra ahí; nunca se le afloja el plazo ni se salta.
 - **Cada grupo tiene un plazo** (20 min; el solitario, 4; con menos grupos crece en proporción): el que lo pasa se detiene, su salida se imprime entera con la última prueba anotada y el paso sale en rojo. En una máquina lenta, `--plazo <segundos>`.
 - Un archivo suelto o una mutación se siguen corriendo con `uv run pytest <archivo>`.
+- **`uv run mypy` no revisa `tests/`** (T-4.140): si cambias lo que devuelve una función de `app/`, busca quién la llama también ahí. `agregar_y_leer` cambió, ruff y mypy pasaron, y `test_mandar_ronda.py` salió en rojo sólo con la suite entera.
 - **La cobertura mide con `core = "sysmon"` y `concurrency = ["thread"]`** (`pyproject.toml`): casi no cuesta tiempo y no pierde líneas tras un `await` de SQLAlchemy. Con el trazador de siempre la suite tarda cerca de un 65 % más y hace falta `["thread", "greenlet"]`: sin eso `correcciones.py` salía en 35 % y estaba en 99 % (T-4.35). Un `COVERAGE_RCFILE` propio trae esas dos líneas.
 - **El PostgreSQL local confía en `127.0.0.1`:** una contraseña mala conecta igual. Para probar un fallo de base usa un puerto cerrado o un rol que no exista.
 
