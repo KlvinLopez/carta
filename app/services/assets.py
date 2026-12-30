@@ -52,7 +52,8 @@ leer el cuerpo y `poner_foto` sólo toma una dos veces y por un instante: antes 
 anotar los archivos, y al final, para escribir el platillo. Las subidas a R2 van en
 hilos propios (`_hilos_almacen`, para no ocupar el *executor* de Pillow), con conexión 3 s,
 lectura 10 s, tres intentos y un plazo total de `PLAZO_ALMACEN_SEGUNDOS` → 503
-`ALMACEN_NO_DISPONIBLE`. `/ready` reutiliza su sonda `VIGENCIA_SONDA_SEGUNDOS`.
+`ALMACEN_NO_DISPONIBLE`. `/ready` reutiliza su sonda `VIGENCIA_SONDA_SEGUNDOS`. Los dos clientes de S3
+sueltan sus conexiones guardadas cada `VIDA_CONEXIONES_SEGUNDOS` (T-4.138).
 
 **Los archivos que nadie usa** (T-4.44, `app.services.fotos_sin_uso`). Cada foto nueva deja sin uso
 las variantes de la anterior y su original, y un fallo a medias deja lo que alcanzó a subir. Todo
@@ -76,8 +77,11 @@ import math
 import os
 import re
 import tempfile
+import threading
+import time
 import warnings
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -143,6 +147,10 @@ REINTENTO_TRAS_FALLO_SEGUNDOS = 5.0
 PLAZO_ALMACEN_SEGUNDOS = 25.0  # las tres subidas juntas; Cloudflare corta a los 100 s
 PLAZO_COLA_SEGUNDOS = 15.0  # espera máxima por el semáforo de Pillow
 HILOS_ALMACEN = 8
+# T-4.138: la red de Railway olvida una conexión callada sin mandar FIN ni RST (staging, 29 y 30 de
+# diciembre de 2026: contestaba tras 4 min y ya no tras 6), así que `urllib3` la creía viva y la primera
+# petición tras la calma esperaba el plazo entero. [supuesto] 60 s: muy por debajo de esos 4 min.
+VIDA_CONEXIONES_SEGUNDOS = 60.0
 # [supuesto] De 1,000 en 1,000 (el máximo de S3): la lista de un prefijo que crece sin poda no gira
 # sin fin. Un respaldo por hora durante los 90 días del ciclo del bucket son 2,160 archivos.
 MAX_PAGINAS_DE_LISTA = 20
@@ -573,6 +581,25 @@ def _config_s3(conexion: float, lectura: float, intentos: int) -> Config:
     )
 
 
+def _soltar_conexiones_viejas(cliente: Any, vida: float, reloj: Callable[[], float]) -> None:
+    """Antes de cada envío de `cliente` (operación o reintento), si pasaron `vida` segundos desde la última
+    vez, suelta sus conexiones guardadas: ninguna que se reuse lleva más que eso callada. Se cuenta desde
+    que se soltaron y **no desde el último uso**: `urllib3` las guarda en pila, y con el cliente usado
+    seguido las de abajo envejecen igual. `close()` no toca las que van a medias: terminan y no vuelven."""
+    candado = threading.Lock()  # hilos de `_hilos_almacen`: uno suelta y los demás ven que ya está
+    soltadas_en = reloj()
+
+    def antes_de_enviar(**_: object) -> None:  # devolver algo suplantaría la respuesta del almacén
+        nonlocal soltadas_en
+        with candado:
+            ahora = reloj()
+            if ahora - soltadas_en >= vida:
+                cliente.close()
+                soltadas_en = ahora
+
+    cliente.meta.events.register("before-send.s3", antes_de_enviar)
+
+
 class AlmacenS3(Almacen):
     """R2 (o cualquier S3) con `boto3`. El cliente es síncrono: cada llamada va en un hilo."""
 
@@ -590,6 +617,8 @@ class AlmacenS3(Almacen):
         plazo_conexion: float = 3.0,
         plazo_lectura: float = 10.0,
         intentos: int = 2,
+        vida_conexiones: float = VIDA_CONEXIONES_SEGUNDOS,
+        reloj: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(url_publica)
         self.bucket_publico = bucket_publico
@@ -616,6 +645,8 @@ class AlmacenS3(Almacen):
         # La sonda no reintenta: `/ready` necesita la respuesta en `plazo_sonda`.
         sonda = _config_s3(plazo_sonda, plazo_sonda, 1)
         self._sonda = sesion.client("s3", config=sonda, **credenciales)
+        for cliente in (self._cliente, self._sonda):
+            _soltar_conexiones_viejas(cliente, vida_conexiones, reloj)
 
     @classmethod
     def desde_settings(cls, config: Settings) -> AlmacenS3:
