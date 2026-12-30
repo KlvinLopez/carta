@@ -1,0 +1,188 @@
+/**
+ * T-4.144: recargar no le quita su lugar a quien entró con el QR del mesero. Se entra por donde entra la persona
+ * (`/m/llave#…` → «Unirme» → `/m/mesa`) con el área real del comensal, el historial del navegador y el **espejo de
+ * verdad**; sólo los servidores son simulados. «Recargar» es desmontar y volver a montar sobre el mismo historial y el
+ * mismo almacenamiento.
+ */
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
+import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
+import { analiticaFalsa } from '../menu/utilesPrueba';
+import type { ServicioMenu } from '../menu/servicioMenu';
+import AreaComensal from '../Area';
+import { soltarLlaveDelEnlace } from '../llave/enlace';
+import type { PantallaLlave } from '../llave/PantallaLlave';
+import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
+import type { SesionMesa } from '../SesionMesa';
+import { diferido } from '../orden/utilesPrueba';
+
+const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
+vi.mock('../SesionMesa', async (original) => {
+  const real = await original<{ SesionMesa: typeof SesionMesa }>();
+  return { SesionMesa: (props: ComponentProps<typeof SesionMesa>) => <real.SesionMesa {...props} {...simulados.mesa} /> };
+});
+vi.mock('../llave/PantallaLlave', async (original) => {
+  const real = await original<{ PantallaLlave: typeof PantallaLlave }>();
+  return { PantallaLlave: (props: ComponentProps<typeof PantallaLlave>) => <real.PantallaLlave {...props} {...simulados.llave} /> };
+});
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  soltarLlaveDelEnlace();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  soltarLlaveDelEnlace();
+  vi.useRealTimers();
+  window.history.replaceState(null, '', '/');
+});
+
+function servidores() {
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' } });
+  entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
+  const menu = crearServicioMenuSimulado();
+  return { entrada, menu };
+}
+
+/** Lo que el área usa en las dos pantallas; `servicioMenu` se cambia para hacer tardar o fallar el menú. */
+function conectar({ entrada, menu }: ReturnType<typeof servidores>, servicioMenu: ServicioMenu = menu.servicio) {
+  simulados.llave = { servicio: entrada.servicio };
+  simulados.mesa = { servicio: entrada.servicio, servicioMenu, servicioOrden: crearServicioOrdenSimulado().servicio, analitica: analiticaFalsa().analitica };
+}
+
+function abrirLaPagina() {
+  return render(
+    <BrowserRouter>
+      <Routes>
+        <Route path="/m/:codigo/*" element={<AreaComensal />} />
+      </Routes>
+    </BrowserRouter>,
+  );
+}
+
+const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
+const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
+/** Logo y nombre del restaurante en la bienvenida. */
+const marca = () => document.querySelector('.marca')!;
+
+async function recargar() {
+  cleanup();
+  return abrirLaPagina();
+}
+
+/** Otra pestaña del mismo teléfono: la misma cookie y el mismo almacenamiento, sin el estado del historial. */
+async function otraPestana() {
+  cleanup();
+  window.history.replaceState(null, '', '/m/mesa');
+  return abrirLaPagina();
+}
+
+async function entrarConElQrDelMesero(s: ReturnType<typeof servidores>, servicioMenu?: ServicioMenu) {
+  conectar(s, servicioMenu);
+  const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  window.history.replaceState(null, '', `/m/llave#${SECRETO}`);
+  abrirLaPagina();
+  await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa' }));
+  await bienvenida();
+  return u;
+}
+
+async function verElMenu(u: ReturnType<typeof userEvent.setup>) {
+  await u.click(screen.getByRole('button', { name: 'Ver el menú' }));
+  await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+}
+
+const lugarVencido = () => screen.queryByRole('heading', { name: 'Tu lugar en la mesa venció' });
+
+describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
+  // @ac AC-01.4
+  it('en el menú, recargar deja a la persona en su mesa', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    await verElMenu(u);
+    expect(window.location.pathname).toBe('/m/mesa/menu');
+    await recargar();
+    await enLaMesa();
+    expect(screen.getByRole('heading', { name: 'La Ceiba', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText('Mesa 7')).toBeInTheDocument();
+    expect(lugarVencido()).toBeNull();
+    // Es su lugar de antes, no uno nuevo.
+    expect(s.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
+  });
+
+  // @ac AC-01.4
+  it('abrir la mesa en otra pestaña también: la bienvenida, con el nombre del restaurante', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    await otraPestana();
+    await bienvenida();
+    await enLaMesa();
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba'));
+    expect(lugarVencido()).toBeNull();
+  });
+
+  // @ac AC-01.4
+  it('mientras el menú no llega no hay nombre ni inicial de relleno, y su lugar ya está apartado', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const puerta = diferido<void>();
+    conectar(s, { menu: (slug, signal) => puerta.promesa.then(() => s.menu.servicio.menu(slug, signal)) });
+    await otraPestana();
+    await bienvenida();
+    expect(marca()).toHaveTextContent(/^$/);
+    // Un hueco del tamaño del logo, sin verse: al llegar el nombre no empuja los botones.
+    expect(marca().querySelector('.logo')).toHaveStyle({ visibility: 'hidden' });
+    await act(async () => puerta.resolver());
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba'));
+    expect(marca().querySelector('.logo')).not.toHaveStyle({ visibility: 'hidden' });
+  });
+
+  // @ac AC-01.4
+  it('si el menú no llega, la bienvenida se queda sin nombre y sin un error nuevo', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const menu = vi.fn(() => Promise.reject(errorSimulado(500, 'ERROR_INTERNO')));
+    conectar(s, { menu });
+    await otraPestana();
+    await bienvenida();
+    await enLaMesa();
+    await vi.waitFor(() => expect(menu).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(marca()).toHaveTextContent(/^$/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ver el menú' })).toBeInTheDocument();
+  });
+
+  // @ac AC-01.4
+  it('recién entrada, el nombre no espera al menú', async () => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s, { menu: () => new Promise(() => undefined) });
+    expect(marca()).toHaveTextContent('La Ceiba');
+  });
+
+  // @ac AC-01.4
+  it('lo que sí terminó se sigue diciendo: liberada la mesa, «La mesa se cerró», no «venció»', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    s.entrada.cerrar();
+    await recargar();
+    await screen.findByRole('heading', { name: 'La mesa se cerró' });
+    expect(lugarVencido()).toBeNull();
+  });
+
+  // @ac AC-01.4
+  it('y con el pase que ya no sirve, sí dice que venció', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    s.entrada.expirarToken();
+    await recargar();
+    await screen.findByRole('heading', { name: 'Tu lugar en la mesa venció' });
+  });
+});
