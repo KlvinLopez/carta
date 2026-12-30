@@ -51,13 +51,14 @@
  *   P. y en ese mismo rato, la tablet de la línea sana la ve y suena enseguida, con una lectura de las mesas y una de las
  *      comandas y sin abrir otra línea;
  *   Q. con la línea de una tableta abierta en el worker atrasado (T-4.95, AC-13.2), lo que M no ejerce: al volver la red, y
- *      tras una acción que se perdió, la comanda se ve, desaparece un momento y vuelve, y suena una sola vez (dos tonos).
+ *      tras una acción que se perdió, la comanda se ve, desaparece un momento y vuelve, y suena una sola vez.
  *      La de la segunda vuelta es otra comanda, y también suena.
  *   R. en un teléfono táctil, escribir la nota para la cocina y tocar «Confirmar mi orden» sin nada en medio: el personal
  *      la lee en la comanda (T-4.97, AC-10.6). El caso más duro: el toque no le quita el foco al campo.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
+import { notasDeLaCampana } from './campana.mjs';
 import {
   abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
   esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
@@ -84,7 +85,8 @@ async function aprobarEnElPanel(pagina, nombre) {
   return servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), nombre);
 }
 
-/** Cuántos tonos pide la app del personal: cada aviso sonoro son dos. */
+/** Cuántas notas trae cada aviso sonoro, y cuántas pide la app del personal. */
+const { length: NOTAS } = await notasDeLaCampana();
 function contarTonos() {
   window.__tonos = 0;
   const crear = window.AudioContext?.prototype.createOscillator;
@@ -614,7 +616,7 @@ async function main() {
     // Si la red «volvió» cuando el atrasado ya se había enterado, el paso tampoco probó nada.
     const ejercidoM = ibaAtrasadaM && dejarM.cuantas() > 0 && volvioM < ATRASO_DEL_AVISO_MS - 100;
     const probadoM = servidaM && seVioM !== null && ejercidoM;
-    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === 2, `${ejercidoM ? '' : 'no se ejerció el atraso: '}se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
+    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === NOTAS, `${ejercidoM ? '' : 'no se ejerció el atraso: '}se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
     await atrasada.detener();
     const ejercidoL = tardanzas.every((t) => t.ibaAtrasada && t.leTocaron > 0);
     const aTiempo = (t) => t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
@@ -646,7 +648,7 @@ async function main() {
     // Sin haberla visto desaparecer y volver, que suene una vez no prueba nada; y la acción tuvo que perderse de verdad.
     const ejercidoQ = vueltasQ.every((v, i) => v.ibaAtrasada && v.volvio !== undefined && (v.cortes > 0) === (porQue[i] !== undefined));
     if (process.env.VERBOSO) console.log(`  ${JSON.stringify(vueltasQ)}`);
-    anotar('Q. con la línea en el worker atrasado, una comanda que desaparece un momento y vuelve suena una sola vez, y la siguiente también suena', ejercidoQ && vueltasQ.every((v) => v.tonos === 2), `${ejercidoQ ? '' : 'no se ejerció la desaparición: '}[vuelve la red | una acción que se perdió] ${JSON.stringify(vueltasQ)}`);
+    anotar('Q. con la línea en el worker atrasado, una comanda que desaparece un momento y vuelve suena una sola vez, y la siguiente también suena', ejercidoQ && vueltasQ.every((v) => v.tonos === NOTAS), `${ejercidoQ ? '' : 'no se ejerció la desaparición: '}[vuelve la red | una acción que se perdió] ${JSON.stringify(vueltasQ)}`);
 
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);

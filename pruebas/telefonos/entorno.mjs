@@ -25,6 +25,7 @@ const guion = (nombre) => import(pathToFileURL(join(PRODUCTO, 'frontend', 'scrip
 if (!existsSync(join(PRODUCTO, 'frontend', 'scripts', 'comun.mjs'))) throw new Error(`En ${PRODUCTO} no hay una copia de Carta.`);
 export const comun = await guion('comun.mjs');
 export const acceso = await guion('frente.mjs');
+export const { notasDeLaCampana } = await guion('campana.mjs');
 export const { decir, limpio, esperar, esperarA, secreto } = comun;
 
 /**
