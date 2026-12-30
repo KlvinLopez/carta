@@ -116,7 +116,7 @@ describe('quien sólo escaneó, sin red, ve el menú de su mesa (AC-42.1)', () =
     await escanear(almacen);
     const antes = almacen.leerCualquiera();
     const m = await visitar({ almacen, ruta: RUTAS[2][1], entrada: sinRed() });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. Podrás agregarlo cuando vuelva la red.');
     expect(screen.queryByText('Agregado a tu orden')).not.toBeInTheDocument();
     expect(almacen.leerCualquiera()).toEqual(antes);
@@ -143,7 +143,7 @@ describe('quien sólo escaneó, sin red, ve el menú de su mesa (AC-42.1)', () =
     await botonUnirme();
     // Con la mesa vista, agregar vuelve a funcionar.
     await m.u.click(screen.getAllByRole('button', { name: 'Ver Guacamole de la casa' })[0]!);
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     await m.u.click(screen.getByRole('button', { name: /^Volver/ }));
     await m.u.click(await botonUnirme());
@@ -394,7 +394,7 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
     await seVe(RUTAS[2][1]);
     await vuelveLaRed();
     await avanzar(100);
-    await m.u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(screen.getByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     await m.u.click(screen.getByRole('button', { name: /^Volver/ }));
     await screen.findByRole('button', { name: /^Mi orden/ });
@@ -412,7 +412,7 @@ describe('«Agregar» no finge: sólo dice «Agregado» cuando de verdad se guar
     const { almacen } = almacenArmadoDePrueba();
     const conLugar = new ErrorApi(error.estado, error.codigo, error.message, { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, 'req-simulado', null);
     const m = await visitar({ almacen, ruta: RUTAS[2][1], entrada: { errores: { ver: conLugar } } });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('alert')).toHaveTextContent(texto);
     expect(screen.queryByText('Agregado a tu orden')).not.toBeInTheDocument();
     expect(almacen.leerCualquiera()).toBeNull();
@@ -422,7 +422,7 @@ describe('«Agregar» no finge: sólo dice «Agregado» cuando de verdad se guar
     const { almacen } = almacenArmadoDePrueba();
     await escanear(almacen);
     const m = await visitar({ almacen, ruta: RUTAS[2][1], entrada: { errores: { ver: errorSimulado(503, 'SERVICIO_OCUPADO') } } });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Estamos teniendo un problema. Podrás agregarlo cuando respondamos.');
     expect(screen.queryByText('Agregado a tu orden')).not.toBeInTheDocument();
   });
@@ -657,7 +657,7 @@ describe('lo que el teléfono guarda (AC-42.11)', () => {
     await escanear(almacen);
     expect(limpio()).toContain(MARCA);
     const m = await visitar({ almacen, ruta: RUTAS[2][1] });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     expect(limpio()).toContain(PLATILLO_A);
     await unirseConCifras(await visitar({ almacen, ruta: RUTAS[1][1] }));

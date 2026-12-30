@@ -205,7 +205,7 @@ async function agregar(c, platillo) {
     if (await verMenu.isVisible()) await verMenu.click();
     await tarjeta.click();
     await revisar(p, 'comensal: platillo', c.quien);
-    await boton(p, /^Agregar a mi orden/).click();
+    await boton(p, /^Agregar · /).click();
     await p.getByText('Agregado a tu orden').waitFor();
     (c.porVer ??= new Set()).add(platillo);
     await boton(p, 'Volver al menú').first().click();

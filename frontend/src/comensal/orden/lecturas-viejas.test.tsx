@@ -40,7 +40,7 @@ async function conUnaLecturaRetenida(salio: 'durante' | 'despues' = 'durante') {
     return r;
   };
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { sims: { entrada, orden }, esperarMesa: false });
-  await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
   if (salio === 'despues') {
     await avanzar(1000);
@@ -48,7 +48,7 @@ async function conUnaLecturaRetenida(salio: 'durante' | 'despues' = 'durante') {
     entrada.fijarCuentasEnLaMesa([]); // otra cosa cambia en la mesa
   }
   await waitFor(() => expect(lecturas.retenidas).toBe(1));
-  await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+  await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
   const hoja = screen.getByRole('dialog');
   expect(await within(hoja).findByTestId('subtotal')).toHaveTextContent('$145.00');
   const soltarEscritura = orden.retener('cambiar');

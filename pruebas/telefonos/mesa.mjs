@@ -122,7 +122,7 @@ try {
   for (let ronda = 1; ronda <= RONDAS; ronda += 1) {
     await enComensal.paso(`ronda ${ronda}: el comensal pide`, async () => {
       await comensal.tocar({ boton: `Ver ${PLATILLO}` });
-      await comensal.tocar({ empieza: 'Agregar a mi orden' });
+      await comensal.tocar({ empieza: 'Agregar · ' });
       await comensal.tocar({ boton: 'Volver al menú' });
     });
     if (ronda === 1) {

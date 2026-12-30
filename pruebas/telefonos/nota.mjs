@@ -106,7 +106,7 @@ try {
     decir(`▶ Ronda ${ronda}: ${cierra ? 'cierra el teclado y confirma (control)' : 'confirma sin cerrar el teclado'}`);
     await paso('agregar un platillo', async () => {
       await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-      await telefono.tocar({ empieza: 'Agregar a mi orden' });
+      await telefono.tocar({ empieza: 'Agregar · ' });
       await telefono.textoEnLaPagina('Agregado a tu orden');
       await telefono.tocar({ boton: 'Volver al menú' });
     });
@@ -164,7 +164,7 @@ try {
     const confirmaPrimero = vez % 2 === 0;
     decir(`▶ Vaivén ${vez}: escribe «${NOTA_CORTA}», ${confirmaPrimero ? 'confirma, la borra y la vuelve a escribir' : 'la borra, la vuelve a escribir y confirma'}, en un mismo viaje`);
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
     await telefono.tocar({ empieza: 'Mi orden' });
@@ -214,7 +214,7 @@ try {
   /** Si el campo se vuelve de sólo lectura con el teclado abierto (lo preguntó la maestra): se mira y se dice, sin juzgarlo. */
   const soloLectura = async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await telefono.tocar({ empieza: 'Mi orden' });
     await esperar(800);

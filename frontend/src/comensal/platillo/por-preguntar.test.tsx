@@ -103,7 +103,7 @@ describe('AC-47.3 · al abrir el platillo', () => {
   it('va en el mismo pie que el botón de agregar, que no se mueve al bajar', async () => {
     montarSesion(rutaPlatillo(ID), { ...lasDos(carta({ descripcion: 'Con queso' })), filtros: con('lacteos') });
     await titulo();
-    const pie = (await within(capa()).findByRole('button', { name: /^Agregar a mi orden/ })).closest('.pie')!;
+    const pie = (await within(capa()).findByRole('button', { name: /^Agregar · / })).closest('.pie')!;
     expect(within(pie as HTMLElement).getByText('Dice "queso": pregunta')).toBeInTheDocument();
   });
 
@@ -954,7 +954,7 @@ describe('AC-47.3 · los avisos del pie, en una caja que se recorre', () => {
   it('si no se pudo agregar, se dice en la misma caja, arriba y a la vista aunque estuviera recorrida', async () => {
     const { u, cambian } = await platilloSuelto(['sin queso', 'yema']);
     laCaja()!.scrollTop = 40;
-    await u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(screen.getByRole('button', { name: /^Agregar · / }));
     const aviso = await within(laCaja()!).findByRole('alert');
     expect(aviso).toHaveTextContent(NO_SE_AGREGO);
     expect([...laCaja()!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([NO_SE_AGREGO, 'Dice "sin queso": pregunta', 'Dice "yema": pregunta']);
@@ -987,7 +987,7 @@ describe('AC-47.3 · mientras se agrega y después', () => {
     );
     await titulo();
     const u = userEvent.setup();
-    const boton = screen.getByRole('button', { name: /^Agregar a mi orden/ });
+    const boton = screen.getByRole('button', { name: /^Agregar · / });
     await u.click(boton);
     expect(boton).toBeDisabled(); // en camino
     expect(losDice()).toEqual(FRASES);
@@ -1004,12 +1004,12 @@ describe('AC-47.3 · mientras se agrega y después', () => {
     );
     const { rerender } = render(vista(true));
     await titulo();
-    await userEvent.setup().click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByText(NO_SE_AGREGO)).toBeInTheDocument();
     rerender(vista(false));
     expect(screen.queryByText(NO_SE_AGREGO)).toBeNull();
     rerender(vista(true));
-    expect(screen.getByRole('button', { name: /^Agregar a mi orden/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Agregar · / })).toBeEnabled();
     expect(screen.queryByText(NO_SE_AGREGO)).toBeNull();
   });
 });

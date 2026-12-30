@@ -476,11 +476,11 @@ try {
   for (const [ancho, alto] of [[390, 844], [375, 568], [320, 568], [844, 390]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     const etiqueta = `${ancho}×${alto}`;
-    await ir('orden-detalle', () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).waitFor());
+    await ir('orden-detalle', () => pagina.getByRole('button', { name: /^Agregar · / }).waitFor());
     await guardar(`orden-detalle-${ancho}x${alto}`);
-    const caja = await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).boundingBox();
+    const caja = await pagina.getByRole('button', { name: /^Agregar · / }).boundingBox();
     // El botón debe estar entero dentro de la ventana SIN desplazar: es el pie fijo (decisión del 12 de noviembre).
-    if (!caja || caja.y < 0 || caja.y + caja.height > alto + 0.5) fallos.push(`orden-detalle ${etiqueta}: «Agregar a mi orden» queda fuera de la ventana (${JSON.stringify(caja)})`);
+    if (!caja || caja.y < 0 || caja.y + caja.height > alto + 0.5) fallos.push(`orden-detalle ${etiqueta}: «Agregar» queda fuera de la ventana (${JSON.stringify(caja)})`);
     await medir(`orden-detalle ${etiqueta}`);
     await sinDesborde(`orden-detalle ${etiqueta}`);
     await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
@@ -899,11 +899,11 @@ try {
   for (const [ancho, alto, letra] of [[320, 568, 200], [375, 667, 200], [844, 390, 100], [844, 390, 200]]) {
     await pregunta('cinco', `platillo-cinco-x${alto}`, ancho, alto, letra);
     await pregunta('fallo', `platillo-fallo-x${alto}`, ancho, alto, letra, async () => {
-      await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+      await pagina.getByRole('button', { name: /^Agregar · / }).click();
       await pagina.getByRole('alert').waitFor();
     });
   }
-  await pregunta('fallo', 'platillo-fallo-x844', 390, 844, 100, () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click());
+  await pregunta('fallo', 'platillo-fallo-x844', 390, 844, 100, () => pagina.getByRole('button', { name: /^Agregar · / }).click());
   await pagina.setViewportSize({ width: 390, height: 844 });
 
   // ── T-4.65: quién lee la nota (AC-10.5), en la mesa y antes de unirse, con uno y con varios platillos ──

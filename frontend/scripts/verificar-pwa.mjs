@@ -63,7 +63,7 @@
  *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
  *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
- *   n. (T-4.140, AC-10.1) un toque en «Agregar a mi orden» deja un platillo en la base aunque la conexión se corte después
+ *   n. (T-4.140, AC-10.1) un toque en «Agregar» deja un platillo en la base aunque la conexión se corte después
  *      de que la API contestó: Chromium manda otra vez, solo, ese `POST`. El control le quita la clave y deja dos. Sin
  *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
  *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
@@ -918,7 +918,7 @@ async function main() {
 
   // ── n. un toque agrega un platillo, no dos (T-4.140) ─────────────────────
   const pasoN = async () => {
-    decir('n. un toque en «Agregar a mi orden» agrega uno, aunque se pierda la respuesta');
+    decir('n. un toque en «Agregar» agrega uno, aunque se pierda la respuesta');
     const esAgregar = (p) => p.method === 'POST' && p.url === '/api/v1/p/orden/items';
     const mesa = servidor.mesas()[3];
     const enLaBase = () =>
@@ -929,7 +929,7 @@ async function main() {
       await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
       await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
       await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click();
-      const boton = p.getByRole('button', { name: /^Agregar a mi orden/ });
+      const boton = p.getByRole('button', { name: /^Agregar · / });
       const agregado = p.getByText('Agregado a tu orden', { exact: true });
       const aviso = p.getByRole('alert').first();
       /** Un toque: cuántos platillos más quedaron, con qué claves salieron sus peticiones y si la pantalla dice que se agregó. */
@@ -1013,7 +1013,7 @@ async function main() {
       // «Quitar» también se manda dos veces, en los dos motores: la segunda copia recibe un 404, y el platillo sí se quitó.
       let borrados = 0;
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
-      await p.getByRole('button', { name: 'Ver mi orden' }).click();
+      await p.getByRole('button', { name: /^Ver mi orden/ }).click();
       const hoja = p.getByRole('dialog');
       const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
       const habia = await quitar.count();
@@ -1043,7 +1043,7 @@ async function main() {
     const enSuMesa = (p, { numero }) => p.getByText(new RegExp(`^(Mesa|Estás en la mesa) ${numero}$`)).first();
 
     /**
-     * Una pestaña queda en `una`, con el dedo en «Agregar a mi orden», y en otra la persona se cambia a `otra`. La primera nunca
+     * Una pestaña queda en `una`, con el dedo en «Agregar», y en otra la persona se cambia a `otra`. La primera nunca
      * abre su línea; sin `seEntera` tampoco lee la mesa ni recibe el `storage` hasta que sale el toque.
      */
     const conDosPestanas = async (una, otra, { conCodigo = false, sinCabecera = false, seEntera = false, antesDeCambiar = async () => {} }, mirar) => {
@@ -1070,7 +1070,7 @@ async function main() {
         await unirseEnPantalla(vieja, (await personal.darEntrada(una.numero)).cifras);
         if (!conCodigo) await vieja.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
         await vieja.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
-        const agregar = vieja.getByRole('button', { name: /^Agregar a mi orden/ });
+        const agregar = vieja.getByRole('button', { name: /^Agregar · / });
         await agregar.waitFor();
         lee = false;
         await antesDeCambiar({ vieja, agregar });
@@ -1157,7 +1157,7 @@ async function main() {
         await primera.goto(`${ORIGEN}/m/${una.codigo}`, { waitUntil: 'load' });
         await unirseEnPantalla(primera, (await personal.darEntrada(una.numero)).cifras);
         await primera.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
-        await primera.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+        await primera.getByRole('button', { name: /^Agregar · / }).click();
         await esperarA(() => platillosEn(una) === 1);
         await primera.evaluate(() => fetch('/api/v1/p/orden/confirmar', { method: 'POST', headers: { 'Idempotency-Key': 'guion-paso-v' } }));
         const vieja = await contexto.newPage();

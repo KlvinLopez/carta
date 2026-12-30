@@ -52,9 +52,9 @@ describe('la nota para la cocina dice quién la lee', () => {
   // @ac AC-10.5
   it('antes de unirse a la mesa, lo que se arma en el teléfono también la lleva', async () => {
     const { u, orden, entrada } = await montarMesa(RUTA_A, { entrada: { modo: 'llave' }, esperarMesa: false });
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
     // Sin unirse: el botón principal es «Unirme» y nada salió al servidor.
     expect(within(hoja).getByRole('button', { name: 'Unirme a la mesa' })).toBeInTheDocument();

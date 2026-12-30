@@ -22,9 +22,9 @@ const comanda = (estado: 'abierta' | 'atendida', n = 1) => ({ id: `00000000-0000
 /** La hoja abierta con un platillo por confirmar. */
 async function conUnPlatillo() {
   const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
-  await mesa.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await mesa.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
-  await mesa.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+  await mesa.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
   const hoja = await screen.findByRole('dialog');
   await within(hoja).findByRole('button', { name: 'Confirmar mi orden' });
   /** Lo que se desliza: el contenido, o la hoja entera cuando queda muy poco a la vista (`data-teclado="bajo"`). */

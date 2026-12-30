@@ -1,4 +1,4 @@
-"""T-4.140: un toque en «Agregar a mi orden» agrega un platillo, no dos (AC-10.1, AC-10.2).
+"""T-4.140: un toque en «Agregar» agrega un platillo, no dos (AC-10.1, AC-10.2).
 
 Chromium manda otra vez, solo, un `POST` cuya conexión se cae sin contestar. Con la misma
 `Idempotency-Key`, `POST /p/orden/items` agrega una vez y la repetición devuelve la orden como está

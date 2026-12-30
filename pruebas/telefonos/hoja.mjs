@@ -347,7 +347,7 @@ async function enCarta() {
   comprobar('al unirse con el QR, cuenta el primer toque', toques.length === 1, `${toques.length} ${toques.length === 1 ? 'toque' : 'toques'}`);
   await paso('agregar un platillo', async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
   });
