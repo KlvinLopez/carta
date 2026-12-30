@@ -3060,6 +3060,31 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Verificar:** pytest del campo (dos rondas, cancelado, cuenta tomada, comensal que no pidió), `npm --prefix frontend run sincronizar`, vitest de cada caso, `verificar-pwa.mjs` y `verificar-letra.mjs`, `noche.mjs --semilla 42`, el presupuesto y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.131 --estricto`. Capturas de «Mi orden» en cada fase y de «Mi cuenta».
 **Marcha atrás:** la versión anterior; el campo nuevo es opcional.
 
+### T-4.144 — Recargar no le quita su lugar a quien entró con el QR del mesero
+**Depende de:** T-4.24, en `master` · **Carriles:** el teléfono del comensal, y sólo `frontend/src/comensal/entrada/espejo.ts`, sus pruebas y `frontend/scripts/verificar-pwa.mjs` · **Modelo:** Sonnet `high` · **Cuándo:** ya, desde `master`; entra antes de la v0.3.0
+**Criterios:** AC-01.4
+
+**Problema.** Quien se une con el QR que enseña el mesero (`/m/llave#…`) y toca «Ver el menú» queda en `/m/mesa/menu`. Si recarga, o el teléfono descarta la pestaña y la vuelve a cargar, ve «Tu lugar en la mesa venció» y que su mesero le dé la entrada, con su lugar vivo: `GET /p/sesion` contesta 200 con su mesa. Lo vio T-4.139 al ensayar y lo reprodujo la maestra en Chromium contra la API real el 30 de diciembre: recargar en «Estás en la mesa N» sale bien, porque la entrada va en el historial; en el menú, y al abrir `/m/mesa` en otra pestaña, sale mal. Con las seis cifras no pasa: la dirección lleva el código. No está en producción (`v0.2.0` no tiene la llave).
+
+**Causa.** `useEntrada.aplicar` guarda el espejo con `slug` y sin `mesa` cuando no hay código, y `espejo.leer` sólo devuelve `slug` si también hay `mesa`. `entrarPorPase` se queda sin `slug` y lo trata como un pase vencido.
+
+**Entregable**
+1. **`espejo.leer` da `slug` y `mesa` cada uno por su cuenta.** Lo guardado con forma rara se descarta por campo: un `slug` malo no tira una `mesa` buena, ni al revés. El comentario de `HuellaInvitado` dice para qué sirve el `slug` solo.
+2. **Las nueve pruebas de `espejo.test.ts` que fijan la regla de antes cambian una por una,** y la fila de 04 §11 dice qué sigue protegiendo cada una.
+3. **La copia del menú sigue atada a su mesa (AC-42.1):** una huella con `slug` y sin `mesa` no abre la copia del menú para el QR de una mesa. Con su prueba, en rojo si alguien quita la comparación de `SesionMesa.tsx`.
+4. **Una prueba en vitest con el espejo de verdad** (no uno simulado): entrar por la llave, ir al menú, volver a montar sin estado de navegación y seguir en la mesa. En rojo sin el arreglo.
+5. **Un paso en `verificar-pwa.mjs`,** a continuación del **k**, con el pase de verdad y la mesa abierta: recargar en `/m/mesa/menu` y abrir `/m/mesa` en otra pestaña del mismo teléfono. Y su control: con el pase ya sin valor, sí dice que su lugar venció. En los dos motores.
+6. **Lo que sí terminó sigue diciéndolo:** con la mesa liberada, «mesa cerrada», no «tu lugar venció».
+
+**Trampas**
+- `montarMesa` pasa `pase` a mano y tapa el fallo: la prueba entra por donde entra la persona.
+- `entrarPorPase` deja vacío el nombre del restaurante cuando sale del espejo: mira que ninguna pantalla lo enseñe vacío (por ejemplo «… en » sin nombre). Si lo hace, dilo antes de cambiar un texto.
+- En `verificar-pwa.mjs` no se toca nada de los pasos m, n, q y u.
+
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`, `node frontend/scripts/verificar-pwa.mjs` y la CI en los dos motores.
+
+**Hecho cuando:** recargar en cualquier pantalla de la mesa deja a la persona donde estaba, y el paso nuevo se pone en rojo al volver a la regla de antes.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
