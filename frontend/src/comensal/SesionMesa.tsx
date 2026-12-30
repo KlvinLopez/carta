@@ -10,6 +10,7 @@ import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
+import { PantallaError } from './entrada/PantallaError';
 import { CLASES_CON_MENU, pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
 import type { EntrarRespuesta, ServicioEntrada } from './entrada/servicio';
 import { useEntrada, type ComoUnirse, type PaseInicial, type PasoDeMesa, type ResultadoUnirse } from './entrada/useEntrada';
@@ -547,7 +548,7 @@ function MesaMontada({ codigo, pase, paso, trasPasar = false, noSubieron: noSubi
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -690,9 +691,11 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * Una apertura del detalle = una instancia (`key` = la entrada del historial): dos platillos seguidos no
  * comparten estado. «Volver» regresa en el historial si se llegó desde el menú; con un enlace directo
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
- * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
+ * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista. Si el menú falla,
+ * con código de mesa se pide igual; en `/m/mesa` (`sinCodigo`) la dirección no dice de qué restaurante es, y una pestaña vieja
+ * enseñaría el de otro bajo esta mesa: se dice que el menú falló, y se reintenta como en él (T-4.145).
  */
-function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
+function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -710,5 +713,6 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
+  if (estadoMenu.fase === 'error' && sinCodigo) return <PantallaError clase={estadoMenu.clase} reintentarEn={estadoMenu.reintentarEn} onReintentar={controlador.reintentar} />;
   return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={volver} />;
 }

@@ -286,6 +286,33 @@ describe('mientras la carta de esta mesa no llega (AC-01.4)', () => {
     expect(new Set(pintado)).toEqual(new Set(['la-ceiba: cargando', 'la-ceiba: la-ceiba']));
   });
   const almacen = almacenEnMemoria().almacen;
+
+  // @ac AC-01.4
+  it('si falla, recargar en un platillo de la otra casa no lo enseña: su dirección no dice de quién es', async () => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const carta = s.cartas['la-ceiba']!;
+    delete s.cartas['la-ceiba'];
+    const pedidos: string[] = [];
+    const deA = menuDeA().categorias[0]!;
+    simulados.mesa.servicioPlatillo = {
+      async platillo(id: string) {
+        pedidos.push(id);
+        return { ...deA.platillos[0]!, categoria_nombre: deA.nombre };
+      },
+    };
+    abrirPestana({ desdeMenu: true }, `/m/mesa/platillo/${PLATILLO_DE_A}`);
+    await avanzar(1_000);
+    expect(algoDeA()).toEqual([]);
+    expect(within(document.querySelector<HTMLElement>('.capa')!).getByRole('heading', { name: 'Este menú ya no está disponible' })).toBeInTheDocument();
+    expect(pedidos).toEqual([]);
+    // Con la carta de esta mesa ya se sabe: no está en ella, y uno que sí está se abre.
+    s.cartas['la-ceiba'] = carta;
+    abrirPestana({ desdeMenu: true }, `/m/mesa/platillo/${PLATILLO_DE_A}`);
+    expect(await screen.findByRole('heading', { name: 'Este platillo ya no está en el menú' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Volver al menú' }));
+    expect(pedidos).toEqual([]);
+  });
 });
 
 describe('el lugar vivo no «venció» por lo que el teléfono guarde (AC-01.4)', () => {
