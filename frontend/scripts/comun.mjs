@@ -819,7 +819,7 @@ export async function volverAlMenu(pagina) {
   }
 }
 /**
- * Contesta los avisos de la mesa («Entró Beto») que haya; con `cuantos`, espera antes a que salgan esos. Lo que destapan no recibe
+ * Contesta los avisos de la mesa («Entró Beto») que haya; con `cuantos`, espera antes a que salgan esos. El hueco que dejan no recibe
  * toques 600 ms (`llave/PilaDeAvisos.tsx`): se espera como una persona. En «Mi cuenta» no salen.
  */
 export async function contestarAvisos(pagina, { cuantos = 0, plazo = 5_000 } = {}) {
