@@ -2977,8 +2977,9 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 2. Sólo en Android, con la detección que ya usan los avisos. En Samsung Internet o en Firefox dice el nombre de ese navegador, y si no se reconoce, «tu navegador».
 3. Que cada marca lo nombra a su manera se dice corto, sin inventar rutas: en Samsung y en Xiaomi **no está probado**.
 4. No promete que llegue al instante ni pregunta si ya se hizo. No detiene la activación, la de prueba ni el código.
+5. **De paso, en «Carta Avisos» del iPhone:** «Conectado. Este iPhone recibe tus avisos.» lleva también «Abrir mi panel». Hoy ese botón sale sólo con un aviso de comandas guardado, y al tocar uno de prueba la página no ofrece nada (lo vio Calvin el 29 de diciembre).
 
-**Fuera de alcance:** las guías por marca, y el iPhone, donde no se ha medido (P22).
+**Fuera de alcance:** las guías por marca, y el iPhone guardado mucho rato, donde no se ha medido.
 **Verificar:** vitest de las dos pantallas, con un Android, un iPhone y una computadora; `verificar-panel.mjs` y `verificar-personal.mjs`; `verificar-letra.mjs` a 320 px con la letra al 200 %; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.126 --estricto`. Mutaciones en rojo: enseñarlo en un iPhone; esperar a que se cambie para activar.
 **Por conseguir:** cuánto tarda en un Samsung y en un Xiaomi de verdad, con el primer restaurante que los use.
 **Marcha atrás:** la versión anterior no lo dice.
