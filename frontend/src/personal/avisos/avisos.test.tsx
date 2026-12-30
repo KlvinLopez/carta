@@ -419,6 +419,63 @@ describe('«Activar avisos» (AC-45.35)', () => {
   });
 });
 
+describe('la batería de un Android (AC-45.38)', () => {
+  const dondeVa = () => screen.queryByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/);
+  const sinElla = () => screen.queryByText(/cargador/);
+
+  // @ac AC-45.38
+  it('salen al activar, junto a «Este aparato te avisa», y no detienen la activación ni la de prueba', async () => {
+    const { u, avisos } = await montar();
+    await activar();
+    expect(dondeVa()).not.toBeInTheDocument();
+
+    await u.click(await activar());
+    await screen.findByText('Este aparato te avisa');
+    expect(within(await tarjeta()).getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/)).toBeInTheDocument();
+    expect(within(await tarjeta()).getByText(/Conectado al cargador, el teléfono no se duerme\./)).toBeInTheDocument();
+    expect(avisos.servicio.activar).toHaveBeenCalledTimes(1);
+
+    await quieta();
+    await u.click(screen.getByRole('button', { name: 'Mandar una de prueba' }));
+    expect(await screen.findByText(textos.COMO_SALIO.si)).toBeInTheDocument();
+    expect(dondeVa()).toBeInTheDocument();
+  });
+
+  // @ac AC-45.38
+  it('a quien ya recibe se le quedan puestos al abrir', async () => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
+    await screen.findByText('Este aparato te avisa');
+    expect(dondeVa()).toBeInTheDocument();
+  });
+
+  // @ac AC-45.38
+  it('al quitar los avisos se van con ellos', async () => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    const { u } = await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    expect(await activar()).toBeInTheDocument();
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(sinElla()).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.38
+  it.each([
+    ['un iPhone con la app en la pantalla de inicio', { agente: UA.iphone, instalada: true }],
+    ['una computadora', { agente: UA.computadora }],
+    ['una tablet', { agente: UA.tablet }],
+  ])('en %s que recibe no salen', async (_cual, navegadorCon) => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    await montar({ avisos, navegadorCon: { ...navegadorCon, suscrito: true, permiso: 'granted' } });
+    await screen.findByText('Este aparato te avisa');
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(sinElla()).not.toBeInTheDocument();
+  });
+});
+
 describe('un aparato que ya recibe', () => {
   const recibiendo = () => {
     const avisos = avisosFalsos();

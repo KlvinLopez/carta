@@ -2,7 +2,7 @@
 // antes de la rejilla de mesas (`prototipo/js/mesero.jsx`, `MisMesas`; `capitan.jsx`, `CapInicio`).
 import { useEffect, useRef } from 'react';
 
-import { CAMBIALO_EN_LOS_AJUSTES } from '../../avisos/textos';
+import { CAMBIALO_EN_LOS_AJUSTES, renglonesDeBateria } from '../../avisos/textos';
 import { Boton, Tarjeta } from '../../compartido/componentes';
 import { useSinMoverLoDeAbajo } from '../../compartido/useSinMoverLoDeAbajo';
 import estilos from './TarjetaAvisos.module.css';
@@ -48,6 +48,11 @@ export function TarjetaAvisos({ avisos, onPedirPin }: Props) {
         {estado.a === 'recibe' && (
           <>
             <p className={estilos.titulo}>Este aparato te avisa</p>
+            {renglonesDeBateria().map((renglon) => (
+              <p key={renglon} className={estilos.texto}>
+                {renglon}
+              </p>
+            ))}
             <div className={estilos.acciones}>
               <Boton compacto variante="secundario" cargando={haciendo === 'prueba'} onClick={probar}>
                 Mandar una de prueba

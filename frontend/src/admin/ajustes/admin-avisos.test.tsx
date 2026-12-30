@@ -244,6 +244,51 @@ describe('activar en este Android', () => {
   });
 });
 
+describe('la batería de un Android (AC-45.38)', () => {
+  const dondeVa = () => screen.queryByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/);
+  const sinElla = () => screen.queryByText(/cargador/);
+
+  // @ac AC-45.38
+  it('antes de activar no dice nada, y al activar salen los dos renglones sin preguntar nada', async () => {
+    const u = reloj();
+    const { sim, siguiente } = montar();
+    siguiente.como = { estado: 'te-avisa', telefonoId: telefono().id };
+    await screen.findByRole('button', { name: 'Activar en este teléfono' });
+    expect(dondeVa()).not.toBeInTheDocument();
+
+    await tocarActivar(u, sim);
+    await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
+
+    expect(await screen.findByText('Activado. Este teléfono ya recibe tus avisos.')).toBeInTheDocument();
+    expect(dondeVa()).toBeInTheDocument();
+    expect(screen.getByText('Si no lo cambias, un aviso puede tardar un cuarto de hora. Conectado al cargador, el teléfono no se duerme.')).toBeInTheDocument();
+    // No espera a que se cambie nada: queda activado, sin botón ni pregunta aparte.
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /listo|ya lo|batería|sin restricciones/i })).not.toBeInTheDocument();
+    expect(sim.servicio.activar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-45.38
+  it('a quien ya recibe se le quedan junto a «Este teléfono te avisa»', async () => {
+    montar({ como: { estado: 'te-avisa', telefonoId: telefono().id }, permiso: 'granted' });
+    expect(await screen.findByText('Este teléfono te avisa.')).toBeInTheDocument();
+    expect(dondeVa()).toBeInTheDocument();
+    expect(sinElla()).toBeInTheDocument();
+  });
+
+  // @ac AC-45.38
+  it.each([
+    ['un iPhone', UA.iphone],
+    ['una computadora', UA.computadora],
+    ['una tablet', UA.tablet],
+  ])('en %s no salen', async (_cual, agente) => {
+    montar({ agente, como: { estado: 'te-avisa', telefonoId: telefono().id }, permiso: 'granted' });
+    await screen.findByRole('button', { name: 'Conectar un iPhone' });
+    expect(dondeVa()).not.toBeInTheDocument();
+    expect(sinElla()).not.toBeInTheDocument();
+  });
+});
+
 describe('conectar un iPhone', () => {
   async function abrir(opciones: Montaje = {}) {
     const u = reloj();
