@@ -68,8 +68,10 @@ export const TRABAJOS = {
   'android-mesero-bis': { que: 'el teléfono del mesero, otra vez', aparte: '1', guion: 'mesero' },
   // Ocho emuladores recién arrancados, sólo con las comandas: si una campana no se graba, para saber si la página la pidió.
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`android-campana-${n}`, { que: `cada comanda se ve y suena, emulador ${n} de 8`, aparte: '1', guion: 'mesero', pasos: 'comandas' }])),
-  // T-4.135: cuántas veces suena al desbloquear con cada forma de sonar, intercaladas. En cuatro emuladores, tres vueltas en cada uno.
-  ...Object.fromEntries([1, 2, 3, 4].map((n) => [`android-desbloqueos-${n}`, { que: `qué forma de sonar se oye al desbloquear, emulador ${n} de 4`, aparte: '1', guion: 'mesero', pasos: `desbloqueos,${n}` }])),
+  // T-4.135: en cuántos de diez desbloqueos suena, con el código de aquí y con el de antes. En tres emuladores cada uno, porque
+  // de uno a otro cambia mucho: con uno por código salió 0 de 10 lo que en otros cuatro sonó 6 de 12.
+  ...Object.fromEntries([1, 2, 3].map((n) => [`android-desbloqueos-${n}`, { que: `en cuántos desbloqueos suena, emulador ${n} de 3`, aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos' }])),
+  ...Object.fromEntries([1, 2, 3].map((n) => [`android-desbloqueos-antes-${n}`, { que: `en cuántos desbloqueos suena con el código de antes, emulador ${n} de 3`, aparte: '1', guion: 'mesero', pasos: 'bloqueo,seguidos', rama: '9b1efa1ece565af795440e5020dcd87d38b9502b' }])),
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
