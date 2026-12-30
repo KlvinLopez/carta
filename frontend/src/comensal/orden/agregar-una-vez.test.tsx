@@ -136,21 +136,27 @@ describe('dos iguales a propósito son dos', () => {
     expect(t.piezas()).toEqual([1, 1, 1]);
   });
 
+  // Guacamole, se pierde, se vuelve y se toca otra vez, y también se pierde. La orden enseña uno y la persona quiere dos.
   // @ac AC-10.1
-  it('dos en duda y sólo uno quedó: enseñarlo no acaba con la duda del otro', async () => {
+  it.each([
+    ['el primero', 'perder', 'fallar'],
+    ['el segundo', 'fallar', 'perder'],
+  ])('dos en duda y sólo quedó %s: en cuanto la orden enseña uno, tocar es pedir otro', async (_cual, primero, segundo) => {
     const t = await telefono();
+    const queFalle = (como: string) => (como === 'perder' ? t.s.perderAgregar() : t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x')));
     const soltar = t.s.retener('agregar');
     let toques!: Promise<boolean>[];
     await act(async () => void (toques = [t.result.current.agregar(PLATILLO_A), t.result.current.agregar(PLATILLO_A)]));
-    t.s.perderAgregar();
+    queFalle(primero);
     soltar();
-    await act(() => toques[0]!.then(() => t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x'))));
+    await act(() => toques[0]!.then(() => queFalle(segundo)));
     await act(() => toques[1]!);
     expect(t.piezas()).toEqual([1]);
     await t.lee(t.s.orden());
-    await t.agregar();
-    expect(t.claves()[2]).toBe(t.claves()[1]);
+    expect(await t.agregar()).toBe(true);
     expect(t.piezas()).toEqual([1, 1]);
+    expect(t.result.current.cantidad).toBe(2);
+    expect(new Set(t.claves()).size).toBe(3);
   });
 
   // @ac AC-10.1

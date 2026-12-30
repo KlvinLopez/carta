@@ -21,8 +21,12 @@ const dijoQueNo = (error: unknown) => error instanceof ErrorApi && error.estado 
 /**
  * Con qué clave sale cada «Agregar a mi orden» (T-4.140). Cada toque es otro platillo y lleva la suya: dos iguales a propósito
  * son dos, también si el primero sigue en camino. Sólo cuando uno terminó **sin saber si quedó**, volver a pedir lo mismo (el
- * mismo platillo, la misma cantidad y la misma nota) es el mismo intento y repite su clave. La duda se acaba cuando el servidor
- * enseña ese platillo en la orden, o cuando esa orden deja de ser la que se arma. Sólo en memoria.
+ * mismo platillo, la misma cantidad y la misma nota) es el mismo intento y repite su clave.
+ *
+ * **Lo que la persona ve en su orden manda.** En cuanto el servidor enseña un platillo así, se acaban **todas** las dudas de ese
+ * platillo: no se sabe cuál de ellas es, y después de verlo otro toque es otro. También se acaban si esa orden deja de ser la
+ * que se arma. Límite: si una de esas peticiones llegara al servidor después de verse el platillo, quedaría uno de más; se ve
+ * en la orden y se quita. Sólo en memoria.
  */
 export function crearClavesDeAgregar() {
   let enDuda: IntentoDeAgregar[] = [];
@@ -47,8 +51,8 @@ export function crearClavesDeAgregar() {
       for (const i of orden?.items ?? []) {
         if (vistos.has(i.id)) continue;
         vistos.add(i.id);
-        const suyo = enDuda.findIndex((d) => d.huella === huellaDe(i.platillo_id, i.cantidad, i.notas));
-        if (suyo >= 0) enDuda.splice(suyo, 1);
+        const huella = huellaDe(i.platillo_id, i.cantidad, i.notas);
+        enDuda = enDuda.filter((d) => d.huella !== huella);
       }
     },
   };
