@@ -240,13 +240,29 @@
 .deLaLista {
   position: relative;
   cursor: pointer;
+  gap: var(--esp-2);
+}
+/* Apretada, para ver varias a la vez. Con la letra grande el chip pasa a su renglón. */
+.deLaLista .comandaCabeza {
+  flex-wrap: wrap;
+}
+.deLaLista .comensal h4 {
+  margin: 0;
+  font-family: var(--fuente-cuerpo);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.aSuAncho {
+  align-self: flex-start;
 }
 .deLaLista .pieComanda:not([data-fijo]) {
   position: relative;
   z-index: 1;
 }
 .mesaDelPedido {
+  /* Sigue midiendo lo de un dedo, y lo que le sobra se mete en el aire de arriba y de abajo. */
   min-height: var(--tactil);
+  margin-block: calc(var(--esp-2) * -1);
   justify-content: center;
   font-family: var(--fuente-titulo);
   font-size: 1.25rem;
