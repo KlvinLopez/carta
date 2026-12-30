@@ -4696,6 +4696,118 @@
   ]
  },
  {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "da0c6ddb",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406749",
+  "minutos": 6.9,
+  "guion_s": 175,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3445 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": false,
+    "detalle": "otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada."
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "112 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-master-1",
+  "que": "iPhone · una mesa, con el producto de master (1 de 3)",
+  "aparte": true,
+  "corta": true,
+  "sha": "fddd7128",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910305",
+  "minutos": 13.8,
+  "guion_s": 330,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.09 s · 0.07 s · 0.07 s · 0.07 s · 0.09 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.37 s · 0.23 s · 0.23 s · 0.19 s · 0.53 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.10 s · 0.15 s · 0.09 s · 0.09 s · 0.09 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 163 ms · Pagando: 130 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-rota-master-1",
+  "que": "iPhone · control: la mesa sin avisos, con master (1 de 3)",
+  "cae": "en 1 segundo o menos",
+  "aparte": true,
+  "corta": false,
+  "sha": "fddd7128",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910282",
+  "minutos": 12.4,
+  "guion_s": 280,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.20 s · 2.18 s · 2.17 s · 2.24 s · 2.21 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.90 s · 4.53 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "5.58 s · no"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 121 ms"
+   }
+  ]
+ },
+ {
   "id": "ios-mesa",
   "que": "iPhone · una mesa, y el mesero en un navegador",
   "aparte": false,
@@ -5563,6 +5675,64 @@
   ]
  },
  {
+  "id": "ios-panel-roto",
+  "que": "iPhone · control: el panel, sin avisos",
+  "cae": "la comanda aparece sola",
+  "aparte": false,
+  "corta": false,
+  "sha": "da0c6ddb",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760",
+  "minutos": 11.8,
+  "guion_s": 270,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "Safari dice que no lee códigos con la cámara",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "y no ofrece un botón que no serviría",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el código se escribe con el teclado",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s"
+   }
+  ]
+ },
+ {
   "id": "ios-cambio",
   "que": "iPhone · cambiarse de mesa",
   "aparte": false,
@@ -5669,6 +5839,38 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993863",
   "minutos": 11.7,
   "guion_s": 207,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": true,
+    "detalle": "5 de 5; ahora está en la 6"
+   },
+   {
+    "nombre": "con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas",
+    "bien": true,
+    "detalle": "sentado en la 6"
+   },
+   {
+    "nombre": "«Seguir en la mesa» lo regresa a la suya",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio",
+  "que": "iPhone · cambiarse de mesa",
+  "aparte": false,
+  "corta": false,
+  "sha": "da0c6ddb",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406699",
+  "minutos": 7.6,
+  "guion_s": 163,
   "comprobaciones": [
    {
     "nombre": "dice en qué mesa estás y ofrece quedarte",
