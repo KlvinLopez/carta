@@ -5,7 +5,7 @@
  * perder la autorización con la sesión abierta. El comensal y la dueña van por la API: aquí se mide el teléfono.
  *
  * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
- * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno. Además, `deslice`, `atender`, `agotado` y
+ * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno. Además, `deslice`, `inercia`, `atender`, `agotado` y
  * `tarjeta` (T-4.139, en `mesero-avisa.mjs`): cada uno trae su propia Carta rota.
  */
 import { writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 import { escucharAudio } from './audio-chrome.mjs';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
-import { pasoAgotado, pasoAtender, pasoDeslice, pasoTarjeta, ROTURAS } from './mesero-avisa.mjs';
+import { pasoAgotado, pasoAtender, pasoDeslice, pasoInercia, pasoTarjeta, ROTURAS } from './mesero-avisa.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
@@ -276,6 +276,7 @@ try {
   const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, foto, VUELTAS, medidas };
   if (PASOS.includes('agotado')) await pasoAgotado(avisa);
   if (PASOS.includes('deslice')) await pasoDeslice(avisa);
+  if (PASOS.includes('inercia')) await pasoInercia(avisa);
   if (PASOS.includes('atender')) await pasoAtender(avisa);
   if (PASOS.includes('tarjeta')) await pasoTarjeta(avisa);
 

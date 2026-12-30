@@ -73,7 +73,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 'ios-nota-antes': { que: 'control: la nota, antes del arreglo', aparte: '1', guion: 'nota', rama: '<SHA de antes>', cae: '<la comprobación que debe caer>', ...IOS_26 },
 ```
 
-**`rama` vale en los dos sistemas desde T-4.139**; antes Android la ignoraba sin avisar (T-4.111). En cada registro, mira la línea «Producto:» antes de creer un resultado. `red.mjs` además sabe `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
+**`rama` vale en los dos sistemas desde T-4.139**; antes Android la ignoraba sin avisar (T-4.111). Antes de probar nada, el paso «Qué código se prueba» (`producto.mjs`) escribe «Producto: <SHA>» y falla si eso no es la `rama` pedida o si el build es de otro commit. `red.mjs` además sabe `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
 
 **Para comprobar con `red.mjs` un arreglo del frontend** (el de la red callada, por ejemplo), en una rama `agente/telefonos-…` que parta de `master` y no toque el frontend: estos cuatro trabajos en `matriz.mjs`, con el SHA de 40 letras ya empujado, y `Teléfonos: android-red-arreglo, android-red-arreglo-base, android-red-arreglo-copia, android-red-arreglo-copia-base` como última línea del commit. Cada arreglo va con su igual sobre `master` **en la misma corrida**: sin eso, una máquina distinta puede pasar por arreglo.
 

@@ -77,6 +77,13 @@ export const TRABAJOS = {
   // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
   'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
   'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
+  // T-4.139, para T-4.128: mediciones de la inercia con y sin la compensación. No juzgan a Carta.
+  'ios-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_26 },
+  'ios-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1', ...IOS_26 },
+  'ios-inercia-18': { que: 'iOS 18: medición de la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_18 },
+  'ios-inercia-18-sin': { que: 'iOS 18: medición, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1', ...IOS_18 },
+  'android-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia' },
+  'android-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1' },
   // T-4.144: la misma recarga contra la rama del arreglo, antes de que entre a `master` y sin unirla aquí.
   'ios-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '33e7a46bbb289898cbacc95ec62d95bfdd55e752', ...IOS_26 },
   'android-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '33e7a46bbb289898cbacc95ec62d95bfdd55e752' },

@@ -72,6 +72,8 @@ jobs:
           dominio=$(node --input-type=module -e "import('$PWD/frontend/scripts/google.mjs').then((m) => console.log(m.DOMINIO_DE_ACCESO))")
           { echo "VITE_FIREBASE_API_KEY=clave-falsa-de-guion"; echo "VITE_FIREBASE_PROJECT_ID=carta-guion"; echo "VITE_FIREBASE_APP_ID=1:1:web:guion"; echo "VITE_FIREBASE_AUTH_DOMAIN=$dominio"; } >> "$GITHUB_ENV"
       - run: npm --prefix frontend ci --no-audit --no-fund && npm --prefix frontend run build
+      - name: De qué commit es el build
+        run: git rev-parse HEAD > frontend/dist/sha-construido.txt # lo comprueba `producto.mjs`
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.dist }}
@@ -122,7 +124,7 @@ jobs:
           echo "CARTA_SALIDA=$RUNNER_TEMP/salida" >> "$GITHUB_ENV"
           echo "APPIUM_HOME=$RUNNER_TEMP/appium" >> "$GITHUB_ENV"
           if [ -n "$XCODE" ]; then export DEVELOPER_DIR="/Applications/Xcode_$XCODE.app/Contents/Developer"; echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"; fi
-          if [ -n "$RAMA" ]; then echo "CARTA_PRODUCTO=$GITHUB_WORKSPACE/producto" >> "$GITHUB_ENV"; git -C producto log -1 --format='Producto: %h %s'; fi
+          if [ -n "$RAMA" ]; then echo "CARTA_PRODUCTO=$GITHUB_WORKSPACE/producto" >> "$GITHUB_ENV"; fi
           sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcodebuild -version
 
       - name: uv
@@ -137,6 +139,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+
+      - name: Qué código se prueba
+        env:
+          RAMA: ${{ matrix.rama }}
+        run: node pruebas/telefonos/producto.mjs
 
       - name: Preparar todo a la vez
         env:
@@ -203,7 +210,7 @@ jobs:
           RAMA: ${{ matrix.rama }}
         run: |
           echo "CARTA_SALIDA=$RUNNER_TEMP/salida" >> "$GITHUB_ENV"
-          if [ -n "$RAMA" ]; then echo "CARTA_PRODUCTO=$GITHUB_WORKSPACE/producto" >> "$GITHUB_ENV"; git -C producto log -1 --format='Producto: %H %s'; fi
+          if [ -n "$RAMA" ]; then echo "CARTA_PRODUCTO=$GITHUB_WORKSPACE/producto" >> "$GITHUB_ENV"; fi
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nproc; free -h; ls -l /dev/kvm; psql --version; df -h /
 
@@ -222,6 +229,11 @@ jobs:
 
       - name: Preparar todo a la vez
         run: bash pruebas/telefonos/preparar-linux.sh
+
+      - name: Qué código se prueba
+        env:
+          RAMA: ${{ matrix.rama }}
+        run: node pruebas/telefonos/producto.mjs
 
       - name: Encender el Android
         env:
