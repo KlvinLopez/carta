@@ -373,6 +373,17 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
     expect(elMenu()).toBeInTheDocument();
   });
 
+  // @ac AC-50.8
+  it('cerrada desde «Mi mesa», «atrás» del teléfono no regresa a una orden que ya no se puede pedir: lleva al menú', async () => {
+    const m = await montarMesa(MENU);
+    const cuenta = await abrirCerrarMiCuenta(m);
+    await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await act(async () => m.navegar(-1));
+    await waitFor(() => expect(hayPagina()).toBeNull());
+    expect(elMenu()).toBeInTheDocument();
+  });
+
   // @ac AC-50.24
   it('el botón de abajo que llega solo tapa lo que había ahí: un toque que iba a eso no confirma', async () => {
     const m = await montarMesa(MENU);
