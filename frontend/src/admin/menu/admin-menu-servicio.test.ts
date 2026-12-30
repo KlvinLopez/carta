@@ -62,6 +62,15 @@ describe('contrato de categorías y platillos (T-1.3) y fotos (T-1.4)', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
+  // @ac AC-16.1
+  it('crear: la clave del intento viaja, y si el servidor ya lo había creado se entera (T-4.141)', async () => {
+    const { servicio, fetchFalso } = montar(() => new Response('{}', { status: 201, headers: { 'Content-Type': 'application/json', 'Idempotent-Replay': 'true' } }));
+    const alRepetir = vi.fn();
+    await servicio.crearPlatillo(RID, { nombre: 'Gringa', precio: 60 }, undefined, { clave: 'k-1', alRepetir });
+    expect(new Headers(ultima(fetchFalso).init.headers).get('Idempotency-Key')).toBe('k-1');
+    expect(alRepetir).toHaveBeenCalledTimes(1);
+  });
+
   it('crear: el cuerpo valida contra PlatilloCrear y no lleva restaurante_id ni imagen', async () => {
     const { servicio, fetchFalso } = montar(() => json({}, 201));
     const cuerpo = { nombre: 'Gringa', precio: 85.5, categoria_id: PID, alergenos: ['lacteos'], etiquetas: [], descripcion: null };

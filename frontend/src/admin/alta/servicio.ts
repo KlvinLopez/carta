@@ -19,7 +19,8 @@ export interface ServicioAlta {
     unaVez?: UnaVez,
   ): Promise<Restaurante>;
   consultarRestaurante(rid: string, signal?: AbortSignal): Promise<Restaurante>;
-  subirCarta(rid: string, archivo: File, signal?: AbortSignal): Promise<Importacion>;
+  /** Sin `archivo` sólo pregunta: la que ya creó esa clave, o un 422 `archivo_requerido` si ninguna. */
+  subirCarta(rid: string, archivo: File | null, signal?: AbortSignal, unaVez?: UnaVez): Promise<Importacion>;
   consultarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
   reintentarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
   confirmarImportacion(rid: string, id: string, resultado: Resultado, signal?: AbortSignal): Promise<Importacion>;
@@ -57,10 +58,10 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
       }
     },
     consultarRestaurante: (rid, signal) => api.obtener<Restaurante>(base(rid), { signal }),
-    subirCarta(rid, archivo, signal) {
+    subirCarta(rid, archivo, signal, unaVez) {
       const formulario = new FormData();
-      formulario.append('archivo', archivo, archivo.name);
-      return api.solicitar<Importacion>('POST', `${base(rid)}/importaciones`, { cuerpo: formulario, signal });
+      if (archivo) formulario.append('archivo', archivo, archivo.name);
+      return api.solicitar<Importacion>('POST', `${base(rid)}/importaciones`, { cuerpo: formulario, signal, unaVez });
     },
     consultarImportacion: (rid, id, signal) => api.obtener<Importacion>(importacion(rid, id), { signal }),
     reintentarImportacion: (rid, id, signal) =>

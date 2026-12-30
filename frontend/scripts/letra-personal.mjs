@@ -3,6 +3,7 @@
  *
  * **Una pantalla u hoja nueva del personal entra aquí.**
  */
+import { AGENTE_ANDROID, yaRecibeEnAndroid } from './avisos-de-guion.mjs';
 import { ComensalHttp, PIN_DESARROLLO, PersonalDeGuion, secreto, SLUG } from './comun.mjs';
 
 export function escenariosDelPersonal(servidor) {
@@ -12,7 +13,7 @@ export function escenariosDelPersonal(servidor) {
   const mesa = (numero) => servidor.mesas().find((m) => m.numero === numero);
 
   const personal = async (g) => {
-    const { pagina, pantalla, boton, hoja } = g;
+    const { pagina, pantalla, boton, hoja, esperarUnRato } = g;
     const medir = (nombre, abrir) => pantalla(nombre, abrir, 'body', { comensal: true });
     g.titulo('15. El personal');
 
@@ -101,6 +102,22 @@ export function escenariosDelPersonal(servidor) {
       await mesas();
       await boton('Turno').click();
       await pagina.getByRole('heading', { name: 'Turno de hoy' }).waitFor();
+    });
+    // Ya activados en un Android, la tarjeta guarda los dos renglones de la batería bajo su botón (T-4.126): se mide
+    // recogida y abierta. Va al final: el teléfono simulado se queda puesto en esta página.
+    await pagina.addInitScript(yaRecibeEnAndroid, AGENTE_ANDROID);
+    await pagina.route('**/api/v1/op/avisos/este', (ruta) => ruta.fulfill({ json: { recibe: true, llave_publica: 'AAAA' } }));
+    const conAvisos = async () => {
+      await mesas();
+      await boton('¿Tarda en avisar?').waitFor();
+    };
+    await medir('las mesas del personal, con avisos en un Android', conAvisos);
+    await medir('las mesas del personal, con lo de la batería abierto', async () => {
+      await conAvisos();
+      // La tarjeta que acaba de llegar no atiende el primer toque.
+      await esperarUnRato();
+      await boton('¿Tarda en avisar?').click();
+      await pagina.getByText(/Batería → Sin restricciones/).waitFor();
     });
   };
 

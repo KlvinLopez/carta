@@ -3,13 +3,25 @@ import { tipoDeError } from '../admin/gestion/mensajes';
 
 export const SIN_RESPUESTA = new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.');
 
-/** Los que da la operación después de buscar la clave (`operadores.dar_de_alta`, `mesas.dar_de_alta`); los demás, antes. */
-const TRAS_BUSCAR = ['TERMINOS_CAMBIADOS', 'TOPE_DE_RESTAURANTES', 'CONFLICTO', 'RESTAURANTE_YA_NO_ESTA'];
+/** Los que da la operación después de buscar la clave (`operadores.dar_de_alta`, `mesas.dar_de_alta`, subir la carta); los demás, antes. */
+const TRAS_BUSCAR = [
+  'TERMINOS_CAMBIADOS',
+  'TOPE_DE_RESTAURANTES',
+  'CONFLICTO',
+  'RESTAURANTE_YA_NO_ESTA',
+  'IMPORTACION_EN_CURSO',
+  'CUOTA_DE_IMPORTACIONES',
+  'IMPORTACION_NO_DISPONIBLE',
+  'ALMACEN_NO_DISPONIBLE',
+  'SUBIDA_INCOMPLETA',
+  'ARCHIVO_EXCEDE_LIMITE',
+  'TIPO_NO_SOPORTADO',
+];
 const trasBuscar = (e: ErrorApi) => TRAS_BUSCAR.includes(e.codigo) || tipoDeError(e) === 'limite_de_mesas';
 
 const RECORDADAS = 3; // como `idempotencia.MAX_CLAVES_POR_AMBITO`
 
-/** Un alta con `Idempotency-Key`, como el servidor: guarda ids y al repetir los vuelve a leer. */
+/** Un alta con `Idempotency-Key`, como el servidor: guarda ids y al repetir los vuelve a leer. Lo que `crear` lanza es un rechazo. */
 export function crearUnaVezSimulado<R>(releer: (ids: string[]) => R) {
   const hechas = new Map<string, string[]>();
   let perdidas = 0;

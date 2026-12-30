@@ -26,7 +26,8 @@
  *        sustituir, tocar, quitar, otra cuenta, la marcha atrás, «Salir» y que nada sale de una caché. El servicio de
  *        push no se llama: la carga que Carta le mandaría se le entrega al worker con el protocolo del navegador.
  *   11.  los textos legales (T-4.117): el alta con ellos publicados, apagados y caídos, y la franja en dos pestañas.
- *   12.  crear el restaurante y las mesas con la respuesta cortada (T-4.134, `una-vez.mjs`): uno solo, y nunca dice que no.
+ *   12.  crear el restaurante y las mesas con la respuesta cortada (T-4.134, `una-vez.mjs`): uno solo, y nunca dice que no;
+ *        y un platillo, una categoría y la lectura de la carta (T-4.141, `una-vez-menu.mjs`), que se simula.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan. Entrar con Google (ventana emergente) no se simula:
  * es de la comprobación a mano (§6.3). Que un teléfono de verdad suene sólo lo dice la Spec 007 §6-C.
  * Va con el Chromium entero (`channel: 'chromium'`): el reducido de Playwright niega siempre las notificaciones.
@@ -39,10 +40,11 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor, secreto, SLUG, soloChromium, TEXTOS_ENCENDIDOS } from './comun.mjs';
-import { entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
+import { AGENTE_ANDROID, entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
 import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 import { altaConTextos } from './textos-del-panel.mjs';
 import { crearUnaVez } from './una-vez.mjs';
+import { crearUnaVezEnElMenu } from './una-vez-menu.mjs';
 
 /** La carpeta del worker de avisos del dueño. */
 const ALCANCE_DEL_PANEL = '/admin/avisos/';
@@ -57,7 +59,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 124;
+const PASOS = 137;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -182,7 +184,6 @@ const abreLaCamara = () =>
 
 // ── Los avisos al teléfono ───────────────────────────────────────────────────────────────────────────────────────
 
-const AGENTE_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const AGENTE_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1';
 
 async function main() {
@@ -935,6 +936,7 @@ async function main() {
       await entregarAndroid(prueba);
       await panel.getByText('Activado. Este teléfono ya recibe tus avisos.').waitFor();
       comprobar('avisos: el worker la enseña, manda el acuse y el panel dice «Activado»', (await panel.evaluate(notificaciones, ALCANCE_DEL_PANEL)).length === 1);
+      comprobar('avisos: en el Android dice dónde poner Chrome sin restricciones de batería y qué pasa si no', (await panel.getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/).count()) === 1 && (await panel.getByText(/puede tardar un cuarto de hora/).count()) === 1);
 
       // ── El iPhone, con código y número ──
       const pagina = await iphone.newPage();
@@ -957,6 +959,9 @@ async function main() {
       await hoja.getByText('Activado. Ese iPhone ya recibe tus avisos.').waitFor();
       comprobar('avisos: con el código y el número, el iPhone queda conectado', true);
       await pagina.getByText('Conectado. Este iPhone recibe tus avisos.').waitFor();
+      const abrir = pagina.getByRole('link', { name: 'Abrir mi panel' });
+      comprobar('avisos: conectado y sin aviso guardado, el iPhone ofrece «Abrir mi panel»', (await abrir.count()) === 1 && (await abrir.getAttribute('href')) === '/admin');
+      comprobar('avisos: y no le habla de la batería', (await pagina.getByText(/Batería/).count()) === 0);
       comprobar(
         'avisos: el código no queda en la dirección ni en un almacén',
         !(await pagina.evaluate((c) => `${location.href}${JSON.stringify(localStorage)}${JSON.stringify(sessionStorage)}`.includes(c), codigo)),
@@ -1077,7 +1082,7 @@ async function main() {
 
     console.log('11. Los textos legales');
     {
-      puertos.textos = (await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'textos', entorno: { ...TEXTOS_ENCENDIDOS, MAX_RESTAURANTES_POR_CUENTA: '20' } })).puerto;
+      puertos.textos = (await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'textos', entorno: { ...TEXTOS_ENCENDIDOS, MAX_RESTAURANTES_POR_CUENTA: '20', CARTA_GUION_LECTURA: '1' } })).puerto;
       publicar('hoy');
       const contexto = await nuevoContexto();
       const pagina = await contexto.newPage();
@@ -1086,6 +1091,8 @@ async function main() {
 
       console.log('12. Crear una sola vez');
       await crearUnaVez({ contexto, pagina, panel: frente.panel, frente, sql: servidor.sql, comprobar });
+      const rid = servidor.sql(`select id from restaurante where nombre = 'Una Vez'`);
+      await crearUnaVezEnElMenu({ pagina, panel: frente.panel, frente, sql: servidor.sql, comprobar, token, rid, datos: join(dirname(servidor.dist), 'datos') });
       await contexto.close();
     }
 

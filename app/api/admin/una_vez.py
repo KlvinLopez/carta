@@ -1,4 +1,5 @@
-"""`Idempotency-Key` en las altas del panel: el restaurante y las mesas (T-4.134, 04_API_Spec §1.3).
+"""`Idempotency-Key` en lo que crea el panel: el restaurante y las mesas (T-4.134), y los platillos, las categorías
+y la lectura de una carta (T-4.141). 04_API_Spec §1.3.
 
 La respuesta se pierde después del `commit()` y el panel repite: con la misma clave recibe lo que ya se
 creó. Lo que se guarda y quién lo busca otra vez con la fila tomada, en `app.core.idempotencia`.
@@ -28,10 +29,10 @@ ClaveDelIntento = Annotated[
 ]
 
 
-def creado(que: str) -> dict[int | str, dict[str, Any]]:
-    """El 201 del contrato: lo que se creó, o lo que ya había creado la misma clave."""
+def creado(que: str, estado: int = 201) -> dict[int | str, dict[str, Any]]:
+    """El 2xx del contrato: lo que se creó, o lo que ya había creado la misma clave."""
     return {
-        201: {
+        estado: {
             "description": (
                 f"{que}. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la "
                 f"cabecera `{CABECERA_REPETICION}: true`."

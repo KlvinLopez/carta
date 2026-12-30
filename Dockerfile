@@ -110,4 +110,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 # del `hola` trae de vuelta al teléfono). Railway da esos segundos con
 # `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` (deploy/railway/README.md). Sin `--limit-concurrency`:
 # contaría cada línea abierta.
-CMD ["sh", "-c", "case \"${WORKERS:-2}\" in ''|*[!0-9]*|0) echo \"WORKERS debe ser un entero >= 1, no '${WORKERS:-}'\" >&2; exit 1;; esac; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers \"${WORKERS:-2}\" --timeout-graceful-shutdown 3 --log-config deploy/uvicorn_log.json"]
+# `--timeout-keep-alive 130` (T-4.136): de fábrica uvicorn cierra a los 5 s la conexión que nadie
+# usa. Si un proxy la guarda más, lo que mande en el instante del cierre es un 502 que la aplicación
+# no recibe (un pedido, un «Atender»). En la VM, Caddy la guarda 120 s y cloudflared 90 s. Railway
+# sólo publica 60 s, y son los de la conexión con el cliente: cuánto guarda las que tiene con la
+# aplicación no se sabe. 130 pasa de las tres cifras; si alguno guardara más, el corte seguiría,
+# más raro, y nada empeora. Al apagar, uvicorn cierra las calladas de inmediato. Lo ata
+# tests/unit/test_despliegue.py.
+CMD ["sh", "-c", "case \"${WORKERS:-2}\" in ''|*[!0-9]*|0) echo \"WORKERS debe ser un entero >= 1, no '${WORKERS:-}'\" >&2; exit 1;; esac; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers \"${WORKERS:-2}\" --timeout-keep-alive 130 --timeout-graceful-shutdown 3 --log-config deploy/uvicorn_log.json"]

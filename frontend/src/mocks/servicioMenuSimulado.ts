@@ -1,6 +1,7 @@
 import { ErrorApi } from '../compartido/http';
 import type { ServicioMenu } from '../admin/menu/servicio';
 import type { Categoria, Platillo } from '../admin/menu/tipos';
+import { crearUnaVezSimulado } from './unaVez';
 
 const AHORA = '2026-11-07T12:00:00Z';
 
@@ -102,6 +103,8 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     ...(p.no_lo_lleva ? { no_lo_lleva: p.no_lo_lleva.map((r) => ({ ...r })) } : {}),
   });
 
+  const altas = crearUnaVezSimulado((ids) => copia(buscar(ids[0]!)));
+
   const servicio: ServicioMenu = {
     async listarCategorias(rid) {
       registrar('listarCategorias', rid);
@@ -121,24 +124,26 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
         .slice(skip, skip + limit)
         .map(copia);
     },
-    async crearPlatillo(rid, datos) {
-      registrar('crearPlatillo', rid, datos);
-      // El nombre no es único, como en el servidor (`test_dos_platillos_pueden_llamarse_igual`).
-      siguiente += 1;
-      const enCategoria = platillos.filter((p) => p.categoria_id === (datos.categoria_id ?? null));
-      const nuevo = platilloDe(siguiente, {
-        nombre: datos.nombre,
-        descripcion: datos.descripcion ?? null,
-        que_lleva: datos.que_lleva ?? null,
-        precio: Number(datos.precio),
-        categoria_id: datos.categoria_id ?? null,
-        alergenos: datos.alergenos ?? [],
-        etiquetas: datos.etiquetas ?? [],
-        no_lo_lleva: datos.no_lo_lleva ?? [],
-        orden: enCategoria.length + 1,
+    async crearPlatillo(rid, datos, _signal, unaVez) {
+      registrar('crearPlatillo', rid, datos, unaVez?.clave);
+      return altas.atender(unaVez, undefined, () => {
+        // El nombre no es único, como en el servidor (`test_dos_platillos_pueden_llamarse_igual`).
+        siguiente += 1;
+        const enCategoria = platillos.filter((p) => p.categoria_id === (datos.categoria_id ?? null));
+        const nuevo = platilloDe(siguiente, {
+          nombre: datos.nombre,
+          descripcion: datos.descripcion ?? null,
+          que_lleva: datos.que_lleva ?? null,
+          precio: Number(datos.precio),
+          categoria_id: datos.categoria_id ?? null,
+          alergenos: datos.alergenos ?? [],
+          etiquetas: datos.etiquetas ?? [],
+          no_lo_lleva: datos.no_lo_lleva ?? [],
+          orden: enCategoria.length + 1,
+        });
+        platillos.push(nuevo);
+        return [nuevo.id];
       });
-      platillos.push(nuevo);
-      return copia(nuevo);
     },
     async cambiarPlatillo(id, cambios) {
       registrar('cambiarPlatillo', id, cambios);

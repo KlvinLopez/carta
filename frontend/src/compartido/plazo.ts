@@ -6,8 +6,8 @@ const PLAZO_VENCIDO = 'PLAZO_VENCIDO';
 
 export const vencio = (error: unknown) => error instanceof ErrorApi && error.codigo === PLAZO_VENCIDO;
 
-/** Espera como mucho `PLAZO_MS`: después corta la petición y falla como si no hubiera respuesta. */
-export function conPlazo<T>(pedir: (signal: AbortSignal) => Promise<T>, exterior?: AbortSignal): Promise<T> {
+/** Espera como mucho `plazo`: después corta la petición y falla como si no hubiera respuesta. */
+export function conPlazo<T>(pedir: (signal: AbortSignal) => Promise<T>, exterior?: AbortSignal, plazo = PLAZO_MS): Promise<T> {
   const control = new AbortController();
   const cortar = () => control.abort();
   exterior?.addEventListener('abort', cortar);
@@ -15,7 +15,7 @@ export function conPlazo<T>(pedir: (signal: AbortSignal) => Promise<T>, exterior
     const reloj = setTimeout(() => {
       rechazar(new ErrorApi(ESTADO_SIN_RED, PLAZO_VENCIDO, 'Carta tardó demasiado en responder. Inténtalo de nuevo.'));
       cortar();
-    }, PLAZO_MS);
+    }, plazo);
     void pedir(control.signal)
       .then(resolver, rechazar)
       .finally(() => {

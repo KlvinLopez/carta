@@ -349,6 +349,12 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setAvisoUnirme(null); // lo que explicaba por qué se pidieron ya no viene al caso: manda la respuesta a estas cifras
     return unirse({ cifras });
   };
+  // `/m/mesa` leída sólo con el pase (recarga, otra pestaña) no trae el nombre ni el logo del restaurante: los pone el menú,
+  // que ya se pide. No se guarda nada más en el teléfono.
+  const entradaConMarca =
+    vista.fase === 'lista' && !vista.sesion.restaurante.nombre && menuListo
+      ? { ...entrada, vista: { ...vista, sesion: { ...vista.sesion, restaurante: { ...vista.sesion.restaurante, nombre: menuListo.restaurante.nombre, logo_url: menuListo.restaurante.logo_url } } } }
+      : entrada;
   const otraMesa: AccionesOtraMesa = {
     servicioOrden,
     irAMesa: irAMesaPase,
@@ -509,7 +515,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         element={
           // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
           // Sin red y con la copia de esta mesa, también.
-          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} cierres={menu.cierres} />
+          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entradaConMarca} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} cierres={menu.cierres} />
         }
       />
       <Route
