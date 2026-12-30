@@ -142,7 +142,7 @@ describe('«No voy a pedir» sin el estado de la mesa', () => {
   const controlador = (extra = {}) =>
     ({ orden: null, aviso: null, notasPerdidas: [], rondaYaEnviada: false, enCierre: false, segundosDeLlamada: 0, noVoyAPedir: vi.fn(), llamarMesero: vi.fn(), ...extra }) as unknown as ControladorOrden;
   const hoja = (estado: SesionEstado | null) =>
-    render(<LoQueSePide controlador={controlador()} estado={estado} onPedir={() => undefined} />);
+    render(<LoQueSePide controlador={controlador()} estado={estado} delMenu={() => null} onPedir={() => undefined} />);
   const base = { id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0 };
 
   it('con el estado aún sin llegar (una recarga en la ronda 2) el botón no está', () => {

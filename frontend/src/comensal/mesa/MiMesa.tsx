@@ -11,7 +11,7 @@ import { LoQueSePide, type PropsLoQueSePide } from './LoQueSePide';
 import { Pagina, useSeMueveSola } from './Pagina';
 import { Salidas, type PropsSalidas } from './Salidas';
 
-interface PropsComunes extends Pick<PropsLoQueSePide, 'onPedir' | 'enfocarNota'> {
+interface PropsComunes extends Pick<PropsLoQueSePide, 'onPedir' | 'enfocarNota' | 'delMenu'> {
   controlador: ControladorOrden;
   /** Al menú. */
   onVolver: () => void;
@@ -28,16 +28,16 @@ export interface PropsMiMesa extends PropsComunes, PropsSalidas, Required<Pick<P
 }
 
 /** «Mi mesa»: la gente, lo que se pide y cómo va lo que ya salió. */
-export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, enLaMesa, onVolver, onPedir, onCerrarCuenta, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
+export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, delMenu, enLaMesa, onVolver, onPedir, onCerrarCuenta, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
   return (
     <Pagina titulo="Mi mesa" bajoElTitulo={restaurante ? `Mesa ${numeroMesa} · ${restaurante}` : `Mesa ${numeroMesa}`} volverA="Volver al menú" onVolver={onVolver} campana={campana}>
       {/* Junto a la cuenta que quedó va «Llamar al mesero», que ya lo dice. */}
       {enLaMesa.tomar.cuentas.length === 0 && enLaMesa.tomar.intento === null && <MeseroAvisado controlador={controlador} />}
       <Avisos controlador={controlador} />
-      <LoQueSePide controlador={controlador} estado={estado} onPedir={onPedir} {...deLoQueSePide}>
+      <LoQueSePide controlador={controlador} estado={estado} delMenu={delMenu} onPedir={onPedir} {...deLoQueSePide}>
         <CuentaQueQuedo controlador={controlador} {...enLaMesa} />
       </LoQueSePide>
-      <ComoVa controlador={controlador} estado={estado} partidas={partidas} onPedir={onPedir} />
+      <ComoVa controlador={controlador} estado={estado} partidas={partidas} delMenu={delMenu} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} />
       <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} />
     </Pagina>
   );

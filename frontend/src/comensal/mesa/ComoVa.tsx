@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Boton, Ilustracion, Rebota } from "../../compartido/componentes";
 import type { Partida } from "../cuenta/servicioCuenta";
 import type { SesionEstado } from "../entrada/servicio";
+import type { DelMenu } from "../menu/delMenu";
 import { etiquetaDeComanda, pesos } from "../orden/textos";
 import type { ControladorOrden } from "../orden/useOrden";
 import estilos from "./ComoVa.module.css";
@@ -16,6 +17,9 @@ export interface PropsComoVa {
   partidas?: Partida[];
   /** Lleva al menú para pedir otra ronda. */
   onPedir: () => void;
+  /** Los usarán lo pedido con su foto y «Comida entregada», que ofrece cerrar la cuenta (T-4.152). */
+  delMenu: DelMenu;
+  onCerrarCuenta: () => void;
 }
 
 /**

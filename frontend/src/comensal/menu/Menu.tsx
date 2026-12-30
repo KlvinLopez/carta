@@ -7,6 +7,7 @@ import { Logo } from '../entrada/Bienvenida';
 import { AvisoConexion, type AvisoSondeo } from '../entrada/AvisoConexion';
 import { PantallaError } from '../entrada/PantallaError';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
+import type { ControladorOrden } from '../orden/useOrden';
 import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
 import {
@@ -35,6 +36,11 @@ export interface PropsMenuVista {
   aviso?: AvisoSondeo;
   /** La campana del encabezado (`llamar/Campana`); sin ella (todavía sólo se mira el menú) no hay a quién llamar (A14). */
   campana?: ReactNode;
+  /**
+   * Lo usará el «+» de cada tarjeta (T-4.149): mi orden o, sin mesa, lo armado en este teléfono; por qué ahora no se agrega
+   * (`null`: sí se puede), y si mi cuenta ya se cerró.
+   */
+  pedir?: { controlador: ControladorOrden; noSeAgrega: string | null; cuentaCerrada: boolean };
   /** Fuera del horario del restaurante (AC-42.26): se dice, el menú sigue a la vista y una llave vale igual. */
   cerrado?: boolean;
   /** Abre un platillo (T-2.6). Sin ella las tarjetas son de sólo lectura. */

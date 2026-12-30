@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import type { SesionEstado } from '../entrada/servicio';
+import type { DelMenu } from '../menu/delMenu';
 import { MisPlatillos } from '../orden/MisPlatillos';
 import { PieDeLaOrden, type PropsPieDeLaOrden } from '../orden/PieDeLaOrden';
 import type { ControladorOrden } from '../orden/useOrden';
@@ -11,6 +12,8 @@ import { useIrArriba } from './Pagina';
 export interface PropsLoQueSePide extends Pick<PropsPieDeLaOrden, 'previa'>, Omit<PropsGente, 'estado'> {
   controlador: ControladorOrden;
   estado: SesionEstado | null;
+  /** Lo usarán los platillos con su foto (T-4.148), los míos y los de otra persona. */
+  delMenu: DelMenu;
   /** Entre la gente y mi orden: lo que es de toda la mesa. */
   children?: ReactNode;
   /** Lleva al menú. */

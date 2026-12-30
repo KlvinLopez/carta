@@ -34,6 +34,7 @@ import { perdioElFoco } from './mesa/foco';
 import { MiMesa, MiOrdenSinMesa } from './mesa/MiMesa';
 import { usePaginas, type Paginas } from './mesa/usePaginas';
 import { BarraDeAbajo } from './menu/BarraDeAbajo';
+import { useDelMenu, type DelMenu } from './menu/delMenu';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
@@ -296,6 +297,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     if (faseDelMenu === 'error') pedirElMenu();
   }, [conMesa, faseDelMenu, pedirElMenu]);
 
+  const delMenu = useDelMenu(menu);
   // Antes de unirse (AC-42.1): lo que se arma vive sólo en este teléfono, con la misma orden de siempre y un servicio local.
   const slugViendo = vista.fase === 'viendo' ? vista.mesa.restaurante.slug : null;
   const menuListo = menu.estado.fase === 'listo' ? menu.estado.menu : null;
@@ -576,6 +578,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
               onAbrir={abrirPlatillo}
               onAjustes={() => setAjustesAbiertos(true)}
               campana={campana}
+              pedir={{ controlador: controladorActivo, noSeAgrega, cuentaCerrada }}
               capa={paginas.capa}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
@@ -597,6 +600,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
                 restaurante={entradaConMarca.vista.fase === 'lista' ? entradaConMarca.vista.sesion.restaurante.nombre : ''}
                 campana={campana}
                 partidas={cuenta.partidasAlDia}
+                delMenu={delMenu}
                 enfocarNota={enfocarNota}
                 enLaMesa={{
                   tomar,
@@ -619,6 +623,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
               <MiOrdenSinMesa
                 key="sin-mesa"
                 controlador={armado}
+                delMenu={delMenu}
                 enfocarNota={enfocarNota}
                 previa={{ numeroMesa: vista.mesa.mesa_numero, onUnirme: () => void alUnirme() }}
                 onVolver={volverAlMenu}
@@ -655,7 +660,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
             )
           }
         />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -777,19 +782,12 @@ function MenuConCapa({ capa, controlador, ...resto }: Omit<PropsMenuVista, 'onAb
  * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta, tampoco si falla: ya se sabe que es de
  * esta mesa, y olvidaría los alérgenos que ya dijo.
  */
-function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, onVerOrden, piezas, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; piezas: number; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
+function RutaPlatillo({ sinCodigo, servicio, controlador, delMenu, analitica, onAgregar, onVerOrden, piezas, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; delMenu: DelMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; piezas: number; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
   const estadoMenu = controlador.estado;
-  const enMemoria = useMemo(() => {
-    if (estadoMenu.fase !== 'listo') return null;
-    for (const c of estadoMenu.menu.categorias) {
-      const p = c.platillos.find((x) => x.id === id);
-      if (p) return { ...p, categoria_nombre: c.nombre };
-    }
-    return null;
-  }, [estadoMenu, id]);
+  const enMemoria = delMenu(id);
   // De esta apertura, no de la ruta: el siguiente platillo sí espera al menú.
   const [pintada, setPintada] = useState<string | null>(null);
   const alPintar = useCallback(() => setPintada(ubicacion.key), [ubicacion.key]);
