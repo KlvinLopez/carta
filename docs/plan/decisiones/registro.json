@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-30",
-  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas aquí. Ya probaste los avisos: el error llegó a Sentry sin datos de nadie y Telegram tardó 1 minuto en decirte que staging se cayó. También la baja con Google. De tu lado, lo primero es otra prueba de 5 minutos con tu iPhone, que dice por qué la app se queda callada (P26); con ella lo arreglo y lo vuelves a oír (P1). La v0.3.0 lo espera. Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado_texto": "30 de diciembre de 2026: hay una pregunta, sin prisa: qué pasa si alguien toca un botón en una pestaña que se quedó en su mesa de antes (B64). Ya probaste los avisos y la baja con Google. De tu lado, lo primero es otra prueba de 5 minutos con tu iPhone, que dice por qué la app se queda callada (P26); con ella lo arreglo y lo vuelves a oír (P1). La v0.3.0 lo espera. Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -3289,6 +3289,78 @@
       "quien": "La segunda maestra, con T-4.97. Ya está en staging; en producción sale con la v0.3.0.",
       "pr": "https://github.com/KlvinLopez/carta/pull/243",
       "fecha": "2026-12-26"
+    },
+    {
+      "id": "B64", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Una pantalla que se quedó en la mesa de antes",
+      "titulo": "Alguien se cambia de mesa y toca un botón en una pestaña vieja. ¿Que no se haga nada y se le diga?",
+      "cuando": "Sin prisa: después de la v0.3.0",
+      "escena": {
+        "titulo": "Ana se cambió de la mesa 3 a la 5",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Tenía la mesa 3 abierta en una pestaña. Desde otra se cambia a la mesa 5."
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Vuelve a la primera pestaña, que todavía enseña la mesa 3, y toca «Confirmar mi orden»."
+          },
+          {
+            "a": "carta",
+            "como": "Carta, hoy",
+            "t": "Confirma lo que Ana tenga en la mesa 5. Puede mandar a la cocina algo que todavía no quería pedir.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que vería Ana con el cambio",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "La Ceiba · Mesa 5",
+              "nota": "La pestaña vieja pasa sola a su mesa de ahora",
+              "tarjetas": [
+                {
+                  "t": "Ahora estás en la mesa 5 de La Ceiba.",
+                  "d": "Lo que acabas de tocar no se hizo.",
+                  "color": "amarillo"
+                }
+              ],
+              "botones": []
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Es poco probable. Con buena señal, la pestaña vieja se entera casi al instante de que ya no es esa mesa. Queda el primer momento al volver a ella, o una falla de la señal o del servidor.",
+        "Vale para todo lo que cambia algo: agregar, quitar, confirmar, la cuenta y llamar al mesero.",
+        "Los botones que confirman o pagan no responden durante poco más de medio segundo tras el cambio, para que un segundo toque no caiga en la mesa nueva."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, así, después de la v0.3.0",
+          "rec": true,
+          "efectos": [
+            "Nada que toque en una mesa donde ya no está se hace en la otra.",
+            "Es una tarea mediana y no cambia nada para quien tiene una sola pestaña."
+          ]
+        },
+        {
+          "t": "Dejarlo como está",
+          "efectos": [
+            "Si pasa, Ana ve su orden confirmada en la mesa 5. Puede deshacerla mientras falte alguien por confirmar; si ya se mandó, sólo el mesero puede cancelarla.",
+            "Se vuelve a ver si en el piloto alguien lo cuenta."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "La revisión de T-4.145 lo reprodujo el 30 de diciembre de 2026; propuesta de la Maestra B: AC-34.7 en la Spec 001 y tarea T-4.146"
     }
   ],
   "pasos": [
