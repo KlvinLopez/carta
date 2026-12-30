@@ -226,6 +226,7 @@ try {
     comprobar(`${prefijo}: la primera sí quedó`, suEstado() === 'confirmada', suEstado());
     await t.enSuNombre('POST', 'orden/deshacer');
     await soltar();
+    await t.encima.getByText('Subtotal').waitFor(); // la orden vacía ya se leyó, y su botón aparece abajo: también cuenta como moverse
     await tocar();
     await retratar(t.pagina, prefijo, deshecha);
     comprobar(`${prefijo}: es lo que dice la base`, suEstado() === 'armando', suEstado());

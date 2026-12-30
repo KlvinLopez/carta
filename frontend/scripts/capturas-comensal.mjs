@@ -59,7 +59,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirMiCuenta, abrirMiMesa, abrirNavegador, campana } from './comun.mjs';
+import { abrirMiCuenta, abrirMiMesa, abrirNavegador, campana, volverAlMenu } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-comensal'));
@@ -770,7 +770,7 @@ try {
     'mesa-sin-respuesta-tarjeta': async () => {
       await confirmar();
       await sinRespuesta();
-      await pagina.getByRole('button', { name: 'Volver' }).click();
+      await pagina.getByRole('button', { name: 'Volver', exact: true }).click();
       await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
     },
     'mesa-dejada-de-pagar': async () => {
@@ -787,7 +787,7 @@ try {
     'mesa-si-paso-menu': async () => {
       await confirmar();
       await yLaDeAntesLlega();
-      await pagina.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }).click();
+      await volverAlMenu(pagina);
       await pagina.getByRole('button', { name: 'Entendido' }).waitFor();
     },
     'mesa-pagada': async () => {

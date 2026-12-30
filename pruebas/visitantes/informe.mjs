@@ -53,7 +53,7 @@ const seguidos = (textos) => textos.map((t) => `«${t}»`).join(' · ');
 
 /** Cada trozo de lo que midió `repetir-cuatro.mjs`, como líneas del informe. */
 const TROZOS = {
-  fases: (r) => ['**Lo que enseña «Mi orden» en cada fase:**', '', '| En la mesa | Fase | Contador | ¿Lo que pidió? | ¿El precio? | Ronda |', '|---|---|---|---|---|---|', ...r.fases.map((f) => `| ${f.comensales} | ${f.fase} | ${f.listos ?? 'sin contador'} | ${siNo(f.veLoQuePidio)} | ${siNo(f.vePrecio)} | ${f.ronda || '—'} |`), ''],
+  fases: (r) => ['**Lo que enseña «Mi mesa» en cada fase:**', '', '| En la mesa | Fase | Contador | ¿Lo que pidió? | ¿El precio? | Ronda |', '|---|---|---|---|---|---|', ...r.fases.map((f) => `| ${f.comensales} | ${f.fase} | ${f.listos ?? 'sin contador'} | ${siNo(f.veLoQuePidio)} | ${siNo(f.vePrecio)} | ${f.ronda || '—'} |`), ''],
   cuenta: ({ cuentaCerrada: c }) => [`**La cuenta recién cerrada, a la vista:** ${seguidos(c.aLaVista)}.`, '', `**¿Algún texto dice cómo o con quién se paga?** ${siNo(c.diceComoSePaga)} (las palabras que se buscan están en el guion).`, ''],
   agregado: ({ agregado: a }) => {
     const aviso = a.salio ? `se ve, y ${miles(a.seFueMs)} ms después del toque ya no está` : 'no se vio';
