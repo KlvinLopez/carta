@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Quien se unió con el QR del mesero sigue en su mesa al recargar la página (T-4.139; AC-01.4 y AC-34.1). Tres formas de
- * volver a cargarla: recargar, abrir `/m/mesa` como en otra pestaña y «Seguir en la mesa N» tras escanear otra. Después,
- * quien sale y entra con las seis cifras hace las dos primeras: es la medida de que la mirada sabe decir que sí.
+ * volver a cargarla: recargar, cargar `/m/mesa` de nuevo (como en otra pestaña: nada en memoria) y «Seguir en la mesa N»
+ * tras escanear otra. Después, quien sale y entra con las seis cifras hace las dos primeras: la mirada sabe decir que sí.
  *
  * No lleva `ROTO`: el 30 de diciembre de 2026 las comprobaciones del QR salían en rojo contra Carta tal cual, y ése es su
  * control hasta que llegue el arreglo.
@@ -51,11 +51,13 @@ async function mirarLo(nombre) {
   decir(`    ${nombre}: ${JSON.stringify(vistas[nombre])}`);
   return vistas[nombre];
 }
-async function recargar() {
-  await telefono.mirar(() => {
+/** Con `ruta`, otra dirección en la misma pestaña: en el iPhone, abrirla por fuera dejaba a la vista una y leía la otra. */
+async function recargar(ruta = null) {
+  await telefono.mirar((a) => {
     window.__antes = true;
-    location.reload();
-  });
+    if (a) location.assign(a);
+    else location.reload();
+  }, ruta);
   if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
 }
 const dice = (v) => (v.mesa ? `en la mesa ${v.mesa} (${v.ruta})` : `«${v.titulo}» (${v.ruta})`);
@@ -68,13 +70,13 @@ try {
   const recien = await mirarLo('recien-unido');
   if (recien.mesa !== una.numero) throw new Error(`Recién unido no se ve su mesa: ${JSON.stringify(recien)}`);
 
-  await paso('recargar', recargar);
+  await paso('recargar', () => recargar());
   const recargada = await mirarLo('tras-recargar');
   comprobar('quien se unió con el QR del mesero recarga y sigue en su mesa', recargada.mesa === una.numero, dice(recargada));
 
-  await paso('abrir /m/mesa como en otra pestaña', () => telefono.abrir(`${frente.carta}/m/mesa`));
+  await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const aparte = await mirarLo('otra-pestana');
-  comprobar('y abrir /m/mesa en otra pestaña lo lleva a su mesa', aparte.mesa === una.numero, dice(aparte));
+  comprobar('y al cargar /m/mesa de nuevo sigue en su mesa', aparte.mesa === una.numero, dice(aparte));
 
   // «Seguir en la mesa N»: escanea otra, intenta unirse y el servidor le dice que ya está en una.
   await paso('escanear otra mesa', () => escanear(telefono, `${frente.carta}/m/${otra.codigo}`, otra.numero));
@@ -95,12 +97,12 @@ try {
   if (contesto !== 204) throw new Error(`«Salir» contestó ${contesto}.`);
   await paso('escanear la otra mesa', () => escanear(telefono, `${frente.carta}/m/${otra.codigo}`, otra.numero));
   await paso('unirse con las seis cifras', () => unirse(telefono, otra.numero, async () => (await mesero.darEntrada(otra.numero)).cifras, foto));
-  await paso('recargar', recargar);
+  await paso('recargar', () => recargar());
   const conCifras = await mirarLo('cifras-tras-recargar');
   comprobar('con las seis cifras, recargar deja a la persona en su mesa', conCifras.mesa === otra.numero, dice(conCifras));
-  await paso('abrir /m/mesa como en otra pestaña', () => telefono.abrir(`${frente.carta}/m/mesa`));
+  await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const conCifrasAparte = await mirarLo('cifras-otra-pestana');
-  comprobar('y con las seis cifras, abrir /m/mesa lo lleva a su mesa', conCifrasAparte.mesa === otra.numero, dice(conCifrasAparte));
+  comprobar('y con las seis cifras, cargar /m/mesa de nuevo también', conCifrasAparte.mesa === otra.numero, dice(conCifrasAparte));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
