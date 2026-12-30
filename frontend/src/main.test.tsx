@@ -1,14 +1,22 @@
 // El cableado de `main.tsx` (T-2.7): la guardia de recarga recibe «liberar el worker» y el registro se invoca.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 const instalar = vi.fn();
 const registrar = vi.fn();
 const liberar = vi.fn().mockResolvedValue(undefined);
 const pasos: string[] = [];
+/** Los manifiestos que tenía la página cada vez que se pintó. */
+const alPintar: (string | null)[][] = [];
+const enlaces = () => Array.from(document.querySelectorAll('link[rel="manifest"]'), (l) => l.getAttribute('href'));
+/** La cabecera del `index.html` de verdad: una puesta a mano trae lo que la prueba quiera creer. */
+const cabeceraDelHtml = () => new DOMParser().parseFromString(readFileSync(join(__dirname, '../index.html'), 'utf8'), 'text/html').head.innerHTML;
 
 vi.mock('./App', () => ({
   App: () => {
     pasos.push('pintar');
+    alPintar.push(enlaces());
     return null;
   },
 }));
@@ -54,13 +62,17 @@ describe('main.tsx', () => {
   it.each([
     ['/staff/la-ceiba', '/staff/la-ceiba/app.webmanifest'],
     ['/m/abc', '/manifest.webmanifest'],
-  ])('en %s el manifiesto queda puesto antes de pintar y de que llegue el área', async (ruta, manifiesto) => {
+    ['/', '/manifest.webmanifest'],
+  ])('en %s, desde el index.html de verdad, hay un solo manifiesto al pintar y el área no ha llegado', async (ruta, manifiesto) => {
     vi.resetModules();
+    alPintar.length = 0;
     window.history.replaceState(null, '', ruta);
-    document.head.innerHTML = '<link rel="manifest" href="/manifest.webmanifest">';
+    document.head.innerHTML = cabeceraDelHtml();
     document.body.innerHTML = '<div id="app"></div>';
     await import('./main');
-    expect(document.querySelector('link')!.getAttribute('href')).toBe(manifiesto);
+    expect(enlaces()).toEqual([manifiesto]);
+    await vi.waitFor(() => expect(alPintar.length).toBeGreaterThan(0));
+    expect(alPintar[0]).toEqual([manifiesto]);
     window.history.replaceState(null, '', '/');
     document.head.innerHTML = '';
   });
