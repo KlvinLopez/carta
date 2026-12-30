@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los doce `verificar-*`, cinco a la vez (tres en WebKit) y la letra sola al final: los trabajos «Guiones de Chromium» y
+ * Los doce `verificar-*` (el de la PWA, en dos mitades), cinco a la vez (tres en WebKit) y la letra sola al final: los trabajos «Guiones de Chromium» y
  * «Guiones de WebKit» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
@@ -26,14 +26,18 @@ import { AVISO_WEBKIT, MOTOR, psqlEn, SOLO_CHROMIUM, urlDeLaBase, WEBKIT } from 
 import { faltaDePasos, resumenDePasos } from './pasos.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
-/** En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. */
+/**
+ * En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. «N/M» es la
+ * mitad de un guion (`--parte`): `verificar-pwa` entero tardaba de 453 a 531 s en WebKit, y en una máquina lenta de la CI lo
+ * cortó el plazo sin que fallara nada (30 de diciembre de 2026).
+ */
 const TODOS = [
-  'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
+  'verificar-panel', 'verificar-eventos', 'verificar-pwa 1/2', 'verificar-pwa 2/2', 'verificar-personal',
   'verificar-legales', 'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-alergenos',
   'verificar-letra',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
-// El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
+// El más lento en GitHub tarda 433 s en una máquina lenta (`verificar-personal` en WebKit, 30 de diciembre de 2026).
 const PLAZO_MS = 10 * 60_000;
 // El que corre solo tiene lo que deja el trabajo de WebKit (25 min, con unos 9 de preparación y de los demás guiones).
 const PLAZO_SOLO_MS = 13 * 60_000;
@@ -91,23 +95,27 @@ function codigosDeEstaCorrida(desde) {
 }
 
 const vivos = new Set();
+const registroDe = (nombre) => `${nombre.replace(/[ /]/g, '-')}.log`;
 
 function correr(nombre, registro) {
   const inicio = Date.now();
   const salida = openSync(registro, 'w', 0o600);
-  const hijo = spawn(process.execPath, [join(CARPETA, `${nombre}.mjs`)], { detached: true, stdio: ['ignore', salida, salida] });
+  const [guion, parte] = nombre.split(' ');
+  const hijo = spawn(process.execPath, [join(CARPETA, `${guion}.mjs`), ...(parte ? ['--parte', parte] : [])], { detached: true, stdio: ['ignore', salida, salida] });
   closeSync(salida);
   vivos.add(hijo);
   return new Promise((listo) => {
     // `comun.mjs` apaga su servidor con SIGTERM; si ni así, SIGKILL (y el servidor se apaga solo).
+    let cortado = false;
     const plazo = setTimeout(() => {
+      cortado = true;
       process.kill(-hijo.pid, 'SIGTERM');
       setTimeout(() => vivos.has(hijo) && process.kill(-hijo.pid, 'SIGKILL'), 20_000).unref();
     }, SOLOS.includes(nombre) ? PLAZO_SOLO_MS : PLAZO_MS);
     hijo.on('close', (codigo, senal) => {
       clearTimeout(plazo);
       vivos.delete(hijo);
-      listo({ nombre, registro, codigo: codigo ?? senal, segundos: Math.round((Date.now() - inicio) / 1000) });
+      listo({ nombre, registro, cortado, codigo: codigo ?? senal, segundos: Math.round((Date.now() - inicio) / 1000) });
     });
   });
 }
@@ -128,14 +136,14 @@ async function main() {
   let siguiente = 0;
   const acompanados = GUIONES.filter((nombre) => !SOLOS.includes(nombre));
   const correrEl = async (nombre) => {
-    resultados[GUIONES.indexOf(nombre)] = await correr(nombre, join(carpeta, `${nombre}.log`));
+    resultados[GUIONES.indexOf(nombre)] = await correr(nombre, join(carpeta, registroDe(nombre)));
   };
   const turno = async () => {
     while (siguiente < acompanados.length) await correrEl(acompanados[siguiente++]);
   };
   await Promise.all(Array.from({ length: A_LA_VEZ }, turno));
   for (const nombre of GUIONES.filter((n) => SOLOS.includes(n))) await correrEl(nombre);
-  for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
+  for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s${r.cortado ? ' (lo cortó su plazo)' : ''}`);
 
   let codigos;
   try {
@@ -163,7 +171,7 @@ async function main() {
     if (destino) mkdirSync(destino, { recursive: true });
     for (const r of rojos) {
       console.log(`\n──────── ${r.nombre} ────────\n${readFileSync(r.registro, 'utf8')}`);
-      if (destino) copyFileSync(r.registro, join(destino, `${r.nombre}.log`));
+      if (destino) copyFileSync(r.registro, join(destino, registroDe(r.nombre)));
     }
   }
   const contado = !limpios || informarDePasos(resultados);

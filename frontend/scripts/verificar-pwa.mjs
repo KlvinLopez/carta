@@ -8,6 +8,7 @@
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n | --solo-v [carpeta para sus capturas] | --solo-w]
+ *   node frontend/scripts/verificar-pwa.mjs --parte 1/2   # así lo corre `verificar-todo.mjs`: las dos mitades a la vez
  *
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
  * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
@@ -117,12 +118,17 @@ const SOLO_F = process.argv.includes('--solo-f');
 const SOLO_N = process.argv.includes('--solo-n');
 const SOLO_V = process.argv.includes('--solo-v');
 const SOLO_W = process.argv.includes('--solo-w');
+const PARTE = process.argv.includes('--parte') ? process.argv[process.argv.indexOf('--parte') + 1] : undefined;
 const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : undefined;
 
 const fallos = [];
 let corridos = 0;
-/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 252;
+/**
+ * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
+ * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
+ */
+const PASOS = { '1/2': 179, '2/2': 73 };
+if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1506,10 +1512,27 @@ async function main() {
     }
   };
 
+  /** Lo que no depende de nada de antes: cada paso trae sus teléfonos y deja su mesa libre. */
+  const segundaMitad = async () => {
+    await pasoN();
+    await pasoV();
+    await pasoW();
+    await pasoF();
+    await textosLegalesSinCopia(navegador, codigo);
+    decir('q. un menú viejo no regresa (T-4.125)');
+    const medido = await medirMenuViejo(servidor, { vueltas: 1 });
+    const [vieron, ocasiones, regresaron] = ['vieron', 'conLoViejoVivo', 'regresaron'].map((que) => sumar(medido, 'perfil', que));
+    const elControl = sumar(medido, 'control', 'regresaron');
+    comprobar('control: sin la caché del navegador, un platillo agotado sí vuelve a verse disponible', ocasiones > 0 && elControl > 0, `${ocasiones} ocasiones, ${elControl} regresos`);
+    // @ac AC-04.4
+    comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
+  };
+
     if (SOLO_F || SOLO_N || SOLO_V || SOLO_W) {
       await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : pasoW)();
       return;
     }
+    if (PARTE === '2/2') return await segundaMitad();
 
     // ── g. cabeceras, manifest ───────────────────────────────────────────────
     decir('g. sw.js y manifest');
@@ -2240,20 +2263,7 @@ async function main() {
     }
 
     await menuConMalaRed(navegador, proxy, codigo);
-
-    await pasoN();
-    await pasoV();
-    await pasoW();
-    await pasoF();
-
-    await textosLegalesSinCopia(navegador, codigo);
-    decir('q. un menú viejo no regresa (T-4.125)');
-    const medido = await medirMenuViejo(servidor, { vueltas: 1 });
-    const [vieron, ocasiones, regresaron] = ['vieron', 'conLoViejoVivo', 'regresaron'].map((que) => sumar(medido, 'perfil', que));
-    const elControl = sumar(medido, 'control', 'regresaron');
-    comprobar('control: sin la caché del navegador, un platillo agotado sí vuelve a verse disponible', ocasiones > 0 && elControl > 0, `${ocasiones} ocasiones, ${elControl} regresos`);
-    // @ac AC-04.4
-    comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
+    if (PARTE === undefined) await segundaMitad();
   } finally {
     await navegador.close();
     proxy.frente?.closeAllConnections();
@@ -2270,7 +2280,7 @@ try {
   await servidor?.detener();
 }
 // `--solo-f`, `--solo-n` y `--solo-v` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W ? corridos : PASOS);
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W ? corridos : PARTE ? PASOS[PARTE] : PASOS['1/2'] + PASOS['2/2']);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);
