@@ -114,7 +114,7 @@ Convenciones (prefijos, envoltura de error, idempotencia, versionado) como en [`
 | `PATCH /miembro` `{alias}` | Cambiar alias | US-03 |
 | `GET /menu/{slug}` | Menú activo por categorías. Público, cacheable | US-04 |
 | `GET /platillos/{id}` | Detalle | US-04 |
-| `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden | US-10 |
+| `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden; agregar lleva `Idempotency-Key` | US-10 |
 | `POST /orden/confirmar` · `POST /orden/deshacer` | `Idempotency-Key` | US-11, US-12 |
 | `POST /orden/no-voy-a-pedir` | «No voy a pedir» en la ronda 1 (orden confirmada vacía); `Idempotency-Key` | US-11 |
 | `POST /llamar-mesero` | 1 cada 3 minutos por sesión | US-12 |
