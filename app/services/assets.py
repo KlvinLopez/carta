@@ -583,9 +583,10 @@ def _config_s3(conexion: float, lectura: float, intentos: int) -> Config:
 
 def _soltar_conexiones_viejas(cliente: Any, vida: float, reloj: Callable[[], float]) -> None:
     """Antes de cada envío de `cliente` (operación o reintento), si pasaron `vida` segundos desde la última
-    vez, suelta sus conexiones guardadas: ninguna que se reuse lleva más que eso callada. Se cuenta desde
-    que se soltaron y **no desde el último uso**: `urllib3` las guarda en pila, y con el cliente usado
-    seguido las de abajo envejecen igual. `close()` no toca las que van a medias: terminan y no vuelven."""
+    vez **que se soltaron**, suelta sus conexiones guardadas: ninguna que se reuse lleva más que eso
+    callada. No se cuenta desde el último uso: `urllib3` las guarda en pila, y con el cliente usado
+    seguido las de abajo envejecen igual. `close()` olvida los grupos sin cerrarlos, así que quien ya
+    tenía el suyo termina su petición (lo vigila `tests/unit/test_almacen_conexiones.py`)."""
     candado = threading.Lock()  # hilos de `_hilos_almacen`: uno suelta y los demás ven que ya está
     soltadas_en = reloj()
 
@@ -642,7 +643,7 @@ class AlmacenS3(Almacen):
         # sigue ocupado hasta el final.
         configuracion = _config_s3(plazo_conexion, plazo_lectura, intentos)
         self._cliente = sesion.client("s3", config=configuracion, **credenciales)
-        # La sonda no reintenta: `/ready` necesita la respuesta en `plazo_sonda`.
+        # La sonda reintenta una vez como mucho; `/ready` la corta a los `plazo_sonda`.
         sonda = _config_s3(plazo_sonda, plazo_sonda, 1)
         self._sonda = sesion.client("s3", config=sonda, **credenciales)
         for cliente in (self._cliente, self._sonda):
