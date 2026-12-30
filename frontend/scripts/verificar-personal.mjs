@@ -1464,7 +1464,9 @@ async function main() {
             const { top, bottom } = el.getBoundingClientRect();
             return `${el.getAttribute('aria-label')} de ${Math.round(top)} a ${Math.round(bottom)}${bottom < 64 || top > innerHeight - 24 ? ' (tapado)' : ''}`;
           });
-          return `bajado ${Math.round(scrollY)} px, ${pedidos.join(', ')}, franja ${document.querySelector('[data-franja]') ? 'puesta' : 'quitada'}`;
+          const franja = document.querySelector('[data-franja]')?.getBoundingClientRect();
+          const donde = franja ? `en ${Math.round(franja.left)},${Math.round(franja.top)} de ${Math.round(franja.width)}×${Math.round(franja.height)}` : 'quitada';
+          return `bajado ${Math.round(scrollY)} px de ${document.documentElement.scrollHeight}, ${pedidos.join(', ')}, ${document.querySelectorAll('[data-ancla^="comanda:"]').length} pedidos en la página, franja ${donde}`;
         });
       const enElPunto = await pagina.evaluate(([x, y]) => {
         const el = document.elementFromPoint(x, y);
