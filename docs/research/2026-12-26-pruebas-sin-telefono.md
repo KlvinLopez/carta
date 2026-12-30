@@ -108,6 +108,18 @@ El iPhone pide su dirección de avisos y Apple se la niega. Su registro lo dice:
 
 Chrome usa un lector que Google baja a cada teléfono cuando lo necesita. En el teléfono recién estrenado tardó cerca de dos minutos en estar. Después lee en menos de dos segundos. Mientras tanto se puede escribir el código.
 
+### En el iPhone, el ícono del personal abre la portada de quien come
+
+Puesto desde la entrada del personal, se llama «Carta» y abre `/`: Safari lee el manifiesto que trae el HTML y no vuelve a mirarlo cuando la app lo cambia. Lo arregla [T-4.159](../plan/04_Fases_y_Tareas.md), que pone el manifiesto desde JavaScript en un HTML sin ninguno. Medido antes de elegir:
+
+| Cómo llega el manifiesto | iOS | El ícono se llama y abre | Trabajo |
+|---|---|---|---|
+| Como hoy: el HTML trae el de la carta y el JS cambia la dirección | 26 y 18 | «Carta», `/` | [26](https://github.com/KlvinLopez/carta/actions/runs/52729776308/job/163196561238), [18](https://github.com/KlvinLopez/carta/actions/runs/52732163631/job/163204639814) |
+| El HTML ya trae el del personal | 26 y 18 | «Personal», la entrada del personal | [26](https://github.com/KlvinLopez/carta/actions/runs/52729776308/job/163196561165), [18](https://github.com/KlvinLopez/carta/actions/runs/52734235310/job/163211735762) |
+| El HTML sin manifiesto y lo pone el JS | 26 y 18 | «Personal», la entrada del personal; desde una mesa, «Carta» | [26](https://github.com/KlvinLopez/carta/actions/runs/52732163631/job/163204639899), [18](https://github.com/KlvinLopez/carta/actions/runs/52734235310/job/163211735632) |
+
+El ícono abierto sabe que corre como app, pero nace sin nada de Safari: ni la cookie del aparato ni el almacenamiento. Por eso Carta no puede saber que ese teléfono ya estaba autorizado. **En Android no pasa:** Chrome sí vuelve a leer el manifiesto, y el ícono queda «Personal» y abre su entrada ([emulador](https://github.com/KlvinLopez/carta/actions/runs/52737158505/job/163221112956)). Todo es en simuladores.
+
 ## 3. Qué corre solo
 
 El flujo «Teléfonos simulados» ([`.github/workflows/telefonos.yml`](../../.github/workflows/telefonos.yml)) corre con un push a una rama que empiece por `agente/telefonos-`, o a mano desde GitHub. Levanta Carta dentro de la misma máquina, con la semilla. Nunca toca staging, no lee ningún secreto y todo lo que sale en sus registros es de mentira. El disparo por rama funciona: la vuelta completa de antes de la v0.3.0 arrancó sola al empujar la rama, sin ningún commit. Cómo se usa: [`pruebas/telefonos/LEEME.md`](../../pruebas/telefonos/LEEME.md).
