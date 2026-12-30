@@ -179,3 +179,7 @@ ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
   valor. `serviceInstance.startCommand` vacío llega como `""` en `api` y como `null` en `respaldo`
   y en `Postgres` (30 de diciembre de 2026): «vacío» son las dos, y lo demás que no sea texto es
   «no pude leerlo».
+- Una lectura opcional de `estado` contesta «no pude leer» ante **cualquier** excepción, no ante
+  una lista de ellas: con la lista, un JSON demasiado hondo lo tumbaba entero y se perdían los
+  demás avisos (T-4.143). Y sus pruebas ponen su propio `Dockerfile`: con las cifras del real
+  copiadas, cambiar una las rompía sin que el aviso hubiera cambiado.
