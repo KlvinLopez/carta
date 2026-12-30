@@ -726,25 +726,72 @@ async def _quitar_en(
     return orden
 
 
+OPERACION_AGREGAR = "orden_agregar"
+
+
+@dataclass(frozen=True)
+class Agregado:
+    """Mi orden tras agregar, y si es la repetición de un intento que ya había agregado."""
+
+    orden: OrdenDeMiembro
+    repetida: bool
+
+
 async def agregar_y_leer(
     sesion: AsyncSession,
     invitado: Invitado,
     platillo_id: UUID,
     cantidad: int = 1,
     notas: str | None = None,
-) -> OrdenDeMiembro:
+    *,
+    clave: str | None = None,
+) -> Agregado:
     """`agregar` para la ruta: responde la orden que se tocó leída **en la misma transacción**
     (revisión B1: releer la orden viva después del `commit()` daba 500 si otra petición del
-    mismo miembro la confirmaba y enviaba entre medio)."""
+    mismo miembro la confirmaba y enviaba entre medio).
+
+    Con `clave` (`Idempotency-Key`, T-4.140), el mismo intento agrega **una vez**: el navegador
+    manda otra vez, solo, un `POST` cuya conexión se cae sin contestar. La repetición no agrega y
+    devuelve la orden **como está ahora**, no como quedó entonces, porque el teléfono pinta lo que
+    recibe: la que se arma o ya se confirmó y, si no hay, la que recibió el platillo. Por eso sólo se
+    guarda el id de esa orden. No purga: lo hace confirmar, que va siempre después."""
     cantidad = _validar_cantidad(cantidad)
     notas = _validar_notas(notas)
+    ambito = idempotencia.ambito(OPERACION_AGREGAR, invitado.miembro_id)
 
-    async def cuerpo() -> OrdenDeMiembro:
+    async def ya_agregado() -> Agregado | None:
+        if clave is None:
+            return None
+        guardada = await idempotencia.buscar(sesion, ambito, clave)
+        if guardada is None:
+            return None
+        viva = await mi_orden(sesion, invitado)
+        orden = viva or await leer_orden(sesion, UUID(guardada.respuesta["orden_id"]))
+        return Agregado(orden, repetida=True)
+
+    async def cuerpo() -> Agregado:
         contexto = await bloquear_para_pedir(sesion, invitado)
+        repetida = await ya_agregado()  # la otra copia pudo ganar el candado
+        if repetida is not None:
+            return repetida
         item = await insertar_item(sesion, contexto, platillo_id, cantidad, notas)
-        return await leer_orden(sesion, item.orden_id)
+        if clave is not None:
+            guardado = {"orden_id": str(item.orden_id)}
+            await idempotencia.guardar(sesion, ambito, clave, 201, guardado)
+        return Agregado(await leer_orden(sesion, item.orden_id), repetida=False)
 
-    return await _una_transaccion(sesion, invitado, cuerpo)
+    repetida = await ya_agregado()  # antes de todo candado: no espera a la mesa
+    if repetida is not None:
+        return repetida
+    try:
+        return await _una_transaccion(sesion, invitado, cuerpo)
+    except ErrorCarta:
+        # Entre que la otra copia agregó y ésta tuvo el candado, alguien pudo cerrar la cuenta o la
+        # mesa. El rechazo diría que no se agregó, y sí.
+        repetida = await ya_agregado()
+        if repetida is not None:
+            return repetida
+        raise
 
 
 async def modificar_y_leer(

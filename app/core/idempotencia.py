@@ -20,6 +20,10 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   recorte o venció) se trata como una petición nueva. Es la semántica estándar (misma clave,
   misma respuesta): el teléfono usa una clave nueva por intento y la anula tras deshacer, tras
   cualquier edición y tras un 4xx definitivo (T-3.5).
+- **Agregar un platillo (`orden_agregar:<miembro_id>`, T-4.140) no guarda la respuesta**, sólo el
+  id de la orden: la repetición no agrega y devuelve la orden como está ahora, porque el teléfono
+  la pinta. Tres claves alcanzan también aquí: el teléfono manda lo suyo en fila, y la respuesta
+  del siguiente platillo ya enseña si el anterior quedó.
 - **Quien guarda ya serializa al dueño del ámbito** (confirmar toma `FOR UPDATE` de la sesión):
   busca la clave antes del candado (la repetición no espera ni comprueba nada) y **otra vez con el
   candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
@@ -62,7 +66,7 @@ INTERVALO_PURGA_SEGUNDOS = 3600.0  # 03 §7: purga horaria
 LOTE_PURGA = 1000
 # Tope de claves vivas por ámbito (revisión A1 de T-3.2). Una clave sólo se guarda cuando la
 # petición cambió algo (confirmar: la orden pasó de `armando` a `confirmada`), así que cada fila es
-# una ronda distinta del miembro; el teléfono sólo reintenta la última (o la penúltima, si se
+# una ronda distinta del miembro (al agregar, un platillo); el teléfono sólo reintenta la última (o la penúltima, si se
 # cruzó un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien
 # confirme y deshaga en bucle: como mucho 3 filas por comensal.
 MAX_CLAVES_POR_AMBITO = 3

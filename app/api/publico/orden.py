@@ -8,6 +8,7 @@ cabeceras y la forma de la respuesta. Ninguna respuesta se guarda en el navegado
 `POST /orden/confirmar` y `POST /orden/no-voy-a-pedir` (T-3.23) aceptan `Idempotency-Key` (04_API_Spec §1.3): una repetición con la misma
 clave devuelve la respuesta original con `Idempotent-Replay: true` (`app.core.idempotencia`). Una
 clave de más de 200 caracteres es 422 (la declara el contrato); a la base sólo llega su SHA-256.
+`POST /orden/items` también la acepta (T-4.140), y su repetición devuelve la orden como está ahora.
 """
 
 from __future__ import annotations
@@ -52,6 +53,20 @@ ClaveIdempotencia = Annotated[
     ),
 ]
 
+ClaveDeAgregar = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        max_length=MAX_IDEMPOTENCY_KEY,
+        description=(
+            "Una clave por toque en «Agregar», por comensal. Mientras sea una de sus tres últimas y "
+            "tenga menos de 24 h, repetirla no agrega nada, aunque el cuerpo sea otro: devuelve mi "
+            "orden como está ahora, con `Idempotent-Replay: true`. Un rechazo no se guarda. Sin "
+            "ella, cada petición agrega."
+        ),
+    ),
+]
+
 
 def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
     """La orden que tocó la escritura, leída en su misma transacción (revisión B1)."""
@@ -63,24 +78,40 @@ def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
     "/orden/items",
     response_model=MiOrden,
     status_code=201,
-    summary="Agrega un platillo a mi orden; el precio lo pone el servidor",
-    responses=ERRORES_ITEMS,
+    summary="Agrega un platillo a mi orden (`Idempotency-Key`); el precio lo pone el servidor",
+    responses={
+        201: {
+            "description": (
+                "Mi orden con el platillo. Con una `Idempotency-Key` que ya agregó, mi orden como "
+                "está ahora, sin agregar otro, y la cabecera `Idempotent-Replay: true`."
+            )
+        },
+        **ERRORES_ITEMS,
+    },
 )
 async def agregar_item(
     cuerpo: ItemCrear,
     response: Response,
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
+    idempotency_key: ClaveDeAgregar = None,
 ) -> MiOrden:
     """Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2). 422
     `TOTAL_FUERA_DE_RANGO` si con esto la cuenta del comensal pasaría de 2 000 000 000 centavos
     (el tope de `CuentaComensal`, T-3.8)."""
-    orden = await servicio.agregar_y_leer(
-        sesion, invitado, cuerpo.platillo_id, cuerpo.cantidad, cuerpo.notas
+    agregado = await servicio.agregar_y_leer(
+        sesion,
+        invitado,
+        cuerpo.platillo_id,
+        cuerpo.cantidad,
+        cuerpo.notas,
+        clave=idempotency_key or None,
     )
-    return _mi_orden(orden, response)
+    if agregado.repetida:
+        response.headers[idempotencia.CABECERA_REPETICION] = "true"
+    return _mi_orden(agregado.orden, response)
 
 
 @router.patch(
