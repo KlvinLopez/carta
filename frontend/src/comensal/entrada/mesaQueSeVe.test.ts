@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioCuenta } from '../cuenta/servicioCuenta';
 import { crearServicioOrden } from '../orden/servicioOrden';
-import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ENTRADA, DE_LA_ORDEN, type EnDuda, type MesaCambiada } from './mesaQueSeVe';
+import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ENTRADA, DE_LA_ORDEN, loQueNoSalio, type EnDuda, type EnEspera, type MesaCambiada } from './mesaQueSeVe';
 import { PLAZO_DE_REPETIR_MS } from './repetirCambio';
 import { crearServicioEntrada } from './servicio';
 
@@ -43,7 +43,7 @@ function conRed(responde: () => Response | Error = () => contesta(422, 'PAYLOAD_
     cuenta: conLaMesaQueSeVe(crearServicioCuenta(buscar), DE_LA_CUENTA, sesion, enDuda, (c) => cambios.push(c)),
     entrada: conLaMesaQueSeVe(crearServicioEntrada(buscar), DE_LA_ENTRADA, sesion, enDuda, (c) => cambios.push(c)),
   });
-  return { pedidas, cambios, de };
+  return { pedidas, cambios, enDuda, de };
 }
 const TABLAS = { orden: DE_LA_ORDEN, cuenta: DE_LA_CUENTA, entrada: DE_LA_ENTRADA };
 const deLaTabla = (escribe: boolean) => (['orden', 'cuenta', 'entrada'] as const).flatMap((s) => Object.entries(TABLAS[s]).filter(([, e]) => (e !== null) === escribe).map(([metodo]) => [s, metodo] as const));
@@ -116,6 +116,25 @@ describe('si se sabe que no se hizo (AC-34.7)', () => {
     await orden.llamarMesero(clave).catch(() => undefined);
     return cambios.map((c) => c.noSeHizo);
   }
+
+  // @ac AC-34.7
+  it.each<[EnEspera, EnEspera | null]>([
+    [['agregar', 'p1', 1, null, 'c1'], ['agregar', 'p1', 1, null, 'c2']],
+    [['cambiar', 'i1'], ['cambiar', 'i2']],
+    [['quitar', 'i1'], ['quitar', 'i2']],
+    [['confirmar', 'c1'], ['confirmar', 'c2']],
+    [['noVoyAPedir', 'c1'], ['noVoyAPedir', 'c2']],
+    [['deshacer'], null],
+    [['cerrar'], null],
+  ])('lo que esperaba turno y no salió, %j: sólo se duda si es lo mismo que se quedó sin respuesta', async (espera, otra) => {
+    const { enDuda, de } = conRed(() => new TypeError('Failed to fetch'));
+    expect(loQueNoSalio(SESION, enDuda, espera)).toEqual({ sesion: SESION, noSeHizo: true });
+    const [metodo, ...argumentos] = espera;
+    await llamar(de(SESION)[metodo === 'cerrar' ? 'cuenta' : 'orden'], metodo, ...argumentos).catch(() => undefined);
+    expect(loQueNoSalio(SESION, enDuda, espera).noSeHizo).toBe(false);
+    if (otra) expect(loQueNoSalio(SESION, enDuda, otra).noSeHizo).toBe(true);
+    expect(loQueNoSalio('otra-sesion', enDuda, espera).noSeHizo).toBe(true);
+  });
 
   // @ac AC-34.7
   it('con clave, la duda es de ese intento: dura lo que dure la clave, y otra clave ya es otro toque', async () => {

@@ -250,6 +250,72 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     expect(aviso()).not.toContain(NO_SE_HIZO);
   });
 
+  /** Se toca «+», que tarda, y detrás otra cosa que lo espera; entonces se pasa a la 5. */
+  async function detrasDeUnMas(d: DosMesas, u: Persona, tocarLoOtro: () => Promise<unknown>) {
+    const contestar = d.la3.orden.retener('cambiar');
+    await tocar(u, MAS)();
+    await tocarLoOtro();
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    await act(async () => contestar());
+    await avanzar(100);
+  }
+
+  // @ac AC-34.7
+  it.each([
+    ['ya se había quedado sin respuesta', true],
+    ['es la primera vez', false],
+  ])('«Confirmar» que esperaba a un «+»: si %s, «no se hizo» es lo contrario', async (_, repetido) => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    if (repetido) {
+      d.la3.orden.fallarUnaVez('confirmar', SIN_RED());
+      await tocar(u, /^Confirmar mi orden/)();
+      await avanzar(600);
+    }
+    await detrasDeUnMas(d, u, tocar(u, /^Confirmar mi orden/));
+    expect(d.la3.orden.salidas.filter((s) => s.metodo === 'confirmar')).toHaveLength(repetido ? 1 : 0);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso().includes(NO_SE_HIZO)).toBe(!repetido);
+  });
+
+  // @ac AC-34.7
+  it('«Confirmarlos y cerrar mi cuenta»: al volver a pedirla el servidor ya dijo que sigue abierta, así que no se hizo', async () => {
+    const d = await dosMesas({ cuentaDeLa3: { pendientesSinConfirmar: 1, pendientesCentavos: 10_000 } });
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    const hastaConfirmarlos = async () => {
+      await tocar(u, 'Cerrar mi cuenta')();
+      await screen.findByRole('dialog', { name: /cuenta/i });
+      await avanzar(700);
+      await tocar(u, 'Cerrar mi cuenta')();
+      await boton(/Confirmarlos y cerrar mi cuenta/);
+      await avanzar(700);
+    };
+    await abrirOrden(u);
+    await hastaConfirmarlos();
+    d.la3.cuenta.fallarUnaVez('cerrar', SIN_RED());
+    await tocar(u, /Confirmarlos y cerrar mi cuenta/)();
+    await avanzar(700);
+    const contestar = d.la3.orden.retener('cambiar');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await avanzar(700);
+    await abrirOrden(u);
+    await tocar(u, MAS)();
+    await hastaConfirmarlos();
+    await tocar(u, /Confirmarlos y cerrar mi cuenta/)();
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    await act(async () => contestar());
+    await avanzar(100);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso()).toContain(NO_SE_HIZO);
+  });
+
   // @ac AC-34.7
   it('si resultó ser la misma mesa y no había nada que decir, el siguiente cambio sí se dice entero', async () => {
     const d = await dosMesas();
