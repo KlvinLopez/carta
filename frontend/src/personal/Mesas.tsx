@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useMatch, useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, useEnfriamientoTrasCambio, type TonoChip } from '../compartido/componentes';
+import type { DeOtrasMesas } from './deOtrasMesas';
 import { estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
@@ -33,6 +34,8 @@ interface Props {
   servicio: ServicioPiso;
   piso: Piso;
   pagos: PagosSinRegistrar;
+  /** Lo que contesta una acción cuando la lista ya no se ve. */
+  deOtras: DeOtrasMesas;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
   /** Lo que la app del personal pone entre lo urgente y la rejilla (los avisos); el panel del dueño no pone nada. */
@@ -40,16 +43,25 @@ interface Props {
 }
 
 /** Llamadas arriba (con resaltado), las mesas sin movimiento que piden que alguien las revise y la lista de mesas con su fase, su reloj y su estatus por color. */
-export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado, antesDeLasMesas }: Props) {
+export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, antesDeLasMesas }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
   /** La llamada o la mesa cuya acción está en camino. */
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const llamadas = (piso.comandas?.llamadas ?? []).filter((l) => !l.atendida_en);
+  /** ¿Se sigue en la lista? Con una mesa abierta el panel la esconde, o la deja al lado de otra mesa. */
+  const enLista = useMatch(rutas.mesas) !== null;
+  const seVe = useRef(enLista);
+  useLayoutEffect(() => {
+    seVe.current = enLista;
+    return () => {
+      seVe.current = false;
+    };
+  }, [enLista]);
 
   /** Una acción de la lista: atender una llamada o «Todo bien» en una mesa. */
-  async function hacer(clave: string, accion: () => Promise<unknown>) {
+  async function hacer(clave: string, mesa: { id: string; numero: number }, accion: () => Promise<unknown>) {
     setAtendiendo(clave);
     setFallo(null);
     try {
@@ -58,7 +70,8 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado, antesDeLas
       if (!piso.enLinea()) await piso.recargar();
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-      setFallo(textoDeFallo(error));
+      if (seVe.current) setFallo(textoDeFallo(error));
+      else deOtras.decir({ mesaId: mesa.id, numero: mesa.numero, tipo: 'error', texto: textoDeFallo(error) });
       await piso.recargar();
     } finally {
       setAtendiendo(null);
@@ -118,7 +131,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado, antesDeLas
                 <strong>{`Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
-              <Boton compacto cargando={atendiendo === l.id} onClick={() => void hacer(l.id, () => servicio.atenderLlamada(l.id))} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
+              <Boton compacto cargando={atendiendo === l.id} onClick={() => void hacer(l.id, { id: l.mesa_id, numero: l.mesa_numero }, () => servicio.atenderLlamada(l.id))} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
                 Atender
               </Boton>
             </Tarjeta>
@@ -151,7 +164,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado, antesDeLas
                       compacto
                       cargando={atendiendo === mesa.id}
                       onClick={() => {
-                        if (!recienMovidas()) void hacer(mesa.id, () => servicio.todoBien(mesa.id, sesionId));
+                        if (!recienMovidas()) void hacer(mesa.id, mesa, () => servicio.todoBien(mesa.id, sesionId));
                       }}
                       aria-label={`Todo bien en la mesa ${mesa.numero}`}
                     >

@@ -774,6 +774,18 @@ describe('lo que un toque deja atrás (AC-45.34)', () => {
   });
 });
 
+describe('el aviso de la mesa que ya se está viendo (AC-45.34)', () => {
+  // @ac AC-45.34
+  it('también cierra la hoja de «Agotado»: la ruta no cambia, pero se tocó para verla', async () => {
+    const { u, navegador: n } = await montar({ ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(3)}`, esperar: 'Mesa 3' });
+    await u.click(await screen.findByRole('button', { name: 'Agotado' }));
+    expect(await screen.findByRole('dialog', { name: 'Agotado' })).toBeInTheDocument();
+    await act(async () => n.mensaje({ tipo: 'carta-abrir-mesa', ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(3)}` }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
+  });
+});
+
 describe('el permiso, la relectura y las respuestas fuera de orden (AC-45.35)', () => {
   const recibiendo = () => {
     const avisos = avisosFalsos();

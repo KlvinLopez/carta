@@ -1,0 +1,22 @@
+import { useCallback, useMemo, useState } from 'react';
+
+/** Lo que contestó una acción cuando su mesa ya no estaba a la vista. De un pago sólo que hay que revisarlo: su texto es de `pagos`. */
+export type Dicho = { mesaId: string; numero: number } & ({ tipo: 'error' | 'aviso'; texto: string } | { tipo: 'pago' });
+
+/**
+ * Lo que se dice de una mesa que ya no se ve (T-4.71). Vive por encima de las rutas y sólo en memoria: se olvida al abrir su
+ * mesa, que lo dice como suyo, al tocar «Entendido» o al volver al PIN; un pago, además, en cuanto la lista lo enseña. De
+ * cada mesa, el último de cada tipo, como en su propio detalle.
+ */
+export interface DeOtrasMesas {
+  lista: readonly Dicho[];
+  decir(dicho: Dicho): void;
+  quitar(cumple: (dicho: Dicho) => boolean): void;
+}
+
+export function useDeOtrasMesas(): DeOtrasMesas {
+  const [lista, setLista] = useState<readonly Dicho[]>([]);
+  const decir = useCallback((d: Dicho) => setLista((l) => [d, ...l.filter((x) => x.mesaId !== d.mesaId || x.tipo !== d.tipo)]), []);
+  const quitar = useCallback((cumple: (d: Dicho) => boolean) => setLista((l) => (l.some(cumple) ? l.filter((d) => !cumple(d)) : l)), []);
+  return useMemo(() => ({ lista, decir, quitar }), [lista, decir, quitar]);
+}

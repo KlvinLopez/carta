@@ -14,10 +14,12 @@ import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avis
 import { TarjetaAvisos } from './avisos/TarjetaAvisos';
 import { useToqueDelAviso } from './avisos/toque';
 import { useAvisosDelAparato, type BajaPendiente } from './avisos/useAvisosDelAparato';
+import { useDeOtrasMesas } from './deOtrasMesas';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
 import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEsteTelefono';
+import { LoDeOtrasMesas } from './LoDeOtrasMesas';
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
@@ -205,7 +207,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
   const rutas = useRutasPiso();
   const rutaDelTurno = useRutaDelTurno();
   const navegar = useNavigate();
-  const { pathname, state } = useLocation();
+  const { key: navegacion, state } = useLocation();
   const desdeLaLista = (state as { desdeLaLista?: boolean } | null)?.desdeLaLista === true;
   const enTurno = useMatch(rutaDelTurno) !== null;
   const enLista = useMatch(rutas.mesas) !== null;
@@ -226,9 +228,10 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
   const sonaron = useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
+  const deOtras = useDeOtrasMesas();
   const avisos = useAvisosDelAparato({ servicio: servicioAvisos, alNoAutorizado, onSinAparato, porRenovar, porQuitar });
-  // Al cambiar de pantalla (también por el toque de un aviso) no se queda abierta la hoja de «Agotado».
-  useEffect(() => setAgotado(false), [pathname]);
+  // Con cada navegación, no con cada ruta: el aviso de la mesa que ya se ve también se toca para verla (AC-45.34).
+  useEffect(() => setAgotado(false), [navegacion]);
   const yo = piso.mesas?.yo;
   // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
   const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;
@@ -312,6 +315,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
           </div>
         )}
       </header>
+      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} enLista={!enTurno} />
       <Routes>
         <Route
           index
@@ -320,6 +324,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
               servicio={servicio}
               piso={piso}
               pagos={pagos}
+              deOtras={deOtras}
               ahora={ahora}
               alNoAutorizado={alNoAutorizado}
               antesDeLasMesas={<TarjetaAvisos avisos={avisos} onPedirPin={() => onSalir(MOTIVO_PIN_PARA_AVISOS)} />}
@@ -327,7 +332,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
           }
         />
         <Route path="turno" element={esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Navigate replace to={rutas.mesas} />} />
-        <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>
       {puedeAgotar && <Agotado servicio={servicio} abierta={agotado} onCerrar={() => setAgotado(false)} alNoAutorizado={alNoAutorizado} />}
     </Pantalla>
