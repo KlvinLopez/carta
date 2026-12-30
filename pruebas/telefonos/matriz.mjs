@@ -85,8 +85,8 @@ export const TRABAJOS = {
   'android-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia' },
   'android-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1' },
   // T-4.144: la misma recarga contra la rama del arreglo, antes de que entre a `master` y sin unirla aquí.
-  'ios-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '33e7a46bbb289898cbacc95ec62d95bfdd55e752', ...IOS_26 },
-  'android-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '33e7a46bbb289898cbacc95ec62d95bfdd55e752' },
+  'ios-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '7d489a74427084ebf18dde992be4d85b366c64eb', ...IOS_26 },
+  'android-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '7d489a74427084ebf18dde992be4d85b366c64eb' },
   // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
   'android-agotado': { que: 'un nombre en «Agotado» con el teclado abierto', guion: 'mesero', pasos: 'agotado' },
   'android-agotado-roto': { que: 'control: «Agotado», con la hoja corriéndose al soltar el campo', guion: 'mesero', pasos: 'agotado', roto: '1', cae: 'con el teclado abierto' },
