@@ -86,8 +86,6 @@ export const TRABAJOS = {
   'android-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1' },
   // T-4.144: la misma recarga contra la rama del arreglo, antes de que entre a `master` y sin unirla aquí.
   // T-4.145: la misma recarga contra su rama, antes de unirla.
-  // Temporal (T-4.139): animaciones de 1 ms en Safari. Se quita en cuanto haya tabla.
-  'ios-animacion': { que: 'temporal: la ayuda con Reducir movimiento, desde la hoja de estilo', aparte: '1', guion: 'animacion', pasos: 'solo-reducir', ...IOS_26 },
   'ios-recarga-145': { que: 'recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: 'c46bfd17e213f824764373f9a13e70ad9ffa9e6d', ...IOS_26 },
   'ios-recarga-145-18': { que: 'iOS 18: recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: 'c46bfd17e213f824764373f9a13e70ad9ffa9e6d', ...IOS_18 },
   'android-recarga-145': { que: 'recargar tras unirse con el QR, con T-4.145', aparte: '1', guion: 'recarga', rama: 'c46bfd17e213f824764373f9a13e70ad9ffa9e6d' },
