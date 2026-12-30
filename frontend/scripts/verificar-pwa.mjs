@@ -941,6 +941,27 @@ async function main() {
         const dijo = !termino ? 'nada' : (await agregado.isVisible()) ? 'agregado' : 'fallo';
         return { nuevos: enLaBase() - antes, claves, dijo };
       };
+      // «Agregado a tu orden» lo quita sólo una animación del CSS, y aquí se mira lo que ve la persona: que ya no se
+      // pinte. Con «Reducir movimiento» esa salida dura 1 ms, y WebKit, con la página quieta, a veces la da por
+      // terminada y no refresca el estilo hasta el siguiente pintado: queda `opacity: 0` con `visibility: visible`, que
+      // no se ve y que Playwright sí cuenta como visible (T-4.137; `waitFor` «hidden» caía por eso).
+      const seQuita = async () => {
+        let como = [];
+        const ido = await esperarA(
+          async () => {
+            como = await agregado.evaluateAll((els) =>
+              els.map((el) => {
+                const e = getComputedStyle(el);
+                return { visibilidad: e.visibility, opacidad: Number(e.opacity), animaciones: el.getAnimations().map((a) => `${a.animationName} ${a.playState} ${a.currentTime}`) };
+              }),
+            );
+            // Con la opacidad sola no basta: al entrar también empieza en 0, con sus animaciones corriendo.
+            return como.every((c) => c.visibilidad === 'hidden' || (c.opacidad < 0.01 && !c.animaciones.some((a) => !a.includes(' finished '))));
+          },
+          { plazo: 10_000 },
+        );
+        if (!ido) throw new Error(`«Agregado a tu orden» sigue a la vista a los 10 s: ${JSON.stringify(como)}`);
+      };
       const deUna = ({ claves }) => new Set(claves).size === 1 && Boolean(claves[0]);
       const detalle = (r) => `${r.nuevos} en la base, ${r.claves.length} peticiones con ${new Set(r.claves).size} clave(s), «${r.dijo}»`;
 
@@ -949,14 +970,14 @@ async function main() {
       else {
         const r = await tocar(1, { sinClave: true });
         comprobar(control, r.nuevos === 2 && r.claves.length === 2, detalle(r));
-        await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+        await seQuita();
       }
 
       let r = await tocar(1);
       const reenvio = WEBKIT ? r.claves.length === 1 && r.dijo === 'fallo' : r.claves.length === 2 && r.dijo === 'agregado';
       // @ac AC-10.1
       comprobar('un toque y un corte después de que la API contestó dejan un guacamole en la base', r.nuevos === 1 && deUna(r) && reenvio, detalle(r));
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       await aviso.waitFor({ state: 'hidden', timeout: 10_000 }); // la mesa ya enseñó el que quedó sin respuesta
 
       // Sin una sola respuesta y sin noticias de la mesa: el teléfono dice que no pudo, y la persona vuelve a tocar.
@@ -966,16 +987,16 @@ async function main() {
       r = await tocar(0, { sinMesa: true });
       // @ac AC-10.1
       comprobar('volver a tocar no agrega otro: sale con la misma clave', r.nuevos === 0 && r.claves[0] === perdido.claves[0] && r.dijo === 'agregado', detalle(r));
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
 
       const dos = [await tocar(0)];
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       dos.push(await tocar(0));
       // @ac AC-10.1
-      comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1) && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
+      comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1 && d.dijo === 'agregado') && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
 
       // Uno de más que llegue cuando el toque ya terminó entra en el «antes» del siguiente: sólo lo ve el total.
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       const esperados = (WEBKIT ? 0 : 2) + 1 + 1 + 0 + 2;
       const total = enLaBase();
       // @ac AC-10.1
