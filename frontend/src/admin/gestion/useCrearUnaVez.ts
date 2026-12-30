@@ -34,7 +34,12 @@ export type Aclara = 'nada' | 'lo_mismo' | 'todo';
 interface Opciones<P, R> {
   /** Dónde se recuerda: uno por cada cosa que sólo debe crearse una vez (`restaurante`, `mesas/<rid>`). */
   lugar: string;
-  mandar(pedido: P, unaVez: UnaVez, signal: AbortSignal): Promise<R>;
+  /** `repite`: sale solo, o por «Comprobar». Lo pesado no se manda otra vez sin un toque: basta preguntar con la clave. */
+  mandar(pedido: P, unaVez: UnaVez, signal: AbortSignal, repite: boolean): Promise<R>;
+  /** Lo que se espera la respuesta a un toque, si `PLAZO_MS` no alcanza (subir un archivo). Las repeticiones, siempre `PLAZO_MS`. */
+  plazo?: number;
+  /** Un 408, un 429 o un 5xx que esta operación contesta **después** de buscar la clave: es un no, y trae qué decir. */
+  tambienEsNo?(error: ErrorApi): boolean;
   /** Lo que se guarda en el navegador: nada de una persona ni un código. */
   recordar(pedido: P): unknown;
   /** Al revés: el pedido entero, si lo guardado alcanza. */
@@ -156,13 +161,18 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
   /** Otra pestaña mandó algo distinto con la misma clave. */
   const otraMando = (g: Intento | null, a: SinResolver<P>) => g?.clave === a.clave && ((g.varios === true && !a.varios) || !igual(g.datos, a.datos));
 
+  /** `signal`, el de la repetición. Sin él la pidió un toque. */
   async function pedir(pedido: P, clave: string, signal?: AbortSignal): Promise<Respuesta<R>> {
+    const repite = signal !== undefined;
     let repetida = false;
     try {
-      const creado = await conPlazo((s) => vigente.current.mandar(pedido, { clave, alRepetir: () => void (repetida = true) }, s), signal);
+      const unaVez: UnaVez = { clave, alRepetir: () => void (repetida = true) };
+      const { plazo } = vigente.current;
+      const creado = await conPlazo((s) => vigente.current.mandar(pedido, unaVez, s, repite), signal, repite ? undefined : plazo);
       return { ok: true, creado, repetida };
     } catch (error) {
-      if (dijoQueNo(error) && loDijoCarta(error)) return { ok: false, motivo: 'no', error };
+      const no = dijoQueNo(error) || (error instanceof ErrorApi && vigente.current.tambienEsNo?.(error));
+      if (no && loDijoCarta(error)) return { ok: false, motivo: 'no', error: error as ErrorApi };
       return { ok: false, motivo: 'sin_respuesta', reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
     }
   }

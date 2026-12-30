@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
-import { mensajeDe } from '../gestion/mensajes';
+import { ErrorApi } from '../../compartido/http';
+import { AvisoEnDuda } from '../gestion/AvisoEnDuda';
+import { mensajeDe, sinSaber } from '../gestion/mensajes';
+import { useCrearUnaVez } from '../gestion/useCrearUnaVez';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import c from './Alta.module.css';
 import { ACEPTAR, pesoLegible, validarArchivo, validarFirma } from './archivo';
 import { contarPlatillos, aBorrador, type Borrador } from './borrador';
+import * as laCarta from './cartaEnDuda';
 import type { ServicioAlta } from './servicio';
 import type { Importacion, Restaurante } from './tipos';
 import { enCurso, useSondeoImportacion } from './useSondeo';
@@ -17,6 +21,8 @@ const MENSAJES_LECTURA = [
   'Revisando que los precios se lean bien…',
 ];
 const CADA_MENSAJE_MS = 6000;
+const SUBIR = 'Subir y leer mi carta';
+const NO_SE_SUBIO = 'No pudimos subir tu carta. Inténtalo de nuevo.';
 /** Las veces que el servidor lee una carta (`importaciones.MAX_CORRIDAS`); pasadas, reintentar es un 409. */
 const MAX_CORRIDAS = 3;
 
@@ -33,6 +39,10 @@ function useMensajeRotativo(activo: boolean): string {
 /**
  * Paso 2 · Tu carta: sube el archivo, sondea la importación cada 3 s y, cuando está lista, entrega
  * el borrador al paso de revisión. Nada se crea en el menú hasta confirmar (AC-25.3).
+ *
+ * Cada lectura se paga y cuenta en la cuota del día, así que una carta se lee una sola vez aunque se pierda la respuesta (T-4.141). El
+ * archivo pesa hasta 20 MB: **lo que se repite solo pregunta con la clave y no lo manda**. Si no llegó, se dice, y el toque siguiente lo manda
+ * con la misma clave. Tras recargar, o al volver a este paso, también se pregunta: preguntar no sube nada, así que no espera un toque.
  */
 export default function PasoCarta({
   servicio,
@@ -54,16 +64,58 @@ export default function PasoCarta({
 }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
-  const [subiendo, setSubiendo] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
   const [reintentando, setReintentando] = useState(false);
   const [errorReintento, setErrorReintento] = useState<string | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
   const [subida, setSubida] = useState<Importacion | null>(importacionInicial);
   const entrada = useRef<HTMLInputElement>(null);
+  /** Se preguntó y no ha llegado: ya se dijo, y no hace falta decir además que no se sabe. */
+  const [noHaLlegado, setNoHaLlegado] = useState(false);
+  /** Lo que se lee es lo que se mandó antes, y puede no ser el último archivo que se eligió. */
+  const [esLaDeAntes, setEsLaDeAntes] = useState(false);
   const subidaEnCurso = useRef<AbortController | null>(null);
-  // Si el paso se desmonta con la subida en vuelo, se cancela: no deja una importación huérfana.
+  // Si el paso se desmonta con la subida en vuelo, se cancela y queda en duda: si alcanzó a llegar, al volver aparece.
   useEffect(() => () => subidaEnCurso.current?.abort(), []);
+
+  const alta = useCrearUnaVez<laCarta.CartaPedida, Importacion>({
+    lugar: laCarta.lugarDeLaCarta(restaurante.id),
+    plazo: laCarta.PLAZO_SUBIR_MS,
+    async mandar({ archivo }, unaVez, signal, repite) {
+      const control = new AbortController();
+      subidaEnCurso.current = control;
+      signal.addEventListener('abort', () => control.abort());
+      const nueva = await servicio.subirCarta(restaurante.id, repite ? null : archivo, control.signal, unaVez);
+      if (typeof nueva?.id !== 'string') throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'La respuesta llegó incompleta.');
+      return nueva;
+    },
+    recordar: laCarta.recordar,
+    recuperar: laCarta.recuperar,
+    tambienEsNo: laCarta.tambienEsNo,
+    aclara: laCarta.aclaraLaCarta,
+    ids: ({ id }) => [id],
+    releer: async ([id], signal) => (id ? servicio.consultarImportacion(restaurante.id, id, signal) : null),
+    alCrear(nueva, { repetida, otro, cambio }) {
+      setEsLaDeAntes(cambio || (repetida && otro));
+      setSubida(nueva);
+      alCambiarImportacion(nueva);
+    },
+    alNegar(error) {
+      const noLlego = laCarta.noHaLlegado(error);
+      setNoHaLlegado(noLlego);
+      setErrorSubida(noLlego ? NO_SE_SUBIO : mensajeDe(error, NO_SE_SUBIO));
+    },
+    alQuitarLaDuda(porque) {
+      setErrorSubida(porque === 'no_quedo' ? NO_SE_SUBIO : sinSaber(SUBIR));
+      return true;
+    },
+  });
+  const { enviando: subiendo, duda, comprobar, pausar } = alta;
+  useEffect(() => {
+    if (!importacionInicial) comprobar(); // sin nada en duda no hace nada
+    // sólo al abrir el paso
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sondeo = useSondeoImportacion(servicio, restaurante.id, subida?.id ?? null, subida);
   const estado = sondeo.importacion?.estado ?? subida?.estado;
@@ -91,6 +143,7 @@ export default function PasoCarta({
     setErrorArchivo(problema);
     setArchivo(problema ? null : nuevo);
     setErrorSubida(null);
+    pausar();
   }
 
   function alElegir(evento: ChangeEvent<HTMLInputElement>) {
@@ -104,25 +157,11 @@ export default function PasoCarta({
     void elegir(evento.dataTransfer.files[0]);
   }
 
-  async function subir() {
-    if (!archivo || subiendo) return;
-    setSubiendo(true);
+  function subir() {
+    if (!archivo) return;
     setErrorSubida(null);
-    const control = new AbortController();
-    subidaEnCurso.current = control;
-    try {
-      const nueva = await servicio.subirCarta(restaurante.id, archivo, control.signal);
-      setSubida(nueva);
-      alCambiarImportacion(nueva);
-    } catch (error) {
-      if (control.signal.aborted) return;
-      setErrorSubida(
-        mensajeDe(error, 'No pudimos subir tu carta. Inténtalo de nuevo.'),
-      );
-    } finally {
-      subidaEnCurso.current = null;
-      if (!control.signal.aborted) setSubiendo(false);
-    }
+    setNoHaLlegado(false);
+    void alta.crear(laCarta.pedir(archivo));
   }
 
   async function reintentar() {
@@ -148,8 +187,18 @@ export default function PasoCarta({
     setArchivo(null);
     setErrorSubida(null);
     setErrorReintento(null);
+    setEsLaDeAntes(false);
     alCambiarImportacion(null);
   }
+
+  const laDeAntes = esLaDeAntes && (
+    <div className={c.aviso}>
+      <p role="status">{laCarta.LEEMOS_LA_DE_ANTES}</p>
+      <Boton variante="secundario" compacto onClick={empezarDeNuevo}>
+        Subir otro archivo
+      </Boton>
+    </div>
+  );
 
   // ── Listo: el borrador espera su revisión ───────────────────────────────────────────────
   if (subida && sondeo.importacion?.estado === 'listo' && sondeo.importacion.resultado) {
@@ -167,6 +216,7 @@ export default function PasoCarta({
             corrígelo antes de confirmar.
           </p>
         </header>
+        {laDeAntes}
         <div className={c.acciones}>
           <Boton ancho onClick={() => alTenerBorrador(borrador, sondeo.importacion!)}>
             Revisar mi carta
@@ -240,6 +290,7 @@ export default function PasoCarta({
             {mensaje}
           </p>
         </div>
+        {laDeAntes}
         {sondeo.sinRed && (
           <p className={c.aviso} role="status">
             Perdimos la conexión un momento. Seguimos intentando; tu carta no se pierde.
@@ -324,9 +375,14 @@ export default function PasoCarta({
           {errorSubida}
         </p>
       )}
+      {duda && !noHaLlegado && (
+        <AvisoEnDuda enCamino={alta.enCamino} alComprobar={comprobar}>
+          {laCarta.textoDeDuda(duda)}
+        </AvisoEnDuda>
+      )}
       <div className={c.acciones}>
-        <Boton ancho disabled={!archivo} cargando={subiendo} onClick={() => void subir()}>
-          Subir y leer mi carta
+        <Boton ancho disabled={!archivo} cargando={subiendo} onClick={subir}>
+          {SUBIR}
         </Boton>
         <Boton ancho variante="fantasma" disabled={subiendo} onClick={alCapturarAMano}>
           Prefiero capturarla a mano
