@@ -35,7 +35,8 @@ export const tambienEsNo = (error: ErrorApi) => TAMBIEN_ES_NO.includes(error.cod
 export const noHaLlegado = (error: ErrorApi) => tipoDeError(error) === 'archivo_requerido';
 
 /** Un archivo que no sirve tampoco sirvió antes. El cupo, la cuota o el almacén no dicen nada de la que se quedó sin respuesta. */
-export const aclaraLaCarta = (error: ErrorApi): Aclara => (error.estado === 413 || error.estado === 415 ? 'lo_mismo' : 'nada');
+export const aclaraLaCarta = (error: ErrorApi): Aclara =>
+  error.estado === 413 || error.estado === 415 || error.codigo === 'ARCHIVO_NO_VALIDO' ? 'lo_mismo' : 'nada';
 
 export const textoDeDuda = ({ sola }: Duda<CartaPedida>) =>
   sola

@@ -289,9 +289,12 @@ async def test_repetir_no_vuelve_a_invalidar_el_menu(
 async def test_repetir_la_subida_no_lee_el_archivo_ni_gasta_otra_de_la_cuota(
     escena: Escena, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Con una sola corrida en la cuota: si la repetición contara, la contestaría el 429."""
-    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 1)
+    """Primero con lugar de sobra: sin él, el 429 llega antes que el cuerpo y no se sabría si lo habría leído. Después
+    con una sola corrida en la cuota: si la repetición contara, no cabría."""
     una = await escena.crear("importaciones")
+    estado, datos, leido = await escena.preguntar()
+    assert (estado, datos["id"], leido) == (202, una.json()["id"], 0)
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 1)
     estado, datos, leido = await escena.preguntar()
     assert (estado, datos["id"], leido) == (202, una.json()["id"], 0)
     assert await escena.cuantos("importaciones") == 1
@@ -334,12 +337,13 @@ async def test_ya_sin_llave_la_repeticion_encuentra_la_que_quedo(
 
 
 @pytest.mark.ac("AC-25.1")
-@pytest.mark.parametrize("donde", ["el cupo", "el cuerpo", "el almacén"])
+@pytest.mark.parametrize("donde", ["el cupo", "el cuerpo", "el almacén", "nada"])
 async def test_si_la_primera_termina_a_mitad_de_la_segunda_no_hay_un_no(
     escena: Escena, monkeypatch: pytest.MonkeyPatch, donde: str
 ) -> None:
     """La segunda buscó la clave antes de que la primera confirmara, y después algo suyo falla: el cupo que llenó la
-    primera, una subida que no terminó, el almacén. Un «no» aquí le diría al panel que no se hizo."""
+    primera, una subida que no terminó, el almacén. Un «no» aquí le diría al panel que no se hizo. Con «nada» la
+    segunda llega entera, y también es la misma."""
     cupo, leer, guardar = (
         importaciones.exigir_cupo,
         rutas_importaciones.subidas.leer_archivo,
@@ -362,6 +366,10 @@ async def test_si_la_primera_termina_a_mitad_de_la_segunda_no_hay_un_no(
         await termina_la_primera()
         raise ErrorCarta("SUBIDA_INCOMPLETA", "La subida tardó demasiado.", 408)
 
+    async def llega_entera(*a: Any) -> bytes:
+        await termina_la_primera()
+        return await leer(*a)
+
     async def no_guarda(*_: Any) -> None:
         await termina_la_primera()
         raise ErrorAlmacen("caído")
@@ -370,6 +378,8 @@ async def test_si_la_primera_termina_a_mitad_de_la_segunda_no_hay_un_no(
         monkeypatch.setattr(importaciones, "exigir_cupo", cupo_lleno)
     elif donde == "el cuerpo":
         monkeypatch.setattr(rutas_importaciones.subidas, "leer_archivo", no_termina)
+    elif donde == "nada":
+        monkeypatch.setattr(rutas_importaciones.subidas, "leer_archivo", llega_entera)
     else:
         monkeypatch.setattr(escena.almacen, "guardar_privado", no_guarda)
     segunda = await escena.crear("importaciones")

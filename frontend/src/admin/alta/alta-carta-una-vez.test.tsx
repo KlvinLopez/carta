@@ -308,6 +308,39 @@ describe('la carta, cuando Carta dice que no', () => {
     expect(mandados(m)).toEqual(['carta de Lupe Pérez.pdf', null]);
   });
 
+  it.each([
+    ['un tipo que no se lee', new ErrorApi(415, 'TIPO_NO_SOPORTADO', 'Ese archivo no es una carta.')],
+    ['un PDF dañado', new ErrorApi(422, 'ARCHIVO_NO_VALIDO', 'No pudimos abrir el PDF.')],
+  ])('%s tampoco sirvió la vez que no contestó: ya no hay duda, y el siguiente archivo es otro intento', async (_caso, error) => {
+    const m = nuevo();
+    m.sim.fallarUnaVez('subirCarta', SIN_RESPUESTA);
+    await subir(m);
+    await avanzar(5_000);
+    expect(leerIntento(LUGAR)).not.toBeNull();
+    m.sim.fallarUnaVez('subirCarta', error);
+    await m.u.click(boton());
+    expect(await screen.findByText(error.message)).toBeInTheDocument();
+    expect(leerIntento(LUGAR)).toBeNull();
+    await subir(m, OTRA);
+    await leyendo();
+    expect(claves(m).size).toBe(2);
+  });
+
+  it('una respuesta sin la importación no es ninguna: pregunta', async () => {
+    const m = nuevo();
+    const { subirCarta } = m.sim.servicio;
+    let veces = 0;
+    m.sim.servicio.subirCarta = async (...a) => {
+      const llego = await subirCarta(...a);
+      return veces++ === 0 ? ({} as typeof llego) : llego;
+    };
+    await subir(m);
+    await screen.findByText(LO_COMPROBAMOS);
+    await avanzar(5_000);
+    await leyendo();
+    expect(mandados(m)).toEqual(['carta de Lupe Pérez.pdf', null]);
+  });
+
   // @ac AC-25.1
   it('que no quepa otra no dice nada de la que se quedó sin respuesta: su clave se conserva', async () => {
     const m = nuevo();
