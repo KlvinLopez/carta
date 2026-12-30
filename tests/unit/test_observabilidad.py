@@ -9,6 +9,7 @@ import ast
 import importlib
 import json
 import logging
+import socket
 import time
 import uuid
 from collections.abc import Iterator
@@ -72,6 +73,20 @@ def sentry() -> Iterator[TransporteEnMemoria]:
     assert isinstance(transporte, TransporteEnMemoria)
     yield transporte
     sentry_sdk.init()  # el cliente apagado: ninguna prueba deja Sentry encendido a las demás
+
+
+def test_la_conexion_con_sentry_lleva_sondas_antes_de_que_la_red_la_olvide() -> None:
+    """T-4.138: sin ellas, el primer aviso tras unos minutos de calma se pierde (la red olvida la
+    conexión sin avisar y un `POST` no se reintenta)."""
+    assert observabilidad.iniciar(Settings(SENTRY_DSN=DSN))  # con el transporte de verdad
+    try:
+        transporte: Any = sentry_sdk.get_client().transport
+        opciones = transporte._pool.connection_pool_kw["socket_options"]
+    finally:
+        sentry_sdk.init()
+    assert (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1) in opciones
+    espera = {o: v for nivel, o, v in opciones if nivel == socket.IPPROTO_TCP}
+    assert espera[socket.TCP_KEEPIDLE] < 240  # s; la red todavía contestaba a los 4 min
 
 
 def construir_app() -> TestClient:
