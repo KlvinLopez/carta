@@ -1327,6 +1327,54 @@ class Confirmacion:
     comanda_id: UUID | None = None
 
 
+async def _una_sola_vez(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    operacion: str,
+    clave: str | None,
+    ahora: datetime | None,
+    hacer: Callable[[Contexto], Awaitable[tuple[Confirmacion, bool]]],
+) -> Confirmacion:
+    """`hacer` con la mesa tomada (`FOR UPDATE`), o lo que ya se guardó con esa `clave`. Confirma la
+    transacción. `hacer` dice también si congeló la orden: sólo entonces se guarda la respuesta, y una
+    clave nueva sobre una orden ya confirmada no deja fila (revisión A1: la tabla no crece sin tope).
+
+    La clave se busca tres veces: antes de todo candado (la repetición no espera a la mesa); con el
+    candado, porque la otra copia pudo ganarlo; y tras un rechazo (T-4.142), porque entre las dos
+    copias el personal pudo cerrar la cuenta. Ese rechazo diría que no se confirmó, y sí."""
+    ambito = idempotencia.ambito(operacion, invitado.miembro_id)
+
+    async def ya_quedo() -> Confirmacion | None:
+        if clave is None:
+            return None
+        guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
+        return None if guardada is None else Confirmacion(guardada.respuesta, repetida=True)
+
+    async def cuerpo() -> Confirmacion:
+        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
+        repetida = await ya_quedo()
+        if repetida is not None:
+            return repetida
+        hecha, congelo = await hacer(contexto)
+        if clave is not None and congelo:
+            await idempotencia.guardar(sesion, ambito, clave, 200, hecha.cuerpo, ahora=ahora)
+        return hecha
+
+    repetida = await ya_quedo()
+    if repetida is not None:
+        return repetida
+    try:
+        resultado = await _una_transaccion(sesion, invitado, cuerpo)
+    except ErrorCarta:
+        repetida = await ya_quedo()
+        if repetida is not None:
+            return repetida
+        raise
+    if clave is not None and not resultado.repetida:
+        await idempotencia.purgar_si_toca(sesion)
+    return resultado
+
+
 async def confirmar(
     sesion: AsyncSession,
     invitado: Invitado,
@@ -1350,18 +1398,8 @@ async def confirmar(
     guardada sin tocar nada, aunque la cuenta se haya cerrado entre tanto
     (`app.core.idempotencia`). Sólo se guarda la respuesta de la petición que congeló la orden.
     Una clave es de un intento: reutilizarla en otra ronda repite el cuerpo viejo."""
-    ambito = idempotencia.ambito(OPERACION_CONFIRMAR, invitado.miembro_id)
-    if clave is not None:
-        guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
-        if guardada is not None:  # antes de todo candado: sólo devuelve lo guardado
-            return Confirmacion(guardada.respuesta, repetida=True)
 
-    async def cuerpo() -> Confirmacion:
-        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
-        if clave is not None:  # otra petición con la misma clave pudo ganar el candado
-            guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
-            if guardada is not None:
-                return Confirmacion(guardada.respuesta, repetida=True)
+    async def hacer(contexto: Contexto) -> tuple[Confirmacion, bool]:
         orden = await orden_viva(sesion, contexto.miembro.id)
         if orden is None:
             # Quien confirmó el último y perdió la respuesta no ve «tu orden está vacía» (A4).
@@ -1375,18 +1413,10 @@ async def confirmar(
             cambios = await congelar(sesion, orden, contexto.grupal, ahora=ahora)
         comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
         respuesta = _orden_json(await leer_orden(sesion, orden.id), cambios)
-        # Sólo se guarda la petición que congeló la orden: una clave nueva sobre una orden ya
-        # confirmada no cambia nada y no deja fila (revisión A1: la tabla no crece sin tope).
-        if clave is not None and congelo:
-            await idempotencia.guardar(sesion, ambito, clave, 200, respuesta, ahora=ahora)
-        return Confirmacion(
-            respuesta, repetida=False, comanda_id=None if comanda is None else comanda.id
-        )
+        comanda_id = None if comanda is None else comanda.id
+        return Confirmacion(respuesta, repetida=False, comanda_id=comanda_id), congelo
 
-    resultado = await _una_transaccion(sesion, invitado, cuerpo)
-    if clave is not None and not resultado.repetida:
-        await idempotencia.purgar_si_toca(sesion)
-    return resultado
+    return await _una_sola_vez(sesion, invitado, OPERACION_CONFIRMAR, clave, ahora, hacer)
 
 
 async def _sin_orden_viva(sesion: AsyncSession, miembro_id: UUID) -> ErrorCarta:
@@ -1465,18 +1495,8 @@ async def no_voy_a_pedir(
     viva tiene ítems vigentes (armando o confirmada); repetirlo con la orden ya vacía y
     confirmada la devuelve tal cual. `Idempotency-Key` con la semántica de `confirmar` (ámbito
     propio): quien completó la ronda y perdió la respuesta la recupera aunque ya haya comanda."""
-    ambito = idempotencia.ambito(OPERACION_NO_PEDIR, invitado.miembro_id)
-    if clave is not None:
-        guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
-        if guardada is not None:
-            return Confirmacion(guardada.respuesta, repetida=True)
 
-    async def cuerpo() -> Confirmacion:
-        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
-        if clave is not None:
-            guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
-            if guardada is not None:
-                return Confirmacion(guardada.respuesta, repetida=True)
+    async def hacer(contexto: Contexto) -> tuple[Confirmacion, bool]:
         if await _hubo_comanda(sesion, contexto.grupal.id):
             raise ronda_ya_enviada()
         momento = ahora or _ahora()
@@ -1504,16 +1524,10 @@ async def no_voy_a_pedir(
             await sesion.flush()
         comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=momento)
         respuesta = _orden_json(await leer_orden(sesion, orden.id), None)
-        if clave is not None and cambio:
-            await idempotencia.guardar(sesion, ambito, clave, 200, respuesta, ahora=ahora)
-        return Confirmacion(
-            respuesta, repetida=False, comanda_id=None if comanda is None else comanda.id
-        )
+        comanda_id = None if comanda is None else comanda.id
+        return Confirmacion(respuesta, repetida=False, comanda_id=comanda_id), cambio
 
-    resultado = await _una_transaccion(sesion, invitado, cuerpo)
-    if clave is not None and not resultado.repetida:
-        await idempotencia.purgar_si_toca(sesion)
-    return resultado
+    return await _una_sola_vez(sesion, invitado, OPERACION_NO_PEDIR, clave, ahora, hacer)
 
 
 # ---------------------------------------------------------------------------
