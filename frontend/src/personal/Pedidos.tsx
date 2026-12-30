@@ -82,7 +82,7 @@ export function Pedidos({ servicio, piso, deOtras, ahora, alNoAutorizado }: Prop
       <LoContestado contestado={contestado} />
       {/* `data-atendido`: lo que aquí ya se atendió, la franja no lo vuelve a nombrar aunque el piso tarde en saberlo. */}
       <section className={estilos.seccion} aria-label="Pedidos" data-pedidos="" data-atendido={[...hechas.keys()].join(' ')}>
-        <h2>Pedidos</h2>
+        <h2>Pedidos, el que más espera primero</h2>
         {piso.comandas && pedidos.length === 0 && <p className={estilos.vacio}>Todo servido.</p>}
         {pedidos.map((c) => (
           <Comanda

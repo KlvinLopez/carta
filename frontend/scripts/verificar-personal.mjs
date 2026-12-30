@@ -698,7 +698,7 @@ async function pedidosJuntos(navegador, salon, platillo) {
   const vacia = await pagina.getByRole('button', { name: /^Pedidos\s·\s0$/ }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   await pestana.click();
   const lista = pagina.getByRole('region', { name: 'Pedidos', exact: true });
-  await lista.getByRole('heading', { name: 'Pedidos', exact: true }).waitFor();
+  await lista.getByRole('heading', { name: 'Pedidos, el que más espera primero', exact: true }).waitFor();
 
   for (const mesa of [primera, segunda]) {
     const quien = await ComensalHttp.sentar(servidor, salon, mesa);
@@ -716,8 +716,9 @@ async function pedidosJuntos(navegador, salon, platillo) {
   const calla = !(await nombraPedido());
 
   // Con la pantalla chica y arriba de todo, el último queda fuera de la vista: la franja lo nombra y «Ver» lo trae.
-  await pagina.setViewportSize({ width: 390, height: 640 });
+  // El alto sale de dónde cae ese pedido: cuántos caben depende de lo que midan las tarjetas.
   await pagina.evaluate(() => window.scrollTo(0, 0));
+  await pagina.setViewportSize({ width: 390, height: Math.floor(Math.max(await arriba(primera), await arriba(segunda))) });
   const nombra = await franja.filter({ hasText: 'mandó su pedido' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   await espera(700);
   await franja.click();
