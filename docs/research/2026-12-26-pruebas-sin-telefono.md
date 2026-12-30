@@ -605,6 +605,34 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 
 <!-- /tabla:deslizada -->
 
+### Las cinco comprobaciones de T-4.139
+
+Son de cambios unidos después de la vuelta del 27 de diciembre, que sólo se habían visto en un navegador de computadora. Lo que midió cada una está en la tabla «Lo que comprobó» y su control en «Los controles».
+
+| Qué | Trabajos | En qué no corre, y por qué | Control |
+|---|---|---|---|
+| Un pedido entra mientras el dedo desliza (T-4.128) | `android-deslice`, `ios-deslice`, `ios-deslice-18` | En iPhone, la inercia y el dedo puesto se miden sin juzgarse: es un límite conocido (abajo) | `android-deslice-roto`, `ios-deslice-roto`: sin la compensación |
+| El toque pegado en «Mi orden» (T-4.131) | `android-pegado`, `ios-pegado` | iOS 18: el encargo no lo pide | `android-pegado-roto`, `ios-pegado-roto`: sin la guarda |
+| Un nombre en «Agotado» con el teclado abierto (T-4.83) | `android-agotado` | iPhone: el encargo lo pide sólo en Android | `android-agotado-roto`: la hoja se corre al soltar el campo |
+| La tarjeta de los avisos en «Mesas» (T-4.71) | `android-tarjeta`, `ios-tarjeta` | iOS 18: el encargo no lo pide | `android-tarjeta-roto`, `ios-tarjeta-roto`: sin compensar |
+| La hoja para unirse, con los textos legales publicados (T-4.114) | `ios-teclado-textos`, `ios-teclado-textos-18`, `ios-teclado-textos-chico` | Android: el encargo lo pide sólo en iPhone | `ios-teclado-textos-roto`: los renglones llegan y nadie vuelve a medir |
+
+#### Límite conocido: en iPhone, un pedido que entra para la lista
+
+Lo que [T-4.128](../plan/04_Fases_y_Tareas.md) hace para que lo que se lee no salte funciona en Android y sólo a medias en el iPhone:
+
+- **La lista que se desliza sola se detiene** con cada pedido que entra.
+- **Con el dedo puesto, no hace nada:** lo que se lee se va hacia abajo lo que creció la página.
+- **Con la lista quieta sí funciona**, en los dos.
+
+La causa es la misma en los dos primeros: para compensar, Carta desplaza la página (`window.scrollBy`), y Safari de iOS corta con eso la inercia y no lo aplica mientras el dedo está puesto. Se decidió no cambiar el código (maestra A, 30 de diciembre de 2026). Las medidas del iPhone se quedan en cada vuelta, sin juzgarse, para que se note si empeora. **De referencia**, [del 30 de diciembre](https://github.com/KlvinLopez/carta/actions/runs/52683070990): con pedidos, la lista siguió entre 2 y 47 px en iOS 26 y entre 7 y 74 px en iOS 18, de las centenas que le faltaban; con el dedo puesto, lo leído se fue 389 px y 407 px.
+
+**Dato por conseguir:** la misma prueba en un iPhone de verdad, con pedidos entrando mientras el dedo desliza.
+
+#### Cómo se supo que la comprobación de la inercia servía
+
+La primera versión sólo miraba dónde acababa la lista, y salió en verde en el iPhone con la inercia cortada: el margen era de 173 px y el corte se escondía dentro. La regla que la sustituye mira cuadro por cuadro cuánto siguió la lista después de entrar el pedido, contra lo que le faltaba sin pedidos. Sobre los cuadros ya grabados dio: con Carta tal cual, entre 0.07 y 0.18 en iPhone (cortada) y entre 0.97 y 1.05 en Android (entera); y en el iPhone sin la compensación, cerca de 1.
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
