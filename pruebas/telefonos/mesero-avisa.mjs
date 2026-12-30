@@ -297,6 +297,36 @@ function analizar(cuadros) {
   return { llego: true, recorrido, alFondo, duro, entro: Math.round(primero[0] - arranco), crecio: Math.round(alFinal[3] - cuadros[0][3]) };
 }
 
+/**
+ * Lo que la lista avanzó por sí sola en cada cuadro de la traza: lo que subió `scrollY`, menos la compensación en los cuadros
+ * en que la página creció y saltó eso mismo. Vale con y sin compensar.
+ */
+const pasosDe = (cuadros) =>
+  cuadros.slice(1).map(([t, y, , alto], n) => {
+    const [tAntes, yAntes, , altoAntes] = cuadros[n];
+    const [dy, crece] = [y - yAntes, alto - altoAntes];
+    return { t, tAntes, crece, paso: dy - (crece > 0 && dy >= 0.8 * crece ? crece : 0) };
+  });
+const arranqueDe = (pasos) => pasos.find((p) => Math.abs(p.paso) >= 1)?.t;
+const sumaDe = (pasos) => pasos.reduce((suma, p) => suma + p.paso, 0);
+
+/**
+ * `resto`: cuánto siguió la lista desde que entró algo (la franja o la comanda). `quedaba`: cuánto le faltaba a esa misma
+ * altura al deslizamiento sin pedidos, en la mediana. Se cuenta desde el cuadro de antes: en Android simulado un solo cuadro
+ * trae la comanda y medio recorrido.
+ */
+function trasEntrar(pasos, sinPedidos) {
+  const i = pasos.findIndex((p) => p.crece === 20 || p.crece >= 200);
+  const arranco = arranqueDe(pasos);
+  if (i < 0 || arranco === undefined) return {};
+  const aLos = Math.max(0, pasos[i].tAntes - arranco);
+  const quedaba = mediana(sinPedidos.map((b) => sumaDe(b.filter((p) => p.t - arranqueDe(b) > aLos))));
+  return { resto: Math.round(sumaDe(pasos.slice(i))), quedaba: Math.round(quedaba) };
+}
+
+/** Lo menos que tiene que faltarle al deslizamiento para que se pueda decir que algo lo paró (supuesto). */
+const QUEDABA_MINIMO = 60;
+
 /** Un dedo que sube rápido un quinto de pantalla y se levanta sin frenar: la lista sigue sola sin llegar al fondo. */
 async function lanzar(telefono) {
   if (telefono.sesion) {
@@ -598,6 +628,7 @@ export async function pasoDeslice(contexto) {
     duran.push(v.duro);
   }
   const base = mediana(sinPedidos);
+  const pasosSinPedidos = trazas.map(pasosDe);
   const inercia = mediana(duran);
   decir(`    sin pedidos, lo leído sube ${sinPedidos.join(' · ')} px, en ${duran.join(' · ')} ms`);
 
@@ -612,7 +643,9 @@ export async function pasoDeslice(contexto) {
   const vueltas = [];
   /** Las que llegaron cuando, sin pedidos, la lista todavía se habría movido, y sin tocar el fondo. */
   const enMarcha = () => vueltas.filter((v) => v.llego && v.porElDedo && v.entro < inercia - 200 && !v.alFondo);
-  for (let vez = 1; vez <= Math.min(VUELTAS, 5) && enMarcha().length < 3; vez += 1) {
+  /** De ésas, las que entraron cuando todavía faltaba tramo: son las que dicen si la lista se paró. */
+  const juzgables = () => enMarcha().filter((v) => v.quedaba >= QUEDABA_MINIMO);
+  for (let vez = 1; vez <= Math.min(VUELTAS, 5) && (enMarcha().length < 3 || juzgables().length < 3); vez += 1) {
     await enLasPersonas();
     soltar = frente.retener(delPiso);
     sueltas = null;
@@ -626,6 +659,7 @@ export async function pasoDeslice(contexto) {
     sueltas ??= soltar();
     await esperar(porElDedo ? 2000 : 3000);
     const v = { vez, sueltas, porElDedo, ...(await grabado()) };
+    Object.assign(v, trasEntrar(pasosDe(trazas.at(-1)), pasosSinPedidos));
     vueltas.push(v);
     decir(`    ${JSON.stringify(v)}`);
     if (vez === 1) await foto('tras-deslizar');
@@ -670,19 +704,27 @@ export async function pasoDeslice(contexto) {
   );
   // Sin compensar, lo leído acaba una comanda más abajo (más de 300 px). El dedo no sale igual dos veces (en Android simulado,
   // 100 px de diferencia sin pedidos), así que se comparan las medianas con media comanda de margen: esto ve un salto o una
-  // inercia cortada de ese tamaño, no uno menor. Si sin pedidos ya varía más que eso, no hay con qué medir y sale en rojo.
+  // inercia cortada de ese tamaño, no uno menor (de eso se ocupa la comprobación que sigue). Si sin pedidos ya varía más que eso, no hay con qué medir y sale en rojo.
   const margen = Math.round(mediana(conInercia.map((v) => v.crecio)) / 2);
   // Sin el más alto ni el más bajo: en Android simulado un deslizamiento de cada tantos casi no arranca.
   const sinExtremos = [...sinPedidos].sort((a, b) => a - b).slice(1, -1);
   const ruido = Math.round(sinExtremos.at(-1) - sinExtremos[0]);
   const lejos = Math.round(Math.abs(mediana(conInercia.map((v) => v.recorrido)) - base));
   comprobar(
-    'lo que se leía no salta ni la inercia se corta: acaba donde habría acabado sin los pedidos',
+    'lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos',
     conInercia.length > 0 && ruido < margen && lejos < margen,
     conInercia.length === 0
       ? 'ningún pedido llegó con la lista en marcha'
       : `sin pedidos subió ${sinPedidos.join(' · ')} px; con ellos ${conInercia.map((v) => `${v.recorrido} px`).join(' · ')}; entre medianas, ${lejos} px de ${margen}` +
           (ruido < margen ? '' : `; no se puede medir: sin pedidos ya varía ${ruido} px`),
+  );
+  const juzgadas = juzgables();
+  comprobar(
+    'lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos',
+    juzgadas.length >= 2 && mediana(juzgadas.map((v) => v.resto / v.quedaba)) >= 0.5,
+    juzgadas.length < 2
+      ? `no se puede medir: sólo ${juzgadas.length} vueltas entraron con ${QUEDABA_MINIMO} px o más por recorrer`
+      : juzgadas.map((v) => `a los ${v.entro} ms siguió ${v.resto} px de ${v.quedaba}`).join(' · '),
   );
   comprobar(
     'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
