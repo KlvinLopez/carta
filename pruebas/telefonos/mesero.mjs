@@ -66,6 +66,12 @@ async function entrarConPin() {
   await telefono.buscar({ empieza: 'Mesa 1, ' });
 }
 
+/** Lo que se mide y no se juzga, con su motivo en el detalle: no cuenta ni bien ni mal. */
+const sinJuzgar = (nombre, detalle) => {
+  sinProbar.push({ nombre, detalle, sinJuzgar: true });
+  decir(`  ≈ ${nombre}, medido sin juzgar: ${detalle}`);
+};
+
 /** Lo del sonido, si hubo cómo oírlo. En el iPhone simulado puede no haber: se dice «no probado», que no es ni bien ni mal. */
 let sinSonido = 'no hubo con qué oírlo';
 const comprobarSonido = (nombre, bien, detalle) => {
@@ -273,7 +279,7 @@ try {
     await foto('sin-movimiento-tras-bloqueo');
   }
 
-  const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, foto, VUELTAS, medidas };
+  const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, sinJuzgar, foto, VUELTAS, medidas };
   if (PASOS.includes('agotado')) await pasoAgotado(avisa);
   if (PASOS.includes('deslice')) await pasoDeslice(avisa);
   if (PASOS.includes('inercia')) await pasoInercia(avisa);

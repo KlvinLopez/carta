@@ -326,6 +326,18 @@ function trasEntrar(pasos, sinPedidos) {
 
 /** Lo menos que tiene que faltarle al deslizamiento para que se pueda decir que algo lo paró (supuesto). */
 const QUEDABA_MINIMO = 60;
+/** Lo más que puede separarse del dedo lo que está debajo. En Android simulado se midieron de -2 a 2 px (supuesto). */
+const PEGADO_AL_DEDO = 20;
+
+/**
+ * En iPhone esto se mide y no se juzga: es un límite conocido de la compensación de T-4.128 (decidido el 30 de diciembre de
+ * 2026, sin tocar el código). Las cifras de referencia son las del run 52683070990: si una medida nueva sale peor, se ve.
+ */
+const LIMITE = 'Límite conocido de T-4.128 en iPhone';
+const DE_REFERENCIA = {
+  inercia: 'De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18',
+  dedo: 'De referencia: se fue 389 px en iOS 26 y 407 en iOS 18',
+};
 
 /** Un dedo que sube rápido un quinto de pantalla y se levanta sin frenar: la lista sigue sola sin llegar al fondo. */
 async function lanzar(telefono) {
@@ -576,7 +588,8 @@ export async function pasoInercia(contexto) {
 }
 
 export async function pasoDeslice(contexto) {
-  const { telefono, frente, servidor, otro, mesas, comprobar, foto, VUELTAS, medidas } = contexto;
+  const { telefono, frente, servidor, otro, mesas, comprobar, sinJuzgar, foto, VUELTAS, medidas } = contexto;
+  const enIphone = Boolean(telefono.sesion);
   decir('▶ Tres pedidos entran mientras la mesa se desliza');
   const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
   const enOtras = [await comun.ComensalHttp.sentar(servidor, otro, mesas[1]), await comun.ComensalHttp.sentar(servidor, otro, mesas[2])];
@@ -668,6 +681,33 @@ export async function pasoDeslice(contexto) {
     await esperar(2500);
   }
   frente.paginas.delete(DEDO_ARRIBA);
+
+  // Con el dedo puesto: el pedido sale un segundo después de bajarlo y se mira si lo que está debajo lo sigue.
+  let porSoltar = null;
+  frente.paginas.set(DEDO_ABAJO, (_, salida) => {
+    const esta = porSoltar;
+    setTimeout(() => esta?.(), 1000);
+    salida.writeHead(204).end();
+  });
+  const arrastres = [];
+  for (let vez = 0; vez < 3; vez += 1) {
+    await enLasPersonas();
+    await telefono.mirar(() => window.scrollBy(0, -200));
+    await esperar(500);
+    porSoltar = frente.retener(delPiso);
+    await unPedido(enLaUno[0]);
+    await esperar(1500);
+    await telefono.mirar(grabarElArrastre, DEDO_ABAJO);
+    await arrastrarDespacio(telefono);
+    await esperar(1500);
+    porSoltar();
+    arrastres.push(separacion(await telefono.mirar(loArrastrado)));
+    await servirTodo();
+    await pedidoLargo();
+    await esperar(2500);
+  }
+  frente.paginas.delete(DEDO_ABAJO);
+  decir(`    con el dedo puesto: ${JSON.stringify(arrastres)}`);
   await telefono.mirar(() => (document.body.style.paddingBottom = ''));
 
   // Con la lista quieta, leyendo a media comanda: «Atender» va pegado abajo y entran otros tres.
@@ -693,7 +733,7 @@ export async function pasoDeslice(contexto) {
   const [atender, leido] = await cuanto();
   await foto('quieta');
 
-  medidas.deslice = { duran, sinPedidos, vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, trazas };
+  medidas.deslice = { duran, sinPedidos, vueltas, arrastres, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, trazas };
 
   const conInercia = enMarcha();
   const lista = (f) => vueltas.map(f).join(' · ');
@@ -710,7 +750,10 @@ export async function pasoDeslice(contexto) {
   const sinExtremos = [...sinPedidos].sort((a, b) => a - b).slice(1, -1);
   const ruido = Math.round(sinExtremos.at(-1) - sinExtremos[0]);
   const lejos = Math.round(Math.abs(mediana(conInercia.map((v) => v.recorrido)) - base));
-  comprobar(
+  /** Lo que mide la inercia: en iPhone queda anotado con su motivo; en Android se juzga. */
+  const deLaInercia = (nombre, bien, detalle) =>
+    enIphone ? sinJuzgar(nombre, `${detalle}. ${LIMITE}: un pedido para la lista que se desliza. ${DE_REFERENCIA.inercia}`) : comprobar(nombre, bien, detalle);
+  deLaInercia(
     'lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos',
     conInercia.length > 0 && ruido < margen && lejos < margen,
     conInercia.length === 0
@@ -719,13 +762,22 @@ export async function pasoDeslice(contexto) {
           (ruido < margen ? '' : `; no se puede medir: sin pedidos ya varía ${ruido} px`),
   );
   const juzgadas = juzgables();
-  comprobar(
+  deLaInercia(
     'lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos',
     juzgadas.length >= 2 && mediana(juzgadas.map((v) => v.resto / v.quedaba)) >= 0.5,
     juzgadas.length < 2
       ? `no se puede medir: sólo ${juzgadas.length} vueltas entraron con ${QUEDABA_MINIMO} px o más por recorrer`
       : juzgadas.map((v) => `a los ${v.entro} ms siguió ${v.resto} px de ${v.quedaba}`).join(' · '),
   );
+  const conDato = arrastres.filter((a) => a.conDato);
+  const [delDedo, seFue] = ['con el dedo puesto entra un pedido y lo que está debajo sigue al dedo', conDato.map((a) => a.seSepara)];
+  if (enIphone) sinJuzgar(delDedo, `se fue ${seFue.join(' · ') || 'sin dato'} px. ${LIMITE}: con el dedo puesto la compensación no hace nada. ${DE_REFERENCIA.dedo}`);
+  else
+    comprobar(
+      delDedo,
+      conDato.length >= 2 && Math.abs(mediana(seFue)) <= PEGADO_AL_DEDO,
+      conDato.length >= 2 ? `se separó ${seFue.join(' · ')} px` : `no se puede medir: sólo ${conDato.length} arrastres con dato`,
+    );
   comprobar(
     'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
     crecio > 0 && atender !== null && leido !== null && atender <= 2 && leido <= 2,

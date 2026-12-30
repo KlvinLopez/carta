@@ -164,7 +164,7 @@ const tablas = {
     '|---|---|---|---|',
     ...ultimas
       .filter((t) => !t.cae)
-      .flatMap((t) => enCorto(t).map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? 'No probado' : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
+      .flatMap((t) => enCorto(t).map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? (c.sinJuzgar ? 'Medido, sin juzgar' : 'No probado') : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
   ],
   controles: [
     '| Control | Qué salió en rojo |',
