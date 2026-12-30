@@ -1340,8 +1340,17 @@ async function main() {
 
       await conElMenu(390, 844, 100);
       const tarjeta = p.getByRole('button', { name: /^Ver Chile en nogada/ }).last();
-      await tarjeta.scrollIntoViewIfNeeded();
-      const recorrido = await p.evaluate(() => Math.round(window.scrollY));
+      // Las categorías se pintan al acercarse (`content-visibility`): en WebKit, `scrollIntoViewIfNeeded` no movía el menú. Se trae
+      // la tarjeta al centro hasta que el menú se queda quieto.
+      let recorrido = 0;
+      await hasta(async () => {
+        await tarjeta.evaluate((b) => b.scrollIntoView({ block: 'center' }));
+        await pintado();
+        const y = await p.evaluate(() => Math.round(window.scrollY));
+        const quieto = y > 0 && y === recorrido;
+        recorrido = y;
+        return quieto;
+      });
       await p.evaluate(() => {
         window.__sitios = [];
         let de = document.documentElement.style.getPropertyValue('--bajo-la-salida');

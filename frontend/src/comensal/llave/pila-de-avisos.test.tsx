@@ -22,6 +22,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   for (const nombre of ['offsetTop', 'offsetHeight', 'offsetParent']) Reflect.deleteProperty(HTMLElement.prototype, nombre);
   document.documentElement.style.removeProperty(BAJO_LA_SALIDA);
 });
@@ -34,11 +35,11 @@ const pasan = (ms: number) =>
 /** Un toque con el dedo (`detail` 1) o con el teclado (`detail` 0). */
 const tocar = (nombre: string, detail = 1) => fireEvent.click(screen.getByRole('button', { name: nombre }), { detail });
 
-function Pantalla({ y, alto = 44, detalle }: { y?: number; alto?: number; detalle?: number }) {
+function Pantalla({ y, alto = 44, detalle, desde = 0 }: { y?: number; alto?: number; detalle?: number; desde?: number }) {
   return (
     <>
       {y !== undefined && (
-        <main data-y="0">
+        <main data-y={desde}>
           <header data-y="32">
             <button type="button" data-salida data-y={y} data-alto={alto}>
               Mi mesa
@@ -79,6 +80,83 @@ describe('dónde van los avisos de la mesa (AC-42.15)', () => {
       </>,
     );
     expect(debajoDe()).toBe('82px'); // 32 del encabezado + 6 + 44 de alto
+  });
+
+  // @ac AC-42.15
+  it('se cuenta desde el borde de su pantalla, aunque la pantalla no empiece arriba del todo', () => {
+    render(
+      <>
+        <Pantalla y={6} desde={100} />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('82px');
+  });
+
+  // @ac AC-42.15
+  it('al pasar, ya puesto, a una pantalla sin salida vuelve arriba', () => {
+    const { rerender } = render(
+      <>
+        <Pantalla y={6} />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('82px');
+    rerender(
+      <>
+        <main data-y="0">Sin salida</main>
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('');
+  });
+
+  // @ac AC-42.15
+  it('al quitarse deja de mirar la pantalla y la ventana', async () => {
+    // Cuántos observadores siguen puestos.
+    const puestos = new Set<object>();
+    class Mutaciones extends MutationObserver {
+      override observe(en: Node, que?: MutationObserverInit) {
+        puestos.add(this);
+        super.observe(en, que);
+      }
+      override disconnect() {
+        puestos.delete(this);
+        super.disconnect();
+      }
+    }
+    class Tamano {
+      observe() {
+        puestos.add(this);
+      }
+      disconnect() {
+        puestos.delete(this);
+      }
+    }
+    vi.stubGlobal('MutationObserver', Mutaciones);
+    vi.stubGlobal('ResizeObserver', Tamano);
+    const { rerender } = render(
+      <>
+        <Pantalla y={6} />
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    const salida = screen.getByRole('button', { name: 'Mi mesa' });
+    expect(puestos.size).toBe(3);
+    // Sólo cambia una medida: se entera al cambiar la ventana.
+    salida.setAttribute('data-y', '70');
+    fireEvent.resize(window);
+    expect(debajoDe()).toBe('146px');
+    rerender(
+      <>
+        <Pantalla y={70} />
+      </>,
+    );
+    expect(puestos.size).toBe(0);
+    salida.setAttribute('data-y', '6');
+    fireEvent.resize(window);
+    await pasan(0);
+    expect(debajoDe()).toBe('146px');
   });
 
   // @ac AC-42.15
@@ -146,7 +224,8 @@ describe('un aviso recién puesto no recibe toques (AC-42.15)', () => {
     render(<Avisos alTocar={tocado} />);
     tocar('Está bien 0');
     expect(tocado).not.toHaveBeenCalled();
-    await pasan(ESPERA_DEL_AVISO_MS - 1);
+    // El plazo va escrito: comparado con la constante, acortarlo no ponía nada en rojo.
+    await pasan(599);
     tocar('Está bien 0');
     expect(tocado).not.toHaveBeenCalled();
     await pasan(1);
