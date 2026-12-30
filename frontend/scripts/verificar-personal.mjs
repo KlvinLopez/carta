@@ -1420,8 +1420,16 @@ async function main() {
       }
       await pagina.getByLabel('Comanda 4').waitFor({ timeout: 8000 });
       await pagina.evaluate(() => window.scrollTo(0, 0));
-      await franja.filter({ hasText: `La mesa ${mesaU.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
-      await espera(1000);
+      // La franja puede irse y volver después de verla por primera vez, y recién puesta ignora el toque 600 ms: se toca cuando
+      // lleva 700 sin cambiar. Contando desde que se vio, 2 de 200 toques caían dentro de la guarda (T-4.137).
+      await pagina.waitForFunction(
+        (frase) => {
+          const [cuando, que] = window.cambiosDeLaFranja.at(-1);
+          return que.includes(frase) && performance.now() - cuando > 700;
+        },
+        `La mesa ${mesaU.numero} mandó su pedido`,
+        { polling: 100, timeout: 15_000 },
+      );
       const enLaFranja = await centro(franja);
       // La franja dice lo mismo para los dos pedidos de la mesa: de cuál habla se ve en cuál queda fuera de lo que ella
       // cuenta como visto (64 px arriba, 24 abajo; `QueMesaLlama`). Y si el toque le llegó (T-4.137).
