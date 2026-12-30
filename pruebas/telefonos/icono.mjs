@@ -96,7 +96,8 @@ async function abrirPuesto(fila) {
   if (!fila.guardado) return;
   const desde = Date.now();
   await paso('abrirlo desde el ícono', () => telefono.abrirIcono(fila.guardado.nombre, ver));
-  await esperarA(async () => informes.some((i) => i.t >= desde), { plazo: 30_000 });
+  // En una Mac cargada, la app del ícono tarda más de un minuto en cargar.
+  await esperarA(async () => informes.some((i) => i.t >= desde), { plazo: 120_000, paso: 1000 });
   await esperar(2000);
   await ver(`icono-${tabla.length}`);
   const i = informes.filter((x) => x.t >= desde).at(-1);

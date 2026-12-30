@@ -7,6 +7,7 @@
  *
  * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.
  */
+import { loadavg } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -78,7 +79,10 @@ try {
     const op = frente.peticiones.filter((p) => p.ruta.startsWith('/api/v1/op/'));
     const avisos = op.flatMap((p) => p.lineas ?? []).filter(([t, m]) => t >= en && t <= hasta && m.includes('event: cambio')).map(([t]) => `+${t - en}`);
     const lecturas = (ruta) => op.filter((p) => p.metodo === 'GET' && p.ruta === ruta && p.t >= en && p.t <= hasta).map((p) => `+${p.t - en} (${p.estado ?? 'sin respuesta'} en ${p.ms ?? '?'} ms)`).join(', ') || 'ninguna';
-    return `el servidor contestó al confirmar a +${contesto} ms; avisos por la línea: ${avisos.sort().join(', ') || 'ninguno'}; lecturas de las mesas: ${lecturas('/api/v1/op/mesas')}; de las comandas: ${lecturas('/api/v1/op/comandas')}; la pantalla lo dijo ${pinto === null ? 'nunca' : `a +${pinto}`}`;
+    // Para que un rojo diga solo si la máquina iba saturada: lo que tardó el servidor en esos segundos y la carga.
+    const tardanzas = frente.peticiones.filter((p) => p.ms !== undefined && p.t >= en - 2000 && p.t <= hasta + 2000 && !p.ruta.endsWith('/eventos')).map((p) => p.ms).sort((a, b) => a - b);
+    const maquina = `mediana del servidor ${tardanzas[Math.floor(tardanzas.length / 2)] ?? '?'} ms en ${tardanzas.length} respuestas, carga ${loadavg()[0].toFixed(0)}`;
+    return `[${maquina}] el servidor contestó al confirmar a +${contesto} ms; avisos por la línea: ${avisos.sort().join(', ') || 'ninguno'}; lecturas de las mesas: ${lecturas('/api/v1/op/mesas')}; de las comandas: ${lecturas('/api/v1/op/comandas')}; la pantalla lo dijo ${pinto === null ? 'nunca' : `a +${pinto}`}`;
   };
 
   decir('▶ Dar entrada y sentarse los tres');
