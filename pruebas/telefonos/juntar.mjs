@@ -160,7 +160,8 @@ const conHistoria = (t) => {
 /** Lo que medido dice de la última corrida de un trabajo que no es control. */
 const filasDe = (t) => {
   const filas = enCorto(t).map((c) => [c.nombre, c.bien === null ? (c.sinDato ? '**No se midió**' : c.sinJuzgar ? 'Medido, sin juzgar' : 'No probado') : c.bien ? 'Sí' : '**No**', c.detalle || '—']);
-  if (!comprobo(t)) filas.unshift(['**No comprobó nada**', '—', t.comprobaciones.map((c) => c.detalle).join(' ') || `el trabajo acabó en ${color(t)}`]);
+  if (!comprobo(t) && t.conclusion === 'success' && (t.letra || t.inercia || t.animacion)) filas.unshift(['Es una medida: no juzga', '—', 'sus cifras están en las tablas de medidas']);
+  else if (!comprobo(t)) filas.unshift(['**No comprobó nada**', '—', t.comprobaciones.map((c) => c.detalle).join(' ') || `el trabajo acabó en ${color(t)}`]);
   else if (t.conclusion !== 'success' && !t.comprobaciones.some((c) => c.bien === false || c.sinDato)) filas.unshift(['**El trabajo acabó en rojo sin una comprobación en rojo**', '—', '—']);
   return filas.map(([nombre, bien, detalle], i) => `| ${i ? '' : conHistoria(t)} | ${celda(nombre)} | ${bien} | ${celda(detalle)} |`);
 };

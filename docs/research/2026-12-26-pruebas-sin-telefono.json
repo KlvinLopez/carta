@@ -58,6 +58,195 @@
   "comprobaciones": []
  },
  {
+  "id": "ios-personal-4159",
+  "que": "iPhone · el ícono del personal, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534060",
+  "conclusion": "success",
+  "minutos": 13.8,
+  "guion_s": 432,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3887 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": true,
+    "detalle": "pide otro código"
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "1021 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en la segunda visita, con el worker, el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   }
+  ]
+ },
+ {
+  "id": "ios-personal-4159-18",
+  "que": "iPhone · iOS 18: el ícono del personal, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534022",
+  "conclusion": "success",
+  "minutos": 13.9,
+  "guion_s": 358,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3139 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": true,
+    "detalle": "pide otro código"
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "694 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en la segunda visita, con el worker, el ícono guarda la app del personal",
+    "bien": true,
+    "detalle": "«Personal», abre «/staff/<slug>», sin barra de Safari"
+   },
+   {
+    "nombre": "desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   }
+  ]
+ },
+ {
+  "id": "ios-icono-mesa-4159",
+  "que": "iPhone · el ícono desde una mesa, en la primera visita, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534038",
+  "conclusion": "success",
+  "minutos": 6.1,
+  "guion_s": 103,
+  "comprobaciones": [
+   {
+    "nombre": "en la primera visita, desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   }
+  ]
+ },
+ {
+  "id": "ios-icono-mesa-4159-18",
+  "que": "iPhone · iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259533982",
+  "conclusion": "success",
+  "minutos": 11.7,
+  "guion_s": 135,
+  "comprobaciones": [
+   {
+    "nombre": "en la primera visita, desde una mesa, el ícono es el de la carta",
+    "bien": true,
+    "detalle": "«Carta», abre «/», sin barra de Safari"
+   }
+  ]
+ },
+ {
+  "id": "android-icono-4159",
+  "que": "Android · el ícono del personal en la pantalla de inicio, con T-4.159",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165163",
+  "conclusion": "success",
+  "minutos": 4.5,
+  "guion_s": 94,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+    "bien": true,
+    "detalle": "«Personal»"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal, sin la barra de Chrome",
+    "bien": true,
+    "detalle": "/staff/<slug> · standalone true"
+   }
+  ]
+ },
+ {
+  "id": "android-icono-4159-roto",
+  "que": "Android · control: el ícono del personal con el manifiesto de la carta, con T-4.159",
+  "cae": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+  "aparte": true,
+  "corta": false,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165222",
+  "conclusion": "success",
+  "minutos": 4.7,
+  "guion_s": 99,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+    "bien": false,
+    "detalle": "«Carta»"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal, sin la barra de Chrome",
+    "bien": false,
+    "detalle": "/ · standalone true"
+   }
+  ]
+ },
+ {
   "id": "ios-teclado",
   "que": "iPhone · el teclado y las seis cifras",
   "aparte": false,
@@ -7896,6 +8085,7 @@
   "corta": true,
   "sha": "7e96a255",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196133",
+  "conclusion": "success",
   "minutos": 8.4,
   "guion_s": 185,
   "comprobaciones": [
@@ -7924,8 +8114,7 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ],
-  "conclusion": "success"
+  ]
  },
  {
   "id": "ios-teclado-textos",
@@ -7972,10 +8161,36 @@
   "corta": false,
   "sha": "7e96a255",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196154",
+  "conclusion": "success",
   "minutos": 10.8,
   "guion_s": 194,
-  "comprobaciones": [],
-  "conclusion": "success"
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "los renglones legales llegan con el teclado ya abierto",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
  },
  {
   "id": "ios-teclado-textos-18",
@@ -9273,6 +9488,64 @@
   "conclusion": "success"
  },
  {
+  "id": "android-deslice",
+  "que": "Android · el pedido que entra mientras el dedo desliza",
+  "aparte": false,
+  "corta": true,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165099",
+  "conclusion": "success",
+  "minutos": 6.3,
+  "guion_s": 218,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "los pedidos llegan con la lista todavía moviéndose",
+    "bien": true,
+    "detalle": "sin pedidos se mueve 696 ms; a los 56 ms · a los 61 ms · a los 71 ms"
+   },
+   {
+    "nombre": "lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos",
+    "bien": true,
+    "detalle": "sin pedidos subió 302.1 · 375.2 · 385.9 · 371 · 378.6 px; con ellos 372.6 px · 392.1 px · 381 px; entre medianas, 6 px de 207"
+   },
+   {
+    "nombre": "lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos",
+    "bien": true,
+    "detalle": "a los 56 ms siguió 315 px de 335 · a los 61 ms siguió 333 px de 335 · a los 71 ms siguió 306 px de 325"
+   },
+   {
+    "nombre": "con el dedo puesto entra un pedido y lo que está debajo sigue al dedo",
+    "bien": true,
+    "detalle": "se separó -2 · 2 · -1 px"
+   },
+   {
+    "nombre": "con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px",
+    "bien": true,
+    "detalle": "«Atender» 0 px y lo leído 0.1 px; la página creció 413 px"
+   },
+   {
+    "nombre": "un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada",
+    "bien": true,
+    "detalle": "«Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 81 ms sin efecto · 201 ms sin efecto"
+   },
+   {
+    "nombre": "y pasados los 600 ms, el mismo toque sí atiende",
+    "bien": true,
+    "detalle": "1215 ms atendió"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.48 s"
+   }
+  ]
+ },
+ {
   "id": "android-deslice-roto",
   "que": "Android · control: el desliz, sin compensar",
   "cae": "con la lista quieta",
@@ -9442,6 +9715,55 @@
    }
   ],
   "conclusion": "success"
+ },
+ {
+  "id": "android-deslice-roto",
+  "que": "Android · control: el desliz, sin compensar",
+  "cae": "con la lista quieta",
+  "aparte": false,
+  "corta": true,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165159",
+  "conclusion": "success",
+  "minutos": 6.5,
+  "guion_s": 168,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "los pedidos llegan con la lista todavía moviéndose",
+    "bien": true,
+    "detalle": "sin pedidos se mueve 956 ms; a los 71 ms · a los 40 ms · a los 82 ms"
+   },
+   {
+    "nombre": "lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos",
+    "bien": false,
+    "detalle": "sin pedidos subió 222.8 · 307.4 · 325.3 · 320.7 · 288 px; con ellos -41.8 px · -46.8 px · -23.9 px; entre medianas, 349 px de 207"
+   },
+   {
+    "nombre": "lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos",
+    "bien": false,
+    "detalle": "a los 71 ms siguió 269 px de 301 · a los 40 ms siguió -23 px de 321 · a los 82 ms siguió -12 px de 301"
+   },
+   {
+    "nombre": "con el dedo puesto entra un pedido y lo que está debajo sigue al dedo",
+    "bien": false,
+    "detalle": "se separó 327 · 323 · 326 px"
+   },
+   {
+    "nombre": "con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px",
+    "bien": false,
+    "detalle": "«Atender» 0 px y lo leído 85.6 px; la página creció 413 px"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.57 s"
+   }
+  ]
  },
  {
   "id": "ios-atender-roto",
@@ -10793,6 +11115,39 @@
   "conclusion": "success"
  },
  {
+  "id": "android-agotado",
+  "que": "Android · un nombre en «Agotado» con el teclado abierto",
+  "aparte": false,
+  "corta": true,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165182",
+  "conclusion": "success",
+  "minutos": 4.2,
+  "guion_s": 81,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "y con el teclado cerrado, el mismo toque abre la misma ficha",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.39 s"
+   }
+  ]
+ },
+ {
   "id": "android-agotado-roto",
   "que": "Android · control: «Agotado», con la hoja corriéndose al soltar el campo",
   "cae": "con el teclado abierto",
@@ -10859,6 +11214,40 @@
    }
   ],
   "conclusion": "success"
+ },
+ {
+  "id": "android-agotado-roto",
+  "que": "Android · control: «Agotado», con la hoja corriéndose al soltar el campo",
+  "cae": "con el teclado abierto",
+  "aparte": false,
+  "corta": true,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165136",
+  "conclusion": "success",
+  "minutos": 3.9,
+  "guion_s": 76,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya",
+    "bien": false,
+    "detalle": "0 de 3"
+   },
+   {
+    "nombre": "y con el teclado cerrado, el mismo toque abre la misma ficha",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.09 s"
+   }
+  ]
  },
  {
   "id": "ios-tarjeta",
@@ -11385,6 +11774,173 @@
   "comprobaciones": []
  },
  {
+  "id": "ios-letra",
+  "que": "iPhone · la letra grande del iPhone",
+  "aparte": true,
+  "corta": false,
+  "letra": {
+   "ios-sistema-xxxl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222222,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-sistema-accesibilidad-xl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222222,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-safari-aa": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 40,
+     "de": 0.6333333333333333,
+     "a": 1.5000000000000002
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.2352941176470587,
+     "a": 1.5000000000000002
+    }
+   }
+  },
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108",
+  "conclusion": "success",
+  "minutos": 11.8,
+  "guion_s": 328,
+  "comprobaciones": []
+ },
+ {
   "id": "ios-letra-18",
   "que": "iPhone · la letra grande del iPhone, en iOS 18",
   "aparte": true,
@@ -11552,6 +12108,173 @@
   "comprobaciones": []
  },
  {
+  "id": "ios-letra-18",
+  "que": "iPhone · la letra grande del iPhone, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "letra": {
+   "ios-sistema-xxxl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222223,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-sistema-accesibilidad-xl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222223,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-safari-aa": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 40,
+     "de": 0.6333333333333333,
+     "a": 1.5000000000000002
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.2727272727272727,
+     "a": 1.5000000000000002
+    }
+   }
+  },
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080",
+  "conclusion": "success",
+  "minutos": 11.4,
+  "guion_s": 400,
+  "comprobaciones": []
+ },
+ {
   "id": "android-letra",
   "que": "Android · la letra grande del Android",
   "aparte": true,
@@ -11716,6 +12439,173 @@
   "conclusion": "success",
   "minutos": 6.6,
   "guion_s": 221,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-letra",
+  "que": "Android · la letra grande del Android",
+  "aparte": true,
+  "corta": false,
+  "letra": {
+   "android-sistema-130": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 4,
+     "de": 1,
+     "a": 1.3061225490737027
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "android-sistema-200": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 4,
+     "de": 1,
+     "a": 2.020408088194723
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "android-chrome-zoom": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 2.149697117670794,
+     "a": 2.3460097483071305
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 2.149697117670794,
+     "a": 2.3460177455859816
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 36,
+     "de": 0.9588042114606691,
+     "a": 2.3460097483071305
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.824015108703534,
+     "a": 2.3461044307394947
+    }
+   }
+  },
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295",
+  "conclusion": "success",
+  "minutos": 7.4,
+  "guion_s": 251,
   "comprobaciones": []
  },
  {
@@ -16446,5 +17336,29 @@
    }
   ],
   "conclusion": "success"
+ },
+ {
+  "id": "android-icono-roto",
+  "que": "Android · control: el ícono del personal, con el manifiesto de la carta",
+  "cae": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+  "aparte": false,
+  "corta": true,
+  "sha": "98e39a83",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165172",
+  "conclusion": "success",
+  "minutos": 4.3,
+  "guion_s": 93,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+    "bien": false,
+    "detalle": "«Carta»"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal, sin la barra de Chrome",
+    "bien": false,
+    "detalle": "/ · standalone true"
+   }
+  ]
  }
 ]

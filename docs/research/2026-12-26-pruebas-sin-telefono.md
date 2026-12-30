@@ -8,16 +8,16 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 - **En el Android simulado:** la mesa completa con dos teléfonos a la vez, la nota, cambiarse de mesa, el teléfono del mesero con su sonido, el bloqueo, el wifi sin internet, la mesa quieta, el panel, la cámara y los avisos.
 - **En el iPhone simulado:** la nota, el teclado, el panel, el teléfono del mesero con el bloqueo y el wifi sin internet, la mesa quieta, una mesa completa, cambiarse de mesa, el ícono y el permiso de los avisos.
-- **Las pruebas llevan su control:** el mismo recorrido con Carta rota a propósito, que tiene que salir en rojo por lo que se rompió. Al principio cinco controles salían en rojo por otra cosa. Se corrigió, y ahora un control sólo cuenta si cae lo que debe. A dos les falta, las de los íconos del iPhone (§3).
+- **Las pruebas llevan su control:** el mismo recorrido con Carta rota a propósito, que tiene que salir en rojo por lo que se rompió. Al principio cinco controles salían en rojo por otra cosa. Se corrigió, y ahora un control sólo cuenta si cae lo que debe. Les falta a las del ícono y los avisos del iPhone y a la de la recarga (§3).
 - **De paso encontró fallas que ninguna prueba de las que ya teníamos podía ver** (§2): el teclado que tapaba las seis cifras, el fondo que se movía con una hoja abierta, el menú que quedaba en otro punto después de escribir una nota y la carta que no se volvía a pedir.
 
 **Lo que ninguna máquina de éstas puede:** que suene o reciba un aviso un iPhone, saber si se oye en el ruido del restaurante, el interruptor de silencio, y juzgar si algo se siente bien. Que el iPhone simulado no suena se comprobó con una página que no es de Carta (§2).
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 600 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.56 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 604 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.59 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.18 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -108,7 +108,7 @@ El iPhone pide su dirección de avisos y Apple se la niega. Su registro lo dice:
 
 Chrome usa un lector que Google baja a cada teléfono cuando lo necesita. En el teléfono recién estrenado tardó cerca de dos minutos en estar. Después lee en menos de dos segundos. Mientras tanto se puede escribir el código.
 
-### En el iPhone, el ícono del personal abre la portada de quien come
+### En el iPhone, el ícono del personal abre la portada de quien come: T-4.159 lo arregla
 
 Puesto desde la entrada del personal, se llama «Carta» y abre `/`: Safari lee el manifiesto que trae el HTML y no vuelve a mirarlo cuando la app lo cambia. Lo arregla [T-4.159](../plan/04_Fases_y_Tareas.md), que pone el manifiesto desde JavaScript en un HTML sin ninguno. Medido antes de elegir:
 
@@ -119,6 +119,17 @@ Puesto desde la entrada del personal, se llama «Carta» y abre `/`: Safari lee 
 | El HTML sin manifiesto y lo pone el JS | 26 y 18 | «Personal», la entrada del personal; desde una mesa, «Carta» | [26](https://github.com/KlvinLopez/carta/actions/runs/52732163631/job/163204639899), [18](https://github.com/KlvinLopez/carta/actions/runs/52734235310/job/163211735632) |
 
 El ícono abierto sabe que corre como app, pero nace sin nada de Safari: ni la cookie del aparato ni el almacenamiento. Por eso Carta no puede saber que ese teléfono ya estaba autorizado. **En Android no pasa:** Chrome sí vuelve a leer el manifiesto, y el ícono queda «Personal» y abre su entrada ([emulador](https://github.com/KlvinLopez/carta/actions/runs/52737158505/job/163221112956)). Todo es en simuladores.
+
+**Con el arreglo (`ecfe6c62`, todavía sin unir), medido el 30 de diciembre:**
+
+| Desde dónde se pone el ícono | Se llama y abre | Trabajos |
+|---|---|---|
+| La entrada del personal, en la primera visita y en la segunda, ya con el worker | «Personal», la entrada del personal | [iOS 26](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534060), [iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534022) |
+| Una mesa, con Carta ya instalada en Safari | «Carta», `/` | los mismos |
+| Una mesa, en la primera visita, con Safari limpio | «Carta», `/` | [iOS 26](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534038), [iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259533982) |
+| La entrada del personal, en Android | «Personal», la entrada del personal | [emulador](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165163), y [su control](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165222) con el manifiesto de la carta: «Carta», `/` |
+
+El ícono del iPhone sigue pidiendo su propio código al abrirlo.
 
 ## 3. Qué corre solo
 
@@ -134,6 +145,26 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 
 | Prueba | Qué comprobó | ¿Bien? | Lo que midió |
 |---|---|---|---|
+| [iPhone · el ícono del personal, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534060) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+|  | el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
+|  | en 10 segundos o menos | Sí | 3887 ms |
+|  | el ícono abre la entrada del personal | Sí | pide otro código |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 1021 ms |
+|  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
+|  | en la segunda visita, con el worker, el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
+|  | desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
+| [iPhone · iOS 18: el ícono del personal, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534022) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+|  | el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
+|  | en 10 segundos o menos | Sí | 3139 ms |
+|  | el ícono abre la entrada del personal | Sí | pide otro código |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 694 ms |
+|  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
+|  | en la segunda visita, con el worker, el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
+|  | desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
+| [iPhone · el ícono desde una mesa, en la primera visita, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534038) | en la primera visita, desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
+| [iPhone · iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259533982) | en la primera visita, desde una mesa, el ícono es el de la carta | Sí | «Carta», abre «/», sin barra de Safari |
+| [Android · el ícono del personal en la pantalla de inicio, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165163) | el ícono queda en la pantalla de inicio con el nombre «Personal» | Sí | «Personal» |
+|  | el ícono abre la entrada del personal, sin la barra de Chrome | Sí | /staff/<slug> · standalone true |
 | [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050862)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767449), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244593), [verde](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586555) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
@@ -374,15 +405,15 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Medido, sin juzgar | sin pedidos subió 792 · 729 · 750 · 750 · 750 px; con ellos 953 px · 499 px · 551 px · 487 px · 424 px; entre medianas, 251 px de 182. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
 |  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Medido, sin juzgar | no se puede medir: sólo 1 vueltas entraron con 60 px o más por recorrer. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
 |  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Medido, sin juzgar | se fue 346 px. Límite conocido de T-4.128 en iPhone: con el dedo puesto la compensación no hace nada. De referencia: se fue 389 px en iOS 26 y 407 en iOS 18 |
-| [Android · el pedido que entra mientras el dedo desliza](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614154)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415070), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088306), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52673829180/job/163011288316), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021487233), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032269463), [verde](https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725373) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | los pedidos llegan con la lista todavía moviéndose | Sí | sin pedidos se mueve 752 ms; a los 60 ms · a los 61 ms · a los 48 ms |
-|  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Sí | sin pedidos subió 270.4 · 375.6 · 412.5 · 384 · 358.4 px; con ellos 381.4 px · 362.4 px · 389.4 px; entre medianas, 6 px de 207 |
-|  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Sí | a los 60 ms siguió 317 px de 323 · a los 61 ms siguió 306 px de 323 · a los 48 ms siguió 325 px de 343 |
-|  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Sí | se separó 0 · -1 · 3 px |
+| [Android · el pedido que entra mientras el dedo desliza](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165099)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415070), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088306), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52673829180/job/163011288316), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021487233), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032269463), [verde](https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725373), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614154) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | los pedidos llegan con la lista todavía moviéndose | Sí | sin pedidos se mueve 696 ms; a los 56 ms · a los 61 ms · a los 71 ms |
+|  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Sí | sin pedidos subió 302.1 · 375.2 · 385.9 · 371 · 378.6 px; con ellos 372.6 px · 392.1 px · 381 px; entre medianas, 6 px de 207 |
+|  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Sí | a los 56 ms siguió 315 px de 335 · a los 61 ms siguió 333 px de 335 · a los 71 ms siguió 306 px de 325 |
+|  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Sí | se separó -2 · 2 · -1 px |
 |  | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px | Sí | «Atender» 0 px y lo leído 0.1 px; la página creció 413 px |
-|  | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada | Sí | «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 59 ms sin efecto · 181 ms sin efecto |
-|  | y pasados los 600 ms, el mismo toque sí atiende | Sí | 1381 ms atendió |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.25 s |
+|  | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada | Sí | «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 81 ms sin efecto · 201 ms sin efecto |
+|  | y pasados los 600 ms, el mismo toque sí atiende | Sí | 1215 ms atendió |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.48 s |
 | [iPhone · recargar tras unirse con el QR del mesero](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665632)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008361736), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021815462) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
@@ -449,10 +480,10 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [Android · medición: lo mismo, sin la compensación](https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725487) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba) | Sí | 10 de 10 deslizamientos; 5 de 5 arrastres |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.47 s |
-| [Android · un nombre en «Agotado» con el teclado abierto](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614106)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415118) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [Android · un nombre en «Agotado» con el teclado abierto](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165182)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415118), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614106) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya | Sí | 3 de 3 |
 |  | y con el teclado cerrado, el mismo toque abre la misma ficha | Sí | 3 de 3 |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.44 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.39 s |
 | [iPhone · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665782)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733752), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52673104133/job/163009272710), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021815407), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032586799) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 12 mesas a la vista; la que más se movió, 0.4 px |
 |  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 145 ms sin efecto · 106 ms sin efecto |
@@ -461,9 +492,9 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 14 mesas a la vista; la que más se movió, 0.5 px |
 |  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 164 ms sin efecto · 201 ms sin efecto |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.25 s |
-| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767) | **No comprobó nada** | — | el trabajo acabó en verde |
-| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768) | **No comprobó nada** | — | el trabajo acabó en verde |
-| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604) | **No comprobó nada** | — | el trabajo acabó en verde |
+| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
+| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
+| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604) | Es una medida: no juzga | — | sus cifras están en las tablas de medidas |
 | [Android · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614103)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699503133), [verde](https://github.com/KlvinLopez/carta/actions/runs/51976580496/job/160703291230), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996133) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
@@ -579,6 +610,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 
 | Control | Qué salió en rojo |
 |---|---|
+| [Android · control: el ícono del personal con el manifiesto de la carta, con T-4.159](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165222) | el ícono queda en la pantalla de inicio con el nombre «Personal»: «Carta»<br>el ícono abre la entrada del personal, sin la barra de Chrome: / · standalone true |
 | [iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726965), [rojo](https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656515), [rojo](https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345297) | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo: 0 de 5 |
 | [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848493)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767506), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244563), [verde](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586501) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458217) | **El control no cuenta: no cayó «tras escribir una nota y cerrar la hoja»** |
@@ -595,10 +627,10 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071)<br>Antes: [rojo](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596622), [verde](https://github.com/KlvinLopez/carta/actions/runs/52668422603/job/162993569769) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
 | [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848511)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047055), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050978) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
 | [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236675)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733822), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032586919), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059879072) | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
-| [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415098), [verde](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021487162), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032269498) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 220.5 · 317.7 · 322.6 · 114.6 · 312.3 px; con ellos -224.7 px · -50.2 px · -29.3 px; entre medianas, 363 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 51 ms siguió 0 px de 313 · a los 54 ms siguió -48 px de 325 · a los 84 ms siguió -53 px de 315<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 326 · 326 · 327 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
+| [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165159)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415098), [verde](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021487162), [verde](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032269498), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 222.8 · 307.4 · 325.3 · 320.7 · 288 px; con ellos -41.8 px · -46.8 px · -23.9 px; entre medianas, 349 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 71 ms siguió 269 px de 301 · a los 40 ms siguió -23 px de 321 · a los 82 ms siguió -12 px de 301<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 327 · 323 · 326 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
 | [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952827)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008361679) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 259 ms atendió · 493 ms atendió |
 | [Android · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614110)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088372) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 67 ms atendió · 203 ms atendió |
-| [Android · control: «Agotado», con la hoja corriéndose al soltar el campo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614122)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415091) | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya: 0 de 3 |
+| [Android · control: «Agotado», con la hoja corriéndose al soltar el campo](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165136)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415091), [verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614122) | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya: 0 de 3 |
 | [iPhone · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665684)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733771) | la tarjeta de los avisos llega sin mover las mesas que se veían: 12 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 398 ms abrió «Cómo ponerla» · 268 ms abrió «Cómo ponerla» |
 | [Android · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614248)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001415204) | la tarjeta de los avisos llega sin mover las mesas que se veían: 14 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 165 ms pidió el permiso · 200 ms pidió el permiso |
 | [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614055)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51913401224/job/160503709846), [verde](https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938981), [rojo](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996056), [verde](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317641) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
@@ -608,12 +640,14 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [Android · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614189)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196479), [verde](https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024544), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996052) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
 | [Android · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614324)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938912), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996050) | la comanda aparece sola en Pedidos en 1 segundo o menos: 2.20 s · 3.94 s · 3.94 s · 4.07 s · 3.95 s |
 | [Android · control: los avisos, con el worker mudo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614243)<br>Antes: [verde](https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062464), [verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996054) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse: Avisos  Si una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).  No nos llegó la confirmación. Prueba otra vez.  Activar en este teléfono Android Falta que confirme. Todavía no recibe avisos. Quitar Android Falta que confirme. Todavía no recibe avisos. Quitar Conectar un iPhone<br>en uso: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>Chrome cerrado y bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo, con Chrome sin límite de batería: llega en menos de 4 minutos: no llegó · no llegó · no llegó · no llegó · no llegó<br>tras «Salir» ese teléfono ya no está en la lista: 1 en la lista |
+| [Android · control: el ícono del personal, con el manifiesto de la carta](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165172) | el ícono queda en la pantalla de inicio con el nombre «Personal»: «Carta»<br>el ícono abre la entrada del personal, sin la barra de Chrome: / · standalone true |
 
 <!-- /tabla:controles -->
 
 - **El teclado y la hoja** tienen por control el código de antes de cada arreglo, que sale en rojo en la tabla de arriba.
 - **La cámara** lo lleva dentro: con otro QR colgado enfrente, Carta no escribe nada.
-- **Sin control:** `ios-personal` e `ios-avisos`. Enseñan qué hace iOS con el ícono y con el permiso. Un verde ahí dice que el paso se pudo hacer, no que la prueba notaría una falla de Carta.
+- **Sin control con Carta rota:** `ios-personal`, `ios-avisos`, `ios-recarga` y `android-recarga`. Las del ícono sí salieron en rojo con el código de antes de T-4.159, y ése es su control; en lo demás, un verde dice que el paso se pudo hacer, no que la prueba notaría una falla de Carta.
+- **El ícono en Android** (`android-icono`) lleva el suyo: Carta enlazando el manifiesto de la carta.
 
 ### La campana del mesero en Android
 
@@ -706,7 +740,9 @@ Son de cambios unidos después de la vuelta del 27 de diciembre, que sólo se ha
 | La tarjeta de los avisos en «Mesas» (T-4.71) | `android-tarjeta`, `ios-tarjeta` | iOS 18: el encargo no lo pide | `android-tarjeta-roto`, `ios-tarjeta-roto`: sin compensar |
 | La hoja para unirse, con los textos legales publicados (T-4.114) | `ios-teclado-textos`, `ios-teclado-textos-18`, `ios-teclado-textos-chico` | Android: el encargo lo pide sólo en iPhone | `ios-teclado-textos-roto`: los renglones llegan y nadie vuelve a medir |
 
-**Lo que estas comprobaciones no dicen.** La de los textos legales sólo la vigila el iPhone chico: en el iPhone 17 y el 16, con Carta rota, da lo mismo que sin romper (el control salió en verde: [el trabajo](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196153)), así que ahí es una observación. La recarga con el QR del mesero (`ios-recarga`, `android-recarga`) no tiene control desde que se arregló: su control era el propio fallo.
+**Las dos corridas de una comprobación no siempre son del mismo guion:** se fue corrigiendo entre una y otra, y la ronda de revisión cambió después cómo se anota la falta de datos.
+
+**Lo que estas comprobaciones no dicen.** La de los textos legales sólo la vigila el iPhone chico: en el iPhone 17 y el 16, con Carta rota, da lo mismo que sin romper (el guion salió en verde con Carta rota: [el trabajo](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196153)), así que ahí es una observación. La recarga con el QR del mesero (`ios-recarga`, `android-recarga`) no tiene control desde que se arregló: su control era el propio fallo.
 
 #### Límite conocido: en iPhone, un pedido que entra para la lista
 
@@ -804,19 +840,21 @@ El 27 de diciembre: 25 en verde y 10 en rojo de 35. El 30: 34 en verde y 1 en ro
 
 La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefonos.md). Cada celda dice cuántos textos crecieron contra el ajuste de fábrica.
 
+**Con `440df260` la letra se porta igual que el 29:** ningún ajuste del sistema llega a Carta, ni en iPhone ni en Android; el «aA» de Safari y el zoom de Chrome amplían la página entera (×1.5 y ×2.15 a ×2.35; el panel, ×1.82 a ×2.35), y los tres controles hacen lo mismo que entonces. Cambia cuántos textos hay que comparar en cada pantalla (en «Mi orden», 33 contra 27). El único texto de las mesas que «no creció» con el «aA» es un «3» que está dos veces en la pantalla y se emparejaron dos distintos.
+
 <!-- tabla:letra -->
 
 | Teléfono y ajuste | Raíz | Mi orden | Cerrar mi cuenta | Mesas | Panel | Control sin pedirla | Control pidiéndola | Control sin `text-size-adjust` |
 |---|---|---|---|---|---|---|---|---|
-| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767), `ios-sistema-xxxl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) |
-| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767), `ios-sistema-accesibilidad-xl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) |
-| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767), `ios-safari-aa` | 16px | 33 de 33 (×1.50 a ×1.50) | 28 de 28 (×1.50 a ×1.50) | 40 de 41 (×0.63 a ×1.50) | 164 de 164 (×1.24 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) |
-| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768), `ios-sistema-xxxl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) |
-| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768), `ios-sistema-accesibilidad-xl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) |
-| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768), `ios-safari-aa` | 16px | 33 de 33 (×1.50 a ×1.50) | 28 de 28 (×1.50 a ×1.50) | 40 de 41 (×0.63 a ×1.50) | 164 de 164 (×1.27 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) |
-| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604), `android-sistema-130` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 37 | ninguno de 164 | ninguno de 5 | ninguno de 5 | 4 de 5 (×1.00 a ×1.31) |
-| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604), `android-sistema-200` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 37 | ninguno de 164 | ninguno de 5 | ninguno de 5 | 4 de 5 (×1.00 a ×2.02) |
-| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604), `android-chrome-zoom` | 16px | 33 de 33 (×2.15 a ×2.35) | 28 de 28 (×2.15 a ×2.35) | 36 de 37 (×0.96 a ×2.35) | 164 de 164 (×1.82 a ×2.35) | 5 de 5 (×1.75 a ×1.77) | 5 de 5 (×1.75 a ×1.77) | 5 de 5 (×1.75 a ×1.77) |
+| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108), `ios-sistema-xxxl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) |
+| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108), `ios-sistema-accesibilidad-xl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) |
+| [iPhone · la letra grande del iPhone](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534108), `ios-safari-aa` | 16px | 33 de 33 (×1.50 a ×1.50) | 28 de 28 (×1.50 a ×1.50) | 40 de 41 (×0.63 a ×1.50) | 164 de 164 (×1.24 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) |
+| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080), `ios-sistema-xxxl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) | 1 de 5 (×1.00 a ×1.27) |
+| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080), `ios-sistema-accesibilidad-xl` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 41 | ninguno de 164 | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) | 1 de 5 (×1.00 a ×2.23) |
+| [iPhone · la letra grande del iPhone, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259534080), `ios-safari-aa` | 16px | 33 de 33 (×1.50 a ×1.50) | 28 de 28 (×1.50 a ×1.50) | 40 de 41 (×0.63 a ×1.50) | 164 de 164 (×1.27 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) | 5 de 5 (×1.50 a ×1.50) |
+| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295), `android-sistema-130` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 37 | ninguno de 164 | ninguno de 5 | ninguno de 5 | 4 de 5 (×1.00 a ×1.31) |
+| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295), `android-sistema-200` | 16px | ninguno de 33 | ninguno de 28 | ninguno de 37 | ninguno de 164 | ninguno de 5 | ninguno de 5 | 4 de 5 (×1.00 a ×2.02) |
+| [Android · la letra grande del Android](https://github.com/KlvinLopez/carta/actions/runs/52748451175/job/163259165295), `android-chrome-zoom` | 16px | 33 de 33 (×2.15 a ×2.35) | 28 de 28 (×2.15 a ×2.35) | 36 de 37 (×0.96 a ×2.35) | 164 de 164 (×1.82 a ×2.35) | 5 de 5 (×1.75 a ×1.77) | 5 de 5 (×1.75 a ×1.77) | 5 de 5 (×1.75 a ×1.77) |
 
 <!-- /tabla:letra -->
 
@@ -826,6 +864,12 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 
 | Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |
 |---|---|---|---|
+| iPhone · el ícono del personal, con T-4.159 (aparte) | 13.8 | 7.2 | 1 |
+| iPhone · iOS 18: el ícono del personal, con T-4.159 (aparte) | 13.9 | 6.0 | 1 |
+| iPhone · el ícono desde una mesa, en la primera visita, con T-4.159 (aparte) | 6.1 | 1.7 | 1 |
+| iPhone · iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159 (aparte) | 11.7 | 2.3 | 1 |
+| Android · el ícono del personal en la pantalla de inicio, con T-4.159 (aparte) | 4.5 | 1.6 | 1 |
+| Android · control: el ícono del personal con el manifiesto de la carta, con T-4.159 (aparte) | 4.7 | 1.6 | 1 |
 | iPhone · el teclado y las seis cifras | 10.6 | 3.6 | 4 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 16.3 | 4.5 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18 (aparte) | 11.2 | 2.8 | 1 |
@@ -905,8 +949,8 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | iPhone · el pedido que entra mientras el dedo desliza | 13.0 | 6.6 | 5 |
 | iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 13.2 | 8.8 | 7 |
 | iPhone · control: el desliz, sin compensar | 10.4 | 5.1 | 4 |
-| Android · el pedido que entra mientras el dedo desliza | 6.9 | 3.7 | 7 |
-| Android · control: el desliz, sin compensar | 6.1 | 2.8 | 4 |
+| Android · el pedido que entra mientras el dedo desliza | 6.3 | 3.6 | 8 |
+| Android · control: el desliz, sin compensar | 6.5 | 2.8 | 5 |
 | iPhone · control: «Atender» recién movido, sin la guarda | 12.5 | 5.0 | 2 |
 | Android · control: «Atender» recién movido, sin la guarda | 5.0 | 1.6 | 2 |
 | iPhone · recargar tras unirse con el QR del mesero | 10.7 | 4.2 | 3 |
@@ -922,8 +966,8 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | iPhone · iOS 18: medición, sin la compensación (aparte) | 13.5 | 6.8 | 1 |
 | Android · medición: la inercia cuando entran pedidos (aparte) | 7.7 | 4.6 | 1 |
 | Android · medición: lo mismo, sin la compensación (aparte) | 7.1 | 4.4 | 1 |
-| Android · un nombre en «Agotado» con el teclado abierto | 4.5 | 1.5 | 2 |
-| Android · control: «Agotado», con la hoja corriéndose al soltar el campo | 4.0 | 1.3 | 2 |
+| Android · un nombre en «Agotado» con el teclado abierto | 4.2 | 1.4 | 3 |
+| Android · control: «Agotado», con la hoja corriéndose al soltar el campo | 3.9 | 1.3 | 3 |
 | iPhone · la tarjeta de los avisos en «Mesas» | 6.8 | 2.2 | 5 |
 | iPhone · control: la tarjeta, sin compensar | 10.4 | 2.7 | 2 |
 | Android · la tarjeta de los avisos en «Mesas» | 4.2 | 1.1 | 2 |
@@ -957,7 +1001,8 @@ La misma sonda que midió [el 29 de diciembre](2026-12-29-letra-grande-en-telefo
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
 | Android · el ícono del personal en la pantalla de inicio (aparte) | 4.1 | 1.5 | 1 |
-| **Una vuelta de todo** | **600** (411 de Mac y 189 de Linux) | | |
+| Android · control: el ícono del personal, con el manifiesto de la carta | 4.3 | 1.6 | 1 |
+| **Una vuelta de todo** | **604** (411 de Mac y 193 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -1130,9 +1175,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 600 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.56 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 59 pruebas y 604 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.59 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.18 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
