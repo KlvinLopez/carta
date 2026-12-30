@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        que: [cuenta, resultados]
+        que: [foco, completo-1, completo-2, completo-3]
     runs-on: ubuntu-latest
     # Lo normal son unos 6 min. El margen es para el peor día de apt (lo guardado no sirve y el
     # espejo va lento): hasta 12 min antes de los guiones.
@@ -168,8 +168,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/paquetes-webkit
           key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Repetir un solo paso
+      - name: Repetir
         env:
           QUE: ${{ matrix.que }}
           MINUTOS: "25"
-        run: node frontend/scripts/_temporal-repetir.mjs
+        # `completo-*`: el guion entero, una vez tras otra, que es la carga con la que salió el rojo de la cuenta.
+        run: |
+          case "$QUE" in
+            completo-*)
+              vuelta=0
+              while [ "$SECONDS" -lt 1500 ]; do
+                vuelta=$((vuelta + 1))
+                echo "== vuelta $vuelta"
+                timeout 900 node frontend/scripts/verificar-letra.mjs || echo "== vuelta $vuelta en rojo ($?)"
+              done
+              echo "== $vuelta vueltas" ;;
+            *) node frontend/scripts/_temporal-repetir.mjs ;;
+          esac

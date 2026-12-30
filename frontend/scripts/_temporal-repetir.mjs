@@ -185,6 +185,60 @@ comensal = cambiar(
     console.log(\`[vacío] TOTAL \${JSON.stringify(cuenta)}\`);
   };
 
+  /** ¿Quién tenía el foco cuando se escribió? Una traza dentro de la página, y la forma más expuesta: abrir y escribir sin más. */
+  const repetirElFoco = (numero) => async (g) => {
+    const { pagina } = g;
+    const { menu } = carta(g, numero);
+    await pagina.addInitScript(() => {
+      const traza = (window.__traza = []);
+      const nombre = (n) => (n && n.tagName ? n.tagName.toLowerCase() + (n.type === 'search' ? '[buscar]' : '') : String(n));
+      const anotar = (que, de) => traza.push(Math.round(performance.now()) + ' ' + que + (de === undefined ? '' : ' ' + de));
+      document.addEventListener('focusin', (e) => anotar('foco', nombre(e.target)), true);
+      document.addEventListener('input', (e) => anotar('input', JSON.stringify(e.target.value)), true);
+      let campo = null;
+      new MutationObserver(() => {
+        const ahora = document.querySelector('input[type="search"]');
+        if (ahora !== campo) anotar(campo ? (ahora ? 'buscador OTRO' : 'buscador quitado') : 'buscador puesto');
+        campo = ahora;
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await frenar(g);
+    const hasta = fin();
+    const cuenta = { sinEsperar: 0, sinEsperarPerdido: 0, sinEsperarFocoTarde: 0, esperandoElTitulo: 0, esperandoPerdido: 0 };
+    let dichos = 0;
+    for (let i = 1; Date.now() < hasta; i += 1) {
+      const espera = i % 2 === 0;
+      try {
+        await menu();
+        if (espera) await pagina.locator('main h1:focus').waitFor();
+        const campo = pagina.getByRole('searchbox', { name: 'Buscar en el menú' });
+        await campo.fill('zzzzzz');
+        await new Promise((r) => setTimeout(r, 150));
+        const valor = await campo.inputValue();
+        const traza = await pagina.evaluate(() => window.__traza);
+        const escrito = traza.findIndex((t) => / foco input\\[buscar\\]/.test(t));
+        const tarde = traza.slice(escrito + 1).some((t) => / foco h1$/.test(t));
+        if (espera) {
+          cuenta.esperandoElTitulo += 1;
+          if (valor !== 'zzzzzz') cuenta.esperandoPerdido += 1;
+        } else {
+          cuenta.sinEsperar += 1;
+          if (valor !== 'zzzzzz') cuenta.sinEsperarPerdido += 1;
+          if (tarde) cuenta.sinEsperarFocoTarde += 1;
+        }
+        if ((valor !== 'zzzzzz' || tarde) && dichos < 12) {
+          dichos += 1;
+          console.log('[foco] vuelta ' + i + (espera ? ' (esperando el título)' : ' (sin esperar)') + ': valor=' + JSON.stringify(valor) + ' traza: ' + traza.join(' · '));
+        }
+      } catch (e) {
+        console.log('[foco] otro fallo en la vuelta ' + i + ': ' + primera(e));
+      }
+      if (i % 200 === 0) console.log('[foco] ' + JSON.stringify(cuenta));
+    }
+    console.log('[foco] TOTAL ' + JSON.stringify(cuenta));
+  };
+
+  if (QUE === 'foco') return [repetirElFoco(2)];
   if (QUE === 'resultados') return [repetirElVacio(2)];
   return [
     repetirLaCuenta(5, 'tal cual', '**/api/v1/p/**', 0),
