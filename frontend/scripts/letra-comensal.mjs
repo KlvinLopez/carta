@@ -308,18 +308,25 @@ export function escenariosDelComensal(servidor, textos) {
       await pedido.getByText(/cancelado por el personal/).waitFor();
     });
     await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
-    await pantalla('el mesero avisado', async () => {
+    // Con la ronda enviada, lo pedido llega después de abrir y hace crecer la hoja, que ignora los toques 600 ms (T-4.131):
+    // antes de tocar algo en ella se espera a que haya llegado y a que pase la guarda (T-4.137).
+    const miOrdenQuieta = async () => {
       await miOrden();
+      await hoja.getByRole('list', { name: 'Lo que pediste en la ronda 1' }).waitFor();
+      await g.esperarUnRato();
+    };
+    await pantalla('el mesero avisado', async () => {
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
       await hoja.getByText(/^Mesero avisado · otra llamada/).waitFor();
     });
     await pantalla('mis ajustes', async () => {
-      await miOrden();
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
       await boton('Salir de la mesa').waitFor();
     });
     await pantalla('salir de la mesa, confirmar', async () => {
-      await miOrden();
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
       await boton('Salir de la mesa').click();
       await boton('Sí, salir de la mesa').waitFor();
@@ -434,14 +441,16 @@ export function escenariosDelComensal(servidor, textos) {
       },
       { plazo: 20_000 },
     );
-    await laCuentaAbierta
-      .waitFor({ timeout: 100 })
-      .then(() => desglose.waitFor())
-      .catch(async (e) => {
-        const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
-        e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'} · ${await cuadrosPorSegundo(g.pagina)} cuadros por segundo`;
-        throw e;
-      });
+    await (async () => {
+      // Con `count()`, que no tiene plazo: con el hilo de la página ocupado pintando la hoja, un `waitFor` corto vencía con
+      // el diálogo ya abierto.
+      if ((await laCuentaAbierta.count()) === 0) throw new Error('la hoja «Cerrar mi cuenta» no se abrió');
+      await desglose.waitFor();
+    })().catch(async (e) => {
+      const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
+      e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'} · ${await cuadrosPorSegundo(g.pagina)} cuadros por segundo`;
+      throw e;
+    });
   };
 
   /** Playwright no toca hasta ver el botón quieto en dos cuadros seguidos: cuántos pinta esta página. */

@@ -55,7 +55,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 965;
+const PASOS = 968;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -234,19 +234,28 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       return null;
     };
     const aparte = (a, b) => (barraDe(a) === null) !== (barraDe(b) === null);
-    /** La caja en que va algo, si desplaza a lo alto. */
-    const ventanaDe = (el) => {
+    /**
+     * Todas las cajas que desplazan a lo alto y recortan a `el`, de dentro hacia fuera. A un `absolute` o `fixed` sólo lo
+     * recorta la caja que además lo contiene: la que desplaza sin estar colocada lo deja pintarse fuera.
+     */
+    const ventanasDe = (el) => {
+      const ventanas = [];
+      let suelto = null; // cómo salió del flujo lo que se va subiendo, hasta llegar a la caja que lo contiene
       for (let de = el; de && de !== document.body; de = de.parentElement) {
-        if (['auto', 'scroll'].includes(getComputedStyle(de).overflowY) && de.scrollHeight > de.clientHeight + 1) return de;
+        const e = getComputedStyle(de);
+        const contieneTodo = [e.transform, e.translate, e.rotate, e.scale, e.perspective, e.filter, e.backdropFilter].some((v) => v && v !== 'none') || /paint|layout|strict|content/.test(e.contain);
+        if (suelto !== null && !contieneTodo && !(suelto === 'absolute' && e.position !== 'static')) continue;
+        if (['auto', 'scroll'].includes(e.overflowY) && de.scrollHeight > de.clientHeight + 1) ventanas.push(de);
+        suelto = ['absolute', 'fixed'].includes(e.position) ? e.position : null;
       }
-      return null;
+      return ventanas;
     };
     /**
-     * El alto en que dos cajas se pisan. Si van en ventanas distintas, sólo en lo que las dos dejan ver: lo que una hoja
-     * subió por detrás de su encabezado está recortado y no se encima con él (T-4.137).
+     * El alto en que dos cajas se pisan. De las ventanas que no comparten, sólo en lo que dejan ver: lo que una hoja subió
+     * por detrás de su encabezado está recortado y no se encima con él (T-4.137).
      */
-    const altoCompartido = (a, b, unaVentana, otraVentana) => {
-      const marcos = unaVentana === otraVentana ? [] : [unaVentana, otraVentana].filter(Boolean).map((v) => v.getBoundingClientRect());
+    const altoCompartido = (a, b, unas, otras) => {
+      const marcos = [...unas.filter((v) => !otras.includes(v)), ...otras.filter((v) => !unas.includes(v))].map((v) => v.getBoundingClientRect());
       return Math.min(a.b, b.b, ...marcos.map((m) => m.bottom)) - Math.max(a.t, b.t, ...marcos.map((m) => m.top));
     };
     for (const barra of barras) {
@@ -277,8 +286,8 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
           const deTitulo = el.closest('h1, h2, h3') !== null && palabra[0].length <= 12;
           if (!comensal || (visibles.length > 0 && (deTitulo || anchoDe(el, palabra[0]) <= disponible(el) - 16))) partidos.add(`«${palabra[0]}»`);
         }
-        const ventana = ventanaDe(el);
-        for (const v of visibles) trozos.push({ nodo, el, ventana, texto: palabra[0], ...v });
+        const ventanas = ventanasDe(el);
+        for (const v of visibles) trozos.push({ nodo, el, ventanas, texto: palabra[0], ...v });
       }
     }
     for (let i = 0; i < trozos.length; i++) {
@@ -287,7 +296,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const b = trozos[j];
         if (a.nodo === b.nodo || (comensal && aparte(a.el, b.el))) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = altoCompartido(a, b, a.ventana, b.ventana);
+        const dy = altoCompartido(a, b, a.ventanas, b.ventanas);
         // Contra el alto entero del texto: el que asoma por el borde de la ventana no se «encima» con el renglón de arriba.
         if (dx > 1 && dy > 0.3 * Math.min(a.alto, b.alto)) mayor(encimados, `«${a.texto}» y «${b.texto}»`, redondo(dx));
       }
@@ -371,7 +380,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         const [a, b] = [sueltos[i], sueltos[j]].map((el) => aLaVista(el, el.getBoundingClientRect()));
         if (!a || !b) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = altoCompartido(a, b, ventanaDe(sueltos[i]), ventanaDe(sueltos[j]));
+        const dy = altoCompartido(a, b, ventanasDe(sueltos[i]), ventanasDe(sueltos[j]));
         if (dx > 1 && dy > 1) pisados.add(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
       }
     }
@@ -643,6 +652,28 @@ const cifrasEnSuSitio = (pagina) =>
     return { columnas, mal };
   }, TABLA);
 
+/**
+ * La medida de lo encimado, sobre una página hecha para eso: sin estos tres casos, un cambio en `ventanasDe` puede callar un
+ * encimado de verdad o inventar uno sin que ninguna pantalla lo diga (T-4.137).
+ */
+async function comprobarLaMedida({ pagina, titulo, comprobar }) {
+  titulo('0. La medida de lo encimado');
+  const medirPagina = async (cuerpo, subir = 0) => {
+    await pagina.setContent(`<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/20px sans-serif"><div id="medida">${cuerpo}</div></body>`);
+    await pagina.evaluate((px) => {
+      for (const caja of document.querySelectorAll('[data-sube]')) caja.scrollTop = px;
+    }, subir);
+    return (await faltasEn(pagina, '#medida', true)).join('; ');
+  };
+  const hoja = (dentro) => `<header style="height:44px"><button style="width:120px;height:44px;border:0">Cerrar</button></header><div data-sube style="overflow-y:auto;height:200px">${dentro}<div style="height:400px"></div></div>`;
+  const subido = await medirPagina(hoja('<p style="margin:0">Subido</p>'), 25);
+  comprobar('lo que una hoja subió detrás de su encabezado no se encima con él', !/encimad/.test(subido), subido);
+  const campo = await medirPagina(hoja('<textarea style="display:block;width:200px;height:60px;margin:0">uno\ndos\ntres\ncuatro\ncinco</textarea>'), 40);
+  comprobar('un campo con desplazamiento propio, subido igual, tampoco', !/encimad/.test(campo), campo);
+  const suelto = await medirPagina('<div style="position:relative"><p style="margin:0;height:30px">Título</p><div style="overflow-y:auto;height:60px"><p style="position:absolute;top:0;left:0;margin:0">Encima</p><div style="height:200px"></div></div></div>');
+  comprobar('un texto absoluto pintado sobre el título, fuera de la caja que desplaza, sí cuenta', /encimados: «Título» y «Encima»/.test(suelto), suelto || 'sin faltas');
+}
+
 // ── Una ventana ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -881,7 +912,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   };
   const boton = (nombre) => pagina.getByRole('button', { name: nombre });
 
-  return { pagina, titulo, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
+  return { pagina, titulo, comprobar, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
 }
 
 // ── El panel ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -931,6 +962,7 @@ async function main() {
     // El acceso se mide antes de entrar; lo demás, con la sesión de la dueña. El alta va en orden, en su grupo.
     const entradaYMenu = async (g) => {
       const { pagina, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato } = g;
+      await comprobarLaMedida(g);
       g.titulo('1. Entrar');
       await pantalla('el acceso', () => ir('/admin/acceso', pagina.getByRole('region', { name: 'Aviso de privacidad' })));
       await pantalla('el acceso con el enlace enviado', async () => {

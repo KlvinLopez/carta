@@ -194,7 +194,12 @@ async function main() {
     const interruptor = pagina.getByRole('switch', { name: new RegExp(`Disponible.*${esquites}|${esquites}.*Disponible`) });
     // La base cambia antes de que la respuesta llegue al navegador, y hasta entonces el interruptor dice `aria-busy`: un
     // «No lo lleva» tocado en ese hueco se contesta con «se estaba guardando otro cambio» y no guarda nada (T-4.137).
-    const enReposo = () => esperarA(async () => (await interruptor.getAttribute('aria-busy')) === null);
+    const enReposo = async () => {
+      if (!(await esperarA(async () => (await interruptor.getAttribute('aria-busy')) === null))) {
+        console.log('  ✗ el interruptor sigue diciendo `aria-busy`: lo que se toque después contestaría «se estaba guardando otro cambio»');
+        fallos.push('el interruptor no quedó en reposo');
+      }
+    };
     await interruptor.tap();
     // @ac AC-47.21
     comprobar('un platillo por revisar se marca agotado de un toque', await esperarA(() => guardado(esquites).disponible === false));
