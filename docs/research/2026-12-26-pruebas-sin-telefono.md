@@ -15,8 +15,8 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 596 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.31 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 598 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.50 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
@@ -306,11 +306,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.00 s · 4.54 s · 4.73 s · 4.74 s · 4.74 s · 4.68 s |
 |  | y suena una sola vez, en 1 segundo o menos | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y suena al volver | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
-| [iPhone · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244660) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:26 |
+| [iPhone · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587436) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:25 |
 |  | «Todo bien» quita la fila | Sí | — |
-|  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 2.4 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.83 s |
+|  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 2.2 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.97 s |
 |  | la mesa quieta suena una sola vez | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y no suena | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 | [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236620) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
@@ -574,7 +574,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52731614732/job/163202832706) | lo que agrega otro se ve en 1 segundo o menos: 0.28 s · 2.25 s · 2.29 s · 2.30 s · 2.06 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 1.37 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 8.04 s · no |
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
-| [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
+| [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587502) | la comanda se ve en 1 segundo o menos: 1.95 s · 3.65 s · 4.03 s · 3.58 s · 3.94 s |
 | [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 262 ms cerró · 155 ms cerró · 245 ms cerró |
 | [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
 | [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848511) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
@@ -777,8 +777,8 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · cambiarse de mesa | 7.6 | 2.7 | 6 |
 | iPhone · control: cambiarse, sin pedir el cambio | 7.2 | 1.8 | 2 |
 | iPhone · el teléfono del mesero | 22.5 | 13.0 | 8 |
-| iPhone · control: el mesero, sin avisos ni sonido | 10.0 | 2.7 | 3 |
-| iPhone · una mesa sin movimiento | 16.6 | 9.1 | 4 |
+| iPhone · control: el mesero, sin avisos ni sonido | 12.2 | 3.1 | 4 |
+| iPhone · una mesa sin movimiento | 16.5 | 9.2 | 5 |
 | iPhone · Carta Avisos y su ícono | 14.4 | 5.1 | 8 |
 | iPhone · el toque pegado en «Mi orden» | 11.0 | 3.3 | 2 |
 | iPhone · control: el toque pegado, sin la guarda | 11.7 | 3.4 | 2 |
@@ -843,7 +843,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
 | Android · el ícono del personal en la pantalla de inicio (aparte) | 4.1 | 1.5 | 1 |
-| **Una vuelta de todo** | **596** (407 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **598** (409 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -1016,8 +1016,8 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 596 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.31 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 598 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.50 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->

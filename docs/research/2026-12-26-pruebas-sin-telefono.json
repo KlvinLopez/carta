@@ -6821,6 +6821,39 @@
   ]
  },
  {
+  "id": "ios-mesero-roto",
+  "que": "iPhone · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": false,
+  "sha": "bc6710ea",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587502",
+  "minutos": 12.2,
+  "guion_s": 186,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.95 s · 3.65 s · 4.03 s · 3.58 s · 3.94 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.63 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   }
+  ]
+ },
+ {
   "id": "ios-quieta",
   "que": "iPhone · una mesa sin movimiento",
   "aparte": false,
@@ -6995,6 +7028,53 @@
     "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
     "detalle": "3.83 s"
+   },
+   {
+    "nombre": "la mesa quieta suena una sola vez",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   },
+   {
+    "nombre": "y no suena",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   }
+  ]
+ },
+ {
+  "id": "ios-quieta",
+  "que": "iPhone · una mesa sin movimiento",
+  "aparte": false,
+  "corta": false,
+  "sha": "bc6710ea",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587436",
+  "minutos": 16.5,
+  "guion_s": 552,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:25"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "2.2 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.97 s"
    },
    {
     "nombre": "la mesa quieta suena una sola vez",
