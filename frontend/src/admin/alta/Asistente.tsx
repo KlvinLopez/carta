@@ -78,6 +78,7 @@ export function AsistenteConServicio({ servicio, avisoEquipo }: { servicio: Serv
   const [menuCreado, setMenuCreado] = useState(inicial?.menuCreado ?? false);
   const [mesas, setMesas] = useState<Mesa[]>(inicial?.mesas ?? []);
   const [equipo, setEquipo] = useState<MiembroEquipo[]>(inicial?.equipo ?? []);
+  const [avisoCarta, setAvisoCarta] = useState<string | null>(null);
   const [avisoMesas, setAvisoMesas] = useState<string | null>(null);
   const [pideSalir, setPideSalir] = useState(false);
   // Al reanudar en un paso que depende de la importación hay que volver a leerla.
@@ -205,11 +206,17 @@ export function AsistenteConServicio({ servicio, avisoEquipo }: { servicio: Serv
         {paso === 'restaurante' && (
           <PasoRestaurante
             servicio={servicio}
-            alCrear={(r) => {
+            alCrear={(r, aviso) => {
               setRestaurante(r);
+              setAvisoCarta(aviso);
               setPaso('carta');
             }}
           />
+        )}
+        {restaurante && paso === 'carta' && avisoCarta && (
+          <p className={c.aviso} role="status">
+            {avisoCarta}
+          </p>
         )}
         {restaurante && paso === 'carta' && (
           <PasoCarta

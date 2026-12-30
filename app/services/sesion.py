@@ -1267,11 +1267,11 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los trece pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
-        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen, las tres purgas de
-        la analítica, las respuestas guardadas para repetir y las notas de hace más de 30 días), G1, la revisión de los respaldos, el borrado de las
-        fotos sin uso y la purga de las importaciones; el fallo de uno se registra y no detiene a los demás.
-        Regresa cuántas huérfanas cerró."""
+        """Corre los catorce pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
+        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen, avisos de comandas,
+        las tres purgas de la analítica, las respuestas guardadas para repetir y las notas de hace más de 30
+        días), G1, la revisión de los respaldos, el borrado de las fotos sin uso y la purga de las
+        importaciones; el fallo de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1287,6 +1287,7 @@ class TrabajoPeriodico:
             (self._purgar_comprobaciones, "la purga de comprobaciones de correo"),
             (self._purgar_telefonos, "la purga de teléfonos del dueño sin conectar"),
             (self._purgar_avisos_del_personal, "la purga de avisos de aparatos que ya no valen"),
+            (self._purgar_avisos_de_comandas, "la purga de avisos de comandas"),
             # T-4.28 (ADR-022 punto 6): la visita y el conteo a 24 meses, los lotes a 24 h.
             (self._purgar_visitas, "la purga de visitas de la analítica"),
             (self._purgar_conteos, "la purga de conteos de la analítica"),
@@ -1303,7 +1304,7 @@ class TrabajoPeriodico:
                 log.exception("trabajo periódico: falló %s", que)
         if self.vigilante is not None:
             try:
-                # G1: a cada restaurante sus comandas sin atender (T-4.2, T-4.29). Va después de los
+                # G1: las comandas sin atender, al personal, al dueño y al correo (T-4.61). Va después de los
                 # demás y se corta solo (`alertas.PLAZO_DE_LA_RONDA_S`): Resend colgado no los frena.
                 await self.vigilante.revisar()
             except asyncio.CancelledError:
@@ -1443,6 +1444,16 @@ class TrabajoPeriodico:
         while True:
             async with self.fabrica() as sesion:
                 borrados = await telefonos_personal.purgar(sesion, lote=self.lote)
+            if borrados < self.lote:
+                return
+
+    async def _purgar_avisos_de_comandas(self) -> None:
+        # Lo que se avisó de una comanda sin atender, a las 48 h (T-4.61, 03 §7).
+        from app.services import alertas
+
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await alertas.purgar(sesion, lote=self.lote)
             if borrados < self.lote:
                 return
 

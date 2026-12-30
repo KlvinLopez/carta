@@ -13,7 +13,7 @@ Decisiones:
   variable mal puesta no debe abrir la política ni romper la cabecera.
 - **Ningún texto se convierte en código** (Trusted Types, ADR-023 §8, T-4.42). En la carta con
   una lista cerrada, la política `carta`, que crea `frontend/src/pwa/registro.ts` y sólo deja
-  registrar `/sw.js`. En el panel sin lista: esos nombres los pone Google, y uno cambiado dejaría
+  registrar `/sw.js` y el worker de avisos del personal (`/staff/_avisos/sw.js`). En el panel sin lista: esos nombres los pone Google, y uno cambiado dejaría
   fuera al dueño. `Settings.TRUSTED_TYPES` baja a `informar` (una segunda cabecera con sólo esas
   directivas, que avisa y no detiene nada) o a `apagado` sin desplegar código. Nunca lleva
   `report-uri` ni `report-to`: ese informe lo manda el navegador con la dirección completa, que en

@@ -86,9 +86,10 @@ export function useTextosAlCrear(enviando: boolean) {
       }
       clearTimeout(reloj);
       llegaron.current = nuevos?.version === vigente ? nuevos : null;
+      ensenar(); // si el 409 llegó repitiendo solo, el botón pudo no pasar por «ocupado»
       return llegaron.current !== null;
     },
-    [fuente],
+    [fuente, ensenar],
   );
 
   return { textos, traerLosDeAhora };

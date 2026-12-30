@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Route, Routes, useMatch } from 'react-router-dom';
 
 import { crearServicioAvisos } from '../../avisos/servicio';
+import type { components } from '../../compartido/api';
 import type { MotivoFin } from '../../compartido/eventos/canal';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Cargando } from '../../compartido/pantalla/Cargando';
 import { NoEncontrada } from '../../compartido/pantalla/NoEncontrada';
 import { crearAlerta, type Alerta } from '../../personal/alerta';
+import { useDeOtrasMesas } from '../../personal/deOtrasMesas';
 import { DetalleMesa } from '../../personal/DetalleMesa';
+import { LoDeOtrasMesas } from '../../personal/LoDeOtrasMesas';
 import { Mesas } from '../../personal/Mesas';
 import { QueMesaLlama } from '../../personal/QueMesaLlama';
 import { usePagosSinRegistrar } from '../../personal/pagosSinRegistrar';
@@ -36,7 +39,7 @@ export default function PantallaPedidos() {
   const avisos = useMemo(() => crearServicioAvisos(api), [api]);
   if (!activo || !servicio) return null;
   // Otro restaurante, otra vista: nada de lo leído del anterior se queda.
-  const nadie = <NadieVaARecibir rid={activo.id} ajustes={ajustes} avisos={avisos} />;
+  const nadie = (personalRecibe: boolean | null) => <NadieVaARecibir rid={activo.id} ajustes={ajustes} avisos={avisos} personalRecibe={personalRecibe} />;
   return <VistaPedidos key={activo.id} servicio={servicio} nombre={activo.nombre} arriba={nadie} />;
 }
 
@@ -46,8 +49,8 @@ interface PropsVista {
   servicio: ServicioPiso;
   nombre: string;
   alerta?: Alerta;
-  /** Lo que va siempre bajo el título (AC-45.18). */
-  arriba?: ReactNode;
+  /** Lo que va siempre bajo el título (AC-45.18), sabiendo si el personal recibe (`null` mientras no se sepa). */
+  arriba?: (personalRecibe: boolean | null) => ReactNode;
 }
 
 export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: PropsVista) {
@@ -64,19 +67,22 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
   // Sin acceso (no es el dueño, o se lo quitaron con la app abierta) lo que quedó en memoria no suena.
   const sonaron = useSonidoSinMovimiento(piso, alerta, ahora, acceso === 'si');
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
+  const deOtras = useDeOtrasMesas();
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
   const sobreLaBarra = useAltoDeLaBarra();
 
   if (acceso === 'no') {
     return <NoEncontrada texto="Esta sección no existe en tu panel. Vuelve al menú para seguir." destino="/admin/menu" enlace="Ir a mi panel" />;
   }
+  // Sólo `mesas-vivo`, la lectura del dueño, lo dice.
+  const personalRecibe = piso.mesas ? (piso.mesas as Partial<components['schemas']['MesasDueno']>).personal_recibe === true : null;
   const encabezado = (
     <>
       <header className={e.encabezado} data-bajo-franja="">
         <p className={e.sobretitulo}>{nombre}</p>
         <h1 className={e.titulo}>Pedidos</h1>
       </header>
-      {arriba}
+      {arriba?.(personalRecibe)}
     </>
   );
   if (typeof acceso === 'object') {
@@ -113,14 +119,15 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
           {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
         </p>
       )}
+      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} enLista={!conMesa} clasePagos={estilos.soloAngosto} />
       <div ref={sobreLaBarra} className={estilos.columnas} data-con-mesa={conMesa || undefined}>
         <div className={estilos.lista}>
-          <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />
+          <Mesas servicio={servicio} piso={piso} pagos={pagos} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />
         </div>
         <div className={estilos.detalle}>
           <Routes>
             <Route index element={<p className={estilos.elige}>Elige una mesa para ver sus comandas, sus cuentas y lo que puedes hacer.</p>} />
-            <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+            <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
           </Routes>
         </div>
       </div>

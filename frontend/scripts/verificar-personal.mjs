@@ -82,22 +82,32 @@
  *   AC. con doce nombres en un teléfono de 390×664 y los textos publicados, al tocar el último nombre el teclado empieza
  *      arriba con sus diez cifras a la vista, «Atrás» deja los nombres arriba, y a 320×568 con la letra al doble el saludo
  *      queda a la vista (T-4.115).
+ *   AD. los avisos en un aparato del personal (T-4.71, AC-45.34 a AC-45.36): la app enlaza el manifiesto del personal y
+ *      la carta el suyo; la tarjeta llega después de las mesas y el toque que iba a una no la abre ni pide el permiso, que
+ *      sólo se pide al tocar «Activar avisos»; la de prueba se enseña, la de comandas
+ *      sustituye a la anterior, tocarla abre la mesa (con la ventana abierta y sin ella), «Salir» cierra la sesión del
+ *      aparato sin soltar su suscripción, otro toque pide el PIN y después enseña la mesa, y quien entra recibe sin
+ *      activar otra vez hasta que toca «Quitar». El servicio de push no se llama (`avisos-de-guion.mjs`). Sólo en
+ *      Chromium, y con el entero.
+ *   AE. en los dos motores, la tarjeta de los avisos que llega con las mesas ya pintadas: a la vista las baja, y el toque que
+ *      cae donde ahora hay otra mesa no abre nada; con la página bajada nada se mueve y el toque abre la suya (AC-45.35).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
   abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
-  esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
+  esperar as espera, esperarA, hastaQueSeAsiente, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
   sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
+import { entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 29;
+const PASOS = 31;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -130,7 +140,7 @@ async function entrarEnTableta(pagina, origen, aparato, persona) {
   await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 });
   await pagina.getByRole('button', { name: `Entrar como ${persona}` }).click();
   for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
-  await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await hastaQueSeAsiente(pagina, () => pagina.getByRole('button', { name: 'Entrar', exact: true }).click());
   await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
 }
 
@@ -339,6 +349,256 @@ async function muchosNombres(navegador, srv) {
   anotar('AC. con doce nombres el teclado empieza arriba, con sus diez cifras a la vista, y «Atrás» también', faltas.length === 0, faltas.join('; '));
 }
 
+/** La que pregunta la tarjeta de los avisos: retenida, la tarjeta llega cuando las mesas ya están. */
+const LO_QUE_SABE = '**/api/v1/op/avisos/este';
+
+/**
+ * AE. La tarjeta de los avisos llega con las mesas ya pintadas. Con ella a la vista las baja, y un toque en el lugar donde
+ * ahora hay otra mesa no abre nada; con la página bajada nada se mueve y el toque abre la suya. En los dos motores: la
+ * compensación va a mano, porque Safari no ancla el desplazamiento. Sirve cualquier cosa que diga la tarjeta: sin permiso
+ * que pedir (Chromium reducido) o sin avisos en el navegador (WebKit).
+ */
+async function tarjetaQueLlegaTarde(pagina) {
+  const APP = `${servidor.origen}/staff/${SLUG}`;
+  const mesas = pagina.getByRole('button', { name: /^Mesa \d+,/ });
+  const tarjeta = pagina.getByLabel('Avisos en este aparato');
+  /** Las mesas enteras dentro de la ventana: cómo se llama cada una y dónde cae el dedo. */
+  const aLaVista = () =>
+    mesas.evaluateAll((botones) =>
+      botones.flatMap((b) => {
+        const r = b.closest('section').getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight ? [{ nombre: b.getAttribute('aria-label'), x: r.left + r.width / 2, y: r.top + r.height / 2 }] : [];
+      }),
+    );
+  /** Abre la app con la tarjeta retenida, la suelta y devuelve dónde estaban las mesas justo antes. */
+  const conLaTarjetaTarde = async (bajar) => {
+    let soltar;
+    const retenida = new Promise((listo) => (soltar = listo));
+    await pagina.unroute(LO_QUE_SABE);
+    await pagina.route(LO_QUE_SABE, async (ruta) => {
+      await retenida;
+      await ruta.continue();
+    });
+    await pagina.goto(APP);
+    await mesas.last().waitFor();
+    if (bajar) await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await espera(700);
+    const antes = await aLaVista();
+    await pagina.evaluate(() => {
+      const mirar = new MutationObserver(() => {
+        if (!document.querySelector('[aria-label="Avisos en este aparato"]')) return;
+        window.__llegoLaTarjeta = performance.now();
+        mirar.disconnect();
+      });
+      mirar.observe(document.body, { childList: true, subtree: true });
+      window.addEventListener('click', () => (window.__primerToque ??= performance.now()), true);
+    });
+    soltar();
+    await tarjeta.waitFor();
+    return antes;
+  };
+  const sigueEnLaLista = () => new URL(pagina.url()).pathname === `/staff/${SLUG}`;
+  const tardoElToque = () => pagina.evaluate(() => window.__primerToque - window.__llegoLaTarjeta);
+
+  await pagina.setViewportSize({ width: 390, height: 844 });
+  let [otra, tardo, abrio, despues] = [null, Infinity, false, false];
+  // En una máquina lenta el toque puede caer cuando la espera ya pasó: eso no prueba nada, y se repite.
+  for (let intento = 0; intento < 4 && !(otra && tardo < 500); intento++) {
+    const antes = await conLaTarjetaTarde(false);
+    otra = await pagina.evaluate(
+      (puntos) => puntos.find(({ nombre, x, y }) => /^Mesa \d+,/.test(document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? '') && document.elementFromPoint(x, y).closest('button').getAttribute('aria-label') !== nombre) ?? null,
+      antes,
+    );
+    if (!otra) continue;
+    await pagina.mouse.click(otra.x, otra.y);
+    tardo = await tardoElToque();
+    await espera(300);
+    abrio = !sigueEnLaLista();
+    await espera(500);
+    await pagina.mouse.click(otra.x, otra.y);
+    despues = await pagina.waitForURL('**/mesa/*', { timeout: 4000 }).then(() => true, () => false);
+  }
+
+  await pagina.setViewportSize({ width: 390, height: 500 });
+  const antes = await conLaTarjetaTarde(true);
+  const quieta = antes.at(-1);
+  const [ahora, arriba] = [(await aLaVista()).find((m) => m.nombre === quieta.nombre), (await tarjeta.boundingBox()).y];
+  const corrido = ahora ? Math.abs(ahora.y - quieta.y) : Infinity;
+  await pagina.mouse.click(quieta.x, quieta.y);
+  const numero = /\d+/.exec(quieta.nombre)[0];
+  const abreLaSuya = await pagina.getByRole('heading', { name: `Mesa ${numero}`, exact: true }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+  await pagina.unroute(LO_QUE_SABE);
+  anotar(
+    'AE. la tarjeta de los avisos llega después de las mesas: el toque no cae en otra, y con la página bajada nada se mueve',
+    otra !== null && tardo < 500 && !abrio && despues && arriba < 0 && corrido <= 1 && abreLaSuya,
+    `tocado a los ${Math.round(tardo)} ms donde ahora hay otra mesa ${otra !== null}, abrió ${abrio}, después responde ${despues}; bajada: tarjeta en ${Math.round(arriba)}, corrido ${corrido} px, abre la suya ${abreLaSuya}`,
+  );
+}
+
+/** La carpeta del worker de avisos del personal. */
+const ALCANCE = '/staff/_avisos/';
+
+/** AD. Los avisos en el aparato. Va con su propio navegador: el reducido de Playwright niega siempre las notificaciones. */
+async function avisosEnElAparato(mesa) {
+  const ORIGEN = servidor.origen;
+  const APP = `${ORIGEN}/staff/${SLUG}`;
+  const navegador = await abrirNavegador({ channel: 'chromium' });
+  try {
+    const contexto = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+    contexto.setDefaultTimeout(15_000);
+    const telefono = suscripcionDeGuion('https://fcm.googleapis.com/fcm/send/');
+    await contexto.addInitScript(pushSimulado, telefono);
+    const pagina = await contexto.newPage();
+    const envioA = enviosDe(servidor);
+    const se = (promesa) => promesa.then(() => true, () => false);
+    const mesas = pagina.getByRole('heading', { name: 'Mesas' });
+    const nombres = pagina.getByRole('heading', { name: '¿Quién eres?' });
+    const deLaMesa = pagina.getByRole('heading', { name: `Mesa ${mesa.numero}`, exact: true });
+    const activarBoton = pagina.getByRole('button', { name: 'Activar avisos' });
+    const teAvisa = pagina.getByText('Este aparato te avisa', { exact: true });
+    const conPin = async (persona) => {
+      await pagina.getByRole('button', { name: `Entrar como ${persona}` }).click();
+      for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
+      await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    };
+    const registrado = () => pagina.evaluate(async (alcance) => (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith(alcance)), ALCANCE);
+    const manifiesto = () => pagina.evaluate(() => document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? '');
+    const suscripciones = () => servidor.sql('select count(*) from suscripcion_personal');
+    // Con la sesión cerrada se vacía la hora de emisión, no quién fue el último.
+    const sesionAbierta = () =>
+      servidor.sql(`select coalesce((select p.nombre from aparato_personal a join personal_restaurante p on p.id = a.ultima_persona_id where a.nombre = 'Teléfono con avisos' and a.sesion_emitida_en is not null), 'nadie')`);
+    const enseñadas = () => pagina.evaluate(notificaciones, ALCANCE);
+    /** La tarjeta que acaba de llegar o de cambiar ignora los toques 600 ms, como lo recién movido (T-4.128). */
+    const tocarYaQuieta = async (boton) => {
+      await boton.waitFor();
+      await espera(700);
+      await boton.click();
+    };
+
+    await pagina.goto(APP);
+    await aprobarEnElPanel(pagina, 'Teléfono con avisos');
+    await conPin('Marisol');
+    await activarBoton.waitFor();
+    await espera(1000);
+    const alCargar = (await pagina.evaluate(() => Notification.permission === 'default' && window.__pidioPermiso === 0)) && !(await registrado()) && suscripciones() === '0';
+    const delPersonal = await pagina.evaluate(async () => {
+      const ruta = document.querySelector('link[rel="manifest"]').getAttribute('href');
+      return [ruta, (await (await fetch(ruta)).json()).start_url];
+    });
+    const conSuManifiesto = delPersonal[0] === `/staff/${SLUG}/app.webmanifest` && delPersonal[1] === `/staff/${SLUG}`;
+    await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
+    await pagina.getByRole('heading').first().waitFor();
+    await espera(1000);
+    // La carta, en el mismo teléfono que ya usó el personal: su manifiesto y ningún permiso pedido (AC-45.35).
+    const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest' && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    // La tarjeta llega cuando las mesas ya están: las empuja, y el toque que iba a una no la abre ni pide el permiso.
+    let soltar;
+    const retenida = new Promise((listo) => (soltar = listo));
+    await pagina.route(LO_QUE_SABE, async (ruta) => {
+      await retenida;
+      await ruta.continue();
+    });
+    await pagina.goto(APP);
+    const primera = pagina.getByRole('button', { name: /^Mesa \d+,/ }).first();
+    await primera.waitFor();
+    await espera(700);
+    const antes = await primera.boundingBox();
+    soltar();
+    await activarBoton.waitFor();
+    await pagina.mouse.click(antes.x + antes.width / 2, antes.y + antes.height / 2);
+    const empuja = (await primera.boundingBox()).y - antes.y;
+    await espera(300);
+    const noRobaElToque = empuja > 40 && new URL(pagina.url()).pathname === `/staff/${SLUG}` && (await pagina.evaluate(() => window.__pidioPermiso === 0));
+    await pagina.unroute(LO_QUE_SABE);
+
+    await contexto.grantPermissions(['notifications'], { origin: ORIGEN });
+    const entregar = await entregador(contexto, pagina, ORIGEN, ALCANCE);
+    await tocarYaQuieta(activarBoton);
+    const activado = (await se(teAvisa.waitFor())) && (await registrado()) && suscripciones() === '1';
+
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Mandar una de prueba' }));
+    const prueba = await envioA(telefono);
+    await entregar(prueba);
+    const abre = JSON.parse(prueba).notification.navigate;
+    const enseña =
+      new URL(abre).pathname === `/staff/${SLUG}` && (await esperarA(async () => (await enseñadas()).some((n) => n.titulo === 'Este aparato te avisa'), { plazo: 10_000 }));
+
+    // La de comandas la manda la revisión cada cinco minutos: aquí se entrega como la arma el servidor.
+    const mesaId = servidor.sql(`select m.id from mesa m join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero}`);
+    const RUTA_DE_LA_MESA = `/staff/${SLUG}/mesa/${mesaId}`;
+    const ETIQUETA = 'comandas-del-guion';
+    const deComandas = (cuerpo) => ({
+      web_push: 8030,
+      notification: { title: 'Comanda sin atender', body: cuerpo, navigate: `${abre}/mesa/${mesaId}`, tag: ETIQUETA, data: { tipo: 'comandas', acuse: null } },
+    });
+    const llega = async (cuerpo) => {
+      await entregar(deComandas(cuerpo));
+      const enseñada = await esperarA(async () => (await enseñadas()).some((n) => n.cuerpo === cuerpo), { plazo: 10_000 });
+      if (!enseñada) throw new Error(`La notificación «${cuerpo}» no llegó a enseñarse.`);
+    };
+    await llega('Mesa 1, hace 10 minutos');
+    await llega('Mesas 1 y 2');
+    const puestas = await enseñadas();
+    const sustituye = puestas.length === 2 && puestas.filter((n) => n.etiqueta === ETIQUETA).map((n) => n.cuerpo).join() === 'Mesas 1 y 2';
+
+    await mesas.waitFor();
+    await pagina.evaluate(() => (window.__sinRecargar = true));
+    await tocar(contexto, ALCANCE, ETIQUETA);
+    const conLaApp =
+      (await se(deLaMesa.waitFor())) && new URL(pagina.url()).pathname === RUTA_DE_LA_MESA && (await pagina.evaluate(() => window.__sinRecargar === true));
+
+    await llega('Sin ventana');
+    await pagina.goto(`${ORIGEN}/icono.svg`);
+    const abiertas = await tocar(contexto, ALCANCE, ETIQUETA);
+    const sinLaApp = abiertas.join() === RUTA_DE_LA_MESA;
+
+    await pagina.goto(APP);
+    await teAvisa.waitFor();
+    await llega('Con la sesión terminada');
+    const antesDeSalir = sesionAbierta() === 'Marisol';
+    await pagina.getByRole('button', { name: 'Salir', exact: true }).click();
+    await nombres.waitFor();
+    const salio = antesDeSalir && (await esperarA(() => sesionAbierta() === 'nadie', { plazo: 5000 })) && suscripciones() === '1' && (await pagina.evaluate(estaSuscrito));
+
+    await tocar(contexto, ALCANCE, ETIQUETA);
+    await pagina.waitForURL(`${ORIGEN}${RUTA_DE_LA_MESA}`).catch(() => {});
+    const pidePin = new URL(pagina.url()).pathname === RUTA_DE_LA_MESA && (await nombres.isVisible()) && (await deLaMesa.count()) === 0;
+    await conPin('Chema');
+    const despuesLaMesa = await se(deLaMesa.waitFor());
+
+    await pagina.goto(APP); // entra otra persona: la tarjeta ya dice que avisa, sin pedir nada
+    const sinActivar = (await se(teAvisa.waitFor())) && (await pagina.evaluate(() => window.__pidioPermiso === 0)) && sesionAbierta() === 'Chema';
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Mandar una de prueba' }));
+    const leLlega = await se(envioA(telefono));
+
+    // «Salir» sin red: Carta no se entera y la entrada lo dice; al volver la red se manda solo (AC-45.32).
+    const falta = pagina.getByText('Falta avisar a Carta que saliste.');
+    await contexto.setOffline(true);
+    await pagina.getByRole('button', { name: 'Salir', exact: true }).click();
+    const loDice = (await se(falta.waitFor())) && sesionAbierta() === 'Chema';
+    await contexto.setOffline(false);
+    const salioSolo =
+      loDice &&
+      (await esperarA(() => sesionAbierta() === 'nadie', { plazo: 10_000 })) &&
+      (await se(falta.waitFor({ state: 'detached' }))) &&
+      suscripciones() === '1' &&
+      (await pagina.evaluate(estaSuscrito));
+    await pagina.goto(APP);
+    await conPin('Marisol');
+    await teAvisa.waitFor();
+
+    await tocarYaQuieta(pagina.getByRole('button', { name: 'Quitar', exact: true }));
+    const quitado = (await se(activarBoton.waitFor())) && suscripciones() === '0' && !(await pagina.evaluate(estaSuscrito));
+    const sinVetos = (await pagina.evaluate(() => window.__vetado)).length === 0;
+
+    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, noRobaElToque, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
+    const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
+    anotar('AD. avisos en el aparato: permiso sólo al tocar, sin robar el toque de una mesa, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
+  } finally {
+    await navegador.close();
+  }
+}
+
 async function main() {
   servidor = await prepararServidor();
   const ORIGEN = servidor.origen;
@@ -356,6 +616,8 @@ async function main() {
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 }, ...(WEBKIT && { serviceWorkers: 'block' }) })).newPage();
   await pagina.addInitScript(contarTonos);
+  /** La app del personal recién abierta, lista para tocar una mesa. */
+  const alPiso = () => hastaQueSeAsiente(pagina, () => pagina.goto(`${ORIGEN}/staff/${SLUG}`));
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
   const encabezado = (n) => pagina.getByRole('heading', { name: `Mesa ${n}`, exact: true }).locator('xpath=..');
   /** Lo que faltó de E: se apunta y se sigue, para saber todas las fases que fallan y no sólo la primera. */
@@ -410,7 +672,7 @@ async function main() {
     await sentar(mesaB); // el segundo no pide: así la ronda espera y se puede «Mandar la ronda»
     await b1.agregar(platillo);
     await b1.confirmar();
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await alPiso();
     await fase('tarjeta «Ordenando · 1 de 2 listos»', tarjeta(nB), /^Ordenando\s·\s1\sde\s2\slistos$/);
     // J. El botón lleva sólo «Mesa N» y su fase; el resto de la tarjeta lo cubre su `::after`.
     const entera = tarjeta(nB).locator('xpath=..');
@@ -454,7 +716,7 @@ async function main() {
     await cliente.keyboard.press('Escape');
     await elPlatillo(); // lo de la siguiente ronda se queda sin confirmar, con el detalle abierto
 
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await alPiso();
     await tarjeta(mesaF.numero).click();
     const cerrarLaSuya = pagina.getByRole('button', { name: /^Cerrar la cuenta de / });
     await cerrarLaSuya.click();
@@ -503,7 +765,7 @@ async function main() {
     };
     const paga = await telefono();
     const mira = await telefono();
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await alPiso();
     await tarjeta(mesaG.numero).click();
     await pagina.getByRole('button', { name: /^Correcciones de / }).first().click(); // quien entró primero
     await pagina.getByRole('dialog').getByRole('button', { name: 'Dejar su cuenta en la mesa' }).click();
@@ -547,7 +809,7 @@ async function main() {
 
     // Marisol cancela uno de los platillos sin que el teléfono de quien mira lo sepa: su toque trae el total del servidor.
     retener = true;
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await alPiso();
     await tarjeta(mesaG.numero).click();
     await pagina.getByRole('button', { name: new RegExp(`^Cancelar ${otroPlatillo.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} de `) }).click();
     await pagina.getByRole('button', { name: 'Cancelar el platillo' }).click();
@@ -952,7 +1214,7 @@ async function main() {
       await confirmar.tap();
       // Es la única persona de la mesa: al confirmar sale la ronda. Lo que se comprueba se lee en la tableta.
       const sinSalir = await tactil.evaluate(() => window.__focoEnElCampo === true);
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(nA).click();
       await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
       const llego = await pagina.getByLabel('Comanda 1').getByText(nota).waitFor({ timeout: 8000 }).then(() => true, () => false);
@@ -975,7 +1237,7 @@ async function main() {
         for (const p of disponibles.slice(0, 3)) await g.agregar(p.id);
         await g.confirmar();
       }
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(mesaS.numero).click();
       const atender = pagina.getByRole('button', { name: 'Atender', exact: true });
       await atender.waitFor({ timeout: 8000 });
@@ -1052,7 +1314,7 @@ async function main() {
       servidor.sql(`update sesion_grupal s set estado = 'cerrada', fin = now() from mesa m where m.id = s.mesa_id and m.numero in (${mesaU.numero}, ${mesaV.numero}) and s.estado <> 'cerrada'`);
       const sola = await sentar(mesaU);
       const lejos = await sentar(mesaV);
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(mesaU.numero).click();
       const liberar = pagina.getByRole('button', { name: 'Liberar la mesa' });
       await liberar.waitFor({ timeout: 8000 });
@@ -1093,14 +1355,15 @@ async function main() {
 
       /**
        * El primer toque de un doble toque en `punto`, y qué botón hay ahí cuando va a caer el segundo: 250 ms después o, si la
-       * máquina va lenta y lo que se tocó todavía no se mueve, hasta 500 (menos que los 600 en que la fila ignora el toque).
+       * máquina va lenta, en cuanto lo que se tocó se quita. Lo que queda ahí ignora el toque 600 ms desde ese momento, no
+       * desde el primero: con un tope de 500 ms, en la CI de WebKit la franja a veces no se había ido y W salía en rojo.
        */
       const tocarYVerQueQueda = async (punto) => {
         const tocado = await pagina.evaluateHandle(([px, py]) => document.elementFromPoint(px, py)?.closest('button') ?? null, punto);
         await pagina.mouse.click(...punto);
         await espera(250);
         return pagina.evaluate(async ([antes, [px, py]]) => {
-          const hasta = performance.now() + 250;
+          const hasta = performance.now() + 5000;
           for (;;) {
             const boton = document.elementFromPoint(px, py)?.closest('button') ?? null;
             if ((boton && boton !== antes && boton.textContent === 'Atender') || performance.now() > hasta) return boton === antes ? 'lo mismo que se tocó' : (boton?.textContent ?? '');
@@ -1151,7 +1414,7 @@ async function main() {
       await limpiar();
       servidor.sql(`update sesion_grupal s set estado = 'cerrada', fin = now() from mesa m where m.id = s.mesa_id and m.numero = ${mesaX.numero} and s.estado <> 'cerrada'`);
       const llamona = await sentar(mesaX);
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(mesaS.numero).click();
       const darEntrada = pagina.getByRole('button', { name: 'Dar entrada' });
       await darEntrada.waitFor({ timeout: 8000 });
@@ -1184,7 +1447,7 @@ async function main() {
 
       // Y. Mover el nodo de una comanda le quita el foco: con teclado o lector, tiene que volver a su botón.
       await limpiar();
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(mesaU.numero).click();
       for (let ronda = 0; ronda < 2; ronda++) {
         for (const p of disponibles.slice(0, 2)) await sola.agregar(p.id);
@@ -1202,7 +1465,7 @@ async function main() {
 
       // Z. La sección sale de la dirección: el servidor tiene que dar la app también en la del turno.
       await pagina.setViewportSize({ width: 390, height: 844 });
-      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await alPiso();
       await tarjeta(mesaU.numero).click();
       const titulo = pagina.getByRole('heading', { name: `Mesa ${mesaU.numero}`, exact: true });
       await titulo.waitFor();
@@ -1404,6 +1667,10 @@ async function main() {
     }
 
     await avisoDelPersonal(navegador);
+    await tarjetaQueLlegaTarde(pagina);
+
+    if (WEBKIT) saltar('AD. avisos en un aparato del personal', 'el WebKit de Playwright no tiene push ni deja tocar una notificación; en un iPhone de verdad lo dice la Spec 007 §6-C.');
+    else await avisosEnElAparato(mesaA);
   } catch (error) {
     await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));

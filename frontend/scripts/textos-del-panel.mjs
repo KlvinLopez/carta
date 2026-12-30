@@ -57,14 +57,14 @@ const sigue = (pagina) => pagina.getByRole('button', { name: /^(Continuar|Acepto
 const altura = async (elemento) => Math.round((await elemento.boundingBox()).y);
 
 /** El alta avisa antes de salir de ella; aquí se sale. */
-const salir = (dialogo) => void dialogo.accept();
+export const salir = (dialogo) => void dialogo.accept();
 
 /**
  * El alta, desde cero. Se pasa por el menú y no por `/health`: WebKit pinta un documento de texto con un `style` suyo, y la
  * política avisa. Se espera su título, no la barra: con su trozo todavía bajando, irse lo cancela, el panel lo toma por un
  * despliegue y se recarga (`recarga.ts`), y esa recarga interrumpe el salto al alta.
  */
-async function abrirAlta(pagina, panel) {
+export async function abrirAlta(pagina, panel) {
   await pagina.goto(`${panel}/admin/menu`);
   await pagina.getByRole('heading', { level: 1 }).waitFor();
   await pagina.evaluate(() => sessionStorage.removeItem('carta.alta.progreso'));

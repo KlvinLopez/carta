@@ -1,4 +1,5 @@
-"""Idempotencia de las escrituras que ve el personal (`Idempotency-Key`, 04_API_Spec §1.3; T-3.2).
+"""Idempotencia de las escrituras que ve el personal y de las altas del panel (`Idempotency-Key`,
+04_API_Spec §1.3; T-3.2 y T-4.134).
 
 La tabla `clave_idempotencia` (03 §2.3) sustituye a Redis: cada respuesta 2xx de una escritura
 con `Idempotency-Key` se guarda 24 h en `(ambito, clave)`; repetir la petición con la misma clave
@@ -25,12 +26,26 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
   búsqueda; la segunda ve en la otra lo que confirmó la primera (READ COMMITTED).
 
+**Las altas del panel (T-4.134) guardan ids, no la respuesta.** `crear_restaurante:<usuario_id>` guarda
+`{"restaurante_id": …}` y `crear_mesas:<restaurante_id>`, `{"mesas": […]}`; al repetir se vuelve a leer. Ahí
+no queda un código de mesa, un domicilio, un teléfono ni un correo, y un código regenerado entre los dos
+intentos nunca vuelve a salir. Las serializan la fila de la cuenta y la del restaurante
+(`operadores.dar_de_alta`, `mesas.dar_de_alta`), y **todo rechazo de la operación va después de la segunda
+búsqueda**: así, quien recibe un 409 sabe que su intento no creó nada.
+
+**Quién podría abusar.** La clave la elige quien pide, pero el ámbito sale de su token: con la clave de otra
+cuenta o de otro restaurante no se encuentra nada, y la respuesta es la de una clave nueva. Una fila sólo nace
+junto con algo creado, así que una cuenta deja como mucho `MAX_CLAVES_POR_AMBITO` de restaurantes, más otras
+tantas por cada restaurante suyo (`MAX_RESTAURANTES_POR_CUENTA`), con 100 ids la más grande
+(`MAX_MESAS_POR_LLAMADA`). Duran 24 h.
+
 **Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
 además `purgar_vencidas` las borra en lotes de `LOTE_PURGA` hasta terminar o agotar
 `PLAZO_PURGA_SEGUNDOS`. La corren dos: quien escribe, después de su `commit()`, una vez por worker
 cada `INTERVALO_PURGA` (1 h, `purga.toca()`), y el trabajo de fondo (`TrabajoPeriodico`), en cada
-vuelta. Sin el segundo, con el restaurante cerrado nadie escribe y lo vencido se quedaba: lo
-guardado puede repetir una nota para la cocina (T-4.108). Cada lote corre con `SET LOCAL statement_timeout` igual a lo que queda
+vuelta. Las altas del panel sólo cuentan con el segundo: un lote cancelado hace `rollback()` y caducaría lo
+que la ruta todavía va a contestar. Sin él, además, con el restaurante cerrado nadie escribe y lo vencido se
+quedaba: lo guardado puede repetir una nota para la cocina (T-4.108). Cada lote corre con `SET LOCAL statement_timeout` igual a lo que queda
 del plazo (piso de `PISO_LOTE_MS`): un lote lento (un índice lleno de entradas muertas) se
 cancela y el resto queda para la siguiente. Un fallo de la purga nunca tumba la escritura.
 

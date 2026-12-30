@@ -15,6 +15,7 @@ import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
 import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias, olvidarTerminosVistos } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
+import { intentosDe, olvidarIntentos } from '../gestion/intentos';
 import {
   crearProveedorFirebase,
   ErrorAcceso,
@@ -152,6 +153,7 @@ export function SesionProvider({
                 olvidarAltaAMedias();
                 olvidarTerminosVistos();
               }
+              intentosDe(usuario.correo); // también si la página se recargó y `ultimaCuenta` empezó de cero
               ultimaCuenta.current = usuario.correo;
               marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
@@ -257,6 +259,7 @@ export function SesionProvider({
     token.current = null;
     borrarAlmacenDelPanel();
     olvidarLoQueEstaEnDuda();
+    olvidarIntentos();
     setExpirada(false);
     setError(null);
     try {

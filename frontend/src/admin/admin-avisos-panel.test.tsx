@@ -9,13 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { huellaDeCuenta, leerMarca, ponerMarca, PLAZO_PARA_QUITAR_MS } from '../avisos/esteTelefono';
 import { PARA_ABRIR_EL_TOQUE_MS } from './avisos/EsteTelefono';
+import { ESPERA_TRAS_CAMBIO_MS } from '../compartido/useSinMoverLoDeAbajo';
 import { DESTINO, navegadorDeAvisos, UA, type Opciones } from '../mocks/navegadorDeAvisos';
 import { restauranteSemilla } from '../mocks/servicioAjustesSimulado';
 import { telefono } from '../mocks/servicioAvisosSimulado';
 import type { AlCambiarSesion, ProveedorAcceso } from './acceso/proveedor';
 import type { Correo } from './ajustes/servicio';
 import AreaConSesion from './AreaConSesion';
-import { NADIE_VA_A_RECIBIR } from './pedidos/NadieVaARecibir';
+import { crearServicioOpSimulado } from '../mocks/servicioOpSimulado';
+import { NADIE_VA_A_RECIBIR, SOLO_EL_PERSONAL } from './pedidos/NadieVaARecibir';
 
 const CUENTA = 'lupe@ejemplo.test';
 const CEIBA = { ...restauranteSemilla, id: '6f1f5b0a-1111-4222-8333-944455556666', nombre: 'La Ceiba', slug: 'la-ceiba', email: CUENTA };
@@ -30,6 +32,8 @@ interface Montaje extends Opciones {
   llave?: string | null;
   mio?: boolean;
   avisosCaidos?: boolean;
+  /** Lo que `mesas-vivo` dice de los aparatos del personal (`personal_recibe`). */
+  personal?: boolean;
   /** Arranca en la pantalla de acceso; `entrar` manda la sesión después. */
   sinSesion?: boolean;
 }
@@ -37,8 +41,14 @@ interface Montaje extends Opciones {
 let navegador: ReturnType<typeof navegadorDeAvisos>;
 let peticiones: { metodo: string; ruta: string; autorizacion: string | null }[];
 
+async function mesasDelPiso() {
+  const r = await crearServicioOpSimulado({ rol: 'capitan' }).servicio.mesas(null);
+  if (r.sinCambios) throw new Error('El simulado no dio mesas.');
+  return r.datos;
+}
+
 /** Lo que se puede cambiar a media prueba. */
-let red: { avisosCaidos: boolean; salirMudo: boolean; espera: Promise<void> | null };
+let red: { avisosCaidos: boolean; salirMudo: boolean; espera: Promise<void> | null; personal: boolean | undefined };
 
 function proveedor(cuenta: string, sinSesion = false) {
   let alCambiar: AlCambiarSesion = () => {};
@@ -66,10 +76,10 @@ function Ubicacion() {
 }
 const ubicacion = () => screen.getByTestId('ubicacion').textContent;
 
-function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = [], llave = 'BAAA', mio = true, avisosCaidos = false, sinSesion = false, ...opciones }: Montaje = {}) {
+function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = [], llave = 'BAAA', mio = true, avisosCaidos = false, sinSesion = false, personal, ...opciones }: Montaje = {}) {
   navegador = navegadorDeAvisos(opciones);
   peticiones = [];
-  red = { avisosCaidos, salirMudo: false, espera: null };
+  red = { avisosCaidos, salirMudo: false, espera: null, personal };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
   const fallo = (estado: number, codigo: string) => json({ error: { codigo, mensaje: codigo, detalles: {}, request_id: 'r' } }, estado);
   vi.stubGlobal(
@@ -88,7 +98,9 @@ function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = 
         if (camino === '/admin/avisos/sigo') return json({ conectado: !mio });
         return new Response(null, { status: 204 });
       }
-      // Las mesas en vivo no son de esta prueba: la pantalla de Pedidos se queda reintentando.
+      // De las mesas en vivo estas pruebas sólo miran si el personal recibe; sin decirlo, Pedidos se queda reintentando.
+      if (personal !== undefined && camino.endsWith('/mesas-vivo')) return json({ ...(await mesasDelPiso()), personal_recibe: red.personal });
+      if (personal !== undefined && camino.endsWith('/comandas')) return json({ comandas: [], llamadas: [] });
       if (camino.endsWith('/mesas-vivo') || camino.endsWith('/comandas') || camino.endsWith('/linea')) return fallo(503, 'SERVICIO_OCUPADO');
       if (camino === '/admin/restaurantes') return json([CEIBA, CANTINA]);
       if (camino === '/admin/bajas') return json({ bajas: [] });
@@ -238,7 +250,7 @@ describe('el aviso fijo de Pedidos', () => {
 
   // @ac AC-45.18
   it('sin teléfono ni correo comprobado lo dice bajo el título, con el botón a Ajustes', async () => {
-    await pedidos({ correo: sinCorreo });
+    await pedidos({ correo: sinCorreo, personal: false });
     expect(await screen.findByText(NADIE_VA_A_RECIBIR)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ir a Ajustes' })).toHaveAttribute('href', '/admin/ajustes#avisos');
   });
@@ -249,9 +261,55 @@ describe('el aviso fijo de Pedidos', () => {
     ['con un teléfono que todavía no confirma', { correo: sinCorreo, telefonos: [telefono({ estado: 'espera_confirmacion' })] }],
     ['sin llave, aunque haya teléfono', { correo: sinCorreo, llave: null, telefonos: [telefono()] }],
   ])('lo dice %s', async (_c, opciones) => {
-    await pedidos(opciones);
+    await pedidos({ ...opciones, personal: false });
     expect(await screen.findByText(NADIE_VA_A_RECIBIR)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ir a Ajustes' })).toHaveAttribute('href', '/admin/ajustes#avisos');
+  });
+
+  // @ac AC-45.18
+  it('si el personal sí recibe, dice que sólo le suena a él, con el botón a Ajustes', async () => {
+    await pedidos({ correo: sinCorreo, personal: true });
+    expect(await screen.findByText(SOLO_EL_PERSONAL)).toBeInTheDocument();
+    expect(screen.queryByText(NADIE_VA_A_RECIBIR)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Ajustes' })).toHaveAttribute('href', '/admin/ajustes#avisos');
+  });
+
+  it('mientras no se sepa si el personal recibe, no dice ninguna de las dos', async () => {
+    await pedidos({ correo: sinCorreo });
+    expect(screen.queryByText(NADIE_VA_A_RECIBIR)).not.toBeInTheDocument();
+    expect(screen.queryByText(SOLO_EL_PERSONAL)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-14.2
+  it('al cambiar de texto con las mesas a la vista, el toque que iba a una no cae en otra', async () => {
+    const { u } = montar({ ruta: '/admin/pedidos', agente: UA.computadora, correo: sinCorreo, personal: false });
+    const mesa = await screen.findByRole('button', { name: /^Mesa 1,/ }, { timeout: 5000 });
+    await screen.findByText(NADIE_VA_A_RECIBIR);
+    // jsdom no acomoda nada: el texto largo ocupa un renglón más y lo de abajo baja lo que mide.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const baja = !this.matches('[class*="aviso"], header') && screen.queryByText(SOLO_EL_PERSONAL) ? 24 : 0;
+      return new DOMRect(0, 200 + baja, 300, 100);
+    });
+    red.personal = true;
+    volver();
+    await screen.findByText(SOLO_EL_PERSONAL);
+    await u.click(mesa);
+    expect(ubicacion()).toBe('/admin/pedidos');
+    await act(() => new Promise((seguir) => setTimeout(seguir, ESPERA_TRAS_CAMBIO_MS + 20)));
+    await u.click(mesa);
+    expect(ubicacion()).toMatch(/^\/admin\/pedidos\/mesa\//);
+  });
+
+  // @ac AC-49.19
+  it('al llegar no le cuesta un toque a quien va a atender', async () => {
+    const { u } = montar({ ruta: '/admin/pedidos', agente: UA.computadora, correo: sinCorreo, personal: true });
+    let llegar = () => {};
+    red.espera = new Promise((bien) => (llegar = bien));
+    const mesa = await screen.findByRole('button', { name: /^Mesa 1,/ }, { timeout: 5000 });
+    await act(async () => llegar());
+    await screen.findByText(SOLO_EL_PERSONAL);
+    await u.click(mesa);
+    expect(ubicacion()).toMatch(/^\/admin\/pedidos\/mesa\//);
   });
 
   it.each<[string, Montaje]>([
@@ -260,7 +318,9 @@ describe('el aviso fijo de Pedidos', () => {
     ['a quien no es el dueño', { correo: { ...sinCorreo, puede_cambiarlo: false } }],
     ['si no se pudo preguntar', { correo: sinCorreo, avisosCaidos: true }],
   ])('no lo dice %s', async (_c, opciones) => {
-    await pedidos(opciones);
+    await pedidos({ ...opciones, personal: false });
+    // Las mesas ya llegaron: lo que no sale es porque no toca, no porque falte saber del personal.
+    await screen.findByText('Elige una mesa para ver sus comandas, sus cuentas y lo que puedes hacer.', {}, { timeout: 5000 });
     expect(screen.queryByText(NADIE_VA_A_RECIBIR)).not.toBeInTheDocument();
   });
 });
