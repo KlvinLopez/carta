@@ -59,6 +59,10 @@ export const TRABAJOS = {
   'ios-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió', ...IOS_26 },
   'android-pegado': { que: 'el toque pegado en «Mi orden»', guion: 'pegado' },
   'android-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió' },
+  // T-4.139, para T-4.114: los textos legales llegan con el teclado abierto y empujan «Entrar a la mesa».
+  'ios-teclado-textos': { que: 'el teclado, con los renglones legales que llegan tarde', corta: '1', guion: 'teclado', pasos: 'textos', ...IOS_26 },
+  'ios18-teclado-textos': { que: 'iOS 18: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18 },
+  'ios-teclado-textos-roto': { que: 'control: los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_26 },
   // T-4.130, una medición: cuánto crece cada texto de Carta con la letra grande del teléfono y del navegador.
   'ios-letra': { que: 'la letra grande del iPhone', aparte: '1', guion: 'letra', minutos: 60, ...IOS_26 },
   'ios-letra-18': { que: 'la letra grande del iPhone, en iOS 18', aparte: '1', guion: 'letra', minutos: 60, ...IOS_18 },
