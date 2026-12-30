@@ -78,6 +78,9 @@ export function escenariosDelComensal(servidor, textos) {
     /** El menú sin los filtros de la pantalla anterior, que quedan guardados en el teléfono: se quitan con el botón de la app. */
     const sinFiltros = async () => {
       await menu();
+      // El menú lleva el foco a su título un momento después de pintarse. Si eso cae entre que `fill` enfoca el buscador y que
+      // escribe, el texto se pierde sin ningún error: en WebKit, 34 de 2077 veces sin esta espera y ninguna de 2076 con ella (T-4.137).
+      await pagina.locator('main h1:focus').waitFor();
       await boton(/^Filtros/).waitFor();
       if ((await boton(/^Filtros, \d+ activos$/).count()) > 0) {
         await boton(/^Filtros/).click();
@@ -305,18 +308,25 @@ export function escenariosDelComensal(servidor, textos) {
       await pedido.getByText(/cancelado por el personal/).waitFor();
     });
     await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
-    await pantalla('el mesero avisado', async () => {
+    // Con la ronda enviada, lo pedido llega después de abrir y hace crecer la hoja, que ignora los toques 600 ms (T-4.131):
+    // antes de tocar algo en ella se espera a que haya llegado y a que pase la guarda (T-4.137).
+    const miOrdenQuieta = async () => {
       await miOrden();
+      await hoja.getByRole('list', { name: 'Lo que pediste en la ronda 1' }).waitFor();
+      await g.esperarUnRato();
+    };
+    await pantalla('el mesero avisado', async () => {
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
       await hoja.getByText(/^Mesero avisado · otra llamada/).waitFor();
     });
     await pantalla('mis ajustes', async () => {
-      await miOrden();
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
       await boton('Salir de la mesa').waitFor();
     });
     await pantalla('salir de la mesa, confirmar', async () => {
-      await miOrden();
+      await miOrdenQuieta();
       await hoja.getByRole('button', { name: 'Mis ajustes' }).click();
       await boton('Salir de la mesa').click();
       await boton('Sí, salir de la mesa').waitFor();
@@ -381,11 +391,12 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('heading', { name: /^¿Pagas tú la cuenta de / }).waitFor();
     };
     await pantalla('yo pago la de otra persona', confirmar);
-    await confirmar();
-    await g.esperarUnRato();
-    await hoja.getByRole('button', { name: /^Yo pago la de .*\(/ }).click();
-    await pagina.getByText(/^Listo: la cuenta de /).waitFor();
+    // Lo que abre la cuenta va dentro de su paso: un rojo fuera tiraba los pasos que quedaban del grupo (T-4.137).
     await pantalla('lo de la otra persona, en mi cuenta', async () => {
+      await confirmar();
+      await g.esperarUnRato();
+      await hoja.getByRole('button', { name: /^Yo pago la de .*\(/ }).click();
+      await pagina.getByText(/^Listo: la cuenta de /).waitFor();
       await miCuenta();
     });
   };
@@ -397,28 +408,72 @@ export function escenariosDelComensal(servidor, textos) {
     await g.boton(/^Mi orden/).click();
     // Lo pedido puede llegar justo ahora y hacer crecer la hoja, que entonces ignora los toques 600 ms (T-4.131): se toca otra
     // vez, como una persona. Sólo en «Mi orden»: la hoja de la cuenta tiene otro botón con ese nombre, que sí la cierra.
-    // Se insiste lo mismo que espera el resto del guion: con 5 s, si en la CI de WebKit no entraba ninguno, ya nadie tocaba.
     const desglose = g.hoja.getByRole('region', { name: 'Desglose' });
     const cerrar = g.pagina.getByRole('dialog', { name: 'Mi orden' }).getByRole('button', { name: 'Cerrar mi cuenta' });
-    await esperarA(async () => (await desglose.count()) > 0 || (await cerrar.click({ timeout: 3000 }).catch(() => {}), false), { plazo: 20_000 });
-    await desglose.waitFor();
+    const laCuentaAbierta = g.pagina.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+    // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la hoja lo ignoró o si no abrió nada (T-4.137).
+    const toques = new Map();
+    // Del registro de Playwright, lo que dice por qué no llegó a tocar: sin las líneas de «reintento» y sin repetir.
+    const porQue = (e) => {
+      const lineas = String(e.message).replace(/\x1b\[[\d;]*m/g, '').split('\n').map((l) => l.trim().replace(/^- /, '').replace(/^\d+ × /, ''));
+      const dicen = lineas.filter((l) => l && l !== 'Call log:' && !/^(retrying|waiting \d+ms|attempting)/.test(l));
+      return [...new Set(dicen)].slice(-3).join(', ');
+    };
+    const empezo = Date.now();
+    let primerDado = null;
+    // Un toque que Playwright no llega a dar es del guion o de la máquina: se insiste lo que espera el resto. Uno dado que no
+    // abre nada le pasaría igual a una persona: se tolera lo que la hoja ignora al crecer y, a los 2 s del primero, es rojo.
+    // Lo que esto no vigila: con esa guarda puesta a 10 s en una copia el paso no cae, porque aquí la hoja no crece después de
+    // abrirse. Armada al abrir la hoja, sí: 17 toques dados en 2 s y rojo (T-4.137).
+    await esperarA(
+      async () => {
+        if ((await laCuentaAbierta.count()) > 0) return true;
+        if (primerDado !== null && Date.now() - primerDado > 2_000) return true;
+        const antes = Date.now() - empezo;
+        const como = await cerrar.click({ timeout: 3000 }).then(
+          () => 'dado',
+          (e) => `no dado: ${porQue(e)}`,
+        );
+        if (como === 'dado') primerDado ??= Date.now();
+        const previo = toques.get(como);
+        toques.set(como, { veces: (previo?.veces ?? 0) + 1, primero: previo?.primero ?? antes, ultimo: Date.now() - empezo });
+        return false;
+      },
+      { plazo: 20_000 },
+    );
+    await (async () => {
+      // Con `count()`, que no tiene plazo: con el hilo de la página ocupado pintando la hoja, un `waitFor` corto vencía con
+      // el diálogo ya abierto.
+      if ((await laCuentaAbierta.count()) === 0) throw new Error('la hoja «Cerrar mi cuenta» no se abrió');
+      await desglose.waitFor();
+    })().catch(async (e) => {
+      const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
+      e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'} · ${await cuadrosPorSegundo(g.pagina)} cuadros por segundo`;
+      throw e;
+    });
   };
+
+  /** Playwright no toca hasta ver el botón quieto en dos cuadros seguidos: cuántos pinta esta página. */
+  const cuadrosPorSegundo = (pagina) =>
+    pagina.evaluate(
+      () =>
+        new Promise((decir) => {
+          let cuadros = 0;
+          const contar = () => {
+            cuadros += 1;
+            requestAnimationFrame(contar);
+          };
+          requestAnimationFrame(contar);
+          // Con un reloj, no con los cuadros: si no llega ninguno, también contesta.
+          setTimeout(() => decir(cuadros * 2), 500);
+        }),
+    );
 
   // ── La cuenta ya cerrada ────────────────────────────────────────────────────────────────────────────────────
   const laCaja = async (g) => {
     const { pagina, boton, hoja } = g;
     const pantalla = medir(g);
     const personal = await entrarElPersonal('Teléfono de la salida');
-    await sentarse(g, personal, 7);
-    await agregarEn(g, 7, 'Chile en nogada');
-    await carta(g, 7).menu();
-    await boton(/^Mi orden/).click();
-    await boton('Confirmar mi orden').click();
-    await hoja.getByText('Ronda 1:').waitFor();
-    await atenderComandas(personal, 7, true);
-    await abrirElCierre(g, 7);
-    await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-    await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     g.titulo('13. La cuenta cerrada');
     const abrirCuenta = async () => {
       await carta(g, 7).menu();
@@ -427,6 +482,17 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     };
     await pantalla('la cuenta cerrada', async () => {
+      // La preparación va dentro del paso: fuera, un rojo al abrir la cuenta se llevaba los pasos de todo el grupo (T-4.137).
+      await sentarse(g, personal, 7);
+      await agregarEn(g, 7, 'Chile en nogada');
+      await carta(g, 7).menu();
+      await boton(/^Mi orden/).click();
+      await boton('Confirmar mi orden').click();
+      await hoja.getByText('Ronda 1:').waitFor();
+      await atenderComandas(personal, 7, true);
+      await abrirElCierre(g, 7);
+      await hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
       await abrirCuenta();
       // T-4.131 (AC-37.10).
       await hoja.getByText('Enséñale esta pantalla a tu mesero para pagar.').waitFor();
@@ -436,9 +502,11 @@ export function escenariosDelComensal(servidor, textos) {
       await hoja.getByRole('button', { name: 'Ya pagué' }).click();
       await hoja.getByText('Avisamos a tu mesero que ya pagaste. Él lo confirma.').waitFor();
     });
-    const antes = await detalle(personal, 7);
-    await delPersonal(personal, `/miembros/${antes.miembros[0].id}/pago/validar`, { sesion_id: antes.mesa.sesion_id });
-    await pantalla('el pago validado', abrirCuenta);
+    await pantalla('el pago validado', async () => {
+      const antes = await detalle(personal, 7);
+      await delPersonal(personal, `/miembros/${antes.miembros[0].id}/pago/validar`, { sesion_id: antes.mesa.sesion_id });
+      await abrirCuenta();
+    });
 
     // Otra visita, en otra mesa y con el teléfono como nuevo: el personal cierra la cuenta y la hoja se abre sola.
     await pagina.evaluate(() => localStorage.clear());

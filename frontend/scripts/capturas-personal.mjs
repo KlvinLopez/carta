@@ -5,7 +5,7 @@
  *
  *   node frontend/scripts/capturas-personal.mjs [carpeta-de-salida]
  *
- * Como `capturas-comensal.mjs`: levanta Vite con una página temporal (`captura-personal.html` + `src/captura-personal.tsx`,
+ * Como `capturas-comensal.mjs`: levanta Vite con una página temporal (`captura-personal.html` + `captura-personal.tsx`,
  * que se borran al terminar) y usa Playwright. Genera: lista, mesa-armando (recordatorio de 30 min), mesa-cuentas
  * (cuentas cerradas con consumo, propina y total), hoja-validar, hoja-validar-cambio (el total cambió antes de tocar, T-4.31), hoja-correcciones, hoja-pasar y
  * mesa-pagada (con «Mesa limpia»), y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando), y (T-4.25) dar-entrada (la llave con su QR), cerrar-primero y mesa-etiquetas (marca, dudas y etiquetas de la comanda). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
@@ -28,11 +28,13 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-personal'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-personal.html');
-const tsx = join(frontend, 'src', 'captura-personal.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'personal');
+const html = join(carpetaDelGuion, 'captura-personal.html');
+const tsx = join(carpetaDelGuion, 'captura-personal.tsx');
 const limpiar = () => {
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 process.on('SIGINT', () => {
   limpiar();
@@ -41,17 +43,18 @@ process.on('SIGINT', () => {
 let servidor;
 let navegador;
 try {
-  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-personal.tsx"></script></body></html>');
+  mkdirSync(carpetaDelGuion, { recursive: true });
+  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-personal.tsx"></script></body></html>');
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { AppPersonal } from './personal/Area';
-import { anotarEntrada } from './personal/entradaEnEsteTelefono';
-import { ErrorApi } from './compartido/http';
-import { crearServicioOpSimulado, idMesa } from './mocks/servicioOpSimulado';
+import { AppPersonal } from '../../../src/personal/Area';
+import { anotarEntrada } from '../../../src/personal/entradaEnEsteTelefono';
+import { ErrorApi } from '../../../src/compartido/http';
+import { crearServicioOpSimulado, idMesa } from '../../../src/mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p') ?? 'lista';
 const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, rol: 'capitan', aparato: p.startsWith('aparato') ? 'sin_autorizar' : 'autorizado' });
@@ -279,7 +282,7 @@ createRoot(document.getElementById('app')!).render(
   for (const [ancho, alto] of [[375, 667], [390, 844], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {
-      await pagina.goto(`${origen}/captura-personal.html?p=${url[nombre]}`);
+      await pagina.goto(`${origen}/node_modules/.guiones/personal/captura-personal.html?p=${url[nombre]}`);
       await esperar();
       await pagina.waitForTimeout(600);
       await guardar(`${nombre}-${ancho}x${alto}`);

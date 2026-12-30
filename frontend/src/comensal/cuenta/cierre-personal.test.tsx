@@ -2,7 +2,7 @@
  * La cuenta que cierra el personal se abre sola en el teléfono (T-4.57, AC-29.19). Aquí el servidor es simulado; el
  * recorrido con el personal de verdad está en `frontend/scripts/verificar-personal.mjs`.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
@@ -801,6 +801,30 @@ describe('con la cuenta cerrada', () => {
   });
 
   // @ac AC-12.3
+  // @ac AC-37.10
+  it('«no sabemos si le avisamos» se quita solo y sube lo de abajo: un toque pegado no cae en «Ya pagué»', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol', 4800);
+    await quien();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(await llamar());
+    await screen.findByText(/no sabemos si/i);
+    await segundoASegundo(179);
+    const duda = await screen.findByText(/no sabemos si/i);
+    const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
+    const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
+    await avanzar(1_100);
+    // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
+    fireEvent.click(yaPague, { detail: 1 });
+    expect(duda).not.toBeInTheDocument();
+    await avanzar(700);
+    expect(pagos()).toBe(0);
+    fireEvent.click(yaPague, { detail: 1 });
+    await avanzar(50);
+    expect(pagos()).toBe(1);
+  });
+
+  // @ac AC-12.3
   it('si la llamada no sale, la hoja lo dice; lo que falló antes en la orden no se le pega', async () => {
     const m = await montarMesa(RUTA);
     const suelta = m.orden.retener('agregar');
@@ -813,10 +837,54 @@ describe('con la cuenta cerrada', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED'));
     await m.u.click(await llamar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. No pudimos avisar al mesero; inténtalo cuando vuelva la red.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión: no sabemos si tu mesero recibió el aviso.');
     await m.u.click(await llamar());
     await enfriando();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it.each([
+    ['sin red', () => errorSimulado(0, 'SIN_RED')],
+    ['con un 500', () => errorSimulado(500, 'ERROR_INTERNO')],
+    ['con un 200 cortado', () => errorSimulado(200, 'RESPUESTA_INVALIDA')],
+  ])('la llamada le llegó y la respuesta se perdió (%s): no dice que no, y a los 3 minutos se calla (T-4.142)', async (_como, error) => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.perderRespuesta('llamarMesero', error());
+    await m.u.click(await llamar());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no sabemos si tu mesero recibió el aviso.*no le llega dos veces/i);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/no pudimos/i);
+    await avanzar(182_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(m.orden.avisosAlMesero()).toBe(1);
+  });
+
+  // @ac AC-12.3
+  it('si el lugar venció, dice eso y no «no sabemos» (T-4.142)', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(401, 'SIN_CREDENCIAL'));
+    await m.u.click(await llamar());
+    expect((await screen.findByRole('alert')).textContent).toBe('Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.');
+  });
+
+  // @ac AC-12.3
+  it('un «no» que llega después de la duda no se va con el plazo de ella (T-4.142)', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.perderRespuesta('llamarMesero');
+    await m.u.click(await llamar());
+    await screen.findByRole('alert');
+    await avanzar(100_000);
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(422, 'VALIDACION'));
+    await m.u.click(await llamar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
+    await avanzar(82_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos avisar al mesero');
   });
 
   // @ac AC-12.3

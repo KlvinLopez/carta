@@ -1,3 +1,4 @@
+import { enLista } from '../comensal/orden/textos';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 
 const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -88,6 +89,57 @@ export function clasificarFallo(error: unknown): FalloDeAccion {
     if (error.estado === 409 && CON_MENSAJE_DEL_SERVIDOR.has(error.codigo) && error.message) return { tipo: 'error', texto: error.message };
   }
   return { tipo: 'error', texto: textoDeFallo(error) };
+}
+
+/**
+ * [supuesto] Cuánto se espera la relectura antes de decir que no se sabe si una acción quedó (T-4.142): casi siempre lo
+ * contesta ella. **Dato por conseguir:** lo que tarda `GET /op/mesas` en los teléfonos del piloto (T-4.7).
+ */
+export const ESPERA_ANTES_DE_DECIRLO_MS = 1500;
+
+/** En la lista la mesa ya está a la vista: se dice qué mirar en ella, y repetirlo sólo si sigue ahí. */
+const SIN_SABER_EN_LA_LISTA = {
+  llamada: 'No sabemos si quedó atendida la llamada. Si la sigues viendo, toca «Atender» otra vez.',
+  todo_bien: 'No sabemos si quedó «Todo bien». Si la mesa sigue sin movimiento, tócalo otra vez.',
+};
+export type AccionDeLaLista = keyof typeof SIN_SABER_EN_LA_LISTA;
+
+const esSinRed = (error: unknown) => error instanceof ErrorApi && error.estado === ESTADO_SIN_RED;
+
+/** Como `clasificarFallo`, para lo que se toca en la lista de mesas. */
+export const falloDeLaLista = (error: unknown, accion: AccionDeLaLista): FalloDeAccion =>
+  sinRespuesta(error) ? { tipo: 'error', texto: `${esSinRed(error) ? 'Sin conexión. ' : ''}${SIN_SABER_EN_LA_LISTA[accion]}` } : clasificarFallo(error);
+
+/**
+ * Un platillo cuyo interruptor se quedó sin respuesta (T-4.142): `leyendo` todavía se calla, `sin_leer` no se pudo ver cómo
+ * quedó y `no_quedo` ya se leyó y sigue como estaba.
+ */
+export interface PorAclarar {
+  nombre: string;
+  /** Lo que se pidió: `true`, de vuelta en la carta. */
+  disponible: boolean;
+  sinRed: boolean;
+  como: 'leyendo' | 'sin_leer' | 'no_quedo';
+}
+
+export function textoDePorAclarar(platillos: Iterable<PorAclarar>): string | null {
+  const todos = [...platillos];
+  const sinLeer = todos.filter((p) => p.como === 'sin_leer');
+  const noQuedo = todos.filter((p) => p.como === 'no_quedo');
+  const nombres = (cuales: PorAclarar[]) => enLista(cuales.map((p) => `«${p.nombre}»`));
+  const frases: string[] = [];
+  if (sinLeer.length > 0) {
+    const sinRed = sinLeer.some((p) => p.sinRed);
+    const uno = sinLeer.length === 1;
+    const que = uno ? `si ${nombres(sinLeer)} quedó ${sinLeer[0]!.disponible ? 'disponible' : 'agotado'}` : `cómo quedaron ${nombres(sinLeer)}`;
+    const haz = sinRed ? `${uno ? 'Revísalo' : 'Revísalos'} cuando vuelva la red.` : uno ? 'Búscalo otra vez para ver cómo está.' : 'Búscalos otra vez para ver cómo están.';
+    frases.push(`${sinRed ? 'Sin conexión: no' : 'No'} sabemos ${que}. ${haz}`);
+  }
+  if (noQuedo.length === 1) {
+    const { disponible } = noQuedo[0]!;
+    frases.push(`${nombres(noQuedo)} sigue ${disponible ? 'agotado. Si ya hay' : 'disponible. Si lo querías agotado'}, tócalo otra vez.`);
+  } else if (noQuedo.length > 1) frases.push(`${nombres(noQuedo)} siguen como estaban. Si los querías cambiar, tócalos otra vez.`);
+  return frases.length > 0 ? frases.join(' ') : null;
 }
 
 /** El texto de una **lectura** de la mesa que falló: no se intentó cambiar nada, así que no hay nada que revisar. */

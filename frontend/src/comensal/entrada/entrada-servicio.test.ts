@@ -50,6 +50,24 @@ describe('servicio HTTP del comensal', () => {
     expect((fetchFalso.mock.calls[0]![1] as RequestInit).headers).not.toHaveProperty('If-None-Match');
   });
 
+  // @ac AC-02.3
+  it.each<[string, unknown, boolean]>([
+    ['completo', { id: 'r', nombre: 'La Ceiba', slug: 'la-ceiba', logo_url: null, tema: 'vino' }, true],
+    ['ausente (la API de antes)', undefined, true],
+    ['null', null, true],
+    ['sin nombre', { id: 'r', slug: 'la-ceiba', logo_url: null, tema: 'vino' }, false],
+    ['sin dirección', { id: 'r', nombre: 'La Ceiba', logo_url: null, tema: 'vino' }, false],
+    ['que es un texto', 'La Ceiba', false],
+  ])('un estado con el restaurante %s', async (_, restaurante, sePinta) => {
+    const sim = crearServicioEntradaSimulado();
+    await sim.servicio.entrar(CODIGO_SEMILLA);
+    const { estado } = (await sim.servicio.estado(null)) as { estado: object };
+    const servicio = crearServicioEntrada((async () => json({ ...estado, restaurante })) as typeof fetch);
+    const leido = servicio.estado(null);
+    if (sePinta) await expect(leido).resolves.toMatchObject({ sinCambios: false });
+    else await expect(leido).rejects.toBeInstanceOf(ErrorApi);
+  });
+
   // @ac AC-40.2
   it('estado dice en X-Carta-Version la versión que anunció la línea, aparte de If-None-Match', async () => {
     const fetchFalso = vi.fn(async () => new Response(null, { status: 304 }));

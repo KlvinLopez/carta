@@ -87,7 +87,9 @@ export const espejoLocal: Espejo = {
     try {
       almacenamiento()?.setItem(CLAVE, JSON.stringify({ miembro: huella.miembro, sesion: huella.sesion, slug: huella.slug, mesa: huella.mesa }));
     } catch {
-      // Cuota llena o modo privado: se sigue sin espejo.
+      // Cuota llena o modo privado: se sigue sin espejo. Y sin el de antes: con la mesa de otro día ahí, cada recarga la
+      // enseñaría como la de ahora (T-4.145).
+      espejoLocal.olvidar();
     }
   },
   olvidar() {

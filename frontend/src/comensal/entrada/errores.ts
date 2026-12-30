@@ -78,6 +78,12 @@ export function esTransitorio(error: unknown): boolean {
   return clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
 }
 
+/**
+ * Un 4xx dice que no se hizo, salvo los transitorios y el 401, que llega antes de que el servidor mire la clave. Todo lo demás
+ * deja la duda: sin red, un 5xx, y también un 200 o un 201 cuyo cuerpo no llegó entero.
+ */
+export const dijoQueNo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && error.estado !== 401 && !esTransitorio(error);
+
 export const MAX_ALIAS = 24;
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

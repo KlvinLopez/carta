@@ -419,6 +419,15 @@
 .interruptor[aria-checked='true']::after {
   transform: translateX(16px);
 }
+/* Ni sí ni no: sin respuesta, hasta leer cómo quedó. En medio y con «?»: sólo en medio se confunde con apagado. */
+.interruptor[data-sin-saber]::after {
+  content: '?';
+  transform: translateX(8px);
+  color: var(--carbon-suave);
+  font-weight: 700;
+  font-size: min(1rem, 20px);
+  line-height: 28px;
+}
 .lista {
   display: flex;
   flex-direction: column;

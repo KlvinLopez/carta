@@ -10,7 +10,7 @@ import { ErrorApi } from '../../compartido/http';
 import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, sinLlaves } from '../../mocks/servicioEntradaSimulado';
 import { PantallaEntrada } from './PantallaEntrada';
-import type { RespuestaEstado, ServicioEntrada, SesionEstado } from './servicio';
+import { VERSION_DE_NINGUNA, type Relectura, type RespuestaEstado, type ServicioEntrada, type SesionEstado } from './servicio';
 import { useEntrada } from './useEntrada';
 
 beforeEach(() => {
@@ -61,6 +61,18 @@ async function enLaMesa(...linea: Parameters<typeof guion>) {
   await waitFor(() => expect(g.lecturas).toHaveLength(1));
   return { ...g, h };
 }
+/** Lo mismo en `/m/mesa`, donde la mesa es la de la cookie (T-4.145); `pasar` recibe la otra mesa. */
+async function enLaMesaDelPase() {
+  const g = guion('normal', () => '"1"');
+  const pasar = vi.fn();
+  const paso = { cuenta: { horas: [] }, pasar };
+  const pase = { entrada: { sesion: SESION, miembro: YO } };
+  const h = renderHook(() => useEntrada(null, g.servicio, undefined, pase, paso));
+  await waitFor(() => expect(g.lecturas).toHaveLength(1));
+  await act(async () => g.lecturas[0]!.traer(estadoCon('Del canal')));
+  return { ...g, h, pasar };
+}
+const enLaOtra = (): SesionEstado => ({ ...estadoCon('En la otra', 's-2'), restaurante: { ...SESION.restaurante, nombre: 'Otra casa', slug: 'otra-casa' } });
 type Hook = Awaited<ReturnType<typeof enLaMesa>>['h'];
 const aliasPintado = (h: Hook) => (h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado?.miembros[0]?.alias : undefined);
 const pintado = (h: Hook) => {
@@ -69,7 +81,7 @@ const pintado = (h: Hook) => {
 };
 /** Pide una lectura suelta sin esperar a que conteste. */
 function pedir(h: Hook) {
-  let pendiente!: Promise<number | null>;
+  let pendiente!: Promise<Relectura>;
   act(() => {
     pendiente = h.result.current.releer();
   });
@@ -78,21 +90,21 @@ function pedir(h: Hook) {
 
 describe('useEntrada.releer', () => {
   // @ac AC-31.14
-  it('pinta lo que trae', async () => {
+  it('pinta lo que trae, y lo devuelve', async () => {
     const { h, lecturas } = await enLaMesa();
     const releida = pedir(h);
     await act(async () => lecturas[1]!.traer(estadoCon('Recién')));
-    expect(await releida).toBeNull();
+    expect(await releida).toEqual({ estado: estadoCon('Recién'), reintentarEnS: null });
     expect(aliasPintado(h)).toBe('Recién');
   });
 
   // @ac AC-40.2
-  it('dice con qué versión se quedó la pantalla: un worker atrasado no contesta con una más vieja', async () => {
+  it('pide la mesa de ahora: con la versión que ya se ve, un worker atrasado contestaría su copia', async () => {
     const { h, lecturas } = await enLaMesa();
     await act(async () => lecturas[0]!.traer(estadoCon('Del canal'))); // su versión es "1"
     const releida = pedir(h);
     const suelta = lecturas.at(-1)!;
-    expect(suelta.esperada).toBe('"1"');
+    expect(suelta.esperada).toBe(VERSION_DE_NINGUNA);
     await act(async () => suelta.traer(estadoCon('Recién')));
     await releida;
     expect(aliasPintado(h)).toBe('Recién');
@@ -173,13 +185,57 @@ describe('useEntrada.releer', () => {
   });
 
   // @ac AC-31.14
-  it('si el canal pintó mientras tanto, se queda con lo del canal', async () => {
+  it('si el canal pintó otra versión mientras tanto, no la pisa: no se sabe cuál es más nueva, y se pide otra', async () => {
     const { h, lecturas } = await enLaMesa();
     const releida = pedir(h);
-    await act(async () => lecturas[0]!.traer(estadoCon('Del canal')));
-    await act(async () => lecturas[1]!.traer(estadoCon('Atrasada')));
-    await releida;
+    await act(async () => lecturas[0]!.traer(estadoCon('Del canal'), '"nueva"'));
+    await act(async () => lecturas[1]!.traer(estadoCon('Atrasada'), '"otra"'));
     expect(aliasPintado(h)).toBe('Del canal');
+    expect(lecturas).toHaveLength(3);
+    await act(async () => lecturas[2]!.traer(estadoCon('La de ahora')));
+    expect((await releida).estado?.miembros[0]?.alias).toBe('La de ahora');
+    expect(aliasPintado(h)).toBe('La de ahora');
+  });
+
+  // @ac AC-31.14
+  it('si el canal pintó la misma versión, vale ésa', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const releida = pedir(h);
+    await act(async () => lecturas[0]!.responder('v1'));
+    await act(async () => lecturas[1]!.responder('v1'));
+    expect((await releida).estado).toEqual(deLaVersion('v1'));
+    expect(lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-10.6
+  it('lo que pinta el canal de una lectura de antes no la tira: ésta sí trae mi orden', async () => {
+    const { h, lecturas, lineas } = await enLaMesa('normal', () => '"v1"');
+    await act(async () => lecturas[0]!.responder('v1'));
+    const terminar = h.result.current.escrituras.empezar(); // cambia un platillo, y es un 404
+    act(() => lineas.avisar('"v2"')); // lo quitó otra pestaña: la lectura del canal, que sale antes de que termine
+    act(() => terminar());
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.responder('v2'));
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v1' });
+    await act(async () => lecturas[2]!.responder('v2'));
+    expect((await releida).estado?.mi_orden?.items[0]?.id).toBe('v2');
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v2' });
+  });
+
+  // @ac AC-31.14
+  it('con la mesa cambiando en cada vuelta deja de insistir y dice que no pudo', async () => {
+    const { h, lecturas, lineas } = await enLaMesa('normal', () => '"v0"');
+    await act(async () => lecturas[0]!.responder('v0'));
+    const releida = pedir(h);
+    for (let n = 1; n <= 5; n++) {
+      const suelta = lecturas.at(-1)!;
+      act(() => lineas.avisar(`"v${n}"`));
+      await act(async () => lecturas.at(-1)!.responder(`v${n}`));
+      await act(async () => suelta.responder('otra'));
+    }
+    expect(await releida).toEqual({ estado: null, reintentarEnS: null });
+    expect(pintado(h)).toEqual({ mesa: 'v5', orden: 'v5' });
+    expect(lecturas).toHaveLength(1 + 5 + 5);
   });
 
   // @ac AC-10.2
@@ -197,20 +253,47 @@ describe('useEntrada.releer', () => {
     await act(async () => lecturas.at(-1)!.responder('de antes'));
     expect(pintado(h)).toEqual({ mesa: 'v1', orden: 'v1' });
     await act(async () => lecturas.at(-1)!.responder('v2'));
-    expect(await releida).toBeNull();
+    expect((await releida).estado).toEqual(deLaVersion('v2'));
     expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v2' });
   });
 
   // @ac AC-31.14
-  it('pedida antes de un cambio de nombre, no lo pisa', async () => {
+  it('pedida antes de un cambio de nombre, no lo pisa: se pide otra', async () => {
     const { h, lecturas } = await enLaMesa();
     await act(async () => lecturas[0]!.traer(estadoCon('Viejo')));
     const releida = pedir(h);
     const posicion = lecturas.length - 1;
     await act(async () => void (await h.result.current.cambiarAlias('Luz')));
     await act(async () => lecturas[posicion]!.traer(estadoCon('Viejo')));
-    await releida;
     expect(aliasPintado(h)).toBe('Luz');
+    await act(async () => lecturas.at(-1)!.traer(estadoCon('Luz')));
+    expect((await releida).estado?.miembros[0]?.alias).toBe('Luz');
+  });
+
+  // @ac AC-01.4
+  it('con el pase, si trae otra mesa se pasa a ella: ni se pinta en ésta ni se devuelve como de ésta', async () => {
+    const { h, lecturas, pasar } = await enLaMesaDelPase();
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.traer(enLaOtra()));
+    expect(await releida).toEqual({ estado: null, reintentarEnS: null });
+    expect(pasar).toHaveBeenCalledTimes(1);
+    expect(pasar.mock.calls[0]![0]).toMatchObject({ sesion: { id: 's-2', restaurante: { slug: 'otra-casa' } }, miembro: { id: YO.id } });
+    expect(aliasPintado(h)).toBe('Del canal');
+  });
+
+  // Quien se cambió y volvió: la respuesta de cuando estaba en la otra llega al final.
+  // @ac AC-01.4
+  it('pero no con una que el canal ya dejó vieja: se pregunta otra vez', async () => {
+    const { h, lecturas, lineas, pasar } = await enLaMesaDelPase();
+    const releida = pedir(h);
+    act(() => lineas.avisar('"2"'));
+    await act(async () => lecturas[2]!.traer(estadoCon('De vuelta'), '"2"'));
+    await act(async () => lecturas[1]!.traer(enLaOtra(), '"de la otra"'));
+    expect(pasar).not.toHaveBeenCalled();
+    expect(lecturas).toHaveLength(4);
+    await act(async () => lecturas[3]!.traer(estadoCon('Recién'), '"3"'));
+    expect((await releida).estado?.miembros[0]?.alias).toBe('Recién');
+    expect(pasar).not.toHaveBeenCalled();
   });
 
   // @ac AC-31.14
@@ -218,7 +301,7 @@ describe('useEntrada.releer', () => {
     const { h, lecturas } = await enLaMesa();
     const releida = pedir(h);
     await act(async () => lecturas[1]!.traer(estadoCon('De otra', 's-2')));
-    await releida;
+    expect((await releida).estado).toBeNull();
     expect(aliasPintado(h)).toBeUndefined();
   });
 
@@ -227,7 +310,7 @@ describe('useEntrada.releer', () => {
     const { h, lecturas } = await enLaMesa();
     const releida = pedir(h);
     await act(async () => lecturas[1]!.fallar(new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'm', {}, 'req', 7)));
-    expect(await releida).toBe(7);
+    expect(await releida).toEqual({ estado: null, reintentarEnS: 7 });
     expect(h.result.current.vista.fase).toBe('lista');
   });
 });

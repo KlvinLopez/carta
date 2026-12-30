@@ -3,14 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
-import { claveDeLlamada, enMinutos, useCuentaAtras, type ClaveDeLlamada } from '../orden/espera';
+import { claveDeLlamada, enMinutos, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from '../orden/espera';
 import { Reloj } from '../orden/Reloj';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
+import { textoDeFalloDeLlamada } from '../orden/textos';
+import { falloDeLaLlamada } from '../orden/useOrden';
 import type { Analitica } from '../analitica/cola';
 import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
 import estilos from './Entrada.module.css';
 import { PIDEN_OTRO_CODIGO, type Cambio, type MotivoDeRechazo, type ResultadoCambio } from './cambio';
-import { claseDeError, esTransitorio, type DetallesRechazo } from './errores';
+import { claseDeError, dijoQueNo, type DetallesRechazo } from './errores';
 import { iniciarRepeticion } from './repetirCambio';
 
 /** `Idempotency-Key` de un intento: `randomUUID`, o 128 bits de `getRandomValues` (nunca `Math.random`). */
@@ -118,6 +120,14 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     if (reciente?.hasta != null && segundos === 0) setReciente(null); // vencida o imposible
   }, [segundos, reciente]);
   const clave = useRef<ClaveDeLlamada | null>(null);
+  /** Hasta cuándo otro toque es la misma llamada, si no se supo si le llegó: hasta entonces lo dice `aviso` (T-4.142). */
+  const [sinSaberHasta, setSinSaberHasta] = useState<number | null>(null);
+  const quedaDeLaDuda = useCuentaAtras(sinSaberHasta);
+  useEffect(() => {
+    if (sinSaberHasta === null || quedaDeLaDuda > 0) return;
+    setSinSaberHasta(null);
+    setAviso(null);
+  }, [sinSaberHasta, quedaDeLaDuda]);
   // Guardas síncronas: dos toques en el mismo instante no lanzan dos salidas ni dos llamadas (el estado se actualiza después).
   const cambiandoYa = useRef(false);
   const llamandoYa = useRef(false);
@@ -199,20 +209,21 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     llamandoYa.current = true;
     setLlamando(true);
     setAviso(null);
+    setSinSaberHasta(null);
     setReciente(null);
-    clave.current = claveDeLlamada(clave.current, nuevaClave);
+    setConfirmado(false); // «va para allá» es de la llamada que salió bien, no de ésta
+    const intento = claveDeLlamada(clave.current, nuevaClave);
+    clave.current = intento;
     try {
-      await servicioOrden.llamarMesero(clave.current.clave);
+      await servicioOrden.llamarMesero(intento.clave);
       clave.current = null;
       setLlamado(true);
       setConfirmado(true);
     } catch (error) {
       const clase = claseDeError(error);
-      const transitorio = esTransitorio(error);
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);
-        setConfirmado(false);
         const espera = error.reintentarEn;
         setReciente(espera ? { hasta: Date.now() + espera * 1000, minutos: enMinutos(espera) } : { hasta: null, minutos: null });
       } else if (clase === 'cerrada' || clase === 'fuera_de_la_mesa' || clase === 'credencial') {
@@ -220,11 +231,10 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
         clave.current = null;
         if (onVolverAEntrar) onVolverAEntrar();
         else setAviso('Esa mesa ya no está abierta para ti. Vuelve a escanear el QR.');
-      } else if (transitorio) {
-        setAviso('No pudimos avisar. Revisa tu señal e inténtalo de nuevo.'); // la clave se conserva: es el mismo intento
       } else {
-        clave.current = null;
-        setAviso('No pudimos avisar a tu mesero. Inténtalo de nuevo.');
+        if (dijoQueNo(error)) clave.current = null;
+        else setSinSaberHasta(intento.desde + ESPERA_LLAMADA_MS); // otro toque es el mismo intento
+        setAviso(textoDeFalloDeLlamada(falloDeLaLlamada(error)));
       }
     } finally {
       llamandoYa.current = false;

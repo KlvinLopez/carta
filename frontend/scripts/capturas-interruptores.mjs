@@ -19,9 +19,12 @@ import { abrirNavegador, decir, esperar, prepararServidor, RAIZ } from './comun.
 const frontend = join(RAIZ, 'frontend');
 const carpeta = process.argv[2] ? resolve(process.argv[2]) : null;
 if (carpeta) mkdirSync(carpeta, { recursive: true });
-const html = join(frontend, 'guion-interruptores.html');
-const tsx = join(frontend, 'src', 'guion-interruptores.tsx');
-const borrarTemporales = () => [html, tsx].forEach((archivo) => rmSync(archivo, { force: true }));
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'interruptores');
+const html = join(carpetaDelGuion, 'guion-interruptores.html');
+const tsx = join(carpetaDelGuion, 'guion-interruptores.tsx');
+const borrarTemporales = () => rmSync(carpetaDelGuion, { recursive: true, force: true });
 process.on('exit', borrarTemporales);
 
 const fallos = [];
@@ -30,14 +33,15 @@ function comprobar(que, bien, detalle = '') {
   if (!bien) fallos.push(que);
 }
 
-writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>guion</title></head><body><div id="app"></div><script type="module" src="/src/guion-interruptores.tsx"></script></body></html>');
+mkdirSync(carpetaDelGuion, { recursive: true });
+writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>guion</title></head><body><div id="app"></div><script type="module" src="./guion-interruptores.tsx"></script></body></html>');
 writeFileSync(
   tsx,
-  `import './compartido/tokens.css';
-import './compartido/base.css';
+  `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import AreaOperador from './admin/Area';
+import AreaOperador from '../../../src/admin/Area';
 const token = (window as unknown as { __token: string }).__token;
 const usuario = { correo: 'dueno@guion.local', nombre: 'Dueño' };
 const nada = async () => {};
@@ -69,7 +73,7 @@ try {
   const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
   vite = await createServer({ root: frontend, cacheDir: join(frontend, 'node_modules', '.vite-interruptores'), server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: `http://localhost:${servidor.puerto}` } } }, logLevel: 'error' });
   await vite.listen();
-  const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-interruptores.html`;
+  const panel = `http://panel.localhost:${vite.httpServer.address().port}/node_modules/.guiones/interruptores/guion-interruptores.html`;
   navegador = await abrirNavegador();
   const deLaBase = (nombre) => JSON.parse(servidor.sql(`select json_build_object('disponible', disponible, 'activo', activo, 'alergenos', alergenos) from platillo where nombre = '${nombre}'`));
   const captura = async (p, nombre) => carpeta && p.screenshot({ path: join(carpeta, `${nombre}.png`) });
