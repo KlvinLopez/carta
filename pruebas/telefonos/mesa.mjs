@@ -82,7 +82,7 @@ try {
     // Para que un rojo diga solo si la máquina iba saturada: lo que tardó el servidor en esos segundos y la carga.
     const tardanzas = frente.peticiones.filter((p) => p.ms !== undefined && p.t >= en - 2000 && p.t <= hasta + 2000 && !p.ruta.endsWith('/eventos')).map((p) => p.ms).sort((a, b) => a - b);
     const maquina = `mediana del servidor ${tardanzas[Math.floor(tardanzas.length / 2)] ?? '?'} ms en ${tardanzas.length} respuestas, carga ${loadavg()[0].toFixed(0)}`;
-    return `[${maquina}] el servidor contestó al confirmar a +${contesto} ms; avisos por la línea: ${avisos.sort().join(', ') || 'ninguno'}; lecturas de las mesas: ${lecturas('/api/v1/op/mesas')}; de las comandas: ${lecturas('/api/v1/op/comandas')}; la pantalla lo dijo ${pinto === null ? 'nunca' : `a +${pinto}`}`;
+    return `[tocó a las ${new Date(en).toISOString().slice(11, 23)}; ${maquina}] el servidor contestó al confirmar a +${contesto} ms; avisos por la línea: ${avisos.sort().join(', ') || 'ninguno'}; lecturas de las mesas: ${lecturas('/api/v1/op/mesas')}; de las comandas: ${lecturas('/api/v1/op/comandas')}; la pantalla lo dijo ${pinto === null ? 'nunca' : `a +${pinto}`}`;
   };
 
   decir('▶ Dar entrada y sentarse los tres');
