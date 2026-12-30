@@ -1,4 +1,4 @@
-import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { ErrorApi, type ClienteHttp, type UnaVez } from '../../compartido/http';
 import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
 
 /**
