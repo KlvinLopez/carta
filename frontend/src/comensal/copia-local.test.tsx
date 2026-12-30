@@ -19,9 +19,9 @@ afterEach(() => vi.useRealTimers());
 /** Una orden armada con una nota libre: queda su copia en el teléfono, que no debe sobrevivir a salir de la mesa. */
 async function conOrdenGuardada(opciones: Parameters<typeof montarMesa>[1] = {}) {
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, ...opciones });
-  await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
-  await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+  await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
   const hoja = await screen.findByRole('dialog');
   await m.u.type(within(hoja).getByLabelText('Nota para la cocina'), 'sin cebolla');
   await m.u.tab();

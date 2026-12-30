@@ -45,9 +45,9 @@ const delHistorial = () => act(async () => void window.dispatchEvent(new Event('
 
 const alDetalle = async (u: Persona) => {
   await u.click(await boton('Ver Guacamole de la casa'));
-  await boton(/^Agregar a mi orden/);
+  await boton(/^Agregar · /);
 };
-const agregar = (u: Persona) => tocar(u, /^Agregar a mi orden/)();
+const agregar = (u: Persona) => tocar(u, /^Agregar · /)();
 /** Se toca «Agregar» en la 3 cuando el pase ya es de la 5. */
 async function agregarSinSaberlo(d: DosMesas, ruta?: string) {
   const u = await pestanaEnLa3(d, ruta);

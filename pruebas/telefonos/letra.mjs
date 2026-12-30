@@ -377,7 +377,7 @@ try {
   await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   const agregar = async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
   };

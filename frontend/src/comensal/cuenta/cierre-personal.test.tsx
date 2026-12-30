@@ -339,7 +339,7 @@ describe('lo que había encima se cierra', () => {
   it('el detalle de un platillo: queda el menú debajo', async () => {
     const m = await montarMesa(RUTA);
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    await screen.findByRole('button', { name: /^Agregar · / });
     m.cuenta.cerrarPorPersonal('Marisol');
     await abierta();
     // El historial del enrutador se mueve como transición: un instante después que la hoja.
@@ -417,7 +417,7 @@ describe('lo que iba en camino', () => {
     const m = await montarMesa(RUTA);
     const suelta = m.orden.retener('agregar');
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     m.cuenta.cerrarPorPersonal('Marisol');
     await abierta();
     suelta();
@@ -516,7 +516,7 @@ describe('más casos de cuándo se abre', () => {
   // @ac AC-29.19
   it('en un platillo abierto por enlace directo: queda el menú', async () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
-    await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    await screen.findByRole('button', { name: /^Agregar · / });
     m.cuenta.cerrarPorPersonal('Marisol');
     await abierta();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Volver al menú' })).toBeNull());
@@ -530,7 +530,7 @@ describe('más casos de cuándo se abre', () => {
     const campo = await screen.findByRole('searchbox', { name: 'Buscar en el menú' });
     await m.u.type(campo, 'guaca');
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await m.u.click(await screen.findByRole('button', { name: 'Ver mi orden' }));
+    await m.u.click(await screen.findByRole('button', { name: /^Ver mi orden/ }));
     await m.u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
     await avanzar(200);
@@ -649,7 +649,7 @@ describe('si la lectura de la cuenta falla', () => {
 describe('«no se pidió» sólo cuando es cierto', () => {
   const agregarDesdeElMenu = async (m: Mesa) => {
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   };
 
   // @ac AC-29.19
@@ -705,9 +705,9 @@ describe('«no se pidió» sólo cuando es cierto', () => {
     await agregarDesdeElMenu(m);
     await screen.findByRole('alert');
     m.orden.reabrirCuenta();
-    await m.u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(screen.getByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const orden = await screen.findByRole('dialog');
     await m.u.click(within(orden).getByRole('button', { name: /^Confirmar mi orden/ }));
     await within(orden).findByRole('button', { name: 'Deshacer confirmación' });
@@ -747,7 +747,7 @@ describe('la marca del teléfono no se queda', () => {
     const m = await montarMesa(RUTA, { almacenCierre });
     const suelta = m.orden.retener('agregar');
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
     await cerrarLaHoja(m);
@@ -829,7 +829,7 @@ describe('con la cuenta cerrada', () => {
     const m = await montarMesa(RUTA);
     const suelta = m.orden.retener('agregar');
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
     suelta();
@@ -909,11 +909,11 @@ describe('con la cuenta cerrada', () => {
     await cerrarLaHoja(m);
     await m.u.click((await screen.findAllByRole('button', { name: /Guacamole de la casa/ }))[0]!);
     await screen.findByText('Tu cuenta está cerrada: ya no puedes agregar platillos.');
-    expect(screen.queryByRole('button', { name: /^Agregar a mi orden/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ver mi orden' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agregar · / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Ver mi orden/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Cantidad' })).toBeNull();
     m.cuenta.reabrir();
-    await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    await screen.findByRole('button', { name: /^Agregar · / });
   });
 });
 

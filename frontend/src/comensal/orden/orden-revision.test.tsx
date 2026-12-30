@@ -20,7 +20,7 @@ afterEach(() => vi.useRealTimers());
 
 async function conOrden() {
   const m = await montarMesa(RUTA_A, { esperarMesa: false });
-  await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
   return m;
 }
@@ -30,7 +30,7 @@ describe('un 410 de la orden cierra la mesa', () => {
   it('en agregar: pantalla de mesa cerrada y la copia local borrada', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     orden.fallarUnaVez('agregar', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
     expect(hayOrdenGuardada()).toBe(false);
   });
@@ -38,7 +38,7 @@ describe('un 410 de la orden cierra la mesa', () => {
   // @ac AC-11.1
   it('en confirmar', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     orden.fallarUnaVez('confirmar', errorSimulado(410, 'SESION_CERRADA'));
     await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
     expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('un 410 de la orden cierra la mesa', () => {
   // @ac AC-10.3
   it('si el 410 llega por el canal, la copia local con notas libres también se borra', async () => {
     const { u, entrada } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await u.type(await screen.findByLabelText('Nota para la cocina'), 'soy celíaco');
     await u.tab();
     await waitFor(() => expect(hayOrdenGuardada()).toBe(true));
@@ -71,7 +71,7 @@ describe('confirmar una orden que ya salió', () => {
   // @ac AC-11.1
   it('409 SESION_YA_ENVIADA no es un error: sin alerta, copia local borrada y el canal pinta la ronda', async () => {
     const { u, entrada, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     orden.fallarUnaVez('confirmar', errorSimulado(409, 'SESION_YA_ENVIADA', 'Ya salió.'));
     await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
     await waitFor(() => expect(hayOrdenGuardada()).toBe(false));
@@ -87,7 +87,7 @@ describe('agregar desde el detalle sin abrir la hoja', () => {
   it('un 409 PLATILLO_NO_DISPONIBLE se dice en el pie del detalle', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     orden.fallarUnaVez('agregar', errorSimulado(409, 'PLATILLO_NO_DISPONIBLE', 'Agotado.'));
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ese platillo ya no está disponible hoy.');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -96,7 +96,7 @@ describe('agregar desde el detalle sin abrir la hoja', () => {
   it('sin red se dice «Sin conexión» en el pie del detalle', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
   });
 });
@@ -105,7 +105,7 @@ describe('nota y confirmar', () => {
   // @ac AC-11.1
   it('escribir una nota y tocar «Confirmar» guarda primero la nota y confirma con ella', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await u.type(await screen.findByLabelText('Nota para la cocina'), 'sin cebolla');
     await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' })); // el blur y el click, en ese orden
     await screen.findByText(/Tu orden está confirmada/);
@@ -120,7 +120,7 @@ describe('aviso de precio al confirmar', () => {
   // @ac AC-10.4
   it('si el precio cambió con la orden armándose dice «Revisa tu orden antes de confirmar»; si cambió al confirmar, que se confirmó con el nuevo', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await screen.findByTestId('subtotal');
     orden.cambiarPrecio(PLATILLO_A, 150);
     await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
@@ -137,7 +137,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   // @ac AC-04.4
   it('dice cuál y qué hacer, y la orden sigue para quitarlo', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await screen.findByTestId('subtotal');
     orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
     await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
@@ -152,7 +152,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   // @ac AC-04.4
   it('el aviso se trae a la vista: se pinta arriba y el botón que se tocó está abajo', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await screen.findByTestId('subtotal');
     const traidos: [Element, unknown][] = [];
     Element.prototype.scrollIntoView = function (this: Element, opciones?: unknown) {
@@ -172,7 +172,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   it('con varios agotados, quitar uno deja el aviso con los que siguen', async () => {
     const { u, orden } = await conOrden();
     await orden.servicio.agregar(PLATILLO_B, 1, null);
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = screen.getByRole('dialog');
     await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
     orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
@@ -203,7 +203,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     const { u, orden } = await conOrden();
     await orden.servicio.agregar(PLATILLO_B, 1, null);
     await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = screen.getByRole('dialog');
     await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
     orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
@@ -216,7 +216,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   // @ac AC-04.4
   it('si el teléfono no tiene ese renglón lo dice sin nombre, no «No pudimos completar la acción»', async () => {
     const { u, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await screen.findByTestId('subtotal');
     orden.fallarUnaVez('confirmar', fueraDelMenu(['00000000-0000-4000-8000-0000000fffff']));
     await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
@@ -232,7 +232,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   it('con el mismo platillo en dos renglones, quitar el agotado quita el aviso y el otro se queda', async () => {
     const { u, orden } = await conOrden();
     await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = screen.getByRole('dialog');
     await waitFor(() => expect(within(hoja).getAllByRole('button', { name: 'Quitar' })).toHaveLength(2));
     orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
@@ -260,13 +260,13 @@ describe('un 404 fuera de un platillo', () => {
   it('al agregar un platillo con 404 sigue diciendo que ya no está disponible; y confirmar con 404 es genérico', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     orden.fallarUnaVez('agregar', errorSimulado(404, 'PLATILLO_NO_ENCONTRADO', 'No existe.'));
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('ya no está disponible');
     await u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
-    await u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(screen.getByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     orden.fallarUnaVez('confirmar', errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.'));
     await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('No pudimos completar la acción');
@@ -290,8 +290,8 @@ describe('avisos y estados', () => {
   it('409 PLATILLO_NO_DISPONIBLE al agregar: avisa y no guarda nada', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     orden.fallarUnaVez('agregar', errorSimulado(409, 'PLATILLO_NO_DISPONIBLE', 'Agotado.'));
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('ya no está disponible');
     expect(hayOrdenGuardada()).toBe(false);
   });
@@ -299,7 +299,7 @@ describe('avisos y estados', () => {
   // @ac AC-11.3
   it('con la ronda ya enviada no hay «Deshacer confirmación»', async () => {
     const { u, entrada, orden } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
     expect(await screen.findByRole('button', { name: 'Deshacer confirmación' })).toBeInTheDocument();
     orden.cerrarRonda();
@@ -370,7 +370,7 @@ describe('foco y rondas anunciadas', () => {
   // @ac AC-11.1
   it('al confirmar el foco no cae al body: pasa a la sección de mi orden', async () => {
     const { u } = await conOrden();
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
     await screen.findByText(/Tu orden está confirmada/);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Mi orden' })));

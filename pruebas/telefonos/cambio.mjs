@@ -59,7 +59,7 @@ try {
   const aqui = mesas[VUELTAS].numero;
   await paso('pide algo y lo confirma', async () => {
     await telefono.tocar({ boton: 'Ver Guacamole de la casa' });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await telefono.tocar({ empieza: 'Mi orden' });
     await telefono.tocar({ boton: 'Confirmar mi orden' });

@@ -118,14 +118,14 @@ describe('en la pantalla, con dos pestañas', () => {
   it('quitar lo que ya se quitó en la otra no dice nada, y enseña lo que la otra dejó', async () => {
     // La línea no dice nada (a los 40 s se daría por caída): lo de la otra pestaña sólo se sabe leyendo la mesa.
     const { u, orden, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, entrada: { linea: { modo: 'muda' } }, orden: { alCambiar: () => undefined } });
-    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     const guacamole = orden.orden()!;
     await orden.servicio.agregar(PLATILLO_B, 1, null);
     await orden.servicio.quitar(guacamole.items[0]!.id);
     entrada.fijarMiOrden(orden.orden());
 
-    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = screen.getByRole('dialog');
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     expect(await within(hoja).findByText('Tostadas de atún')).toBeInTheDocument();

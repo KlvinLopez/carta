@@ -79,7 +79,7 @@ describe('propuestas de la lente', () => {
   // @ac AC-28.2
   it('retirado por el canal: la copia local de la orden (con notas) y el espejo se borran', async () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1'))).toBe(true);
     m.entrada.retirar();

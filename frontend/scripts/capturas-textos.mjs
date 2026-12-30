@@ -68,7 +68,7 @@ try {
 
   async function agregarGuacamole({ p, boton }) {
     await boton(/^Ver Guacamole/).first().click();
-    await boton(/^Agregar a mi orden/).click();
+    await boton(/^Agregar · /).click();
     await p.getByText('Agregado a tu orden').waitFor();
     await boton('Volver al menú').click();
     await boton(/^Mi orden/).click();

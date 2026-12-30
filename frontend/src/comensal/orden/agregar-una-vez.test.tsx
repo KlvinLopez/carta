@@ -1,4 +1,4 @@
-/** Un toque en «Agregar a mi orden» agrega un platillo, no dos (T-4.140). El reenvío del navegador, en `verificar-pwa.mjs`. */
+/** Un toque en «Agregar» agrega un platillo, no dos (T-4.140). El reenvío del navegador, en `verificar-pwa.mjs`. */
 import { act, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -211,7 +211,7 @@ describe('en la pantalla', () => {
   it('un toque sin respuesta y otro dejan un guacamole en la orden', async () => {
     const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, orden: { alCambiar: () => undefined } });
     orden.perderRespuesta('agregar');
-    const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    const boton = await screen.findByRole('button', { name: /^Agregar · / });
     await u.click(boton);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
     await u.click(boton);

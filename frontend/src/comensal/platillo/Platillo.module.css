@@ -24,9 +24,99 @@
   background: var(--crema);
 }
 
-.barra {
-  display: flex;
-  align-items: center;
+/* ── La fila de arriba (T-4.150): la flecha y «Mi orden», redondas, fijas sobre la foto ───────
+   Bajo el área segura ocupa 60 px (12 de aire y 48 de botón). Se alinean con la columna también en una ventana ancha. */
+.redondo {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--esp-3));
+  z-index: 3; /* sobre el pie */
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--duracion-corta) var(--resorte);
+}
+/* Donde va la fila de arriba en la pantalla que no la tiene: no se ve ni se toca. */
+.lugarDeLaFila {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--esp-3));
+  left: 0;
+  width: 1px;
+  height: 48px;
+  pointer-events: none;
+}
+
+.redondo:active {
+  transform: scale(0.96);
+}
+.volver {
+  left: calc(max(env(safe-area-inset-left, 0px), 50% - var(--columna) / 2) + var(--esp-4));
+  background: var(--superficie);
+  color: var(--vino);
+  box-shadow: var(--sombra-flotante);
+}
+/* El aro claro la separa de una foto oscura. */
+.miOrden {
+  right: calc(max(env(safe-area-inset-right, 0px), 50% - var(--columna) / 2) + var(--esp-4));
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+  box-shadow:
+    0 0 0 2px var(--superficie),
+    var(--sombra-flotante);
+}
+.globo {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 1.7em;
+  height: 1.7em;
+  padding: 0 0.35em;
+  border-radius: var(--radio-pildora);
+  background: var(--dorado);
+  color: var(--carbon);
+  font-family: var(--fuente-cuerpo);
+  font-size: min(0.8125rem, 18px); /* crece con la letra sin tapar el botón */
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: center;
+}
+.globo[data-vacio='si'] {
+  display: none;
+}
+.detalle {
+  --columna: var(--ancho-telefono);
+}
+/* La foto empieza arriba del todo y llega a los lados; la flecha y «Mi orden» van encima. */
+.pantalla.detalle,
+main.detalle {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+/* Sale de lado a lado el artículo, no la foto: nada se sale de su caja. El texto conserva su margen. */
+main.detalle .contenido {
+  margin-inline: calc(-1 * var(--esp-5));
+}
+main.detalle .texto {
+  padding-inline: var(--esp-5);
+}
+main.detalle .foto {
+  border-radius: 0 0 var(--radio-hoja) var(--radio-hoja);
+}
+/* Con un aviso de red arriba, el aviso baja de la fila y la foto queda debajo de él, entera. */
+main.detalle .avisoRed {
+  margin-top: 72px;
+}
+main.detalle .avisoRed ~ .contenido {
+  margin-inline: 0;
+}
+main.detalle .avisoRed ~ .contenido .texto {
+  padding-inline: 0;
+}
+main.detalle .avisoRed ~ .contenido .foto {
+  border-radius: var(--radio-grande);
 }
 
 .titulo,
@@ -160,15 +250,6 @@
   font-size: 0.8125rem;
   color: var(--carbon-suave);
 }
-/* Con el texto al 200 % el rótulo pasa a dos líneas en vez de cortarse. */
-.agregar,
-.agregar > span {
-  height: auto;
-  min-height: var(--tactil);
-  padding-block: var(--esp-3);
-  white-space: normal;
-  text-align: center;
-}
 .agotadoAviso {
   padding: var(--esp-3) var(--esp-4);
   border-radius: var(--radio);
@@ -206,9 +287,17 @@ div.pie {
   max-height: calc(100vh - max(96px, 3rem));
   max-height: calc(100dvh - max(96px, 3rem) - env(safe-area-inset-top, 0px));
 }
+/* De lado a lado y hasta abajo, como una hoja. */
+div.pie {
+  margin-inline: calc(-1 * var(--esp-5));
+  margin-bottom: calc(-1 * (var(--esp-8) + env(safe-area-inset-bottom, 0px)));
+  padding-inline: var(--esp-3);
+  border-radius: var(--radio-grande) var(--radio-grande) 0 0;
+}
 /* Un agotado sin nada que preguntar: ni se ve ni ocupa lugar, y la zona que lo anunciaría sigue ahí. */
 div.pie[data-vacio='si'] {
   position: absolute;
+  margin: 0;
   padding: 0;
   background: none;
   box-shadow: none;
@@ -218,7 +307,31 @@ div.pie[data-vacio='si'] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-3);
+  gap: var(--esp-2);
+}
+/* A 320 px el renglón es justo: la cantidad va más junta que en «Mi orden». */
+.botones > [role='group'] {
+  gap: var(--esp-1);
+}
+/* Un renglón: «Agregar» toma lo que deja la cantidad, y sólo si no cabe entero baja al suyo (320 px, letra al doble). */
+.botones .agregar {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--esp-2);
+  white-space: normal;
+  text-align: center;
+}
+.agregado {
+  position: absolute;
+  bottom: calc(100% + var(--esp-2));
+  left: var(--esp-4);
+  right: var(--esp-4);
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--esp-2) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-flotante);
 }
 /* Lo que no quepa se recorre dentro, y una sombra al borde dice que falta: el corte puede caer justo entre dos renglones. */
 .avisos {
@@ -299,7 +412,13 @@ div.pie[data-vacio='si'] {
 @media (orientation: landscape) and (max-height: 520px) {
   /* Elemento + clase: gana a `.pantalla` (430 px) sin depender del orden del CSS. */
   main.detalle {
+    --columna: 760px;
     max-width: 760px;
+  }
+  /* El nombre no empieza bajo «Mi orden». */
+  main.detalle .texto {
+    padding-inline: 0 var(--esp-5);
+    padding-top: 64px;
   }
   .contenido {
     display: grid;

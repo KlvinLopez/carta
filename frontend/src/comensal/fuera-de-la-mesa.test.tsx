@@ -57,11 +57,11 @@ describe('«Ya no estás en la mesa»', () => {
 
   it('una acción de la orden que da 403 también lo saca, y su copia local desaparece', async () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1'))).toBe(true);
     m.orden.fallarUnaVez('confirmar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
-    await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = await screen.findByRole('dialog');
     await m.u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
     expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();

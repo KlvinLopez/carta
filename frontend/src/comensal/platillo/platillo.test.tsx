@@ -107,10 +107,10 @@ describe('detalle: lo que se ve', () => {
     expect(screen.queryByRole('button', { name: /cerrar|entendido|ocultar/i })).toBeNull();
   });
 
-  it('«Agregar a mi orden» (T-3.5) está activo, con el precio, en el pie fijo y fuera del texto del platillo', async () => {
+  it('«Agregar» (T-3.5) está activo, con el precio, en el pie fijo y fuera del texto del platillo', async () => {
     montarSesion(rutaPlatillo(idDe('Enchiladas verdes')));
     await titulo('Enchiladas verdes');
-    const agregar = screen.getByRole('button', { name: /Agregar a mi orden/ });
+    const agregar = screen.getByRole('button', { name: /Agregar · / });
     expect(agregar).toBeEnabled();
     expect(agregar).toHaveTextContent('$210.00');
     expect(agregar).not.toHaveTextContent('Pronto');
@@ -123,7 +123,7 @@ describe('detalle: lo que se ve', () => {
     await titulo('Pescado a la veracruzana');
     expect(enCapa().getByText('Agotado hoy')).toBeInTheDocument();
     expect(enCapa().getByText('Hoy no se puede pedir este platillo.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Agregar a mi orden/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Agregar · / })).toBeNull();
   });
 
   it('sin estilos en línea (la CSP no los admite) y con la animación apagada si se pide menos movimiento', async () => {

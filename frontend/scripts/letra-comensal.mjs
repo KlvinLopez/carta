@@ -63,7 +63,7 @@ export function escenariosDelComensal(servidor, textos) {
     await pantalla('un platillo sin unirse', async () => {
       await menu();
       await ver('Guacamole de la casa').click();
-      await boton(/^Agregar a mi orden/).waitFor();
+      await boton(/^Agregar · /).waitFor();
     });
     await pantalla('un platillo agotado', async () => {
       await pagina.goto(`${origen}/m/${codigo}/platillo/${platilloId('Pulpo a las brasas')}`);
@@ -100,7 +100,7 @@ export function escenariosDelComensal(servidor, textos) {
     await pantalla('un platillo que pide preguntar', async () => {
       await filtrado();
       await ver('Sopa de tortilla').click();
-      await boton(/^Agregar a mi orden/).waitFor();
+      await boton(/^Agregar · /).waitFor();
     });
     await pantalla('el menú sin resultados', async () => {
       await sinFiltros();
@@ -122,7 +122,7 @@ export function escenariosDelComensal(servidor, textos) {
     await pantalla('mi orden antes de unirse', async () => {
       await menu();
       await ver('Guacamole de la casa').click();
-      await boton(/^Agregar a mi orden/).click();
+      await boton(/^Agregar · /).click();
       await pagina.getByText('Agregado a tu orden').waitFor();
       await boton('Volver al menú').click();
       await boton(/^Mi orden · \d/).click();
@@ -253,11 +253,11 @@ export function escenariosDelComensal(servidor, textos) {
     await limpio();
     await ver('Chile en nogada').click();
     await boton('Agregar uno').click();
-    await boton(/^Agregar a mi orden/).click();
+    await boton(/^Agregar · /).click();
     await pagina.getByText('Agregado a tu orden').waitFor();
     await boton('Volver al menú').click();
     await ver('Guacamole de la casa').click();
-    await boton(/^Agregar a mi orden/).click();
+    await boton(/^Agregar · /).click();
     await pagina.getByText('Agregado a tu orden').waitFor();
 
     await pantalla('mi orden, armándose', async () => {
@@ -357,7 +357,7 @@ export function escenariosDelComensal(servidor, textos) {
       enOtra = false;
       await pagina.goto(`${origen}/m/${direccion}/menu`);
       await ver('Guacamole de la casa').click(); // el de arriba: bajar al pie de la carta recién abierta pierde toques en WebKit (`/pruebas`)
-      await boton(/^Agregar a mi orden/).click();
+      await boton(/^Agregar · /).click();
       await pagina.getByText('Lo que acabas de tocar no se hizo.').waitFor();
     };
     await pantalla('ahora estás en otra mesa, y no se hizo', () => tocarEnLaDeAntes('mesa'));
@@ -379,7 +379,7 @@ export function escenariosDelComensal(servidor, textos) {
       await menu();
       await sinAvisos(g, 1);
       await ver(nombre).click();
-      await boton(/^Agregar a mi orden/).click();
+      await boton(/^Agregar · /).click();
       await pagina.getByText('Agregado a tu orden').waitFor();
     };
     await agregar('Chile en nogada');
@@ -650,7 +650,7 @@ export function escenariosDelComensal(servidor, textos) {
     const { menu, ver } = carta(g, numero);
     await menu();
     await ver(nombre).click();
-    await g.boton(/^Agregar a mi orden/).click();
+    await g.boton(/^Agregar · /).click();
     await g.pagina.getByText('Agregado a tu orden').waitFor();
   }
 

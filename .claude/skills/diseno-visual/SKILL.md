@@ -230,6 +230,8 @@ Fuera de la v1: `floaty` y la retícula del escáner (`reticlePulse`), porque so
 - Una prueba que dispara `online` justo después de `findByRole` pierde el evento si el efecto del oyente no corrió: `await act(async () => {})` antes de dispararlo.
 - Cuenta atrás visible: `setInterval` de 1 s (efecto sobre el vencimiento), no `setTimeout` encadenado por estado: con fake timers un solo `advanceTimersByTimeAsync(30_000)` sólo re-renderiza una vez (T-3.5, `useOrden`).
 - Frontend en sesión nueva: `npm --prefix frontend ci` primero (no hay `node_modules`); la comprobación de tipos es `npx tsc -b` (`tsc --noEmit -p .` no revisa nada: el `tsconfig` raíz sólo tiene referencias); **no corras `prettier`**: no hay configuración y reformatea archivos enteros.
+- (T-4.150) **Para que algo llegue a los lados, sal de la caja con el contenedor, no con el hijo:** un margen negativo en la foto pasaba jsdom y las capturas, y `verificar-letra.mjs` lo puso en rojo («sobresalen 20 px»). El margen negativo va en el `article` y el relleno vuelve en el texto.
+- (T-4.150) **Lo que flota sobre la capa va fuera de lo que se anima** (`.contenido` anima `transform` con `both`: su hijo `fixed` se iría con él), y al final del documento si el orden del foco lo pide, aunque se vea arriba.
 
 ## Lo que aparece con el mismo toque (T-4.84)
 
