@@ -33,7 +33,7 @@ En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de
 | La app del mesero (B70) | La pestaña «Pedidos», «5 de 12 ocupadas» y los minutos desde que se sentaron |
 | Cuándo (B71) | Después de la v0.3.0 y antes del primer restaurante real |
 
-**Tamaño.** Ocho tareas para quien come y una para la app del mesero. Ninguna toca el servidor ni la base. Si algo sale mal, basta con volver a la versión anterior.
+**Tamaño.** Ocho tareas para quien come y una para la app del mesero. Ninguna toca la base; una (T-4.151) añade un dato a lo que el teléfono ya lee: cuándo llamó la mesa a su mesero. Si algo sale mal, basta con volver a la versión anterior.
 
 **Cuándo.** Después de la v0.3.0 y antes del primer restaurante real, por tres razones:
 
@@ -342,7 +342,7 @@ No encontré ningún criterio que diga cuándo se puede cerrar una cuenta. AC-29
 
 ## Impacto en el plan
 
-Sin migración, sin cambio en la API y sin ADR nuevo. Lo revisé campo por campo: la foto sale del menú que el teléfono ya tiene, por el id del platillo, que ya viene en la orden y en la cuenta; los tres pasos son los tres estados que ya tiene cada comanda. Lo único que tocaría el servidor es la opción **d** de la app del mesero, que no entra.
+Sin migración y sin ADR nuevo. La API gana un solo dato, opcional: cuándo llamó la mesa a su mesero, en `GET /p/sesion` (T-4.151); sin él, el teléfono de Ana no sabe que Beto acaba de llamar (AC-50.15). Lo demás ya viene, campo por campo: la foto sale del menú que el teléfono ya tiene, por el id del platillo, que ya viene en la orden y en la cuenta; los tres pasos son los tres estados que ya tiene cada comanda. Lo otro que tocaría el servidor es la opción **d** de la app del mesero, que no entra.
 
 La carta pesa hoy 144.0 KB de los 250 permitidos (medido con `presupuesto.mjs` el 30 de diciembre).
 
