@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-30",
-  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas pendientes. Dijiste que sí a B64 y se construye después de la v0.3.0. La app del personal ya suena en tu iPhone; preparo un sonido más fuerte para que lo elijas, y va en la v0.3.0. Para la vibración falta una prueba tuya de 3 minutos (P27). También preparo la maqueta de las pantallas del prototipo para tu teléfono (B65). Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
-  "edicion": "2026-12-30-1",
+  "actualizado_texto": "30 de diciembre de 2026: ya puedes recorrer en tu teléfono la maqueta de pedir y pagar como en el prototipo (P28), con seis preguntas sobre ella (B66 a B71); la v0.3.0 no las espera. Lo que sí va en la v0.3.0 es un sonido más fuerte para las comandas: lo eliges tú (P29). Para la vibración falta una prueba tuya de 3 minutos (P27). Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
+  "edicion": "2026-12-30-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Con tu iPhone en la mano, 3 minutos",
+    "telefono": "Con tu iPhone en la mano, unos 20 minutos",
     "navegador": "Cortos y sólo con el navegador",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
@@ -3331,15 +3331,359 @@
       "corto": "Pedir y pagar con las pantallas del prototipo",
       "titulo": "La orden y la cuenta pasan a ser páginas completas, como en el prototipo",
       "tu_respuesta": "Agregar desde el menú y también desde el platillo, con un botón redondo para ver la orden. «Mi mesa → Mi orden» en página completa. Confirmar, el aviso al mesero, la comida que llega y el pago, como en el prototipo. «Agregar a alguien», un botón redondo; «Cerrar mi cuenta», fuera de esa pantalla. La app del personal va muy bien y le faltan funciones.",
-      "decision": "Primero ves una maqueta que se recorre en tu teléfono, con lo que no se puede copiar igual y las preguntas que queden. No se cambia ninguna pantalla hasta que digas que sí.",
-      "quien": "Una sesión hija, con la Spec 012 (propuesta y maqueta). Las tareas se escriben después de tu sí.",
-      "cuando": "La propuesta, ya; las pantallas, después de la v0.3.0",
-      "tu_parte": "Recorrer la maqueta y contestar sus preguntas, cuando te avise.",
+      "decision": "Ya hay una maqueta que se recorre en tu teléfono. No se cambia ninguna pantalla hasta que digas que sí.",
+      "quien": "La sesión maestra; las tareas se escriben después de tu sí",
+      "cuando": "La maqueta, lista; las pantallas, según lo que contestes",
+      "tu_parte": "Recorrer la maqueta y contestar las seis preguntas",
       "problema": [
         "Pagar en la app, calificar e invitar a un amigo se quedan fuera: la v1 no cobra.",
         "Carta no sabe cuánto falta para que salga la comida ni qué mesero va en camino, así que no lo va a decir."
       ],
       "fuente": "Respuesta de Calvin del 30 de diciembre de 2026 a la comparación del movimiento (siete pares de videos)"
+    },
+    {
+      "id": "B66", "seccion": "decidir", "grupo": "mesa",
+      "corto": "El segundo toque en «+»",
+      "titulo": "En el menú, ¿qué hace un segundo toque en el «+» de un platillo?",
+      "cuando": "Antes de construir las pantallas nuevas",
+      "escena": {
+        "titulo": "Ana pide desde el menú",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Toca el «+» de la limonada: ya está en su orden."},
+          {"a": "comensal", "como": "Ana", "t": "Quiere otra para Beto y toca el «+» otra vez."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "La limonada, después del segundo toque",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Agrega otra",
+              "nota": "La recomendada",
+              "tarjetas": [{"t": "Limonada · $55.00", "d": "−  2  +", "color": "verde"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "La quita",
+              "nota": "Como en el prototipo",
+              "tarjetas": [{"t": "Limonada · $55.00", "d": "+  (ya no está en su orden)", "color": "rojo"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "En la maqueta, el botón ☰ de arriba cambia entre las tres formas.",
+        "Un doble toque sin querer se nota si aparece un 2; si la quita, Ana cree que la pidió."
+      ],
+      "opciones": [
+        {
+          "t": "Agrega otra, con «− 1 +» en el renglón",
+          "rec": true,
+          "efectos": ["Dos limonadas son dos toques.", "Para quitarla se toca el «−», ahí mismo."]
+        },
+        {
+          "t": "La quita, como en el prototipo",
+          "efectos": ["El «+» se vuelve palomita y otro toque la borra.", "Para pedir dos hay que abrir el platillo."]
+        },
+        {
+          "t": "Agrega otra, y sólo se quita en «Mi mesa»",
+          "efectos": ["El renglón queda más limpio: una palomita con el número.", "Corregir un error cuesta ir a otra página."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
+    },
+    {
+      "id": "B67", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Cerrar la cuenta antes de que llegue la comida",
+      "titulo": "¿Dónde cierra su cuenta quien se va antes de que sirvan?",
+      "cuando": "Antes de construir las pantallas nuevas",
+      "escena": {
+        "titulo": "Beto sólo pidió una cerveza",
+        "pasos": [
+          {"a": "comensal", "como": "Beto", "t": "Se la toma y ya se va."},
+          {"a": "mesero", "como": "Marisol", "t": "Todavía no ha tocado «Servida»."},
+          {
+            "a": "comensal",
+            "como": "Beto",
+            "t": "No ve «Cerrar mi cuenta»: sale cuando la comida llega.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "La hoja que sube al tocar la campana",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "¿Qué necesitas?",
+              "nota": "La recomendada",
+              "tarjetas": [
+                {"t": "Llamar al mesero", "d": "Suena en el teléfono del personal"},
+                {"t": "Pedir algo más"},
+                {"t": "Cerrar mi cuenta", "color": "verde"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Dijiste: «\"cerrar mi cuenta\" igual creo lo dejaria fuera o quitaria». Por eso ya no está en la pantalla de la orden.",
+        "Cuando sirven la comida, «Cerrar mi cuenta» sale en grande, como en el prototipo. Esto es sólo para antes."
+      ],
+      "opciones": [
+        {
+          "t": "En la hoja de la campana, como último renglón",
+          "rec": true,
+          "efectos": ["Sale de la pantalla, como querías.", "Nadie se queda atorado."]
+        },
+        {
+          "t": "No se puede hasta que todo esté servido",
+          "efectos": ["Beto llama al mesero, que puede cerrarla por él.", "Depende de que alguien toque «Servida»."]
+        },
+        {
+          "t": "Como texto al final de «Mi mesa»",
+          "efectos": ["Se encuentra mejor.", "Vuelve a estar en la pantalla de la que lo querías quitar."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
+    },
+    {
+      "id": "B68", "seccion": "decidir", "grupo": "mesa",
+      "corto": "La cantidad y la nota de cada platillo",
+      "titulo": "En «Mi orden», ¿la cantidad y la nota se ven siempre o al tocar?",
+      "cuando": "Antes de construir las pantallas nuevas",
+      "escena": {
+        "titulo": "Ana lleva tres platillos",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Quiere el mole sin ajonjolí."},
+          {"a": "comensal", "como": "Ana", "t": "Busca dónde escribirlo antes de confirmar."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El mole en «Mi orden»",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Al tocar",
+              "nota": "Como el prototipo",
+              "tarjetas": [
+                {"t": "Mole negro de Oaxaca · $385.00", "d": "«Sin ajonjolí»"},
+                {"t": "Cantidad y nota", "d": "Se abre ahí mismo"}
+              ]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Siempre abiertas",
+              "nota": "Como hoy",
+              "tarjetas": [
+                {"t": "Mole negro de Oaxaca · $385.00", "d": "−  1  +     Quitar"},
+                {"t": "Nota para la cocina", "d": "Sin ajonjolí"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "El prototipo no tiene cantidad ni nota. En Carta la nota importa: a veces es una alergia.",
+        "Una nota ya escrita se lee siempre, en las dos formas."
+      ],
+      "opciones": [
+        {
+          "t": "Al tocar «Cantidad y nota»",
+          "rec": true,
+          "efectos": [
+            "El renglón queda como el del prototipo.",
+            "Quien nunca ha escrito una nota tiene que tocar para encontrarla."
+          ]
+        },
+        {
+          "t": "Siempre abiertas",
+          "efectos": ["Nadie tiene que descubrir la nota.", "Tres platillos ocupan más de una pantalla."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
+    },
+    {
+      "id": "B69", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Llamar al mesero sin haber confirmado",
+      "titulo": "Si alguien llama al mesero antes de confirmar, ¿se va el botón «Confirmar»?",
+      "cuando": "Antes de construir las pantallas nuevas",
+      "escena": {
+        "titulo": "Ana tiene una duda",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Llama al mesero para preguntar qué lleva el mole. Todavía no confirma."
+          },
+          {"a": "mesero", "como": "Marisol", "t": "Llega y le contesta."},
+          {"a": "comensal", "como": "Ana", "t": "Quiere confirmar."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana después de llamar",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "No se va",
+              "nota": "La recomendada",
+              "tarjetas": [
+                {"t": "Mesero avisado", "d": "Otra llamada en 2:56", "color": "amarillo"},
+                {"t": "Mole negro de Oaxaca · $385.00"}
+              ],
+              "botones": [{"t": "Confirmar mi orden", "primario": true}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Se va 3 minutos",
+              "nota": "Al pie de la letra",
+              "tarjetas": [
+                {"t": "Mesero avisado", "d": "Otra llamada en 2:56", "color": "amarillo"},
+                {"t": "Mole negro de Oaxaca · $385.00"},
+                {"t": "Tu mesero ya está avisado. Espera a que venga."}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Dijiste que el botón desaparece «una vez se llame al mesero (sustituido por el aviso opaco)». Así pasa cuando la orden sale: queda sólo el aviso.",
+        "En el prototipo se llama cuando todos confirmaron. En Carta también se puede llamar antes, y ahí está la duda."
+      ],
+      "opciones": [
+        {
+          "t": "No se va: el aviso sale arriba y «Confirmar» sigue abajo",
+          "rec": true,
+          "efectos": ["Ana confirma en cuanto resuelve su duda.", "El botón desaparece cuando la orden sale."]
+        },
+        {
+          "t": "Se va durante los 3 minutos de la llamada",
+          "efectos": ["Ana no puede confirmar en ese rato.", "La llamada es de toda la mesa: Beto y Carla tampoco pueden."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
+    },
+    {
+      "id": "B70", "seccion": "decidir", "grupo": "mesa", "multiple": true,
+      "corto": "Lo que le falta a la app del mesero",
+      "titulo": "¿Qué le agregamos a la app del mesero para acercarla al prototipo?",
+      "cuando": "Puede ir después de lo de quien come",
+      "escena": {
+        "titulo": "Marisol, un viernes a las 21:00",
+        "pasos": [
+          {"a": "mesero", "como": "Marisol", "t": "Tiene pedidos en tres mesas y quiere saber cuál lleva más tiempo."},
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Hoy ve el tiempo de cada mesa en su tarjeta, y para atender entra mesa por mesa.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Con las tres recomendadas",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Mesas · 5 de 12 ocupadas",
+              "nota": "Cuántas y desde cuándo",
+              "tarjetas": [
+                {"t": "Mesa 7", "d": "3 personas · 41 min", "color": "amarillo"},
+                {"t": "Mesa 5", "d": "4 personas · 32 min", "color": "rojo"}
+              ]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Pedidos · 3",
+              "nota": "El que lleva más tiempo, primero",
+              "tarjetas": [
+                {"t": "Mesa 7", "d": "En cocina · 12 min", "color": "amarillo"},
+                {"t": "Mesa 5", "d": "Nuevo · 4 min", "color": "rojo"}
+              ],
+              "botones": [{"t": "Atender", "primario": true}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Dijiste que va muy bien y que faltan funciones. Ésta es la lista de lo que el prototipo tiene y la app no.",
+        "Quedan fuera las fotos del personal, las ventas del día y repartir mesas entre meseros: la v1 no las lleva."
+      ],
+      "opciones": [
+        {
+          "t": "Pestaña «Pedidos»: todos juntos, el que lleva más tiempo primero",
+          "rec": true,
+          "efectos": ["«Atender» y «Servida» ahí mismo. Es la que más se nota."]
+        },
+        {"t": "«5 de 12 ocupadas» junto al título", "rec": true, "efectos": ["Es un cambio chico."]},
+        {"t": "Minutos desde que se sentaron, en cada mesa", "rec": true, "efectos": ["Es un cambio chico."]},
+        {"t": "El total de la mesa en su tarjeta", "efectos": ["Es mediano: también cambia el servidor."]},
+        {"t": "El encabezado de la mesa en vino, con la gente", "efectos": ["Es sólo apariencia."]},
+        {"t": "Marcar servido platillo por platillo", "efectos": ["Es grande: te traería antes una propuesta aparte."]},
+        {
+          "t": "Que el mesero agregue platillos o cambie cantidades",
+          "efectos": ["Es grande: te traería antes una propuesta aparte."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
+    },
+    {
+      "id": "B71", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Construir las pantallas del prototipo",
+      "titulo": "¿Construyo las pantallas de la maqueta, y para cuándo?",
+      "cuando": "Después de recorrer la maqueta",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que cambia según cuándo entre",
+          "columnas": ["Antes del primer restaurante", "Con el piloto andando"],
+          "filas": [
+            ["El personal", "Explica una sola forma de pedir", "La aprende y la explica dos veces"],
+            ["Lo que mide el piloto", "Un solo producto", "Dos productos en el mismo número"],
+            ["La fecha del piloto", "Espera a que esté construido y probado", "No espera"]
+          ]
+        }
+      ],
+      "problema": [
+        "La v0.3.0 no espera esto. Nada se empieza a construir hasta tu sí.",
+        "Son ocho tareas para quien come y una para la app del mesero. Ninguna cambia la base de datos.",
+        "Con el «+» se pide sin abrir el platillo. La meta de que la mitad de las mesas abra tres platillos o más deja de servir: la seguiría viendo, sin meta."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, después de la v0.3.0 y antes del primer restaurante real",
+          "rec": true,
+          "efectos": [
+            "Lo de quien come entra junto; la app del mesero puede ir después.",
+            "El primer restaurante aprende sólo la forma nueva."
+          ]
+        },
+        {
+          "t": "Sí, pero después de empezar el piloto",
+          "efectos": ["El piloto puede empezar antes.", "El personal aprende dos formas de pedir."]
+        },
+        {
+          "t": "Todavía no: quiero cambios en la maqueta",
+          "efectos": ["Escribe qué cambiarías y te traigo otra."],
+          "otra": true
+        }
+      ],
+      "fuente": "Spec 012 (propuesta del 30 de diciembre de 2026) y su maqueta; tu respuesta de ese día al comparar el prototipo con Carta"
     }
   ],
   "pasos": [
@@ -3359,6 +3703,41 @@
         "Bloquea el iPhone, guárdalo en la bolsa y toca **Mandar una de prueba** otra vez. Apunta si lo sientes.",
         "Quita el silencio y repite el paso anterior. Apunta si suena y si vibra.",
         "Escribe «vibración probada», con lo que pasó en cada una: encendido en silencio, bloqueado en silencio y bloqueado con sonido."
+      ]
+    },
+    {
+      "id": "P29",
+      "tanda": "telefono",
+      "corto": "elegir el sonido de una comanda",
+      "titulo": "Elegir un sonido más fuerte para las comandas",
+      "tiempo": "8 min",
+      "con": "Tu iPhone y algo que haga ruido, como un video en la computadora",
+      "por_que": "El aviso de hoy suena en tu iPhone, pero no se oiría en un restaurante lleno. Hay cinco para elegir, y sólo tu oído sabe cuál se oye y cuál cansa.",
+      "sirve": "El que elijas va en la v0.3.0. Va antes de {P5}.",
+      "pasos": [
+        "En el iPhone quita el modo silencio y abre [la página de sonidos](https://klvinlopez.github.io/carta/docs/piloto/elegir-sonido.html).",
+        "Pon ruido como el de un restaurante lleno y deja el iPhone a un brazo de distancia. Sube el volumen al máximo mientras suena uno.",
+        "Toca **Oír** en los cinco, las veces que quieras. Después toca **Éste** en el que se oiga y no te canse en toda una noche.",
+        "La segunda parte se hace en silencio y con música puesta: así sé si Carta puede sonar en silencio y qué le hace a tu música. La página te lleva paso a paso.",
+        "Al final toca **Copiar** y pega el texto en el chat."
+      ]
+    },
+    {
+      "id": "P28",
+      "tanda": "telefono",
+      "corto": "recorrer la maqueta de pedir y pagar",
+      "titulo": "Recorrer la maqueta de pedir y pagar",
+      "tiempo": "10 min",
+      "con": "Tu iPhone",
+      "por_que": "Pediste que pedir y pagar se vean como en el prototipo. Así quedaría, con platillos y personas inventadas: puedes tocar todo.",
+      "sirve": "Con esto contestas las seis preguntas de arriba, de la B66 a la B71.",
+      "pasos": [
+        "En el iPhone abre [la maqueta](https://claude.ai/artifact/BVfE1riBqTse4BdhPeX2mn).",
+        "Agrega dos platillos con el «+», toca la barra de abajo y confirma tu orden.",
+        "La franja negra de arriba no es de Carta. Su botón dorado hace lo que harían los demás: tócalo para que Carla confirme y para que Marisol toque «Atender» y «Servida».",
+        "Sigue hasta cerrar tu cuenta y tocar **Ya pagué**.",
+        "Toca **☰** en la franja negra: ahí cambias entre las respuestas de cada pregunta, y también ves la app del mesero.",
+        "Contesta en esta página las preguntas B66 a B71, copia tus respuestas y pégalas en el chat."
       ]
     },
     {
@@ -3537,7 +3916,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P6"],
+      "antes": ["P29", "P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
