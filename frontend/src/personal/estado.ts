@@ -134,3 +134,22 @@ export function textoMinutos(min: number | null): string {
   return `Hace ${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
+
+/**
+ * Lo que falta por servir: las comandas abiertas y atendidas de las sesiones vivas, la que lleva más tiempo primero
+ * (AC-50.31). Una de la gente que ya se fue (la lectura de las comandas puede ir atrasada respecto a la de las mesas) no
+ * cuenta, como en la tarjeta de su mesa.
+ */
+export function pedidosPorServir(mesas: readonly MesaOp[], comandas: readonly ComandaOp[]): ComandaOp[] {
+  return comandas
+    .filter((c) => (c.estado === 'abierta' || c.estado === 'atendida') && mesas.some((m) => m.id === c.mesa_id && m.sesion_id === c.sesion_id))
+    .sort((a, b) => Date.parse(a.creada_en) - Date.parse(b.creada_en) || a.mesa_numero - b.mesa_numero || a.secuencia - b.secuencia);
+}
+
+/** «3 personas · 41 min» y, pasada la hora, «1 h 5 min» (AC-50.34): quiénes hay y cuánto llevan desde que se sentó la primera. */
+export function rotuloDeLaGente(personas: number, minutos: number | null): string {
+  const quienes = `${personas}\u00a0${personas === 1 ? 'persona' : 'personas'}`;
+  if (minutos === null) return quienes;
+  const lleva = minutos < 60 ? `${minutos}\u00a0min` : `${Math.floor(minutos / 60)}\u00a0h\u00a0${minutos % 60}\u00a0min`;
+  return `${quienes}\u00a0· ${lleva}`;
+}

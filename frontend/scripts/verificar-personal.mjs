@@ -108,7 +108,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 31;
+const PASOS = 32;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -680,6 +680,71 @@ async function avisosEnElAparato(mesa) {
   } finally {
     await navegador.close();
   }
+}
+
+/**
+ * AF. «Pedidos» (T-4.154): dos mesas mandan su pedido; se ven juntas, la más vieja primero; la franja calla lo que se ve y
+ * nombra lo que quedó fuera de la vista; y se atiende y se sirve ahí mismo.
+ */
+async function pedidosJuntos(navegador, salon, platillo) {
+  // Los pasos de antes dejan pedidos sin servir: se empieza con la sala libre, cerrando en la base, que es la de este guion.
+  const [primera, segunda] = [servidor.mesas()[3], servidor.mesas()[4]];
+  servidor.sql(`update sesion_grupal set estado = 'cerrada' where estado <> 'cerrada' and mesa_id in (select m.id from mesa m join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}')`);
+  const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 2600 }, ...(WEBKIT && { serviceWorkers: 'block' }) });
+  const pagina = await contexto.newPage();
+  await entrarEnTableta(pagina, servidor.origen, 'Teléfono de pedidos', 'Marisol');
+  const pestana = pagina.getByRole('button', { name: /^Pedidos/ });
+  const cuantos = async () => Number(/\d+/.exec(await pestana.innerText())?.[0] ?? -1);
+  const vacia = await pagina.getByRole('button', { name: /^Pedidos\s·\s0$/ }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  await pestana.click();
+  const lista = pagina.getByRole('region', { name: 'Pedidos', exact: true });
+  await lista.getByRole('heading', { name: 'Pedidos', exact: true }).waitFor();
+
+  for (const mesa of [primera, segunda]) {
+    const quien = await ComensalHttp.sentar(servidor, salon, mesa);
+    await quien.agregar(platillo);
+    await quien.confirmar();
+    await lista.getByRole('region', { name: `Mesa ${mesa.numero}, comanda 1` }).waitFor({ timeout: 8000 });
+  }
+  const pedido = (mesa) => lista.getByRole('region', { name: `Mesa ${mesa.numero}, comanda 1` });
+  const arriba = async (mesa) => (await pedido(mesa).boundingBox()).y;
+  const orden = (await arriba(primera)) < (await arriba(segunda));
+  const cuenta = vacia && (await cuantos()) === 2;
+  const franja = pagina.locator('[data-franja] button');
+  const nombraPedido = async () => ((await franja.count()) > 0 ? /mandó su pedido/.test(await franja.innerText()) : false);
+  await espera(2500); // lo que no está pintado cuenta como tapado a los 2 s
+  const calla = !(await nombraPedido());
+
+  // Con la pantalla chica y arriba de todo, el último queda fuera de la vista: la franja lo nombra y «Ver» lo trae.
+  await pagina.setViewportSize({ width: 390, height: 640 });
+  await pagina.evaluate(() => window.scrollTo(0, 0));
+  const nombra = await franja.filter({ hasText: 'mandó su pedido' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  await espera(700);
+  await franja.click();
+  await espera(700);
+  const sigueEnPedidos = new URL(pagina.url()).pathname === `/staff/${SLUG}/pedidos`;
+
+  // Atender deja la tarjeta en su sitio, con «Servida»; servir la saca.
+  await pagina.setViewportSize({ width: 390, height: 844 });
+  await pedido(primera).getByRole('button', { name: 'Atender', exact: true }).click();
+  await pedido(primera).getByText('En cocina', { exact: true }).waitFor({ timeout: 8000 });
+  await espera(700); // el botón que cambia y lo que se corre ignoran los toques 600 ms (AC-50.32)
+  await pedido(primera).getByRole('button', { name: 'Servida', exact: true }).click();
+  const salio = await pedido(primera).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+  const enLaBase = servidor.sql(`select string_agg(c.estado::text, ',') from comanda c join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${primera.numero} and s.estado <> 'cerrada'`);
+  // La pestaña y «Mesas» se esperan: la cuenta sale de la lectura del piso, y volver con «atrás» tarda (en WebKit, más).
+  const aLaVista = (donde) => donde.first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const queda = await aLaVista(pagina.getByRole('button', { name: /^Pedidos\s·\s1$/ }));
+
+  await pagina.getByRole('button', { name: 'Mesas', exact: true }).click();
+  const titulo = pagina.getByRole('heading', { name: 'Mesas', exact: true }).locator('xpath=..');
+  const ocupadas = await aLaVista(titulo.getByText(/^\d+ de \d+ ocupadas?$/));
+  const gente = await aLaVista(pagina.getByRole('button', { name: new RegExp(`^Mesa ${primera.numero},`) }).locator('xpath=..').getByText(/^1\spersona\s·\s\d+\smin$/));
+  await contexto.close();
+
+  const pasos = { orden, cuenta, calla, nombra, sigueEnPedidos, salio, enLaBase: enLaBase === 'servida', queda, ocupadas, gente };
+  const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
+  anotar('AF. «Pedidos» junta las mesas, la franja calla lo que se ve, se atiende y se sirve ahí; «Mesas» dice ocupadas y gente', fallaron.length === 0, `falló: ${fallaron.join(', ')}; en la base: ${enLaBase}`);
 }
 
 async function main() {
@@ -1778,6 +1843,8 @@ async function main() {
 
     if (WEBKIT) saltar('AD. avisos en un aparato del personal', 'el WebKit de Playwright no tiene push, ni deja tocar una notificación, ni dice qué manifiesto tiene (`Page.getAppManifest` es de Chromium); en un iPhone de verdad lo dicen la Spec 007 §6-C y el simulador de T-4.139.');
     else await avisosEnElAparato(mesaA);
+
+    await pedidosJuntos(navegador, salon, platillo);
   } catch (error) {
     await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));

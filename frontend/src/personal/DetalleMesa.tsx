@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
+import { Boton, Chip, HojaInferior, Rotulo, Tarjeta } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
+import { Comanda } from './Comanda';
 import { Confirmar } from './Confirmar';
 import { apunta, useConservarVista, useRecienMovido } from './conservarVista';
 import { yaSobra, type DeOtrasMesas, type DichoConTexto } from './deOtrasMesas';
@@ -18,7 +19,7 @@ import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso
 import { useAlPedirLaMesa } from './releerMesa';
 import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, desdeUltimaAccion, enCerrarPrimero, minutosPorRevisar, porCobrarCentavos, type AjustesDelPiso } from './sinMovimiento';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION, type FalloDeAccion } from './textos';
+import { clasificarFallo, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION, type FalloDeAccion } from './textos';
 import type { Piso } from './usePiso';
 import { useRepetirLectura } from './useRepetirLectura';
 
@@ -153,8 +154,6 @@ const nombreEn = (d: MesaDetalleOp | null, miembroId: string): string => {
   return m ? nombreDe(m) : 'esa persona';
 };
 
-const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
-
 /**
  * Lo que va sobre las personas y, al llegar o irse, las mueve: llamadas, pedidos sin atender y las tarjetas que salen
  * solas. «Marcada» no: sale como respuesta a «Liberar» y su botón contesta enseguida.
@@ -239,7 +238,7 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
   const { lista: deLasDemas, quitar: quitarDeLasDemas } = deOtras;
   useEffect(() => {
     for (const d of deLasDemas) {
-      if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas))) continue;
+      if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas, piso.comandas?.comandas))) continue;
       if (d.tipo === 'error') setFallo(d);
       else setAviso(d.texto);
     }
@@ -506,7 +505,7 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
 
   // Al pintar y con lo que dice la lista, como en ella: el detalle pudo leerse antes que lo que se quiso atender.
   const enLaLista = piso.mesas?.mesas.find((m) => m.id === mesaId);
-  if (fallo?.sobra && enLaLista && fallo.sobra(enLaLista)) setFallo(null);
+  if (fallo?.sobra && enLaLista && fallo.sobra(enLaLista, piso.comandas?.comandas ?? [])) setFallo(null);
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
@@ -1201,97 +1200,5 @@ function HojaLiberar({ hoja, detalle, alCerrar, abrir, puedeConCargos, alLiberar
       )}
       {!verConCargos && nadie && <p className={estilos.nota}>La mesa queda marcada y pide la llave hasta que el dueño la regrese.</p>}
     </Confirmar>
-  );
-}
-
-interface PropsComanda {
-  comanda: ComandaOp;
-  /** La más vieja sin atender: su «Atender» se queda al pie mientras se lee. Los demás, al final de su tarjeta. */
-  fija: boolean;
-  ahora: number;
-  haciendo: ReadonlySet<string>;
-  servicio: ServicioPiso;
-  puedeCancelar: boolean;
-  onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp | MesaDetalleOp>) => Promise<void>;
-  onCancelar: (itemId: string) => void;
-}
-
-function Comanda({ comanda, fija, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
-  // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
-  const enfriando = useEnfriamientoTrasCambio(comanda.estado);
-  const pendiente = comanda.estado === 'abierta';
-  const enCocina = comanda.estado === 'atendida';
-  const idCuando = useId();
-  return (
-    <Tarjeta
-      className={estilos.comanda}
-      aria-label={`Comanda ${comanda.secuencia}`}
-      data-ancla={`comanda:${comanda.id}:${pendiente ? 'pendiente' : 'vista'}`}
-      data-aviso={pendiente ? comanda.id : undefined}
-      tabIndex={-1}
-    >
-      <div className={estilos.comandaCabeza}>
-        <strong>Comanda {comanda.secuencia}</strong>
-        <Chip tono={comanda.estado === 'abierta' ? 'vino' : comanda.estado === 'atendida' ? 'dorado' : 'neutro'}>{ETIQUETA_COMANDA[comanda.estado]}</Chip>
-        {/* El paso de «Nueva» a «En cocina» a «Servida» se anuncia (un cambio en una región viva; no al montarse). */}
-        <span className={estilos.soloLectores} role="status">
-          Comanda {comanda.secuencia}: {ETIQUETA_COMANDA[comanda.estado]}
-        </span>
-      </div>
-      <span className={estilos.nota}>
-        {textoMinutos(minutosDesde(comanda.creada_en, ahora))}
-        {comanda.atendida_por ? ` · atendió ${comanda.atendida_por}` : ''}
-      </span>
-      {comanda.telefonos_en_la_mesa != null && (
-        <span className={estilos.nota}>{comanda.telefonos_en_la_mesa === 1 ? '1 teléfono en la mesa' : `${comanda.telefonos_en_la_mesa} teléfonos en la mesa`}</span>
-      )}
-      {comanda.confirma_en_la_mesa && <Chip tono="dorado">Confirma en la mesa</Chip>}
-      {comanda.por_comensal.map((p) => (
-        <div key={p.miembro_id} className={estilos.comensal}>
-          <h4>
-            <Avatar nombre={p.alias} tamano="chico" /> {p.alias}
-          </h4>
-          <ul>
-            {p.items.map((i) => (
-              <li key={i.item_id} className={i.estado === 'cancelado_personal' ? estilos.cancelado : undefined}>
-                {i.cantidad} × {i.nombre}
-                {i.notas && <span className={estilos.nota}> — {i.notas}</span>}
-                {i.estado === 'cancelado_personal' && <span className={estilos.nota}> (cancelado)</span>}
-                {i.estado === 'vigente' && comanda.estado === 'abierta' && puedeCancelar && (
-                  <Boton compacto variante="fantasma" aria-label={`Cancelar ${i.nombre} de ${p.alias}`} onClick={() => onCancelar(i.item_id)}>
-                    Cancelar
-                  </Boton>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
-      {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
-      {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
-        <div className={estilos.pieComanda} data-fijo={fija || undefined}>
-          <Boton
-            ancho
-            variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
-            cargando={haciendo.has(comanda.id)}
-            conservarFoco
-            aria-describedby={enCocina ? idCuando : undefined}
-            onClick={() => {
-              if (enfriando()) return;
-              void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
-            }}
-          >
-            <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
-          </Boton>
-          {/* «Servida» se leía como un estado (AC-13.8): va debajo, para que el botón no cambie de lugar. */}
-          {enCocina && (
-            <p id={idCuando} className={`${estilos.nota} ${estilos.cuandoTocar}`}>
-              Tócalo cuando la lleves a la mesa.
-            </p>
-          )}
-        </div>
-      )}
-    </Tarjeta>
   );
 }

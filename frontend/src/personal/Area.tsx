@@ -21,11 +21,13 @@ import { Entrada } from './Entrada';
 import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEsteTelefono';
 import { LoDeOtrasMesas } from './LoDeOtrasMesas';
 import { Mesas } from './Mesas';
+import { Pedidos } from './Pedidos';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { FALTA_AVISAR_QUE_SALISTE, useSalidaPendiente } from './salidaPendiente';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
+import { pedidosPorServir } from './estado';
 import { Turno } from './Turno';
 import { useSonidoSinMovimiento } from './sinMovimiento';
 import { UsarEsteTelefono } from './UsarEsteTelefono';
@@ -53,16 +55,22 @@ interface PropsApp {
   avisos?: ServicioAvisosPersonal;
 }
 
-/** La dirección de «Turno» (T-4.129). La raíz es «Mesas», y el detalle de una mesa también es de «Mesas». */
-function useRutaDelTurno(): string {
-  return `${useRutasPiso().mesas}/turno`;
+/**
+ * La dirección de «Pedidos» (T-4.154) y la de «Turno» (T-4.129). La raíz es «Mesas», y el detalle de una mesa también es
+ * de «Mesas».
+ */
+function useRutasDeSeccion(): { pedidos: string; turno: string } {
+  const { mesas } = useRutasPiso();
+  return { pedidos: `${mesas}/pedidos`, turno: `${mesas}/turno` };
 }
 
 export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, avisos = avisosPorOmision }: PropsApp) {
   const { slug = '' } = useParams<{ slug: string }>();
   const navegar = useNavigate();
   const rutas = useRutasPiso();
-  const enTurno = useMatch(useRutaDelTurno()) !== null;
+  const seccion = useRutasDeSeccion();
+  const enTurno = useMatch(seccion.turno) !== null;
+  const enPedidos = useMatch(seccion.pedidos) !== null;
   // Por encima de las pantallas: el aviso se toca también con la app en la entrada con PIN.
   useToqueDelAviso(slug);
   useEffect(() => {
@@ -178,7 +186,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
         pendiente={salida.fallo ? FALTA_AVISAR_QUE_SALISTE : null}
         onEntrar={() => {
           // Con PIN se empieza en «Mesas»; el enlace a una mesa se respeta.
-          if (enTurno) navegar(rutas.mesas, { replace: true });
+          if (enTurno || enPedidos) navegar(rutas.mesas, { replace: true });
           anotarEntrada(slug);
           setMotivo(null);
           setCiclo((c) => c + 1);
@@ -205,17 +213,19 @@ interface PropsPanel {
 function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onCerrarSesion, porRenovar, porQuitar }: PropsPanel) {
   // La sección sale de la dirección, así que «atrás» y recargar la respetan.
   const rutas = useRutasPiso();
-  const rutaDelTurno = useRutaDelTurno();
+  const seccion = useRutasDeSeccion();
   const navegar = useNavigate();
   const { key: navegacion, state } = useLocation();
   const desdeLaLista = (state as { desdeLaLista?: boolean } | null)?.desdeLaLista === true;
-  const enTurno = useMatch(rutaDelTurno) !== null;
+  const enTurno = useMatch(seccion.turno) !== null;
+  const enPedidos = useMatch(seccion.pedidos) !== null;
+  const enOtraSeccion = enTurno || enPedidos;
   const enLista = useMatch(rutas.mesas) !== null;
   // «Atrás» no llega al instante: hasta que llegue, un segundo toque retrocedería dos pasos, a la mesa de antes.
   const volviendo = useRef(false);
   useEffect(() => {
     volviendo.current = false;
-  }, [enTurno]);
+  }, [enOtraSeccion]);
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
   // El único punto de decisión de un 401: `SESION_REVOCADA` (PIN, rol o autorización del aparato) lleva el mismo texto que el `fin` de la línea.
@@ -259,22 +269,27 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
 
   function irAMesas() {
     if (enLista) return;
-    // Si al turno se llegó desde la lista, es un paso atrás: ir y volver no amontona historial.
-    if (!enTurno || !desdeLaLista) return void navegar(rutas.mesas);
+    // Si a «Pedidos» o a «Turno» se llegó desde la lista, es un paso atrás: ir y volver no amontona historial.
+    if (!enOtraSeccion || !desdeLaLista) return void navegar(rutas.mesas);
     if (volviendo.current) return;
     volviendo.current = true;
     navegar(-1);
   }
-  function irAlTurno() {
-    if (!enTurno) navegar(rutaDelTurno, { state: { desdeLaLista: enLista } });
+  function irA(ruta: string, yaEsta: boolean) {
+    if (yaEsta) return;
+    // Entre «Pedidos» y «Turno» se sustituye: de cualquiera de las dos, «Mesas» sigue a un paso atrás.
+    if (enOtraSeccion) navegar(ruta, { replace: true, state: { desdeLaLista } });
+    else navegar(ruta, { state: { desdeLaLista: enLista } });
   }
 
   const persona = yo?.persona ?? null;
   const esCapitan = persona?.rol === 'capitan';
   const puedeAgotar = yo?.permisos.includes('marcar_agotado') ?? false;
+  // Sin las comandas todavía no hay cuántas: un «0» diría que todo está servido (AC-50.30).
+  const porServir = piso.comandas ? pedidosPorServir(piso.mesas.mesas, piso.comandas.comandas).length : null;
   return (
     <Pantalla>
-      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!enTurno} />
+      <QueMesaLlama piso={piso} ahora={ahora} sonaron={sonaron} enLista={!enOtraSeccion} enPedidos={enPedidos} />
       <header className={estilos.cabecera} data-bajo-franja="">
         <div className={estilos.cabeceraFila}>
           <div className={estilos.quien}>
@@ -304,18 +319,21 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
             {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
           </p>
         )}
-        {esCapitan && (
-          <div className={estilos.pestanas} role="group" aria-label="Secciones">
-            <Chip activo={!enTurno} onClick={irAMesas}>
-              Mesas
-            </Chip>
-            <Chip activo={enTurno} onClick={irAlTurno}>
+        <div className={estilos.pestanas} role="group" aria-label="Secciones">
+          <Chip activo={!enOtraSeccion} onClick={irAMesas}>
+            Mesas
+          </Chip>
+          <Chip activo={enPedidos} onClick={() => irA(seccion.pedidos, enPedidos)}>
+            {porServir === null ? 'Pedidos' : `Pedidos\u00a0· ${porServir}`}
+          </Chip>
+          {esCapitan && (
+            <Chip activo={enTurno} onClick={() => irA(seccion.turno, enTurno)}>
               Turno
             </Chip>
-          </div>
-        )}
+          )}
+        </div>
       </header>
-      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} enLista={!enTurno} />
+      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} comandas={piso.comandas?.comandas ?? []} enLista={!enOtraSeccion} />
       <Routes>
         <Route
           index
@@ -331,6 +349,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
             />
           }
         />
+        <Route path="pedidos" element={<Pedidos servicio={servicio} piso={piso} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
         <Route path="turno" element={esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Navigate replace to={rutas.mesas} />} />
         <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>
