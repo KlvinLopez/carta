@@ -6,7 +6,7 @@
  *
  *   node frontend/scripts/capturas-menu.mjs [carpeta-de-salida]
  *
- * Levanta Vite con una página temporal (`captura-menu.html` + `src/captura-menu.tsx`, que se borran al
+ * Levanta Vite con una página temporal (`captura-menu.html` + `captura-menu.tsx`, que se borran al
  * terminar) y usa Playwright, que ya viene en el entorno de agente (`require('playwright')`).
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,24 +21,28 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-menu'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-menu.html');
-const tsx = join(frontend, 'src', 'captura-menu.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'menu');
+const html = join(carpetaDelGuion, 'captura-menu.html');
+const tsx = join(carpetaDelGuion, 'captura-menu.tsx');
 
+mkdirSync(carpetaDelGuion, { recursive: true });
 writeFileSync(
   html,
-  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-menu.tsx"></script></body></html>',
+  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-menu.tsx"></script></body></html>',
 );
 writeFileSync(
   tsx,
-  `import './compartido/tokens.css';
-import './compartido/base.css';
+  `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { PantallaMenuConServicio } from './admin/menu/PantallaMenu';
-import { Pantalla } from './compartido/pantalla/Pantalla';
-import { TarjetaResumen } from './admin/resumen/TarjetaResumen';
-import { crearServicioMenuSimulado, muchosPlatillos, platillosSemilla } from './mocks/servicioMenuSimulado';
-import { crearServicioResumenSimulado, resumenSemilla, sinLiberadas } from './mocks/servicioResumenSimulado';
+import { PantallaMenuConServicio } from '../../../src/admin/menu/PantallaMenu';
+import { Pantalla } from '../../../src/compartido/pantalla/Pantalla';
+import { TarjetaResumen } from '../../../src/admin/resumen/TarjetaResumen';
+import { crearServicioMenuSimulado, muchosPlatillos, platillosSemilla } from '../../../src/mocks/servicioMenuSimulado';
+import { crearServicioResumenSimulado, resumenSemilla, sinLiberadas } from '../../../src/mocks/servicioResumenSimulado';
 
 const n = new URLSearchParams(location.search).get('n');
 // ?l=N: la tarjeta con N mesas liberadas sin cobrar; con 20, además, «hubo más».
@@ -77,7 +81,7 @@ try {
     const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 });
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));
-    await p.goto(`${origen}/captura-menu.html`);
+    await p.goto(`${origen}/node_modules/.guiones/menu/captura-menu.html`);
     await p.getByRole('heading', { name: /^Tacos/ }).waitFor();
     const guardar = (que) => p.screenshot({ path: join(salida, `${nombre}-${que}.png`), fullPage: que === 'lista' });
     await guardar('lista');
@@ -117,7 +121,7 @@ try {
 
     // La tarjeta del inicio con las mesas liberadas sin cobrar (T-4.54).
     for (const l of [1, 3, 20]) {
-      await p.goto(`${origen}/captura-menu.html?l=${l}`);
+      await p.goto(`${origen}/node_modules/.guiones/menu/captura-menu.html?l=${l}`);
       await p.getByRole('list', { name: 'Se liberaron sin cobrar' }).waitFor();
       await p.getByRole('heading', { name: /^Tacos/ }).waitFor();
       await p.waitForTimeout(500);
@@ -143,6 +147,5 @@ try {
 } finally {
   await navegador.close();
   await servidor.close();
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 }

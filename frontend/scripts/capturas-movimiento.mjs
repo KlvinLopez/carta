@@ -16,7 +16,7 @@
  *
  * Deja en la carpeta (por omisión, la temporal del sistema; nunca dentro del repositorio): un video por contexto
  * (`video-*.webm`, 390×844) y, por microinteracción, cuadros PNG tomados cada ~50 ms (`<nombre>-NN.png`). Como las otras
- * capturas: levanta Vite con una página temporal (`captura-movimiento.html` + `src/captura-movimiento.tsx`, que se
+ * capturas: levanta Vite con una página temporal (`captura-movimiento.html` + `captura-movimiento.tsx`, que se
  * borran al terminar) y usa Playwright; no es parte de la CI. Este guion es el único que abre el navegador con
  * movimiento: los demás usan `reducedMotion: 'reduce'` (regla 22).
  */
@@ -32,11 +32,13 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-movimiento'))
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-movimiento.html');
-const tsx = join(frontend, 'src', 'captura-movimiento.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'movimiento');
+const html = join(carpetaDelGuion, 'captura-movimiento.html');
+const tsx = join(carpetaDelGuion, 'captura-movimiento.tsx');
 const limpiar = () => {
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 process.on('SIGINT', () => {
   limpiar();
@@ -58,26 +60,27 @@ const bien = (m) => console.log('✓', m);
 let servidor;
 let navegador;
 try {
+  mkdirSync(carpetaDelGuion, { recursive: true });
   writeFileSync(
     html,
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-movimiento.tsx"></script></body></html>',
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-movimiento.tsx"></script></body></html>',
   );
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { SesionMesa } from './comensal/SesionMesa';
-import { AppPersonal } from './personal/Area';
-import { anotarEntrada } from './personal/entradaEnEsteTelefono';
-import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
-import { crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
-import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
-import { analiticaSimulada } from './mocks/analiticaSimulada';
-import { crearServicioOrdenSimulado } from './mocks/servicioOrdenSimulado';
-import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
-import { crearServicioOpSimulado } from './mocks/servicioOpSimulado';
+import { SesionMesa } from '../../../src/comensal/SesionMesa';
+import { AppPersonal } from '../../../src/personal/Area';
+import { anotarEntrada } from '../../../src/personal/entradaEnEsteTelefono';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from '../../../src/mocks/servicioEntradaSimulado';
+import { crearServicioMenuSimulado } from '../../../src/mocks/servicioMenuComensalSimulado';
+import { crearServicioPlatilloSimulado } from '../../../src/mocks/servicioPlatilloSimulado';
+import { analiticaSimulada } from '../../../src/mocks/analiticaSimulada';
+import { crearServicioOrdenSimulado } from '../../../src/mocks/servicioOrdenSimulado';
+import { crearServicioCuentaSimulado } from '../../../src/mocks/servicioCuentaSimulado';
+import { crearServicioOpSimulado } from '../../../src/mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p');
 const analitica = analiticaSimulada();
@@ -189,7 +192,7 @@ if (p === 'personal' || p === 'personal-pin') {
   // ───────────────────────── Comensal, con movimiento ─────────────────────────
   {
     const { ctx, pagina } = await abrir(false);
-    await pagina.goto(`${origen}/captura-movimiento.html?p=comensal`);
+    await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=comensal`);
     await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
     await pagina.waitForTimeout(1200);
 
@@ -289,7 +292,7 @@ if (p === 'personal' || p === 'personal-pin') {
   // ───────────────────────── Personal, con movimiento ─────────────────────────
   {
     const { ctx, pagina } = await abrir(false);
-    await pagina.goto(`${origen}/captura-movimiento.html?p=personal-pin`);
+    await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=personal-pin`);
     await pagina.getByRole('button', { name: /^Entrar como/ }).first().click();
     for (const d of '9999') await pagina.getByRole('button', { name: d, exact: true }).click();
     await pagina.evaluate(() => window.__animaciones.clear());
@@ -306,7 +309,7 @@ if (p === 'personal' || p === 'personal-pin') {
   }
   {
     const { ctx, pagina } = await abrir(false);
-    await pagina.goto(`${origen}/captura-movimiento.html?p=personal`);
+    await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=personal`);
     await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
     await pagina.waitForTimeout(800);
     // Alerta de mesa: llega una comanda en la mesa 2 y su punto lleva la onda; la tarjeta que se toca no se anima.
@@ -336,7 +339,7 @@ if (p === 'personal' || p === 'personal-pin') {
   // ───────────────────── Con movimiento reducido (regla 21) ─────────────────────
   {
     const { ctx, pagina } = await abrir(true);
-    await pagina.goto(`${origen}/captura-movimiento.html?p=comensal`);
+    await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=comensal`);
     await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
     await pagina.waitForTimeout(600);
     const fila = (estado) => ({ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado, creada_en: '2026-11-30T20:15:00Z' });
@@ -356,7 +359,7 @@ if (p === 'personal' || p === 'personal-pin') {
   }
   {
     const { ctx, pagina } = await abrir(true);
-    await pagina.goto(`${origen}/captura-movimiento.html?p=personal-pin`);
+    await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=personal-pin`);
     await pagina.getByRole('button', { name: /^Entrar como/ }).first().click();
     for (const d of '9999') await pagina.getByRole('button', { name: d, exact: true }).click();
     await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();

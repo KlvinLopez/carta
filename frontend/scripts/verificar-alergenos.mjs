@@ -8,7 +8,7 @@
  *   MOTOR=webkit node frontend/scripts/verificar-alergenos.mjs
  *
  * El panel es el de verdad, servido por Vite con una página temporal que sólo cambia quién es el dueño, como en
- * `verificar-baja.mjs`: `guion-alergenos.html` + `src/guion-alergenos.tsx`, que se borran al terminar.
+ * `verificar-baja.mjs`: `guion-alergenos.html` + `guion-alergenos.tsx` en `node_modules/.guiones/alergenos/`, que se borran al terminar.
  *
  * Comprueba lo que jsdom no puede: que la lista de lo publicado trae **exactamente** los cinco platillos de la semilla; que
  * al tocar «Guardar» con una marca que no se había visto no se guarda, el botón sigue debajo del dedo y un doble toque
@@ -41,25 +41,28 @@ function comprobar(nombre, condicion, detalle = '') {
 /** Más que los 600 ms en que un botón que acaba de moverse no responde. */
 const RATO_MS = 750;
 
-const paginaDelGuion = join(frontend, 'guion-alergenos.html');
-const entradaDelGuion = join(frontend, 'src', 'guion-alergenos.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'alergenos');
+const paginaDelGuion = join(carpetaDelGuion, 'guion-alergenos.html');
+const entradaDelGuion = join(carpetaDelGuion, 'guion-alergenos.tsx');
 const borrarTemporales = () => {
-  rmSync(paginaDelGuion, { force: true });
-  rmSync(entradaDelGuion, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 
 function escribirPagina() {
+  mkdirSync(carpetaDelGuion, { recursive: true });
   writeFileSync(
     paginaDelGuion,
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>guion</title></head><body><div id="app"></div><script type="module" src="/src/guion-alergenos.tsx"></script></body></html>',
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>guion</title></head><body><div id="app"></div><script type="module" src="./guion-alergenos.tsx"></script></body></html>',
   );
   writeFileSync(
     entradaDelGuion,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import AreaOperador from './admin/Area';
+import AreaOperador from '../../../src/admin/Area';
 
 const token = (window as unknown as { __token: string }).__token;
 const usuario = { correo: 'dueno@guion.local', nombre: 'Dueño' };
@@ -127,7 +130,7 @@ async function main() {
       logLevel: 'error',
     });
     await vite.listen();
-    const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-alergenos.html`;
+    const panel = `http://panel.localhost:${vite.httpServer.address().port}/node_modules/.guiones/alergenos/guion-alergenos.html`;
     /** Lo guardado de un platillo, como JSON. */
     // El último con ese nombre: lo importado repite platillos que la semilla ya tenía en su menú.
     const guardado = (nombre) => {
