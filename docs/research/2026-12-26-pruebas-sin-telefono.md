@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.93 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 605 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.69 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -320,11 +320,12 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada | Sí | «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 59 ms sin efecto · 181 ms sin efecto |
 |  | y pasados los 600 ms, el mismo toque sí atiende | Sí | 1381 ms atendió |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.25 s |
-| [iPhone · recargar tras unirse con el QR del mesero](https://github.com/KlvinLopez/carta/actions/runs/52676930159/job/163021815462) | quien se unió con el QR del mesero recarga y sigue en su mesa | **No** | «Tu lugar en la mesa venció» (/m/mesa/menu) |
-|  | y al cargar /m/mesa de nuevo sigue en su mesa | **No** | «Tu lugar en la mesa venció» (/m/mesa) |
+| [iPhone · recargar tras unirse con el QR del mesero](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665632) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
+|  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
 |  | con las seis cifras, recargar deja a la persona en su mesa | Sí | en la mesa 2 (/m/<codigo>/menu) |
 |  | y con las seis cifras, cargar /m/mesa de nuevo también | Sí | en la mesa 2 (/m/mesa) |
+|  | y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante | Sí | dice «Estás en la mesa 1»; dice «La Ceiba» |
 | [Android · recargar tras unirse con el QR del mesero](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614088) | quien se unió con el QR del mesero recarga y sigue en su mesa | Sí | en la mesa 1 (/m/mesa/menu) |
 |  | y al cargar /m/mesa de nuevo sigue en su mesa | Sí | en la mesa 1 (/m/mesa) |
 |  | y «Seguir en la mesa» tras escanear otra lo regresa a la suya | Sí | en la mesa 1 (/m/mesa) |
@@ -365,10 +366,10 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya | Sí | 3 de 3 |
 |  | y con el teclado cerrado, el mismo toque abre la misma ficha | Sí | 3 de 3 |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.44 s |
-| [iPhone · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032586799) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [iPhone · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665782) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 12 mesas a la vista; la que más se movió, 0.4 px |
-|  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 364 ms sin efecto · 177 ms sin efecto |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.96 s |
+|  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 145 ms sin efecto · 106 ms sin efecto |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 7.16 s |
 | [Android · la tarjeta de los avisos en «Mesas»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614152) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la tarjeta de los avisos llega sin mover las mesas que se veían | Sí | 14 mesas a la vista; la que más se movió, 0.5 px |
 |  | un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada | Sí | 164 ms sin efecto · 201 ms sin efecto |
@@ -511,7 +512,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008361679) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 363 ms atendió · 184 ms atendió |
 | [Android · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614110) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 67 ms atendió · 203 ms atendió |
 | [Android · control: «Agotado», con la hoja corriéndose al soltar el campo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614122) | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya: 0 de 3 |
-| [iPhone · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733771) | la tarjeta de los avisos llega sin mover las mesas que se veían: 12 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 382 ms abrió «Cómo ponerla» · 157 ms abrió «Cómo ponerla» |
+| [iPhone · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665684) | la tarjeta de los avisos llega sin mover las mesas que se veían: 12 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 398 ms abrió «Cómo ponerla» · 268 ms abrió «Cómo ponerla» |
 | [Android · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614248) | la tarjeta de los avisos llega sin mover las mesas que se veían: 14 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 165 ms pidió el permiso · 200 ms pidió el permiso |
 | [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614055) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [Android · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614245) | la comanda se ve en 1 segundo o menos: 3.31 s · 3.60 s · 3.65 s · 3.69 s · 3.70 s<br>y suena una sola vez, en 1 segundo o menos: no · no · no · no · no |
@@ -682,7 +683,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · control: el desliz, sin compensar | 6.1 | 2.8 | 4 |
 | iPhone · control: «Atender» recién movido, sin la guarda | 9.6 | 3.2 | 1 |
 | Android · control: «Atender» recién movido, sin la guarda | 5.0 | 1.6 | 2 |
-| iPhone · recargar tras unirse con el QR del mesero | 7.6 | 1.9 | 2 |
+| iPhone · recargar tras unirse con el QR del mesero | 10.7 | 4.2 | 3 |
 | Android · recargar tras unirse con el QR del mesero | 4.4 | 1.3 | 2 |
 | iPhone · medición: la inercia cuando entran pedidos (aparte) | 13.4 | 6.4 | 1 |
 | iPhone · medición: lo mismo, sin la compensación (aparte) | 15.3 | 7.0 | 1 |
@@ -694,8 +695,8 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · recargar tras unirse con el QR, con el arreglo de T-4.144 (aparte) | 5.3 | 1.5 | 5 |
 | Android · un nombre en «Agotado» con el teclado abierto | 4.5 | 1.5 | 2 |
 | Android · control: «Agotado», con la hoja corriéndose al soltar el campo | 4.0 | 1.3 | 2 |
-| iPhone · la tarjeta de los avisos en «Mesas» | 12.2 | 3.2 | 4 |
-| iPhone · control: la tarjeta, sin compensar | 11.3 | 2.6 | 1 |
+| iPhone · la tarjeta de los avisos en «Mesas» | 6.8 | 2.2 | 5 |
+| iPhone · control: la tarjeta, sin compensar | 10.4 | 2.7 | 2 |
 | Android · la tarjeta de los avisos en «Mesas» | 4.2 | 1.1 | 2 |
 | Android · control: la tarjeta, sin compensar | 4.5 | 1.1 | 2 |
 | Android · el teclado y las seis cifras | 4.7 | 1.4 | 4 |
@@ -726,7 +727,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **608** (419 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **605** (416 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -899,9 +900,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.93 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 605 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.69 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 

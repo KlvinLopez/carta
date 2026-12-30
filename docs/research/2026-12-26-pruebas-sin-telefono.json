@@ -7398,6 +7398,48 @@
   ]
  },
  {
+  "id": "ios-recarga",
+  "que": "iPhone · recargar tras unirse con el QR del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "c2ad0dfe",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665632",
+  "minutos": 10.7,
+  "guion_s": 249,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ]
+ },
+ {
   "id": "android-recarga",
   "que": "Android · recargar tras unirse con el QR del mesero",
   "aparte": false,
@@ -8245,6 +8287,38 @@
   ]
  },
  {
+  "id": "ios-tarjeta",
+  "que": "iPhone · la tarjeta de los avisos en «Mesas»",
+  "aparte": false,
+  "corta": true,
+  "sha": "c2ad0dfe",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665782",
+  "minutos": 6.8,
+  "guion_s": 132,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la tarjeta de los avisos llega sin mover las mesas que se veían",
+    "bien": true,
+    "detalle": "12 mesas a la vista; la que más se movió, 0.4 px"
+   },
+   {
+    "nombre": "un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada",
+    "bien": true,
+    "detalle": "145 ms sin efecto · 106 ms sin efecto"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "7.16 s"
+   }
+  ]
+ },
+ {
   "id": "ios-tarjeta-roto",
   "que": "iPhone · control: la tarjeta, sin compensar",
   "cae": "un toque en una mesa justo cuando llega",
@@ -8274,6 +8348,39 @@
     "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
     "detalle": "1.60 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-tarjeta-roto",
+  "que": "iPhone · control: la tarjeta, sin compensar",
+  "cae": "un toque en una mesa justo cuando llega",
+  "aparte": false,
+  "corta": false,
+  "sha": "c2ad0dfe",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665684",
+  "minutos": 10.4,
+  "guion_s": 160,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la tarjeta de los avisos llega sin mover las mesas que se veían",
+    "bien": false,
+    "detalle": "12 mesas a la vista; alguna dejó de verse"
+   },
+   {
+    "nombre": "un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada",
+    "bien": false,
+    "detalle": "398 ms abrió «Cómo ponerla» · 268 ms abrió «Cómo ponerla»"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.84 s"
    }
   ]
  },
