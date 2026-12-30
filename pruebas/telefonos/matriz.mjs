@@ -77,6 +77,9 @@ export const TRABAJOS = {
   // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
   'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
   'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
+  // T-4.144: la misma recarga contra la rama del arreglo, antes de que entre a `master` y sin unirla aquí.
+  'ios-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '2f05be4bdf2661ee0755a3b4bffb85d1fbac1d97', ...IOS_26 },
+  'android-recarga-144': { que: 'recargar tras unirse con el QR, con el arreglo de T-4.144', aparte: '1', guion: 'recarga', rama: '2f05be4bdf2661ee0755a3b4bffb85d1fbac1d97' },
   // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
   'android-agotado': { que: 'un nombre en «Agotado» con el teclado abierto', guion: 'mesero', pasos: 'agotado' },
   'android-agotado-roto': { que: 'control: «Agotado», con la hoja corriéndose al soltar el campo', guion: 'mesero', pasos: 'agotado', roto: '1', cae: 'con el teclado abierto' },
