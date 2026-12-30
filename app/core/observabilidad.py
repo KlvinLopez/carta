@@ -435,6 +435,9 @@ def iniciar(ajustes: Settings, *, transporte: Any = None) -> bool:
         },
         server_name="",
         shutdown_timeout=1,  # el apagado da `--timeout-graceful-shutdown 3` s en total
+        # T-4.138: sondas TCP tras 45 s callada. Sin ellas la red olvida la conexión y el siguiente aviso
+        # se pierde.
+        keep_alive=True,
         transport=clase_de_transporte,
         integrations=[
             # Los `log.exception` (también los de las tareas de fondo) son eventos; migas no.
