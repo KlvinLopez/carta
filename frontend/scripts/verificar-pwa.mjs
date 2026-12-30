@@ -941,40 +941,26 @@ async function main() {
         const dijo = !termino ? 'nada' : (await agregado.isVisible()) ? 'agregado' : 'fallo';
         return { nuevos: enLaBase() - antes, claves, dijo };
       };
-      // «Agregado a tu orden» lo quita sólo una animación del CSS. Si no se va, el fallo dice qué hacía (T-4.137).
+      // «Agregado a tu orden» lo quita sólo una animación del CSS, y aquí se mira lo que ve la persona: que ya no se
+      // pinte. Con «Reducir movimiento» esa salida dura 1 ms, y WebKit, con la página quieta, a veces la da por
+      // terminada y no refresca el estilo hasta el siguiente pintado: queda `opacity: 0` con `visibility: visible`, que
+      // no se ve y que Playwright sí cuenta como visible (T-4.137; `waitFor` «hidden» caía por eso).
       const seQuita = async () => {
-        await p.evaluate(() => {
-          const el = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent === 'Agregado a tu orden');
-          window.__aviso = { el, empezo: el?.getAnimations().map((a) => a.startTime) };
-        });
-        await agregado.waitFor({ state: 'hidden', timeout: 10_000 }).catch(async (e) => {
-          const visto = await p.evaluate(async () => {
-            const reloj = [document.timeline.currentTime];
-            let cuadros = 0;
-            const contar = () => {
-              cuadros += 1;
-              requestAnimationFrame(contar);
-            };
-            requestAnimationFrame(contar);
-            for (let i = 0; i < 2; i += 1) {
-              await new Promise((listo) => setTimeout(listo, 500));
-              reloj.push(document.timeline.currentTime);
-            }
-            // Se busca al final de la muestra: el que se ve ahora, no el de hace un segundo.
-            const el = [...document.querySelectorAll('[role="status"]')].find((x) => x.textContent === 'Agregado a tu orden');
-            return {
-              mismoNodo: el === window.__aviso.el,
-              pagina: document.visibilityState,
-              seVe: el && getComputedStyle(el).visibility,
-              relojCada500ms: reloj,
-              cuadrosEn1s: cuadros,
-              empezoAlPrincipio: window.__aviso.empezo,
-              animaciones: el?.getAnimations().map((a) => ({ nombre: a.animationName, estado: a.playState, va: a.currentTime, empezo: a.startTime, demora: a.effect.getTiming().delay, dura: a.effect.getTiming().duration, relleno: a.effect.getTiming().fill })),
-            };
-          });
-          e.message += `\nEl aviso: ${JSON.stringify(visto)}`;
-          throw e;
-        });
+        let como = [];
+        const ido = await esperarA(
+          async () => {
+            como = await agregado.evaluateAll((els) =>
+              els.map((el) => {
+                const e = getComputedStyle(el);
+                return { visibilidad: e.visibility, opacidad: Number(e.opacity), animaciones: el.getAnimations().map((a) => `${a.animationName} ${a.playState} ${a.currentTime}`) };
+              }),
+            );
+            // Con la opacidad sola no basta: al entrar también empieza en 0, con sus animaciones corriendo.
+            return como.every((c) => c.visibilidad === 'hidden' || (c.opacidad < 0.01 && !c.animaciones.some((a) => !a.includes(' finished '))));
+          },
+          { plazo: 10_000 },
+        );
+        if (!ido) throw new Error(`«Agregado a tu orden» sigue a la vista a los 10 s: ${JSON.stringify(como)}`);
       };
       const deUna = ({ claves }) => new Set(claves).size === 1 && Boolean(claves[0]);
       const detalle = (r) => `${r.nuevos} en la base, ${r.claves.length} peticiones con ${new Set(r.claves).size} clave(s), «${r.dijo}»`;
@@ -1007,7 +993,7 @@ async function main() {
       await seQuita();
       dos.push(await tocar(0));
       // @ac AC-10.1
-      comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1) && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
+      comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1 && d.dijo === 'agregado') && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
 
       // Uno de más que llegue cuando el toque ya terminó entra en el «antes» del siguiente: sólo lo ve el total.
       await seQuita();
