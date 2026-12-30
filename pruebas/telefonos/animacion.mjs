@@ -165,7 +165,27 @@ async function medirRejilla() {
   }
 }
 
-async function medirAyuda(como) {
+/** Lo que la ayuda enseña ahora: en la captura y en el estilo calculado. */
+async function mirarLaAyuda(nombre) {
+  const img = await capturar(nombre);
+  const v = await telefono.mirar(() => {
+    const caja = document.querySelector('.arranque-ayuda');
+    const boton = document.querySelector('.arranque-reintento');
+    if (!caja || !boton) return null;
+    const s = getComputedStyle(caja);
+    const r = boton.getBoundingClientRect();
+    const a = caja.getAnimations()[0];
+    const hoja = performance.getEntriesByType('resource').find((e) => e.name.endsWith('.css'));
+    return { hoja: hoja ? Math.round(hoja.responseEnd) : null, edad: Math.round(performance.now()), reloj: a?.currentTime ?? null, avance: a?.effect.getComputedTiming().progress ?? null, estado: a?.playState ?? null, visibility: s.visibility, opacity: s.opacity, x: r.left + 20, y: r.top + r.height / 2, menosMovimiento: matchMedia('(prefers-reduced-motion: reduce)').matches };
+  });
+  if (!v || !donde) return null;
+  return { ...v, pintado: oscuro(img, donde, v.x, v.y), calculado: v.visibility === 'visible' && v.opacity === '1' };
+}
+/**
+ * La ayuda con el guion de la carta contestando 404. Con `desdeCss`, los 14 s cuentan desde que la hoja de estilo está
+ * aplicada, y si no está se mira otra vez 10 s después.
+ */
+async function medirAyuda(como, { desdeCss = false } = {}) {
   const html = readFileSync(join(servidor.dist, 'index.html'), 'utf8');
   const guiones = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
   if (!guiones.length) throw new Error('No encontré el guion de la carta.');
@@ -173,33 +193,52 @@ async function medirAyuda(como) {
   const mesa = servidor.mesas()[0];
   const suyas = [];
   for (let vez = 1; vez <= VECES_E; vez += 1) {
+    const nombre = `ayuda-${como.replace(/\W/g, '-')}-${vez}`;
+    const t0 = Date.now();
     await telefono.abrir(`${frente.carta}/m/${mesa.codigo}?n=${como.replace(/\W/g, '')}${vez}`);
+    let aplicada = null;
+    if (desdeCss) {
+      const esta = await esperarA(() => telefono.mirar(() => {
+        const c = document.querySelector('.arranque-ayuda');
+        return Boolean(c && getComputedStyle(c).animationName === 'arranque-ayuda');
+      }).catch(() => false), { plazo: 90_000, paso: 500 });
+      aplicada = esta ? Date.now() - t0 : null;
+    }
     await esperar(14_000);
-    const img = await capturar(`ayuda-${como.replace(/\W/g, '-')}-${vez}`);
-    const v = await telefono.mirar(() => {
-      const caja = document.querySelector('.arranque-ayuda');
-      const boton = document.querySelector('.arranque-reintento');
-      if (!caja || !boton) return null;
-      const s = getComputedStyle(caja);
-      const r = boton.getBoundingClientRect();
-      const a = caja.getAnimations()[0];
-      return { avance: a?.effect.getComputedTiming().progress ?? null, estado: a?.playState ?? null, visibility: s.visibility, opacity: s.opacity, x: r.left + 20, y: r.top + r.height / 2, menosMovimiento: matchMedia('(prefers-reduced-motion: reduce)').matches };
-    });
-    suyas.push(v && donde ? { calculado: v.visibility === 'visible' && v.opacity === '1', pintado: oscuro(img, donde, v.x, v.y), menosMovimiento: v.menosMovimiento, opacidad: v.opacity, visibility: v.visibility, avance: v.avance, estado: v.estado } : null);
+    const primera = await mirarLaAyuda(nombre);
+    let despues = null;
+    if (desdeCss && !primera?.pintado) {
+      await esperar(10_000);
+      despues = await mirarLaAyuda(`${nombre}-despues`);
+    }
+    suyas.push(primera);
+    if (desdeCss) {
+      const di = (v) => (v ? `${v.pintado ? 'a la vista' : 'NO se ve'} (${v.visibility}, opacidad ${v.opacity}, avance ${v.avance}, ${v.estado}, reloj ${Math.round(v.reloj ?? -1)} ms)` : 'sin leer');
+      decir(`TABLA e) carga ${vez}: la hoja de estilo, aplicada a ${aplicada ?? 'nunca'} ms de abrir (Safari dice que llegó a ${primera?.hoja} ms de la página); 14 s después, ${di(primera)}${despues ? `; 10 s más tarde, ${di(despues)}` : ''}; menos movimiento ${primera?.menosMovimiento}`);
+    }
   }
   const leidas = suyas.filter(Boolean);
   const fila = { como, veces: VECES_E, leidas: leidas.length, pintado: leidas.filter((x) => x.pintado).length, calculado: leidas.filter((x) => x.calculado).length, menosMovimiento: leidas.filter((x) => x.menosMovimiento).length };
   ayuda.push(fila);
   const de = (k) => [...new Set(leidas.map((x) => String(x[k])))].join(',');
-  Object.assign(fila, { opacidad: de('opacidad'), visibility: de('visibility'), avance: de('avance'), estado: de('estado') });
+  Object.assign(fila, { opacidad: de('opacity'), visibility: de('visibility'), avance: de('avance'), estado: de('estado') });
   decir(`TABLA e) «Volver a intentar», ${como}: leídas ${fila.leidas}/${VECES_E}; a la vista en la captura ${fila.pintado}; estilo calculado visible ${fila.calculado}; visibility ${fila.visibility}; opacidad ${fila.opacidad}; avance ${fila.avance}; animación ${fila.estado}; la página dice menos movimiento ${fila.menosMovimiento}`);
 }
 
 let fallo = null;
+const SOLO_REDUCIR = (process.env.PASOS ?? '').includes('solo-reducir');
 try {
   telefono = await abrirTelefono(frente);
-  await medirRejilla();
-  await medirAyuda('como viene');
+  if (SOLO_REDUCIR) {
+    // Sólo para saber dónde empieza la página en la pantalla, antes de reiniciar: la primera carga de la carta queda fría.
+    frente.paginas.set('/marca', pagina(CASOS.c0, 1));
+    await telefono.abrir(`${frente.carta}/marca`);
+    await esperar(3000);
+    donde = marca(await capturar('marca'));
+  } else {
+    await medirRejilla();
+    await medirAyuda('como viene');
+  }
   if (EN_IPHONE) {
     const udid = process.env.UDID;
     await telefono.cerrar();
@@ -209,7 +248,9 @@ try {
     simctl('bootstatus', udid, '-b');
     await esperar(30_000);
     telefono = await abrirTelefono(frente);
-    await medirAyuda('con Reducir movimiento');
+    await medirAyuda('con Reducir movimiento', { desdeCss: SOLO_REDUCIR });
+  } else if (SOLO_REDUCIR) {
+    await medirAyuda('ensayo', { desdeCss: true });
   }
 } catch (error) {
   fallo = error.message;
