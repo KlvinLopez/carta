@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { esperarA } from './entorno.mjs';
+import { decir, esperarA } from './entorno.mjs';
 import { prepararRastro, revisarUltimoToque } from './rastro.mjs';
 import { esperar, Sesion } from './webdriver.mjs';
 
@@ -361,8 +361,16 @@ export class Iphone {
     const dice = (...textos) => `label IN {${textos.map(comillas).join(', ')}}`;
     const compartir = `(name == "ShareButton" OR ${dice('Compartir', 'Share')}) AND visible == 1`;
     if (!(await this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`))) {
-      await this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
+      const menu = () => this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
+      await menu();
       await esperar(1200);
+      // En una Mac cargada, un toque en la barra de Safari justo al cerrar su consejo se pierde: si el menú no salió, otra vez.
+      if (!(await esperarA(() => this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`), { plazo: 6000, paso: 500 }))) {
+        await ver('menu-que-no-salio');
+        decir('  ▪ el botón «…» de Safari no abrió su menú: se toca otra vez');
+        await menu();
+        await esperar(1200);
+      }
       await ver('menu-de-safari');
     }
     await this.tocarBarra(compartir, { que: '«Compartir»' });
