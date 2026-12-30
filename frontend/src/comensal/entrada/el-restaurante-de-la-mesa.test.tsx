@@ -784,24 +784,45 @@ describe('el historial no prueba de qué mesa es (AC-01.4)', () => {
     expect(seVio()).toEqual([]);
   });
 
-  // @ac AC-01.4
-  it.each([
+  const SIN_RESPUESTA = [
     ['503', errorSimulado(503, 'SERVICIO_OCUPADO'), 'Algo salió mal'],
     ['429', errorSimulado(429, 'DEMASIADAS_PETICIONES'), 'Vamos un poco rápido'],
     ['sin red', errorSimulado(0, 'SIN_CONEXION'), 'Sin conexión'],
-  ])('si el servidor no dice cuál es (%s), se dice, y lo guardado no cambia', async (_, error, titulo) => {
+  ] as const;
+  const conLaEntradaDeA = () => abrirPestana({ entrada: entradaDeA, noSubieron: ['Flan de Otra casa'], notaLarga: ['Atole de Otra casa'] }, '/m/mesa/menu');
+
+  // T-4.156: la copia que sale es la del restaurante que dice el espejo, nunca la del historial, y sin mesa.
+  // @ac AC-01.4 AC-42.1
+  it.each(SIN_RESPUESTA)('si el servidor no dice cuál es (%s), sale la carta guardada, no la del historial, y lo guardado no cambia', async (_, error) => {
     const s = servidores();
     await entrarConElQrDelMesero(s);
     const bueno = espejo();
     conectar(s, { ...s.entrada.servicio, estado: () => Promise.reject(error) });
+    s.pedidas.length = 0;
     const seVio = vigilarA();
-    abrirPestana({ entrada: entradaDeA, noSubieron: ['Flan de Otra casa'], notaLarga: ['Atole de Otra casa'] }, '/m/mesa/menu');
+    conLaEntradaDeA();
+    await cartaDeLaCeiba();
+    await pasan(120);
+    expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
+    expect(new Set(s.pedidas)).toEqual(new Set(['la-ceiba']));
+    expect(seVio()).toEqual([]);
+    expect(espejo()).toEqual(bueno);
+  });
+
+  // @ac AC-01.4
+  it.each(SIN_RESPUESTA)('y sin espejo (%s), se dice, sin ninguna carta', async (_, error, titulo) => {
+    const s = servidores();
+    await entrarConElQrDelMesero(s);
+    window.localStorage.removeItem(ESPEJO);
+    conectar(s, { ...s.entrada.servicio, estado: () => Promise.reject(error) });
+    const seVio = vigilarA();
+    conLaEntradaDeA();
     expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument();
     sinNingunaCarta();
     await pasan(120);
     sinNingunaCarta();
     expect(seVio()).toEqual([]);
-    expect(espejo()).toEqual(bueno);
   });
 
   // @ac AC-01.4

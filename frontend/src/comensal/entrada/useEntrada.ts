@@ -311,14 +311,18 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
    * Cuál es lo dice el servidor (`dicha`), que habla de la cookie: puede haber vuelto a una mesa que ya dejó. Si no lo dice (una
    * API de antes, un código que ya no vale) se supone la que se enseñó o `preguntada`, la guardada al salir la petición, y la
    * orden sólo se borra si se enseñó aquí. `true`: se acabó otra, y la que se enseñaba sigue siendo la suya.
+   *
+   * `inexistente` es la huella de un código que no es de ninguna mesa: sólo se lleva lo suyo, así que lo guardado de otra
+   * mesa se queda (T-4.156). Lo que no dice de qué mesa es, se olvida.
    */
   const olvidar = useCallback(
-    (preguntada?: string, dicha: string | null = null): boolean => {
+    (preguntada?: string, dicha: string | null = null, inexistente?: string): boolean => {
       const { alOlvidarOrden, alOlvidarMesa } = avisosRef.current;
       const huella = espejo.leer();
       const vista = ensenada.current;
       const eraLaGuardada = huella !== null && (dicha === null ? huella.sesion === vista || huella.sesion === preguntada : huella.sesion === dicha);
-      if (eraLaGuardada || (dicha === null && vista === null)) espejo.olvidar();
+      const esDeOtraMesa = inexistente !== undefined && huella?.mesa !== undefined && huella.mesa !== inexistente;
+      if (eraLaGuardada || (dicha === null && vista === null && !esDeOtraMesa)) espejo.olvidar();
       // Quien sólo está viendo acaba de escanear esa mesa: lo que se acabó es la visita anterior (sin red, su menú vuelve: AC-42.1).
       if (eraLaGuardada && huella.mesa !== undefined && faseRef.current !== 'viendo') alOlvidarMesa?.(huella.mesa);
       if (dicha !== null) alOlvidarOrden?.(dicha);
@@ -336,7 +340,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
       const detalles = detallesDeRechazo(error);
       // Una mesa que no existe, una sesión cerrada o un lugar que ya no es nuestro no tienen a quién recordar.
-      const eraOtra = clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa' ? olvidar(preguntada, detalles.sesion) : false;
+      const inexistente = clase === 'mesa_invalida' && codigo !== null ? marcaDeMesa(codigo) : undefined;
+      const eraOtra = clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa' ? olvidar(preguntada, detalles.sesion, inexistente) : false;
       if (clase === 'ya_en_otra_mesa') yaEnOtra.current = detalles;
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       faseRef.current = 'error';
@@ -356,7 +361,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       }
       ensenada.current = r.sesion.id;
       const previo = espejo.leer();
-      espejo.guardar({ miembro: r.miembro.id, sesion: r.sesion.id, slug: r.sesion.restaurante.slug, mesa: codigo === null ? undefined : marcaDeMesa(codigo) });
+      // En `/m/mesa` no hay código: la huella que ya se sabía de esta misma sesión se queda.
+      const mesa = codigo !== null ? marcaDeMesa(codigo) : previo?.sesion === r.sesion.id ? previo.mesa : undefined;
+      espejo.guardar({ miembro: r.miembro.id, sesion: r.sesion.id, slug: r.sesion.restaurante.slug, mesa });
       restaurante.current = r.sesion.restaurante.nombre;
       yoActual.current = r.miembro.id;
       ultimaEntrada.current = null; // ya está dentro: las cifras no hacen falta
@@ -499,6 +506,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       return true;
     }
     intento.current += 1; // lo que siga en camino ya no pinta
+    preguntando.current = true; // tampoco se sabe de qué mesa es el pase: sin respuesta no se enseña ninguna carta
     faseRef.current = 'error';
     setVista({ fase: 'error', clase: 'credencial', restaurante: null, reintentarEn: null, detalles: null, fallo: null });
     return false;

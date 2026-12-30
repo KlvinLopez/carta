@@ -330,3 +330,48 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
     expect(espejo()?.sesion).toBe(d.la5.entrada.sesion());
   });
 });
+
+describe('un código que no existe sólo olvida lo suyo (T-4.156)', () => {
+  const QR_MALO = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const noExiste = () => titulo('No encontramos esta mesa');
+  const elEspejo = () => window.localStorage.getItem(ESPEJO);
+  /** Otra pestaña abre un QR que no es de ninguna mesa. */
+  async function abreElMalo(d: DosMesas) {
+    abrirPestana(d, `/m/${QR_MALO}`);
+    await noExiste();
+    await avanzar(1_000);
+  }
+
+  // @ac AC-42.1 AC-42.15
+  it('lo guardado de la mesa buena se queda, con su orden y su nota', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    conNotaSinMandar(d.la3);
+    const antes = elEspejo();
+    await abreElMalo(d);
+    expect(elEspejo()).toBe(antes);
+    expect(nota(d.la3)).toBe(true);
+  });
+
+  // @ac AC-42.1 AC-42.15
+  it('y al volver a ella sin red, su carta sigue ahí', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    await abreElMalo(d);
+    d.servicio.estado = () => Promise.reject(errorSimulado(0, 'SIN_CONEXION'));
+    abrirPestana(d, '/m/mesa');
+    await titulo('La Ceiba');
+  });
+
+  // @ac AC-10.3 AC-42.1
+  it.each<[string, string | undefined]>([
+    ['es de ese código (lo regeneraron)', marcaDeMesa(QR_MALO)],
+    ['no dice de qué mesa es', undefined],
+  ])('se olvida si %s', async (_, mesa) => {
+    const d = await dosMesas();
+    const { miembro, sesion, slug } = JSON.parse(elEspejo()!) as Record<string, string>;
+    window.localStorage.setItem(ESPEJO, JSON.stringify({ miembro, sesion, slug, mesa }));
+    await abreElMalo(d);
+    expect(elEspejo()).toBeNull();
+  });
+});
