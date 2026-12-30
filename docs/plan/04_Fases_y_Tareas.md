@@ -3086,6 +3086,38 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 
 **Hecho cuando:** recargar en cualquier pantalla de la mesa deja a la persona donde estaba, y el paso nuevo se pone en rojo al volver a la regla de antes.
 
+### T-4.145 — El servidor dice de qué restaurante es la mesa
+**Depende de:** T-4.144 (`7d489a74`) · **Carriles:** `app/schemas/sesion.py`, `app/services/sesion.py` y sus pruebas; el teléfono del comensal: `frontend/src/comensal/entrada/`, `comensal/SesionMesa.tsx` y, sólo para no enseñar la carta anterior, `comensal/menu/useControladorMenu.ts`; `mocks/` y el contrato generado; el paso **r** de `verificar-pwa.mjs` · **Modelo:** Opus `xhigh` · **Cuándo:** ya; entra antes de la v0.3.0 si está a tiempo
+**Criterios:** AC-01.4 y AC-02.3
+
+**Problema.** `GET /p/sesion` dice qué mesa es y no de qué restaurante. Al leer `/m/mesa` el teléfono lo adivina de lo guardado (el espejo) y del historial de la pestaña, y los dos pueden ser de otro día y de otro restaurante. T-4.144 cerró dos caminos; queda éste, reproducido por la maestra en vitest sobre `7d489a74` y presente también en `master`: con la cookie de la mesa de B y dos pestañas viejas de A en el mismo teléfono, se recarga primero la que lleva la entrada de A en el historial (reescribe el espejo con la sesión y el `slug` de A) y después la de «Seguir en la mesa N» de A (`history.state.usr.restaurante`). Sale la carta de A, con sus alérgenos, bajo la mesa de B; y como además queda guardada como de la sesión de B, la pestaña buena, recargada, también la enseña. No está en producción (`v0.2.0` no tiene `/m/mesa`).
+
+De la misma causa salen dos molestias: «Tu lugar en la mesa venció» con el lugar vivo, cuando lo guardado se borró (abrir el QR de una mesa que ya no existe) o es de otra sesión; y el nombre que espera al menú.
+
+**Entregable**
+1. **`SesionEstado.restaurante`, opcional**, con el esquema que ya usa `entrar` (`RestauranteDeSesion`). `leer_estado` ya cruza `restaurante`: sin otra sentencia. Va en `contenido`, así que entra en la versión y en el `ETag`.
+2. **Ni el nombre ni el logo quedan viejos más de lo que ya tarda el menú** (AC-04.4, 60 s): `fn_avisar_cambio` ya avisa a `carta_mesa` por cada sesión viva cuando cambia `restaurante`, así que la foto se invalida y cada teléfono lee una vez. Compruébalo con una prueba (cambiar nombre, logo y dirección con una mesa abierta) y mira qué hace el teléfono si cambia el `slug` a media cena: hoy sigue pidiendo el menú por el de antes. Si hiciera falta una migración, para y dímelo.
+3. **Cuando llega, manda siempre** sobre lo guardado y sobre el historial. Sin él (una API de antes, durante el despliegue o tras un rollback), exactamente lo de T-4.144: sus pruebas siguen en verde sin tocarlas, con un servidor que no manda el campo.
+4. **También corrige una pestaña que ya enseña la carta equivocada.** Una pestaña de `/m/mesa` cuyo historial trae la entrada de otra sesión pinta eso antes de leer nada: en cuanto el servidor dice que la mesa es otra, se pasa a la de la cookie en vez de decir que el lugar venció. **La carta de A se quita en ese momento**; no se queda a la vista, ni se puede tocar un platillo suyo, mientras carga la de B. Lo guardado queda con lo de B.
+5. **Sin lugar no hay cambio:** con el pase de verdad vencido (401), la mesa cerrada (410) o fuera de la mesa (403), lo mismo que hoy.
+6. **Pruebas:** las dos pestañas viejas en ese orden, y la pestaña buena después, en rojo antes del cambio; una pestaña que ya enseña la carta de A cuando llega la primera lectura; el lugar vivo con el espejo borrado y con uno de otra sesión; la API de antes. Por donde entra la persona, como `recargar-en-la-mesa.test.tsx`.
+7. **En el navegador, contra la API de verdad:** el paso **r** de `verificar-pwa.mjs` suma lo mismo con el historial de otro restaurante puesto a mano y el espejo de otra sesión: sale «La Ceiba» y su carta. En los dos motores.
+
+**Trampas**
+- Lo que cuelga de la sesión en `SesionMesa` (la orden que se arma, las hojas abiertas, «no se subieron», la cuenta, «Yo pago la de Ana», el canal) no puede pasar de A a B. Lo más simple suele ser montar otra vez.
+- `/m/<codigo>` no cambia: ahí el código dice de qué mesa es y ya se vuelve a entrar.
+- Dos pestañas que se turnan la cookie no pueden dejar a una saltando sin fin: hay un tope (`REENTRADAS_MAXIMAS`) y esto entra en él.
+- La memoria de estados y las líneas comparan versiones: un `ETag` que cambia por el nombre avisa a toda la mesa una vez, no en cada lectura.
+- Un simulado que siempre manda el campo tapa el caso de la API de antes: que se pueda apagar.
+- `entradaConMarca` (T-4.144) se queda sólo si todavía hace falta sin el campo; si sobra, se quita con su prueba.
+- Fuera: `HojaInferior.*`, `base.css`, todo `.module.css`, `personal/`, `admin/`, migraciones, `docs/legal/`, y los pasos m, n, q y u de `verificar-pwa.mjs`.
+
+**Verificar:** `uv run python scripts/pruebas_en_grupos.py`; `npm --prefix frontend run sincronizar` sin cambios pendientes; `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`; `uv run python scripts/probar_contrato.py`; y la CI en los dos motores.
+
+**Marcha atrás:** la versión anterior; el campo es opcional y nadie más lo lee.
+
+**Hecho cuando:** ninguna combinación de pestañas viejas enseña la carta de un restaurante bajo la mesa de otro, mientras el servidor conteste.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
