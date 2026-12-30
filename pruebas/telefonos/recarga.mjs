@@ -3,6 +3,7 @@
  * Quien se unió con el QR del mesero sigue en su mesa al recargar la página (T-4.139; AC-01.4 y AC-34.1). Tres formas de
  * volver a cargarla: recargar, cargar `/m/mesa` de nuevo (como en otra pestaña: nada en memoria) y «Seguir en la mesa N»
  * tras escanear otra. Después, quien sale y entra con las seis cifras hace las dos primeras: la mirada sabe decir que sí.
+ * Al final, otra vez con el QR, `/m/mesa` en una pestaña nueva, que además dice el nombre del restaurante.
  *
  * No lleva `ROTO`: el 30 de diciembre de 2026 las comprobaciones del QR salían en rojo contra Carta tal cual, y ése es su
  * control hasta que llegue el arreglo.
@@ -60,6 +61,17 @@ async function recargar(ruta = null) {
   }, ruta);
   if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
 }
+/** «Salir» de la mesa con la cookie de la página: aquí no se prueba el botón. */
+async function salir() {
+  const salida = await telefono.mirar(() => {
+    window.__salio = null;
+    fetch('/api/v1/p/mesa/salir', { method: 'POST' }).then((r) => (window.__salio = r.status));
+    return true;
+  });
+  if (!salida || !(await esperarA(() => telefono.mirar(() => window.__salio !== null), { plazo: 30_000 }))) throw new Error('No contestó «salir».');
+  const contesto = await telefono.mirar(() => window.__salio);
+  if (contesto !== 204) throw new Error(`«Salir» contestó ${contesto}.`);
+}
 const dice = (v) => (v.mesa ? `en la mesa ${v.mesa} (${v.ruta})` : `«${v.titulo}» (${v.ruta})`);
 
 try {
@@ -87,14 +99,7 @@ try {
   comprobar('y «Seguir en la mesa» tras escanear otra lo regresa a la suya', seguida.mesa === una.numero, dice(seguida));
 
   // La medida: sale de su mesa y entra a otra con las seis cifras; las mismas dos formas de cargar.
-  const salida = await telefono.mirar(() => {
-    window.__salio = null;
-    fetch('/api/v1/p/mesa/salir', { method: 'POST' }).then((r) => (window.__salio = r.status));
-    return true;
-  });
-  if (!salida || !(await esperarA(() => telefono.mirar(() => window.__salio !== null), { plazo: 30_000 }))) throw new Error('No contestó «salir».');
-  const contesto = await telefono.mirar(() => window.__salio);
-  if (contesto !== 204) throw new Error(`«Salir» contestó ${contesto}.`);
+  await salir();
   await paso('escanear la otra mesa', () => escanear(telefono, `${frente.carta}/m/${otra.codigo}`, otra.numero));
   await paso('unirse con las seis cifras', () => unirse(telefono, otra.numero, async () => (await mesero.darEntrada(otra.numero)).cifras, foto));
   await paso('recargar', () => recargar());
@@ -103,6 +108,22 @@ try {
   await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
   const conCifrasAparte = await mirarLo('cifras-otra-pestana');
   comprobar('y con las seis cifras, cargar /m/mesa de nuevo también', conCifrasAparte.mesa === otra.numero, dice(conCifrasAparte));
+
+  // En una pestaña de verdad, con el QR y al final: después de abrirla, en el iPhone la mirada por dentro puede caer en la
+  // pestaña de antes, así que se mira con los ojos del sistema.
+  await salir();
+  await paso('unirse otra vez con el QR', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(una.numero)).rutaLlave}`));
+  await paso('abrir /m/mesa en otra pestaña', () => telefono.abrir(`${frente.carta}/m/mesa`));
+  const SU_MESA = `Estás en la mesa ${una.numero}`;
+  await esperarA(async () => (await telefono.hay({ texto: SU_MESA })) || (await telefono.hay({ texto: 'Tu lugar en la mesa venció' })), { plazo: 30_000 });
+  await esperar(3000);
+  await foto('pestana-de-verdad');
+  const [suMesa, conNombre] = [await telefono.hay({ texto: SU_MESA }), await telefono.hay({ texto: 'La Ceiba' })];
+  comprobar(
+    'y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante',
+    suMesa && conNombre,
+    `${suMesa ? `dice «${SU_MESA}»` : `no dice «${SU_MESA}»`}; ${conNombre ? 'dice «La Ceiba»' : 'no dice «La Ceiba»'}`,
+  );
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
