@@ -56,7 +56,7 @@ Es 05 §2, en orden. El detalle de cada clic está en [`railway/README.md`](rail
 
 **Líneas de avisos abiertas durante un despliegue (ADR-018, T-3.20).** El contenedor viejo recibe `SIGTERM`; uvicorn (`--timeout-graceful-shutdown 3` en el `Dockerfile`) deja de aceptar conexiones y a los 3 s cierra en orden las líneas que sigan abiertas; el teléfono reconecta solo (`retry: 3000`) contra la versión nueva. Para que Railway no lo corte antes, `api` lleva `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` (guía de Railway, paso C.4; por defecto Railway da 0 s). Si en staging el `cambio` llega en bloque a través de Cloudflare, la regla del paso J de la guía.
 
-**Conexiones calladas (T-4.136).** uvicorn guarda 130 s la que nadie usa (`--timeout-keep-alive` en el `Dockerfile`), más que Railway, cloudflared y Caddy, para que cierre siempre el proxy; por eso el **Custom Start Command** de Railway va vacío, y un proxy nuevo que guarde las suyas más de 130 s pide subir la cifra ([medición](../docs/plan/perf/2026-12-30-conexion-callada.md)).
+**Conexiones calladas (T-4.136).** uvicorn guarda 130 s la que nadie usa (`--timeout-keep-alive` en el `Dockerfile`), más que Caddy (120 s) y cloudflared (90 s), para que cierre el proxy; Railway sólo publica su plazo con el cliente (60 s), no el que usa con la aplicación. El **Custom Start Command** de Railway va vacío (si no, se pierde la cifra), y un proxy que guarde las suyas más de 130 s pide subirla ([medición](../docs/plan/perf/2026-12-30-conexion-callada.md)).
 
 ## 3. Desplegar a producción (versión `vX.Y.Z`, con aprobación de Calvin)
 

@@ -1,6 +1,7 @@
 # La conexión que el servidor cierra mientras el proxy la vuelve a usar (T-4.136)
 
-Informe generado por `pruebas/carga/conexion-callada.mjs` el 2026-12-30; ninguna cifra es a mano. Se rehace con
+Informe generado por `pruebas/carga/conexion-callada.mjs` el 2026-12-30. Las cifras de sus tablas las saca el guion;
+lo que viene de otra parte dice de dónde. Se rehace con
 `node pruebas/carga/conexion-callada.mjs --informe <este archivo>`.
 
 **Qué se midió.** La orden del `CMD` del `Dockerfile` (uvicorn 0.58.0, dos workers) sobre una base con la semilla, en una sesión de nube (Node v22.24.0), todo en la misma máquina.
@@ -19,7 +20,7 @@ eso taparía el corte. Con un proxy en medio el navegador recibe un 502, que es 
 | uvicorn | Espera | `POST` | Segundas por la misma conexión | 502 | por cada mil `POST` | por cada mil segundas | `POST` que llegaron a la API |
 |---|---|---|---|---|---|---|---|
 | de fábrica (5 s) | 3 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
-| de fábrica (5 s) | 5 s | 3200 | 803 de 1600 | 10 | 3.13 | 6.25 | 3190 |
+| de fábrica (5 s) | 5 s | 3200 | 808 de 1600 | 9 | 2.81 | 5.63 | 3191 |
 | el nuevo (130 s) | 3 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
 | el nuevo (130 s) | 5 s | 3200 | 1600 de 1600 | 0 | 0.00 | 0.00 | 3200 |
 
@@ -29,23 +30,30 @@ que la API **no los recibió** (llegaron = `POST` − 502). uvicorn no manda la 
 
 ## Cada cuánto pasaría de verdad
 
-Sólo falla la petición que sale en el instante del cierre. De la fila «de fábrica, 5 s»: 10 fallos de 1600
-segundas repartidas en 40 ms dan un instante de **0.25 ms** en esta máquina (reutilizaron la conexión
-803: el corte cae dentro de esos 40 ms, así que lo cubren entero). Con peticiones al azar (Poisson,
+Sólo falla la petición que sale en el instante del cierre. De la fila «de fábrica, 5 s»: 9 fallos de 1600
+segundas repartidas en 40 ms dan un instante de **0.22 ms** en esta máquina (reutilizaron la conexión
+808: el corte cae dentro de esos 40 ms, así que lo cubren entero). Con peticiones al azar (Poisson,
 λ por segundo y por conexión) **[supuesto]**, la probabilidad de que un `POST` caiga en él es λ·e^(−λ·5)·instante; el peor
 caso es λ = 1/5 (una petición cada 5 s por esa conexión):
 
-| Instante | Dura | Peor caso: un `POST` de cada |
+| Instante | Dura | Peor caso con llegadas al azar: un `POST` de cada |
 |---|---|---|
-| la medida aquí (misma máquina) | 0.25 ms | 54,366 |
-| la medida más 1 ms de red entre el proxy y la API [supuesto] | 1.25 ms | 10,873 |
-| la medida más 10 ms de red entre el proxy y la API [supuesto] | 10.25 ms | 1,326 |
+| la medida aquí (misma máquina) | 0.22 ms | 60,406 |
+| la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto] | 1.23 ms | 11,095 |
+| la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto] | 10.22 ms | 1,329 |
 
-Fuera del peor caso es más raro. La red importa: el proxy no sabe que la API cerró hasta que le llega el aviso, así
-que el instante crece con lo que tarda la red entre los dos.
+Con llegadas al azar, fuera de ese λ es más raro. **No lo es para quien pide a intervalos fijos cerca de
+5 s**, que cae siempre cerca del cierre: la fila «de fábrica, 5 s», con peticiones a 5 s ± 20 ms, da 9
+de 1600. En Carta hay cadencias así: el lote de la analítica del comensal (`INTERVALO_ENVIO_MS`, 5000 ms: un
+`POST` que sale ese tiempo después del primer evento nuevo) y el modo degradado del personal
+(`INTERVALO_DEGRADADO_PERSONAL_MS`, 5000 ms: lecturas). Les toca si por esa conexión no pasa nada más en medio.
+
+La red importa: el proxy no sabe que la API cerró hasta que le llega el aviso, así que el instante crece con el tiempo
+de ida y vuelta entre los dos.
 
 **Datos por conseguir:** (1) si el borde de Railway reutiliza sus conexiones con la aplicación y cuánto las guarda
-(preguntar a su soporte; su documentación da 60 s para las suyas, no dice para éstas); (2) cuántos 502 hay sobre los
+(preguntar a su soporte; los 60 s que publica son de la conexión del cliente con el borde; si con la aplicación
+guardara más de 130 s, el corte seguiría existiendo, más raro, y nada empeora); (2) cuántos 502 hay sobre los
 `POST` de staging y producción en un periodo con tráfico (registros HTTP del despliegue en el panel de Railway); (3) el
 tiempo de ida y vuelta entre el borde y la aplicación.
 
@@ -56,8 +64,14 @@ De `SIGTERM` a que termina el proceso, con 50 conexiones calladas abiertas y una
 
 | uvicorn | Milisegundos | Mediana | Calladas abiertas → cerradas | La línea se cerró |
 |---|---|---|---|---|
-| de fábrica (5 s) | 3334 · 3479 · 3468 | 3468 | 50→50 · 50→50 · 50→50 | sí |
-| el nuevo (130 s) | 3374 · 3239 · 3621 | 3374 | 50→50 · 50→50 · 50→50 | sí |
+| de fábrica (5 s) | 3744 · 3389 · 3542 | 3542 | 50→50 · 50→50 · 50→50 | sí |
+| el nuevo (130 s) | 3333 · 3476 · 3407 | 3407 | 50→50 · 50→50 · 50→50 | sí |
+
+## Lo que cuesta guardarlas (medido por la revisión, fuera de este guion)
+
+La revisión de la maestra B, el 30 de diciembre: 2,000 conexiones calladas suman unos 8.5 MB por worker, igual con 5
+que con 130 s, y ninguna conexión de la base; con 2,000 calladas y una línea, el apagado tarda 3.7 s con 5 y 3.4 s con
+130.
 
 ## Qué ve quien pide cuando el borde contesta 502 (leído en el código, sin medir)
 
@@ -69,11 +83,14 @@ después de guardar) puede llegar con lo pedido ya hecho, y el teléfono no dist
 |---|---|---|---|
 | Confirmar mi orden | La orden sigue armándose; al tocar otra vez va la misma `Idempotency-Key` | La misma clave devuelve la respuesta guardada; la lectura que trae la orden confirmada quita el aviso | «No pudimos completar la acción. Inténtalo de nuevo.» |
 | Agregar un platillo | No se agregó; tocar otra vez es correcto | Sin clave: tocar antes de que la lectura lo enseñe lo agrega dos veces (la clave al agregar es T-4.140; en el panel, T-4.141) | El mismo |
-| Llamar al mesero | No sonó | La clave se conserva 3 minutos: el segundo toque no llama dos veces | «No pudimos avisar al mesero. Inténtalo de nuevo.» |
-| «Atender» (personal) | Sigue sin atender | Repetir no da error | «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.» |
+| Llamar al mesero, desde «Mi orden» | No sonó | La clave se conserva 3 minutos: el segundo toque no llama dos veces | «No pudimos completar la acción. Inténtalo de nuevo.» |
+| Llamar al mesero, desde las hojas de la cuenta | No sonó | Lo mismo | «No pudimos avisar al mesero. Inténtalo de nuevo.» |
+| Llamar, desde la pantalla de otra mesa | No sonó | Lo mismo | «No pudimos avisar. Revisa tu señal e inténtalo de nuevo.» |
+| «Atender», en el detalle de la mesa (personal) | Sigue sin atender | Repetir no da error | «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.» |
+| Atender una llamada o «Todo bien», en la lista de mesas (personal) | Sigue como estaba | La lista se vuelve a leer y enseña lo que quedó | «No pudimos hacerlo. Inténtalo de nuevo en un momento.» |
 
-Ninguna se repite sola. «Atender» dice la verdad; las tres del comensal dicen «no pudimos» de algo que quizá sí quedó.
-Eso no se cambia en esta tarea.
+Ninguna se repite sola. Salvo el detalle de la mesa, que dice que no se sabe, todas dicen «no pudimos» de algo que
+quizá sí quedó. Eso no se cambia en esta tarea.
 
 ## Antecedentes en el repositorio
 

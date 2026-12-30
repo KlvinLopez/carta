@@ -355,15 +355,18 @@ function informe({ fecha, valor, filas, apagados, version, maquina }) {
   const w = ventanaMs(hoy5);
   const redes = [
     ["la medida aquí (misma máquina)", w],
-    ["la medida más 1 ms de red entre el proxy y la API [supuesto]", w + 1],
-    ["la medida más 10 ms de red entre el proxy y la API [supuesto]", w + 10],
+    ["la medida más 1 ms de ida y vuelta entre el proxy y la API [supuesto]", w + 1],
+    ["la medida más 10 ms de ida y vuelta entre el proxy y la API [supuesto]", w + 10],
   ];
+  const loteMs = constanteDelCliente("comensal/analitica/cola.ts", "INTERVALO_ENVIO_MS");
+  const degradadoMs = constanteDelCliente("personal/usePiso.ts", "INTERVALO_DEGRADADO_PERSONAL_MS");
   const lineasApagado = apagados.map(
     (p) => `| ${p.variante} | ${p.corridas.map((c) => `${Math.round(c.ms)}`).join(" · ")} | ${Math.round(mediana(p.corridas.map((c) => c.ms)))} | ${p.corridas.map((c) => `${c.abiertasAlApagar}→${c.calladasCerradas}`).join(" · ")} | ${p.corridas.every((c) => c.lineaCerrada) ? "sí" : "no"} |`,
   );
   return `# La conexión que el servidor cierra mientras el proxy la vuelve a usar (T-4.136)
 
-Informe generado por \`pruebas/carga/conexion-callada.mjs\` el ${fecha}; ninguna cifra es a mano. Se rehace con
+Informe generado por \`pruebas/carga/conexion-callada.mjs\` el ${fecha}. Las cifras de sus tablas las saca el guion;
+lo que viene de otra parte dice de dónde. Se rehace con
 \`node pruebas/carga/conexion-callada.mjs --informe <este archivo>\`.
 
 **Qué se midió.** La orden del \`CMD\` del \`Dockerfile\` (uvicorn ${version}, dos workers) sobre una base con la semilla, en ${maquina}.
@@ -395,15 +398,22 @@ ${hoy5.reutilizadas}: el corte cae dentro de esos ${2 * JITTER_MS} ms, así que 
 λ por segundo y por conexión) **[supuesto]**, la probabilidad de que un \`POST\` caiga en él es λ·e^(−λ·${DE_FABRICA_S})·instante; el peor
 caso es λ = 1/${DE_FABRICA_S} (una petición cada ${DE_FABRICA_S} s por esa conexión):
 
-| Instante | Dura | Peor caso: un \`POST\` de cada |
+| Instante | Dura | Peor caso con llegadas al azar: un \`POST\` de cada |
 |---|---|---|
 ${redes.map(([que, ms]) => `| ${que} | ${dec(ms)} ms | ${unoDeCada(ms, DE_FABRICA_S).toLocaleString("es-MX")} |`).join("\n")}
 
-Fuera del peor caso es más raro. La red importa: el proxy no sabe que la API cerró hasta que le llega el aviso, así
-que el instante crece con lo que tarda la red entre los dos.
+Con llegadas al azar, fuera de ese λ es más raro. **No lo es para quien pide a intervalos fijos cerca de
+${DE_FABRICA_S} s**, que cae siempre cerca del cierre: la fila «de fábrica, 5 s», con peticiones a 5 s ± ${JITTER_MS} ms, da ${hoy5.fallos502}
+de ${hoy5.segundas}. En Carta hay cadencias así: el lote de la analítica del comensal (\`INTERVALO_ENVIO_MS\`, ${loteMs} ms: un
+\`POST\` que sale ese tiempo después del primer evento nuevo) y el modo degradado del personal
+(\`INTERVALO_DEGRADADO_PERSONAL_MS\`, ${degradadoMs} ms: lecturas). Les toca si por esa conexión no pasa nada más en medio.
+
+La red importa: el proxy no sabe que la API cerró hasta que le llega el aviso, así que el instante crece con el tiempo
+de ida y vuelta entre los dos.
 
 **Datos por conseguir:** (1) si el borde de Railway reutiliza sus conexiones con la aplicación y cuánto las guarda
-(preguntar a su soporte; su documentación da 60 s para las suyas, no dice para éstas); (2) cuántos 502 hay sobre los
+(preguntar a su soporte; los 60 s que publica son de la conexión del cliente con el borde; si con la aplicación
+guardara más de ${valor} s, el corte seguiría existiendo, más raro, y nada empeora); (2) cuántos 502 hay sobre los
 \`POST\` de staging y producción en un periodo con tráfico (registros HTTP del despliegue en el panel de Railway); (3) el
 tiempo de ida y vuelta entre el borde y la aplicación.
 
@@ -416,6 +426,12 @@ De \`SIGTERM\` a que termina el proceso, con ${CONEXIONES_CALLADAS} conexiones c
 |---|---|---|---|---|
 ${lineasApagado.join("\n")}
 
+## Lo que cuesta guardarlas (medido por la revisión, fuera de este guion)
+
+La revisión de la maestra B, el 30 de diciembre: 2,000 conexiones calladas suman unos 8.5 MB por worker, igual con 5
+que con 130 s, y ninguna conexión de la base; con 2,000 calladas y una línea, el apagado tarda 3.7 s con 5 y 3.4 s con
+130.
+
 ## Qué ve quien pide cuando el borde contesta 502 (leído en el código, sin medir)
 
 Es un HTML sin la envoltura de la API: \`aErrorApi\` (\`comensal/entrada/servicio.ts\`) lo vuelve un error genérico de
@@ -426,11 +442,14 @@ después de guardar) puede llegar con lo pedido ya hecho, y el teléfono no dist
 |---|---|---|---|
 | Confirmar mi orden | La orden sigue armándose; al tocar otra vez va la misma \`Idempotency-Key\` | La misma clave devuelve la respuesta guardada; la lectura que trae la orden confirmada quita el aviso | «No pudimos completar la acción. Inténtalo de nuevo.» |
 | Agregar un platillo | No se agregó; tocar otra vez es correcto | Sin clave: tocar antes de que la lectura lo enseñe lo agrega dos veces (la clave al agregar es T-4.140; en el panel, T-4.141) | El mismo |
-| Llamar al mesero | No sonó | La clave se conserva 3 minutos: el segundo toque no llama dos veces | «No pudimos avisar al mesero. Inténtalo de nuevo.» |
-| «Atender» (personal) | Sigue sin atender | Repetir no da error | «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.» |
+| Llamar al mesero, desde «Mi orden» | No sonó | La clave se conserva 3 minutos: el segundo toque no llama dos veces | «No pudimos completar la acción. Inténtalo de nuevo.» |
+| Llamar al mesero, desde las hojas de la cuenta | No sonó | Lo mismo | «No pudimos avisar al mesero. Inténtalo de nuevo.» |
+| Llamar, desde la pantalla de otra mesa | No sonó | Lo mismo | «No pudimos avisar. Revisa tu señal e inténtalo de nuevo.» |
+| «Atender», en el detalle de la mesa (personal) | Sigue sin atender | Repetir no da error | «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.» |
+| Atender una llamada o «Todo bien», en la lista de mesas (personal) | Sigue como estaba | La lista se vuelve a leer y enseña lo que quedó | «No pudimos hacerlo. Inténtalo de nuevo en un momento.» |
 
-Ninguna se repite sola. «Atender» dice la verdad; las tres del comensal dicen «no pudimos» de algo que quizá sí quedó.
-Eso no se cambia en esta tarea.
+Ninguna se repite sola. Salvo el detalle de la mesa, que dice que no se sabe, todas dicen «no pudimos» de algo que
+quizá sí quedó. Eso no se cambia en esta tarea.
 
 ## Antecedentes en el repositorio
 
@@ -438,6 +457,14 @@ Guiones de Node que hablan directo con uvicorn ya caían por esto mismo: 15 de 2
 dejar de reutilizar conexiones (skill \`/pruebas\`), y 56 de 250 antes en \`frontend/scripts/comun.mjs\`. Son
 mediciones de guiones, sin proxy en medio: no sustituyen la de arriba.
 `;
+}
+
+/** Una constante de tiempo del cliente, leída de su archivo: el informe no la copia a mano. */
+function constanteDelCliente(archivo, nombre) {
+  const fuente = readFileSync(join(RAIZ, "frontend/src", archivo), "utf8");
+  const valor = fuente.match(new RegExp(`const ${nombre} = (\\d+);`))?.[1];
+  if (!valor) throw new Error(`no encontré ${nombre} en frontend/src/${archivo}`);
+  return Number(valor);
 }
 
 // ── El programa ──────────────────────────────────────────────────────────────────────────────────────────────────

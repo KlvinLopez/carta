@@ -215,12 +215,15 @@ def test_el_cmd_rechaza_workers_no_numerico_y_acepta_un_entero() -> None:
         assert r.returncode == 0 and "--port 8000 --workers 2" in r.stdout
 
 
-# Cuánto guarda una conexión callada hacia la aplicación cada proxy que puede ir delante, en
-# segundos, con su fuente (leídas el 30 de diciembre de 2026). uvicorn tiene que cerrar después
-# que todos: si cierra antes, una petición que el proxy mande en ese instante es un 502 que la
-# aplicación nunca recibe (T-4.136; medido en docs/plan/perf/2026-12-30-conexion-callada.md).
+# Los plazos publicados de cada proxy que puede ir delante, en segundos, con su fuente (leídas el
+# 30 de diciembre de 2026). uvicorn tiene que cerrar después que todos: si cierra antes, una
+# petición que el proxy mande en ese instante es un 502 que la aplicación nunca recibe (T-4.136;
+# medido en docs/plan/perf/2026-12-30-conexion-callada.md). Los de Caddy y cloudflared son de la
+# conexión con la aplicación; el de Railway no.
 PLAZOS_DE_LOS_PROXIES_S = {
-    # Borde de Railway: https://docs.railway.com/networking/public-networking/specs-and-limits
+    # La única cifra que publica Railway, y es de la conexión del cliente con su borde («Edge
+    # Traffic»); de la que tiene el borde con la aplicación no dice nada:
+    # https://docs.railway.com/networking/public-networking/specs-and-limits
     "railway": 60,
     # `keepalive` de fábrica de reverse_proxy, la VM (deploy/vps/):
     # https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
