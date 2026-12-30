@@ -102,13 +102,21 @@ const SIN_SABER_EN_LA_LISTA = {
   llamada: 'No sabemos si quedó atendida la llamada. Si la sigues viendo, toca «Atender» otra vez.',
   todo_bien: 'No sabemos si quedó «Todo bien». Si la mesa sigue sin movimiento, tócalo otra vez.',
 };
-export type AccionDeLaLista = keyof typeof SIN_SABER_EN_LA_LISTA;
+/** `atender` y `servir` son los dos botones de un pedido en «Pedidos» (AC-50.31): se dice de cuál comanda de la mesa. */
+export type AccionDeLaLista = keyof typeof SIN_SABER_EN_LA_LISTA | { pedido: 'atender' | 'servir'; secuencia: number };
+
+const sinSaberEnLaLista = (accion: AccionDeLaLista) => {
+  if (typeof accion === 'string') return SIN_SABER_EN_LA_LISTA[accion];
+  return accion.pedido === 'atender'
+    ? `No sabemos si quedó atendida la comanda ${accion.secuencia}. Si todavía dice «Atender», tócalo otra vez.`
+    : `No sabemos si quedó servida la comanda ${accion.secuencia}. Si la sigues viendo, toca «Servida» otra vez.`;
+};
 
 const esSinRed = (error: unknown) => error instanceof ErrorApi && error.estado === ESTADO_SIN_RED;
 
 /** Como `clasificarFallo`, para lo que se toca en la lista de mesas. */
 export const falloDeLaLista = (error: unknown, accion: AccionDeLaLista): FalloDeAccion =>
-  sinRespuesta(error) ? { tipo: 'error', texto: `${esSinRed(error) ? 'Sin conexión. ' : ''}${SIN_SABER_EN_LA_LISTA[accion]}` } : clasificarFallo(error);
+  sinRespuesta(error) ? { tipo: 'error', texto: `${esSinRed(error) ? 'Sin conexión. ' : ''}${sinSaberEnLaLista(accion)}` } : clasificarFallo(error);
 
 /**
  * Un platillo cuyo interruptor se quedó sin respuesta (T-4.142): `leyendo` todavía se calla, `sin_leer` no se pudo ver cómo

@@ -1,17 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
 
-import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, useEnfriamientoTrasCambio, type TonoChip } from '../compartido/componentes';
-import { yaSobra, type DeOtrasMesas, type Dicho } from './deOtrasMesas';
-import { estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
+import type { DeOtrasMesas } from './deOtrasMesas';
+import { estatusDe, faseDe, minutosDesde, rotuloDeLaGente, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { LlamadaOp, MesaOp, ServicioPiso } from './servicio';
 import { avisoSinMoverse, desdeUltimaAccion, minutosPorRevisar } from './sinMovimiento';
 import type { Piso } from './usePiso';
-import { ESPERA_ANTES_DE_DECIRLO_MS, falloDeLaLista, sinRespuesta, type AccionDeLaLista } from './textos';
+import { LoContestado, useAccionDeLista } from './useAccionDeLista';
 
 const TONO: Record<EstadoVisual, TonoChip> = {
   libre: 'neutro',
@@ -46,10 +45,6 @@ interface Props {
 export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, antesDeLasMesas }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
-  /** La llamada o la mesa cuya acción está en camino. */
-  const [atendiendo, setAtendiendo] = useState<string | null>(null);
-  /** Lo que contestó la última acción, con su mesa delante: aquí se ven todas. */
-  const [contestado, setContestado] = useState<Exclude<Dicho, { tipo: 'pago' }> | null>(null);
   const llamadas = (piso.comandas?.llamadas ?? []).filter((l) => !l.atendida_en);
   /** ¿Se sigue en la lista? Con una mesa abierta el panel la esconde, o la deja al lado de otra mesa. */
   const enLista = useMatch(rutas.mesas) !== null;
@@ -61,42 +56,9 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
     };
   }, [enLista]);
 
-  /**
-   * Una acción de la lista: atender una llamada o «Todo bien» en una mesa. `sobra` dice si con la mesa así ya no hay nada que
-   * repetir. Sin respuesta quizá sí se hizo: se relee antes de hablar, y sólo se dice si la lista no lo enseña o tarda.
-   */
-  async function hacer(clave: string, mesa: { id: string; numero: number }, que: AccionDeLaLista, accion: () => Promise<unknown>, sobra: (mesa: MesaOp) => boolean) {
-    setAtendiendo(clave);
-    setContestado(null);
-    try {
-      await accion();
-      // Con la línea sana el aviso del servidor trae el cambio; a mano sólo si la línea no está.
-      if (!piso.enLinea()) await piso.recargar();
-    } catch (error) {
-      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-      const { tipo, texto } = falloDeLaLista(error, que);
-      const decir = () => {
-        const suyo = { mesaId: mesa.id, numero: mesa.numero, texto };
-        // «Esta mesa cambió» no sobra al verla cambiada: es lo que explica.
-        const dicho = tipo === 'error' ? { ...suyo, tipo, sobra } : { ...suyo, tipo: 'aviso' as const };
-        if (seVe.current) setContestado(dicho);
-        else deOtras.decir(dicho);
-      };
-      if (sinRespuesta(error)) {
-        await Promise.race([piso.recargar(), new Promise((listo) => setTimeout(listo, ESPERA_ANTES_DE_DECIRLO_MS))]);
-        decir();
-      } else {
-        decir();
-        await piso.recargar();
-      }
-    } finally {
-      setAtendiendo(null);
-    }
-  }
+  const { enCamino, contestado, hacer } = useAccionDeLista({ piso, deOtras, alNoAutorizado, seVe });
 
   const mesas = piso.mesas?.mesas ?? [];
-  // Al pintar, y no en un efecto: ni un momento con la llamada ya atendida.
-  if (contestado && yaSobra(contestado, mesas)) setContestado(null);
   // La que más lleva va arriba. Se ordena por la hora de su última acción, no por los minutos enteros: con éstos dos mesas
   // con menos de un minuto de diferencia se cambiaban de lugar en cada latido (AC-30.14).
   const sinMoverse = mesas
@@ -129,13 +91,10 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
   };
   if (!piso.mesas) return null;
   const { ajustes } = piso.mesas;
+  const ocupadas = mesas.filter((m) => m.estado !== 'libre').length;
   return (
     <>
-      {contestado && (
-        <p className={contestado.tipo === 'error' ? estilos.error : estilos.estado} role={contestado.tipo === 'error' ? 'alert' : 'status'}>
-          {`Mesa ${contestado.numero}: ${contestado.texto}`}
-        </p>
-      )}
+      <LoContestado contestado={contestado} />
       {porRevisar.length > 0 && (
         <section className={estilos.seccion} aria-label="Pagos por revisar">
           {porRevisar.map(({ id, linea }) => (
@@ -157,7 +116,7 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
                 <strong>{`Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
-              <Boton compacto cargando={atendiendo === l.id} onClick={() => atender(l)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
+              <Boton compacto cargando={enCamino.has(l.id)} onClick={() => atender(l)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
                 Atender
               </Boton>
             </Tarjeta>
@@ -188,7 +147,7 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
                   ) : (
                     <Boton
                       compacto
-                      cargando={atendiendo === mesa.id}
+                      cargando={enCamino.has(mesa.id)}
                       onClick={() => {
                         if (!recienMovidas()) todoBien(mesa, sesionId);
                       }}
@@ -205,7 +164,14 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
       )}
       {antesDeLasMesas}
       <section className={estilos.seccion} aria-label="Mesas">
-        <h2>Mesas</h2>
+        <div className={estilos.tituloMesas}>
+          <h2>Mesas</h2>
+          {mesas.length > 0 && (
+            <p>
+              {ocupadas} de {mesas.length} {mesas.length === 1 ? 'ocupada' : 'ocupadas'}
+            </p>
+          )}
+        </div>
         {mesas.length === 0 ? (
           <p className={estilos.vacio}>Todavía no hay mesas. El dueño las crea desde su panel.</p>
         ) : (
@@ -222,7 +188,8 @@ export function Mesas({ servicio, piso, pagos, deOtras, ahora, alNoAutorizado, a
                 // él («Mesa 3, En cocina · 5 min»), y toda la tarjeta se sigue tocando (su `::after`) (T-4.69).
                 const datos = [
                   aparte,
-                  estado !== 'armando' && m.comensales > 0 ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}` : null,
+                  // Desde que se sentó la primera, con el reloj del servidor; el reloj de la fase va en el chip (AC-50.34).
+                  estado !== 'libre' && m.comensales > 0 ? rotuloDeLaGente(m.comensales, minutosDesde(m.abierta_en, ahora)) : null,
                   m.avisos_pagado > 0 ? 'Avisó que pagó' : null,
                   m.marcada ? 'Marcada: no había nadie' : null,
                   (m.dudas ?? 0) > 0 ? '«No lo conozco»' : null,

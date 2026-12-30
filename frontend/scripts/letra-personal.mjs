@@ -84,6 +84,13 @@ export function escenariosDelPersonal(servidor) {
       await pagina.getByText('Tócalo cuando la lleves a la mesa.').waitFor();
     });
     await medir('una mesa con una llamada', () => detalle(2));
+    // «Pedidos» (T-4.154): la comanda de la mesa 1, en cocina, con su mesa delante.
+    await medir('pedidos', async () => {
+      await mesas();
+      await boton(/^Pedidos/).click();
+      await pagina.getByRole('heading', { name: 'Pedidos' }).waitFor();
+      await pagina.getByText('Tócalo cuando la lleves a la mesa.').waitFor();
+    });
     await medir('dar entrada', async () => {
       await detalle(3);
       await boton('Dar entrada').click();

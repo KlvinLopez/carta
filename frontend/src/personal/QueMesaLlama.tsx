@@ -55,15 +55,19 @@ function loQueEspera(piso: Piso, sonaron: ReadonlyMap<string, ZonaSonada>, ahora
   return lista.sort((a, b) => Number(a.tipo === 'quieta') - Number(b.tipo === 'quieta') || a.desde - b.desde || a.numero - b.numero);
 }
 
-/** El detalle pintado de una mesa; el panel cambia de mesa sin volver a montarlo, así que se busca por su id. */
-const detalleDe = (mesaId: string) => document.querySelector(`[data-detalle="${mesaId}"]`);
-const enElDetalle = (mesaId: string, ancla: string) => detalleDe(mesaId)?.querySelector<HTMLElement>(`[data-aviso="${ancla}"]`) ?? null;
+/**
+ * Dónde se busca lo que se ve: el detalle de una mesa (el panel cambia de mesa sin volver a montarlo, así que se busca
+ * por su id) o la lista de «Pedidos».
+ */
+const detalleDe = (mesaId: string) => `[data-detalle="${mesaId}"]`;
+const PEDIDOS = '[data-pedidos]';
+const enEl = (donde: string, ancla: string) => document.querySelector(donde)?.querySelector<HTMLElement>(`[data-aviso="${ancla}"]`) ?? null;
 
 /**
- * De lo que espera en la mesa abierta, lo que se ve y lo que no. Lo que el detalle no trae, esté pintado o no, cuenta
- * como tapado pasados `ESPERA_DEL_DETALLE_MS`. `pendiente` es a lo que se tocó ir: en cuanto aparece se le da el foco.
+ * De lo que espera en lo que se está viendo, lo que se ve y lo que no. Lo que no se trae, esté pintado o no, cuenta como
+ * tapado pasados `ESPERA_DEL_DETALLE_MS`. `pendiente` es a lo que se tocó ir: en cuanto aparece se le da el foco.
  */
-function useALaVista(abierta: string | null, anclas: readonly string[], pendiente: { current: { mesaId: string; ancla: string } | null }) {
+function useALaVista(abierta: string | null, donde: string | null, anclas: readonly string[], pendiente: { current: { mesaId: string; ancla: string } | null }) {
   const [estado, setEstado] = useState<{ visibles: ReadonlySet<string>; tapadas: ReadonlySet<string> }>({ visibles: new Set(), tapadas: new Set() });
   const llave = anclas.join('|');
   const revisar = useRef<() => void>(() => undefined);
@@ -73,7 +77,7 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
   useEffect(() => {
     // Lo que se tocó para ir a otra mesa ya no aplica si la pantalla terminó en una distinta.
     if (pendiente.current && pendiente.current.mesaId !== abierta) pendiente.current = null;
-    if (!abierta) return;
+    if (!donde) return;
     const seVe = new Map<Element, boolean>();
     /** Desde cuándo falta cada ancla en el detalle pintado. */
     const falta = new Map<string, number>();
@@ -83,7 +87,7 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
       const tapadas = new Set<string>();
       let proximo = Infinity;
       for (const ancla of pedidas.current) {
-        const nodo = enElDetalle(abierta, ancla);
+        const nodo = enEl(donde, ancla);
         if (!nodo) {
           const desde = falta.get(ancla) ?? Date.now();
           falta.set(ancla, desde);
@@ -113,14 +117,14 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
     const observados = new Set<Element>();
     const mirar = () => {
       for (const ancla of pedidas.current) {
-        const nodo = enElDetalle(abierta, ancla);
+        const nodo = enEl(donde, ancla);
         if (nodo && !observados.has(nodo)) {
           observados.add(nodo);
           observador?.observe(nodo);
         }
       }
       const meta = pendiente.current;
-      const destino = meta && meta.mesaId === abierta ? enElDetalle(abierta, meta.ancla) : null;
+      const destino = meta && meta.mesaId === abierta ? enEl(donde, meta.ancla) : null;
       if (destino) {
         pendiente.current = null;
         destino.focus({ preventScroll: true });
@@ -138,7 +142,7 @@ function useALaVista(abierta: string | null, anclas: readonly string[], pendient
       observador?.disconnect();
       setEstado({ visibles: new Set(), tapadas: new Set() });
     };
-  }, [abierta, pendiente]);
+  }, [abierta, donde, pendiente]);
 
   // Algo nuevo que esperar puede no tocar el documento (la mesa todavía no se relee).
   useEffect(() => revisar.current(), [llave]);
@@ -154,8 +158,9 @@ function useLoSabidoPorElDetalle() {
   const [sabido, setSabido] = useState<{ atendidas: ReadonlySet<string>; desde: ReadonlyMap<string, number> }>({ atendidas: new Set(), desde: new Map() });
   useEffect(() => {
     const leer = () => {
-      for (const nodo of document.querySelectorAll('[data-detalle]')) {
-        const mesaId = nodo.getAttribute('data-detalle')!;
+      for (const nodo of document.querySelectorAll('[data-atendido]')) {
+        // En «Pedidos» sólo lo atendido: su `desde` es de las mesas sin movimiento, que las dice el detalle.
+        const mesaId = nodo.getAttribute('data-detalle') ?? '';
         const ids = (nodo.getAttribute('data-atendido') ?? '').split(' ').filter(Boolean);
         const desde = Date.parse(nodo.getAttribute('data-desde') ?? '') || 0;
         setSabido((s) => {
@@ -182,6 +187,8 @@ interface Props {
   sonaron: ReadonlyMap<string, ZonaSonada>;
   /** Sin mesa abierta se ve la lista de mesas, que ya dice todo esto. */
   enLista: boolean;
+  /** En «Pedidos» el pedido que se ve no se nombra (AC-14.2); el que quede fuera de la vista y las llamadas, sí. */
+  enPedidos?: boolean;
   className?: string;
 }
 
@@ -190,17 +197,20 @@ interface Props {
  * AC-14.3). Sale sólo de lo que `usePiso` ya tiene: se va cuando se atiende, la atienda quien la atienda, y con la
  * lectura fallando se queda como la lista.
  */
-export function QueMesaLlama({ piso, ahora, sonaron, enLista, className }: Props) {
+export function QueMesaLlama({ piso, ahora, sonaron, enLista, enPedidos = false, className }: Props) {
   const rutas = useRutasPiso();
   const navegar = useNavigate();
   const abierta = useMatch(rutas.mesa(':mesaId'))?.params.mesaId ?? null;
-  useConservarVista(ESPERA_TRAS_MOVERSE_MS, `${abierta}|${enLista}`);
+  useConservarVista(ESPERA_TRAS_MOVERSE_MS, `${abierta}|${enLista}|${enPedidos}`);
   const pendiente = useRef<{ mesaId: string; ancla: string } | null>(null);
 
   const sabido = useLoSabidoPorElDetalle();
   // «La mesa lleva N min sin moverse» se va también si su detalle ya tiene una acción posterior.
   const todas = loQueEspera(piso, sonaron, ahora).filter((e) => !sabido.atendidas.has(e.clave) && !(e.tipo === 'quieta' && (sabido.desde.get(e.mesaId) ?? 0) > e.desde));
-  const { visibles, tapadas } = useALaVista(abierta, todas.filter((e) => e.mesaId === abierta).map((e) => e.ancla), pendiente);
+  /** ¿Lo que espera tiene su sitio en lo que se está viendo? Entonces sólo se nombra si quedó fuera de la vista. */
+  const tieneSitio = (e: Espera) => (enPedidos ? e.tipo === 'pedido' : e.mesaId === abierta);
+  const donde = enPedidos ? PEDIDOS : abierta ? detalleDe(abierta) : null;
+  const { visibles, tapadas } = useALaVista(abierta, donde, todas.filter(tieneSitio).map((e) => e.ancla), pendiente);
 
   /** Las quietas que ya se vieron en su mesa: abrirla basta, y no vuelven. */
   const [quietasVistas, setQuietasVistas] = useState<ReadonlySet<string>>(new Set());
@@ -216,7 +226,7 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, className }: Props
   const oculta = abierta === null && enLista;
   const mostradas = oculta
     ? []
-    : todas.filter((e) => (e.tipo !== 'quieta' || !quietasVistas.has(e.clave)) && (e.mesaId !== abierta || tapadas.has(e.ancla)));
+    : todas.filter((e) => (e.tipo !== 'quieta' || !quietasVistas.has(e.clave)) && (!tieneSitio(e) || tapadas.has(e.ancla)));
   const primera = mostradas[0];
   const otras = primera ? new Set(mostradas.filter((e) => e.mesaId !== primera.mesaId).map((e) => e.mesaId)).size : 0;
 
@@ -226,7 +236,7 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, className }: Props
   const anunciadas = useRef(new Set<string>());
   const [anuncio, setAnuncio] = useState<{ n: number; texto: string } | null>(null);
   useEffect(() => {
-    const enPantalla = oculta ? todas : todas.filter((e) => e.mesaId === abierta && visibles.has(e.ancla));
+    const enPantalla = oculta ? todas : todas.filter((e) => tieneSitio(e) && visibles.has(e.ancla));
     for (const e of enPantalla) anunciadas.current.add(e.clave);
     const porDecir = mostradas.find((e) => !llegadas.current.has(e.clave)) ?? (primera && !anunciadas.current.has(primera.clave) ? primera : undefined);
     for (const e of [...enPantalla, ...mostradas]) llegadas.current.add(e.clave);
@@ -253,8 +263,8 @@ export function QueMesaLlama({ piso, ahora, sonaron, enLista, className }: Props
   const ir = (e: Espera) => {
     if (recienCambiada()) return;
     tocada();
-    if (e.mesaId === abierta) {
-      const destino = enElDetalle(e.mesaId, e.ancla);
+    if (tieneSitio(e)) {
+      const destino = donde ? enEl(donde, e.ancla) : null;
       if (destino) {
         destino.scrollIntoView?.({ block: 'start' });
         destino.focus({ preventScroll: true });

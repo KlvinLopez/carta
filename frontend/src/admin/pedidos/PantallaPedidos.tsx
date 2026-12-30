@@ -119,7 +119,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: P
           {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
         </p>
       )}
-      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} enLista={!conMesa} clasePagos={estilos.soloAngosto} />
+      <LoDeOtrasMesas deOtras={deOtras} pagos={pagos} mesas={piso.mesas.mesas} comandas={piso.comandas?.comandas ?? []} enLista={!conMesa} clasePagos={estilos.soloAngosto} />
       <div ref={sobreLaBarra} className={estilos.columnas} data-con-mesa={conMesa || undefined}>
         <div className={estilos.lista}>
           <Mesas servicio={servicio} piso={piso} pagos={pagos} deOtras={deOtras} ahora={ahora} alNoAutorizado={alNoAutorizado} />

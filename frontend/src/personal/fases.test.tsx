@@ -48,13 +48,13 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     });
     expect(botonDeMesa(1)).toHaveAccessibleName(/^Mesa 1, Libre(\s·\s\d+\smin)?$/);
     expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Ocupada(\s·\s\d+\smin)?$/);
-    expect(tarjeta(2)).toHaveTextContent('2 comensales');
+    expect(tarjeta(2)).toHaveTextContent('2 personas');
     expect(botonDeMesa(3)).toHaveAccessibleName(/^Mesa 3, Pagando(\s·\s\d+\smin)?$/);
     expect(tarjeta(3)).toHaveTextContent('Pagando · 6 min');
-    expect(tarjeta(3)).toHaveTextContent('1 comensal');
+    expect(tarjeta(3)).toHaveTextContent('1 persona');
     expect(botonDeMesa(4)).toHaveAccessibleName(/^Mesa 4, Por limpiar(\s·\s\d+\smin)?$/);
     expect(tarjeta(4)).toHaveTextContent('Por limpiar · 3 min');
-    expect(tarjeta(4)).toHaveTextContent('2 comensales');
+    expect(tarjeta(4)).toHaveTextContent('2 personas');
     expect(screen.queryByText(/listos/)).toBeNull();
     for (const viejo of [/Abierta/, /Armando/, /Cuenta cerrada/, /Pagada/]) expect(screen.queryByText(viejo)).toBeNull();
   });
@@ -107,11 +107,12 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     ];
     const { op } = await montar({ preparar: (o) => o.abrirMesa(2, cuatro) });
     expect(tarjeta(2)).toHaveTextContent('Ordenando · 3 de 4 listos');
-    expect(tarjeta(2)).not.toHaveTextContent('comensales');
+    // @ac AC-50.34: ocupada dice cuántas personas hay también mientras ordenan.
+    expect(tarjeta(2)).toHaveTextContent('4 personas');
     const comanda = op.crearComanda(2);
     await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/));
     expect(tarjeta(2)).not.toHaveTextContent('listos');
-    expect(tarjeta(2)).toHaveTextContent('4 comensales');
+    expect(tarjeta(2)).toHaveTextContent('4 personas');
     // Servida: quienes estaban listos ya van en la ronda, así que no vuelve «Ordenando» (Luis confirmó para que saliera).
     op.miembros[idMesa(2)]![3]!.orden = 'enviada';
     await op.servicio.atenderComanda(comanda.id);

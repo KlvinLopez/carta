@@ -65,6 +65,8 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 
 18. **Fijo al pie dentro del panel (T-4.128).** En un teléfono la navegación del panel ocupa el pie: lo que se pegue abajo (`position: sticky`) suma `var(--pie-fijo, 0px)`, que pone `admin/pedidos/useAltoDeLaBarra.ts` midiendo la barra. Se mira en una captura a 390 px: jsdom no lo ve. Comprueba con `capturas-franja.mjs` que «Atender» queda dentro de la ventana.
 
+19. **En una lista de tarjetas, un botón fijo (`sticky`) va sólo en la primera (T-4.154).** En las demás, cuando la tarjeta apenas asoma, el botón se pega a su techo y le tapa el título. Se ve en una captura `fullPage`; jsdom no lo ve.
+
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
 ## Detrás de una hoja, nada se mueve (T-4.107)
