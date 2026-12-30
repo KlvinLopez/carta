@@ -7,12 +7,13 @@
  *
  * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.
  */
+import { loadavg } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, escanear, pasosDe, tocarHasta, unirse } from './telefono.mjs';
+import { abrirTelefono, escanear, pasosDe, quietoUnRato, tocarHasta, unirse } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -72,15 +73,34 @@ try {
     await mesero.buscar({ empieza: 'Mesa 1, ' });
   });
 
+  /** Por dónde pasó el aviso de una comanda, en milisegundos desde que se mandó confirmar. */
+  const recorrido = (en, contesto, pinto) => {
+    const hasta = en + (pinto ?? 5000);
+    const op = frente.peticiones.filter((p) => p.ruta.startsWith('/api/v1/op/'));
+    const avisos = op.flatMap((p) => p.lineas ?? []).filter(([t, m]) => t >= en && t <= hasta && m.includes('event: cambio')).map(([t]) => `+${t - en}`);
+    const lecturas = (ruta) => op.filter((p) => p.metodo === 'GET' && p.ruta === ruta && p.t >= en && p.t <= hasta).map((p) => `+${p.t - en} (${p.estado ?? 'sin respuesta'} en ${p.ms ?? '?'} ms)`).join(', ') || 'ninguna';
+    // Para que un rojo diga solo si la máquina iba saturada: lo que tardó el servidor en esos segundos y la carga.
+    const tardanzas = frente.peticiones.filter((p) => p.ms !== undefined && p.t >= en - 2000 && p.t <= hasta + 2000 && !p.ruta.endsWith('/eventos')).map((p) => p.ms).sort((a, b) => a - b);
+    const maquina = `mediana del servidor ${tardanzas[Math.floor(tardanzas.length / 2)] ?? '?'} ms en ${tardanzas.length} respuestas, carga ${loadavg()[0].toFixed(0)}`;
+    return `[tocó a las ${new Date(en).toISOString().slice(11, 23)}; ${maquina}] el servidor contestó al confirmar a +${contesto} ms; avisos por la línea: ${avisos.sort().join(', ') || 'ninguno'}; lecturas de las mesas: ${lecturas('/api/v1/op/mesas')}; de las comandas: ${lecturas('/api/v1/op/comandas')}; la pantalla lo dijo ${pinto === null ? 'nunca' : `a +${pinto}`}`;
+  };
+
   decir('▶ Dar entrada y sentarse los tres');
   await enComensal.paso('el comensal escanea', () => escanear(comensal, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   const cifras = await enMesero.paso('el mesero toca «Dar entrada»', async () => {
     await mesero.tocar({ empieza: 'Mesa 1, ' });
+    await quietoUnRato(mesero, { boton: 'Dar entrada' });
+    const toque = Date.now();
     await mesero.tocar({ boton: 'Dar entrada' });
     const grupo = () => mesero.mirar(() => /(\d\D*){6}/.exec(document.querySelector('[aria-label^="Cifras de la llave: "]')?.getAttribute('aria-label') ?? '')?.[0]?.replace(/\D/g, '') ?? null).catch(() => null);
     let seis = null;
     await esperarA(async () => Boolean((seis = await grupo())), { plazo: 20_000 });
-    if (!seis) throw new Error('El teléfono del mesero no enseña las seis cifras.');
+    if (!seis) {
+      const salieron = frente.peticiones.filter((p) => p.t >= toque && p.metodo === 'POST' && p.ruta.startsWith('/api/v1/op/'));
+      const que = salieron.map((p) => `POST ${p.ruta.replace(/[0-9a-f-]{36}/g, '<id>')} a +${p.t - toque} ms → ${p.estado ?? 'sin respuesta'}${p.ms ? ` en ${p.ms} ms` : ''}`).join('; ');
+      decir(`  ▪ «Dar entrada» se tocó a las ${new Date(toque).toISOString()}; ${que || 'no salió ninguna petición'}; se miró hasta las ${new Date().toISOString()}`);
+      throw new Error('El teléfono del mesero no enseña las seis cifras.');
+    }
     return secreto(seis, 'cifras');
   });
   await enMesero.foto('mesero-cifras');
@@ -137,10 +157,13 @@ try {
     await veComensal.mirar();
     const en = Date.now();
     await otros[1].confirmar();
+    const contesto = Date.now() - en;
     veLaComanda.push(await veMesero.tardo('Mesa 1, Comanda lista', en));
+    decir(`  ▪ comanda ${ronda}: ${recorrido(en, contesto, veLaComanda.at(-1))}`);
     if (ronda === 1) await enMesero.foto('mesero-comanda');
     await mesero.tocar({ empieza: 'Mesa 1, ' });
     await mesero.buscar({ boton: 'Atender' });
+    await quietoUnRato(mesero, { boton: 'Atender' });
     await veComensal.mirar();
     const toco = Date.now();
     await mesero.tocar({ boton: 'Atender' });
@@ -150,6 +173,7 @@ try {
     veLaCocina.push(cocina === null || !llego ? null : Math.max(0, cocina - (llego.t - toco)));
     if (ronda === 1) await enComensal.foto('comensal-en-cocina');
     await esperar(800);
+    await quietoUnRato(mesero, { boton: 'Servida' });
     await mesero.tocar({ boton: 'Servida' });
     await esperar(800);
     await mesero.tocar({ boton: '← Mesas' });

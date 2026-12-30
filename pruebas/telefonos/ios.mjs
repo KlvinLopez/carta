@@ -1,6 +1,10 @@
 /** Un iPhone simulado, manejado como lo haría una persona: tocar lo que se ve y escribir con el teclado en pantalla (T-4.100). */
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
+import { decir, esperarA } from './entorno.mjs';
 import { prepararRastro, revisarUltimoToque } from './rastro.mjs';
 import { esperar, Sesion } from './webdriver.mjs';
 
@@ -357,8 +361,16 @@ export class Iphone {
     const dice = (...textos) => `label IN {${textos.map(comillas).join(', ')}}`;
     const compartir = `(name == "ShareButton" OR ${dice('Compartir', 'Share')}) AND visible == 1`;
     if (!(await this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`))) {
-      await this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
+      const menu = () => this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
+      await menu();
       await esperar(1200);
+      // En una Mac cargada, un toque en la barra de Safari justo al cerrar su consejo se pierde: si el menú no salió, otra vez.
+      if (!(await esperarA(() => this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`), { plazo: 6000, paso: 500 }))) {
+        await ver('menu-que-no-salio');
+        decir('  ▪ el botón «…» de Safari no abrió su menú: se toca otra vez');
+        await menu();
+        await esperar(1200);
+      }
       await ver('menu-de-safari');
     }
     await this.tocarBarra(compartir, { que: '«Compartir»' });
@@ -378,24 +390,55 @@ export class Iphone {
     await this.tocarEnHoja(boton, async () => !(await this.hay(boton)), { que: '«Agregar»' });
     await esperar(2000);
   }
+  /**
+   * Lo que iOS guardó de cada acceso de la pantalla de inicio (su `Info.plist`): con qué nombre, qué dirección abre y si
+   * abre sin la barra de Safari. El nombre y la dirección salen del manifiesto que Safari leyó, no de lo que la página dice.
+   */
+  accesos() {
+    const carpeta = join(homedir(), 'Library/Developer/CoreSimulator/Devices', process.env.UDID ?? '', 'data/Library/WebClips');
+    if (!existsSync(carpeta)) return [];
+    return readdirSync(carpeta)
+      .filter((d) => d.endsWith('.webclip'))
+      .map((id) => {
+        const texto = execFileSync('plutil', ['-p', join(carpeta, id, 'Info.plist')], { encoding: 'utf8' });
+        const de = (clave) => new RegExp(`"${clave}" => (?:"([^"]*)"|(\\S+))`).exec(texto)?.slice(1).find(Boolean) ?? 'no está';
+        return { id, nombre: de('Title'), ruta: de('URL').replace(/^https:\/\/[^/]+/, ''), sinBarra: ['1', 'true'].includes(de('FullScreen')) };
+      });
+  }
+  /** Pone la página en la pantalla de inicio y devuelve el acceso nuevo (`null` si no apareció). */
+  async ponerEnInicioYLeer(ver) {
+    const antes = new Set(this.accesos().map((a) => a.id));
+    await this.ponerEnInicio(ver);
+    let nuevo = null;
+    await esperarA(async () => Boolean((nuevo = this.accesos().find((a) => !antes.has(a.id)) ?? null)), { plazo: 20_000 });
+    return nuevo;
+  }
   /** Vuelve a Safari, donde estaba: desde iOS 26, al tocar «Agregar» el iPhone se va solo a la pantalla de inicio. */
   async volverASafari() {
     await this.sesion.movil('activateApp', { bundleId: 'com.apple.mobilesafari' });
     await esperar(1500);
   }
-  /** Va a la pantalla de inicio y toca ese ícono. */
+  /**
+   * Va a la pantalla de inicio y toca ese ícono. Contesta si se abrió: con el ícono todavía a la vista, el toque no hizo nada
+   * (pasó en la Biblioteca de apps) y se intenta una vez más desde el principio (T-4.139).
+   */
   async abrirIcono(nombre, ver = async () => undefined) {
-    await this.sesion.movil('pressButton', { name: 'home' });
-    await esperar(1500);
-    await this.sesion.movil('activateApp', { bundleId: 'com.apple.springboard' });
     const icono = `type == "XCUIElementTypeIcon" AND label == ${comillas(nombre)}`;
-    for (let vez = 0; vez < 3 && !(await this.hay(`${icono} AND visible == 1`)); vez += 1) {
-      await this.sesion.movil('swipe', { direction: 'left' });
-      await esperar(1000);
+    for (let intento = 1; intento <= 2; intento += 1) {
+      await this.sesion.movil('pressButton', { name: 'home' });
+      await esperar(1500);
+      await this.sesion.movil('activateApp', { bundleId: 'com.apple.springboard' });
+      for (let vez = 0; vez < 3 && !(await this.hay(`${icono} AND visible == 1`)); vez += 1) {
+        await this.sesion.movil('swipe', { direction: 'left' });
+        await esperar(1000);
+      }
+      await ver('inicio');
+      await this.tocarBarra(icono, { que: `el ícono «${nombre}»` });
+      await esperar(2500);
+      if (await esperarA(async () => !(await this.hay(`${icono} AND visible == 1`)), { plazo: 6000, paso: 500 })) return true;
+      decir(`  ▪ el ícono «${nombre}» no se abrió${intento === 1 ? ': se intenta otra vez' : ''}`);
     }
-    await ver('inicio');
-    await this.tocarBarra(icono, { que: `el ícono «${nombre}»` });
-    await esperar(2500);
+    return false;
   }
 
   /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */

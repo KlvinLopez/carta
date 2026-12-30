@@ -41,11 +41,15 @@ export class Ensayo extends Android {
     await this.pagina.mouse.wheel(0, (Number(y1) - Number(y2)) / 2);
   }
   /** Para `hoja.mjs`, que es del iPhone: un dedo de verdad de Chromium, que sí empieza donde se le dice. */
-  async deslizar(desde, hasta) {
+  async deslizar(desde, hasta, ms = 0) {
     const cdp = await this.pagina.context().newCDPSession(this.pagina);
     const mandar = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 206, y }] });
     await mandar('touchStart', desde);
-    for (let i = 1; i <= 12; i += 1) await mandar('touchMove', desde + ((hasta - desde) * i) / 12);
+    const pasos = ms ? 60 : 12;
+    for (let i = 1; i <= pasos; i += 1) {
+      await mandar('touchMove', desde + ((hasta - desde) * i) / pasos);
+      if (ms) await new Promise((listo) => setTimeout(listo, ms / pasos));
+    }
     await mandar('touchEnd');
     await cdp.detach();
   }

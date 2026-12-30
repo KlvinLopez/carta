@@ -10,6 +10,16 @@ import { decir } from './entorno.mjs';
 export function anotarToques(etiqueta, modo) {
   const previo = window.__toques?.ver() ?? null;
   window.__toques?.quitar();
+  // Desde el primer rastro de la página: cuándo llegan y se van la franja y el aviso de la red, que mueven lo de abajo.
+  if (!window.__empujes) {
+    const historia = (window.__empujes = []);
+    const mirar = () => {
+      const hay = [...document.querySelectorAll('[data-franja], [data-empuja]')].map((n) => (n.hasAttribute('data-franja') ? 'franja' : 'aviso de red')).join(' + ') || 'nada';
+      if (hay !== historia.at(-1)?.[1] && historia.push([Date.now(), hay]) > 20) historia.shift();
+    };
+    new MutationObserver(mirar).observe(document.documentElement, { subtree: true, childList: true });
+    mirar();
+  }
   const desde = performance.now();
   const instalado = Date.now();
   const CONTROLES = 'button, a, [role="button"], [role="switch"], input, textarea';
@@ -67,6 +77,7 @@ export function anotarToques(etiqueta, modo) {
     ver: () => ({
       etiqueta,
       instalado,
+      empujes: window.__empujes,
       /** Milisegundos desde que la página empezó a cargar hasta que se puso el rastro. */
       edad: Math.round(desde),
       estaba,

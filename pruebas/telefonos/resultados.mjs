@@ -48,6 +48,14 @@ export function comprobaciones(datos) {
     })];
 }
 
+/**
+ * Una comprobación cuya condición previa no se dio (ningún toque en su tramo, la página no creció, no apareció nada que
+ * tocar) no dice nada de Carta: ni bien ni mal. El guion sale en rojo igual, porque no comprobó lo suyo, pero un control así
+ * no cuenta: nada cayó.
+ */
+export const medida = (nombre, hayDato, bien, detalle = '') => (hayDato ? { nombre, bien: Boolean(bien), detalle } : { nombre, bien: null, sinDato: true, detalle });
+export const signo = (c) => (c.sinDato ? '? no se midió,' : c.bien ? '✓' : '✗');
+
 /** Las comprobaciones en rojo que hablan de lo que se rompió. */
 export const cayoLoRoto = (lista, cae) => lista.filter((c) => c.bien === false && c.nombre.includes(cae));
 
@@ -56,7 +64,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!cae) throw new Error('Falta decir qué tenía que caer.');
   const cayeron = cayoLoRoto(comprobaciones(resultadosDe(carpeta)), cae);
   if (!cayeron.length) {
-    console.log(`El guion salió en rojo, pero no por lo que se rompió: «${cae}» no cayó. El control no cuenta.`);
+    const sinMedir = comprobaciones(resultadosDe(carpeta)).find((c) => c.sinDato && c.nombre.includes(cae));
+    if (sinMedir) console.log(`No se midió «${sinMedir.nombre}» (${sinMedir.detalle || 'sin detalle'}): sin su condición previa, el control no cuenta.`);
+    else console.log(`El guion salió en rojo, pero no por lo que se rompió: «${cae}» no cayó. El control no cuenta.`);
     process.exit(1);
   }
   console.log(`Con Carta rota cae lo que debe: ${cayeron.map((c) => `${c.nombre} (${String(c.detalle || 'no').replaceAll('\n', ' ').slice(0, 120)})`).join('; ')}`);
