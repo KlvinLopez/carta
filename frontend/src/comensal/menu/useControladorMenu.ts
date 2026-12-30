@@ -32,6 +32,8 @@ function mismoMenu(a: MenuLeido, b: MenuLeido): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+const CARGANDO: EstadoMenu = { fase: 'cargando' };
+
 function deFallo(error: unknown): EstadoMenu {
   return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
 }
@@ -66,7 +68,10 @@ export interface OpcionesControladorMenu {
  */
 export function useControladorMenu({ slug, servicio, analitica, almacen = almacenFiltrosLocal, aLaVista = true }: OpcionesControladorMenu) {
   const cola = useMemo(() => analitica ?? analiticaDelComensal(), [analitica]);
-  const [estado, setEstado] = useState<EstadoMenu>({ fase: 'cargando' });
+  // Con el `slug` con que se pidió (T-4.145): la carta de otro restaurante no se pinta ni un instante bajo esta mesa, y un
+  // efecto que la quitara correría después de pintarla.
+  const [cargado, setCargado] = useState<{ slug: string | null; estado: EstadoMenu }>({ slug, estado: CARGANDO });
+  const estado = cargado.slug === slug ? cargado.estado : CARGANDO;
   const [intento, setIntento] = useState(0);
   const [escrito, setEscrito] = useState('');
   const [filtros, setFiltros] = useState<Filtros>(() => almacen.leer());
@@ -78,10 +83,10 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   // Una carga lograda deja una vista pendiente; se cuenta en cuanto el menú está a la vista (ver `aLaVista`).
   const [vistaPendiente, setVistaPendiente] = useState(false);
 
-  const recibir = useCallback((menu: MenuLeido, sinCopia: boolean) => {
+  const recibir = useCallback((de: string, menu: MenuLeido, sinCopia: boolean) => {
     ultimaLectura.current = Date.now();
     faltaCopia.current = sinCopia;
-    setEstado({ fase: 'listo', menu });
+    setCargado({ slug: de, estado: { fase: 'listo', menu } });
     // Una carga lograda, un `menu_view` (cuando el menú esté a la vista): la carga abortada del doble efecto de
     // StrictMode no cuenta.
     setVistaPendiente(true);
@@ -90,14 +95,14 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   useEffect(() => {
     if (slug === null) return;
     const control = new AbortController();
-    setEstado({ fase: 'cargando' });
+    setCargado({ slug, estado: CARGANDO });
     const sinCopia = sinWorker();
     servicio.menu(slug, control.signal).then(
       (menu) => {
-        if (!control.signal.aborted) recibir(menu, sinCopia);
+        if (!control.signal.aborted) recibir(slug, menu, sinCopia);
       },
       (error: unknown) => {
-        if (!control.signal.aborted) setEstado(deFallo(error));
+        if (!control.signal.aborted) setCargado({ slug, estado: deFallo(error) });
       },
     );
     return () => control.abort();
@@ -135,13 +140,14 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
         const menu = await servicio.menu(slug, propio.signal);
         if (propio.signal.aborted) return;
         faltaCopia.current = sinCopia;
-        setEstado((previo) => {
-          if (previo.fase !== 'listo') return previo;
+        setCargado((antes) => {
+          const previo = antes.estado;
+          if (antes.slug !== slug || previo.fase !== 'listo') return antes;
           // Un refresco que devuelve la copia (red lenta, plazo vencido) no sustituye un menú leído de la red ni
           // enciende el aviso: se trata como un refresco fallido. Si ya se veía una copia y trae otro contenido, se
           // actualiza. Una respuesta de la red siempre sustituye (y apaga el aviso).
-          if (menu.deCopia && !previo.menu.deCopia) return previo;
-          return mismoMenu(previo.menu, menu) ? previo : { fase: 'listo', menu };
+          if (menu.deCopia && !previo.menu.deCopia) return antes;
+          return mismoMenu(previo.menu, menu) ? antes : { slug, estado: { fase: 'listo', menu } };
         });
       } catch {
         // Se conserva el menú que ya se ve; el siguiente turno lo intenta de nuevo.
@@ -212,10 +218,10 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     fallo: slug !== null && estado.fase === 'error' && estado.pasajero ? estado : null,
     pedir: async (signal) => {
       const sinCopia = sinWorker();
-      return { menu: await servicio.menu(slug!, signal), sinCopia };
+      return { de: slug!, menu: await servicio.menu(slug!, signal), sinCopia };
     },
-    alLlegar: ({ menu, sinCopia }) => recibir(menu, sinCopia),
-    alRendirse: (error) => setEstado(deFallo(error)),
+    alLlegar: ({ de, menu, sinCopia }) => recibir(de, menu, sinCopia),
+    alRendirse: (error) => setCargado({ slug, estado: deFallo(error) }),
   });
 
   // Analítica: sin texto libre. Sólo «hubo una búsqueda» (asentada) y «hubo un filtro».

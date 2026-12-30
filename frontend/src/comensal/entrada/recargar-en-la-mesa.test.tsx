@@ -44,8 +44,9 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+/** El servidor de antes de T-4.145: su estado no dice de qué restaurante es la mesa. */
 function servidores() {
-  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' } });
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: false });
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const menu = crearServicioMenuSimulado();
   return { entrada, menu };
@@ -132,28 +133,38 @@ describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
     expect(lugarVencido()).toBeNull();
   });
 
+  // Antes de T-4.145 esta pestaña pintaba la carta que traía en el historial y reescribía el espejo con ella; por eso la buena
+  // acababa en «venció». El historial ya no basta: se pregunta, y el espejo se queda como estaba.
   // @ac AC-01.4
-  it('si una pestaña vieja de otro restaurante reescribió el espejo, no sale su carta bajo esta mesa', async () => {
+  it('una pestaña vieja de otro restaurante enseña la mesa de ahora y no reescribe el espejo', async () => {
     const s = servidores();
     await verElMenu(await entrarConElQrDelMesero(s));
-    // La pestaña vieja: la entrada de otra sesión, de otro restaurante, sigue en su historial y al recargar se aplica.
-    const actual = await s.entrada.servicio.estado(null);
-    if (actual.sinCambios) throw new Error('el simulador no dio estado');
+    const guardado = window.localStorage.getItem('carta:invitado:v1');
     const vieja = {
       sesion: {
         id: '00000000-0000-4000-8000-00000000beef',
         estado: 'activa',
-        mesa: actual.estado.mesa,
+        mesa: { numero: 3, capacidad: 4 },
         restaurante: { id: '', nombre: 'Otra casa', slug: 'otra-casa', logo_url: null, tema: 'vino' },
       },
       miembro: { id: '00000000-0000-4000-8000-00000000cafe', alias: 'Antes', color_avatar: '#4F1728', rol: 'comensal' },
     };
+    const pedidas = vi.fn(s.menu.servicio.menu);
+    conectar(s, { menu: pedidas });
     cleanup();
     window.history.replaceState({ usr: { entrada: vieja }, key: 'vieja', idx: 0 }, '', '/m/mesa');
     abrirLaPagina();
-    await screen.findByRole('heading', { name: 'Tu lugar en la mesa venció' });
-    expect(window.localStorage.getItem('carta:invitado:v1')).toContain('otra-casa');
-    // La pestaña de su mesa, recargada en el menú.
+    await bienvenida();
+    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba'));
+    expect(pedidas.mock.calls.map(([slug]) => slug)).not.toContain('otra-casa');
+    expect(window.localStorage.getItem('carta:invitado:v1')).toBe(guardado);
+  });
+
+  // @ac AC-01.4
+  it('si el espejo es de otra sesión, no sale su carta bajo esta mesa', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: '00000000-0000-4000-8000-00000000cafe', sesion: '00000000-0000-4000-8000-00000000beef', slug: 'otra-casa' }));
     const pedidas = vi.fn(s.menu.servicio.menu);
     conectar(s, { menu: pedidas });
     cleanup();

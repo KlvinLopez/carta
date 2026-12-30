@@ -205,6 +205,7 @@ Estado de la sesión; el cliente lo pide al recibir un aviso (ADR-018; antes, so
 ```json
 {
   "estado": "activa",
+  "restaurante": { "id": "uuid", "nombre": "La Ceiba", "slug": "la-ceiba", "logo_url": null, "tema": "vino" },
   "listos": 3,
   "total_miembros": 4,
   "miembros": [
@@ -213,6 +214,8 @@ Estado de la sesión; el cliente lo pide al recibir un aviso (ADR-018; antes, so
   ]
 }
 ```
+**De qué restaurante es la mesa** (`restaurante`, T-4.145): lo mismo que contesta `POST /p/sesion/entrar`. Opcional en el contrato: un servidor de antes no lo manda. Si viene, manda sobre lo que el teléfono tenga guardado o traiga en el historial, y con su `slug` se pide el menú. Va dentro del `ETag` de todos: un nombre, un logo o una dirección nuevos avisan una vez a cada mesa abierta.
+
 **Nota:** se exponen los ítems de los demás para permitir la vista previa 3D (AC-09.1), pero nunca sus identificadores de orden, para hacer imposible modificarlas desde el cliente (AC-09.2). Con la mesa en `cuenta_cerrada` o `pagada` los miembros la siguen leyendo (AC-29.5); un miembro con la cuenta cerrada o pagada sale con ese `estado`. A quien el personal quitó o salió de la mesa (`retirado`), 403 `FUERA_DE_LA_MESA` antes del `304` (AC-31.1, T-3.8); con la mesa limpia o liberada, 410 `SESION_CERRADA` (AC-28.2). **Cubre:** AC-02.3, AC-11.4.
 
 #### Mi cuenta (T-3.8): `GET /p/cuenta`, `POST /p/cuenta/cerrar`, `PUT /p/cuenta/propina`, `POST /p/cuenta/ya-pague`

@@ -329,6 +329,15 @@ class SesionEstado(BaseModel):
             "`estado = flotante` y sin ítems, y no cuenta en `listos` ni en `total_miembros`."
         )
     )
+    restaurante: RestauranteDeSesion | None = Field(
+        default=None,
+        description=(
+            "De qué restaurante es la mesa (T-4.145), con lo mismo que `POST /p/sesion/entrar`. "
+            "Opcional: una API de antes no lo manda. Si viene, manda sobre lo que el teléfono "
+            "tenga guardado: con él se pide el menú."
+        ),
+        json_schema_extra=_sin_default,
+    )
     # Fase 3 (contrato de T-3.0; opcionales hasta que la tarea dueña los llene).
     entrada_cerrada: bool = Field(
         default=False,
