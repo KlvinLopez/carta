@@ -1,8 +1,8 @@
 """T-4.116 (AC-49.31): volver a la `v0.3.0` con aceptaciones guardadas, y avanzar otra vez.
 
-La `v0.3.0` no conoce `aceptacion_terminos`. Aquí corre **su código**, en otro proceso
-(`tests/rollback_pruebas.py`), sobre una base con todas las migraciones: los restaurantes trabajan, se crea
-uno más y la tabla queda como estaba. No hay archivo que correr después del Rollback.
+La `v0.3.0` no conoce `aceptacion_terminos` ni `aviso_comanda` (T-4.61). Aquí corre **su código**, en otro
+proceso (`tests/rollback_pruebas.py`), sobre una base con todas las migraciones: los restaurantes trabajan, se
+crea uno más y las dos tablas quedan como estaban. No hay archivo que correr después del Rollback.
 """
 
 from __future__ import annotations
@@ -12,19 +12,20 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.db.models import Restaurante, Usuario
+from app.db.models import AvisoComanda, Comanda, Restaurante, SesionGrupal, Usuario
 from app.services import aceptaciones, operadores
 from app.services.aceptaciones import Terminos
+from tests import fabricas
 from tests.bd_pruebas import alembic, base_desechable
 from tests.rollback_pruebas import V030, codigo_de, foto, servidor
 
 TERMINOS = Terminos(version=1, huella="a" * 64, pedida=1)
 RESTAURANTES = "/api/v1/admin/restaurantes"
-TABLAS = ("aceptacion_terminos",)
+TABLAS = ("aceptacion_terminos", "aviso_comanda")
 
 
 class Panel:
@@ -60,6 +61,26 @@ class Panel:
         assert self("POST", f"/bajas/{baja.json()['id']}/reabrir").status_code == 200
 
 
+async def _una_comanda_avisada(s: AsyncSession, r: Restaurante) -> None:
+    """De una mesa ya cerrada: su dueño lo puede dar de baja."""
+    mesa = await fabricas.crear_mesa(s, r)
+    sentada = SesionGrupal(mesa_id=mesa.id, restaurante_id=r.id, estado="cerrada", fin=func.now())
+    s.add(sentada)
+    await s.flush()
+    comanda = Comanda(
+        restaurante_id=r.id,
+        mesa_id=mesa.id,
+        sesion_id=sentada.id,
+        secuencia=1,
+        total_estimado=0,
+        num_comensales=1,
+    )
+    s.add(comanda)
+    await s.flush()
+    s.add(AvisoComanda(comanda_id=comanda.id, restaurante_id=r.id, vista_en=func.now()))
+    await s.commit()
+
+
 @pytest.mark.ac("AC-49.31")
 async def test_los_cuatro_trabajan_las_tres_quedan_igual_y_al_cuarto_le_falta(
     url_bd: str, tmp_path: Path
@@ -78,12 +99,14 @@ async def test_los_cuatro_trabajan_las_tres_quedan_igual_y_al_cuarto_le_falta(
                         s, dueno, {"nombre": nombre}, acepta=TERMINOS
                     )
                     duenos.append((uid, str(r.id), r.slug))
+                await _una_comanda_avisada(s, r)
             async with motor.connect() as c:
                 antes = await foto(c, TABLAS)
-            assert len(antes) == 3
+            assert len(antes) == 3 + 1
 
             codigo = codigo_de(V030, tmp_path / "codigo")
-            assert "aceptacion_terminos" not in (codigo / "app/db/models.py").read_text("utf-8")
+            modelos = (codigo / "app/db/models.py").read_text("utf-8")
+            assert [t for t in TABLAS if t in modelos] == []
             with servidor(codigo, url, tmp_path / "v030.log", cuentas=True) as api:
                 cuarto = Panel(api, "dueno-4")("POST", "/restaurantes", {"nombre": "Fonda 4"})
                 assert cuarto.status_code == 201, cuarto.text  # la cabecera de más se ignora

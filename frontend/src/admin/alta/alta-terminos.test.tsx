@@ -114,13 +114,15 @@ describe('crear un restaurante con los textos a la mano', () => {
   });
 
   // @ac AC-49.17
-  it('si la respuesta se pierde no dice que aceptó ni lo repite solo, y conserva lo escrito', async () => {
+  it('si la respuesta se pierde no dice que aceptó; repite la misma versión con la misma clave y conserva lo escrito', async () => {
     const { u, sim, creados } = await conTextos({ errores: { crearRestaurante: SIN_RED } });
     await u.type(nombre(), 'La Ceiba');
     await u.click(boton());
-    expect(await screen.findByRole('alert')).toHaveTextContent(SIN_RED.message);
+    expect(await screen.findByRole('alert')).toHaveTextContent('no sabemos si tu restaurante quedó creado');
     await avanzar(60_000);
-    expect(creados()).toHaveLength(1);
+    expect(creados().length).toBeGreaterThan(1);
+    expect(new Set(creados().map((l) => l.argumentos[1]))).toEqual(new Set([1]));
+    expect(new Set(creados().map((l) => l.argumentos[2])).size).toBe(1);
     expect(document.body).not.toHaveTextContent(/aceptad|aceptaste/i);
     expect(nombre()).toHaveValue('La Ceiba');
     expect(boton()).toBeEnabled();

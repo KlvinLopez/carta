@@ -31,7 +31,7 @@ Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de priva
 - **Tu PIN,** convertido en otra clave, nunca tal cual, y cuántas veces seguidas se escribió mal, para bloquear a quien lo quiera adivinar.
 - **Cuándo entraste** por última vez y en qué aparato.
 - **Qué hiciste en cada mesa y a qué hora:** dar entrada o cerrarla, mandar una ronda, atender y servir una comanda, contestar una llamada, cancelar un platillo o marcarlo agotado, sacar a alguien de la mesa o pasar su cuenta a otra persona, cerrar o reabrir una cuenta, validar un pago con su propina y liberar la mesa.
-- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos. También una clave de la red a la que está conectado, que no deja ver la dirección IP. Sirve para frenar abusos y para contar cuántas personas entran a las mesas desde esa red.
+- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos, cuándo se activaron y cuándo enseñó el último. También una clave de la red a la que está conectado, que no deja ver la dirección IP. Sirve para frenar abusos y para contar cuántas personas entran a las mesas desde esa red.
 
 No se usa tu ubicación, tu correo, tu teléfono ni ningún dato sensible, y Carta no toma decisiones automáticas sobre ti.
 
@@ -55,7 +55,7 @@ A nadie más, salvo que una ley obligue a entregarlos a una autoridad.
 
 ### 6. Cuánto se guardan
 
-Tu nombre y tu puesto se guardan aunque te den de baja: ya no puedes entrar, pero tu nombre se queda en lo que hiciste. Si el restaurante deja Carta, se guardan sin usarse, por si vuelve, y como máximo 24 meses. Cuando ya no trabajes ahí puedes pedir que se quiten. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
+Tu nombre y tu puesto se guardan aunque te den de baja: ya no puedes entrar, pero tu nombre se queda en lo que hiciste. Si el restaurante deja Carta, se guardan sin usarse, por si vuelve, y como máximo 24 meses. Cuando ya no trabajes ahí puedes pedir que se quiten. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Los avisos de un aparato se dejan de guardar cuando alguien los quita o cuando el aparato deja de estar autorizado. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
 
 ### 7. Qué puedes pedir
 
@@ -71,7 +71,7 @@ Si no quedas conforme, o si no te contestan, puedes presentar una solicitud de p
 
 ### 8. Cookies
 
-Este aparato guarda tres cookies de Carta, necesarias para que funcione: una reconoce el aparato, otra recuerda que entraste con tu PIN durante 12 horas y la tercera, de 20 minutos, sirve mientras el dueño autoriza el aparato. También guarda la hora en que alguien entró, sin decir quién.
+Este aparato guarda tres cookies de Carta, necesarias para que funcione: una reconoce el aparato, otra recuerda que entraste con tu PIN durante 12 horas y la tercera, de 20 minutos, sirve mientras el dueño autoriza el aparato. También guarda la hora en que alguien entró y, si tocó «Salir» y Carta no contestó, que falta avisarle; sin decir quién.
 
 ### 9. Si este aviso cambia
 

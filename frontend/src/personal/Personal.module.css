@@ -53,6 +53,15 @@
   align-items: flex-start;
   gap: var(--esp-2);
 }
+/* Lo que contestó una acción de una mesa que ya no se ve: cada una en su bloque, encima de la pantalla que sea. */
+.deOtrasMesas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.sinNadaQueDecir {
+  position: absolute;
+}
 .seccion {
   container-type: inline-size;
   display: flex;

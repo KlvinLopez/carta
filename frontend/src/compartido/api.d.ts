@@ -1473,6 +1473,10 @@ export interface paths {
          *
          *     Con `X-Carta-Acepto`, además guarda que aceptó los términos, o no guarda nada (AC-49.17). Sin ella
          *     se crea igual y queda pendiente (AC-49.18).
+         *
+         *     Con la `Idempotency-Key` de un intento que ya lo creó, devuelve ése y no crea ni acepta nada
+         *     (T-4.134): vale lo que aceptó entonces, aunque hoy los términos sean otros. 409
+         *     `RESTAURANTE_YA_NO_ESTA` si lo creó y ya no puede verlo.
          */
         post: operations["crear_restaurante_api_v1_admin_restaurantes_post"];
         delete?: never;
@@ -1684,7 +1688,8 @@ export interface paths {
         put?: never;
         /**
          * Crear Mesas
-         * @description Crea `cantidad` mesas numeradas a continuación, con un código de 128 bits cada una.
+         * @description Crea `cantidad` mesas numeradas a continuación, con un código de 128 bits cada una. Con la
+         *     `Idempotency-Key` de un intento que ya las creó, devuelve ésas y no crea más (T-4.134).
          */
         post: operations["crear_mesas_api_v1_admin_restaurantes__rid__mesas_post"];
         delete?: never;
@@ -2042,7 +2047,8 @@ export interface paths {
         };
         /**
          * Mesas en vivo, como `GET /op/mesas` (AC-36.6)
-         * @description Lo mismo que ve el personal, con `yo.persona = null` y todos los permisos. El `ETag` es
+         * @description Lo mismo que ve el personal, con `yo.persona = null`, todos los permisos y si a alguien del
+         *     personal le sonaría ahora un aviso (`personal_recibe`). El `ETag` es
          *     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304.
          */
         get: operations["mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get"];
@@ -5022,8 +5028,23 @@ export interface components {
             capacidad: number;
         };
         /**
+         * MesasDueno
+         * @description `GET /admin/restaurantes/{rid}/mesas-vivo`, con `ETag`: lo del personal y lo que sólo ve el dueño.
+         */
+        MesasDueno: {
+            yo: components["schemas"]["SesionPersonal"];
+            ajustes: components["schemas"]["AjustesEstatus"];
+            /** Mesas */
+            mesas: components["schemas"]["MesaOp"][];
+            /**
+             * Personal Recibe
+             * @description Si Carta le mandaría ahora a algún aparato del personal el aviso de una comanda sin atender (AC-45.30): autorizado, con los avisos activados y con alguien en turno. Sin decir cuál ni de quién. Con esto y sus propios teléfonos, Pedidos sabe si nadie va a recibir avisos. Que el servicio de avisos se lo rechace (un 403) no se ve aquí.
+             */
+            personal_recibe: boolean;
+        };
+        /**
          * MesasOp
-         * @description `GET /op/mesas` (y `GET /admin/restaurantes/{rid}/mesas-vivo`), con `ETag`.
+         * @description `GET /op/mesas`, con `ETag`.
          */
         MesasOp: {
             yo: components["schemas"]["SesionPersonal"];
@@ -13549,6 +13570,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description Una clave por intento de crear. Mientras sea una de las tres últimas y tenga menos de 24 h, repetirla no crea nada: devuelve lo que ese intento ya creó, leído otra vez, con `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` sean otros. Un rechazo no se guarda. Sin ella, cada petición crea. */
+                "Idempotency-Key"?: string | null;
                 /** @description `terminos/<versión>`: la que se le enseñó a quien tocó el botón. Si no es la que vale en ese momento, 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles.vigente`, y no se escribe nada. Se ignora mientras los textos no estén publicados. */
                 "X-Carta-Acepto"?: string | null;
             };
@@ -13561,7 +13584,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description El restaurante. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la cabecera `Idempotent-Replay: true`. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -15266,7 +15289,10 @@ export interface operations {
     crear_mesas_api_v1_admin_restaurantes__rid__mesas_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de crear. Mientras sea una de las tres últimas y tenga menos de 24 h, repetirla no crea nada: devuelve lo que ese intento ya creó, leído otra vez, con `Idempotent-Replay: true`, aunque el cuerpo o `X-Carta-Acepto` sean otros. Un rechazo no se guarda. Sin ella, cada petición crea. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 rid: string;
             };
@@ -15278,7 +15304,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Las mesas, por número. Con la misma `Idempotency-Key`, lo que ya se había creado, como está ahora, y la cabecera `Idempotent-Replay: true`. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -17419,7 +17445,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MesasOp"];
+                    "application/json": components["schemas"]["MesasDueno"];
                 };
             };
             /** @description Sin cambios desde el `ETag` de `If-None-Match`. */

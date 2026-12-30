@@ -55,9 +55,16 @@ export function escenariosDelPersonal(servidor) {
     for (const d of PIN_DESARROLLO) await pagina.getByRole('button', { name: d, exact: true }).click();
     await boton('Entrar').click();
     await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    // La tarjeta de los avisos con su botón (T-4.71): el Chromium de los guiones niega siempre el permiso, y así sólo diría
+    // que están bloqueados. Donde el navegador no tiene avisos (WebKit) dice eso.
+    await pagina.addInitScript(() => {
+      if ('Notification' in window) Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'default' });
+    });
     const mesas = async () => {
       await pagina.goto(entrada);
       await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+      // Llega después que las mesas: sin esperarla se mediría sin ella.
+      await pagina.getByRole('region', { name: 'Avisos en este aparato' }).waitFor();
     };
     await medir('las mesas del personal', mesas);
     const piso = (await guion.http.pedir('GET', '/mesas')).datos;

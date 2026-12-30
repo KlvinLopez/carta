@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
+from app.api.admin.una_vez import ClaveDelIntento, anotar, creado
 from app.db import Mesa, Restaurante, Usuario, get_db_session
 from app.schemas.comun import error_503, errores
 from app.schemas.mesa import MAX_MESAS_ACTIVAS, MesaRespuesta, MesasCrear
@@ -48,14 +49,22 @@ async def listar_mesas(
     "/restaurantes/{rid}/mesas",
     response_model=list[MesaRespuesta],
     status_code=status.HTTP_201_CREATED,
+    responses=creado("Las mesas, por número"),
 )
 async def crear_mesas(
     datos: MesasCrear,
+    response: Response,
+    clave: ClaveDelIntento = None,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> list[Mesa]:
-    """Crea `cantidad` mesas numeradas a continuación, con un código de 128 bits cada una."""
-    return await mesas.crear_mesas(sesion, restaurante.id, datos.cantidad, datos.capacidad)
+    """Crea `cantidad` mesas numeradas a continuación, con un código de 128 bits cada una. Con la
+    `Idempotency-Key` de un intento que ya las creó, devuelve ésas y no crea más (T-4.134)."""
+    alta = await mesas.dar_de_alta(
+        sesion, restaurante.id, datos.cantidad, datos.capacidad, clave=clave
+    )
+    anotar(response, alta.repetida)
+    return alta.mesas
 
 
 @router.post(

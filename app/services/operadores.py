@@ -12,6 +12,8 @@
   `MAX_RESTAURANTES_POR_CUENTA` (T-4.1, [supuesto] en `Settings`), contados con la fila del
   `usuario` bloqueada: dos altas a la vez no se cuelan. Cuentan todos los que creó (filas
   `propietario`, también las de un restaurante dado de baja): darlos de baja no abre cupo.
+- `dar_de_alta` es la que usa el panel (T-4.134): con la clave de un intento, repetirlo devuelve el
+  restaurante que ya creó, leído otra vez, y no crea ni acepta nada.
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -29,6 +32,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import idempotencia
 from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.db.models import (
@@ -55,6 +59,11 @@ INTENTOS_LOGO = 3  # [supuesto] hace falta que alguien cambie el mismo logo en c
 MENSAJE_SLUG_OCUPADO = "Esa dirección ya la usa otro restaurante; elige otra."
 MENSAJE_OTRO_CAMBIO = "Alguien más está guardando un cambio. Inténtalo de nuevo en un momento."
 MENSAJE_TOPE_RESTAURANTES = "Ya tienes el máximo de restaurantes que permite una cuenta."
+MENSAJE_YA_NO_ESTA = (
+    "Este restaurante ya se había creado y ahora no puedes verlo. No creamos otro. Si lo diste de "
+    "baja, en tu panel puedes volver a abrirlo."
+)
+OPERACION_CREAR = "crear_restaurante"  # el ámbito de sus claves: `crear_restaurante:<usuario_id>`
 
 
 def slug_desde(nombre: str) -> str:
@@ -199,9 +208,8 @@ def cuenta_del_restaurante(restaurante_id: UUID) -> Select[str | None]:
     )
 
 
-async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario: Usuario) -> None:
-    """Bloquea la fila del `usuario` (`FOR UPDATE`, hasta el `commit` del alta) y da 409
-    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`.
+async def _tomar_la_cuenta(sesion: AsyncSession, usuario: Usuario) -> None:
+    """Bloquea la fila del `usuario` (`FOR UPDATE`, hasta el `commit` del alta).
 
     401 si mientras se esperaba le quitaron los datos (`derechos.quitar`): la fila sigue, con otro
     `firebase_uid`, y el restaurante nuevo quedaría con una dueña que nadie es."""
@@ -211,11 +219,16 @@ async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario: Usuario) ->
     if uid != usuario.firebase_uid:
         await sesion.rollback()
         raise _sin_cuenta()
+
+
+async def _exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> None:
+    """Con la cuenta ya tomada, 409 `TOPE_DE_RESTAURANTES` si ya es `propietario` de
+    `MAX_RESTAURANTES_POR_CUENTA`."""
     creados = await sesion.scalar(
         select(func.count())
         .select_from(OperadorRestaurante)
         .where(
-            OperadorRestaurante.usuario_id == usuario.id,
+            OperadorRestaurante.usuario_id == usuario_id,
             OperadorRestaurante.rol == RolOperador.propietario,
         )
     )
@@ -225,18 +238,57 @@ async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario: Usuario) ->
         raise ErrorCarta("TOPE_DE_RESTAURANTES", MENSAJE_TOPE_RESTAURANTES, 409, {"maximo": maximo})
 
 
-async def crear_restaurante(
+@dataclass(frozen=True)
+class Alta:
+    restaurante: Restaurante
+    repetida: bool  # el intento ya lo había creado: ahora no se escribió nada
+
+
+async def _la_misma_alta(sesion: AsyncSession, usuario_id: UUID, clave: str) -> Alta | None:
+    """El restaurante que ya creó ese intento de esa cuenta, como está ahora; `None` si no creó ninguno.
+    409 `RESTAURANTE_YA_NO_ESTA` si lo creó y ya no puede verlo (dado de baja, suspendido, o dejó de ser
+    suyo): crear otro sin decirlo sería justo el doble que la clave evita."""
+    ambito = idempotencia.ambito(OPERACION_CREAR, usuario_id)
+    guardada = await idempotencia.buscar(sesion, ambito, clave)
+    if guardada is None:
+        return None
+    creado = UUID(guardada.respuesta["restaurante_id"])
+    restaurante = await restaurante_del_usuario(sesion, usuario_id, creado)
+    if restaurante is None:
+        await sesion.rollback()
+        raise ErrorCarta("RESTAURANTE_YA_NO_ESTA", MENSAJE_YA_NO_ESTA, 409)
+    return Alta(restaurante, repetida=True)
+
+
+async def dar_de_alta(
     sesion: AsyncSession,
     usuario: Usuario,
     datos: dict[str, Any],
     *,
-    acepta: Terminos | None = None,
-) -> Restaurante:
+    acepta: Callable[[], Terminos | None],
+    clave: str | None,
+) -> Alta:
     """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe;
     409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`; 401 si ya no es la
-    cuenta de quien lo pide. Con `acepta`, además la aceptación de esos términos: quedan las tres filas
-    o ninguna (AC-49.17)."""
-    await exigir_cupo_de_restaurantes(sesion, usuario)
+    cuenta de quien lo pide. `acepta` da los términos que se aceptan con el alta, `None` si ninguno:
+    quedan las tres filas o ninguna (AC-49.17).
+
+    Con la `clave` de un intento (T-4.134), repetirlo devuelve el que ya creó. Se busca antes de esperar a
+    nadie y **otra vez con la cuenta tomada**: dos peticiones a la vez no se ven antes. Todo rechazo va
+    después de esa búsqueda, también el de los términos (por eso `acepta` se llama aquí): quien recibe un
+    409 sabe que su intento no ha creado nada."""
+    if clave and (hecha := await _la_misma_alta(sesion, usuario.id, clave)):
+        return hecha
+    await _tomar_la_cuenta(sesion, usuario)
+    if clave and (hecha := await _la_misma_alta(sesion, usuario.id, clave)):
+        await sesion.commit()  # suelta la cuenta
+        return hecha
+    try:
+        terminos = acepta()
+    except ErrorCarta:
+        await sesion.rollback()
+        raise
+    await _exigir_cupo_de_restaurantes(sesion, usuario.id)
     pedido: str | None = datos.pop("slug", None)
     for intento in range(INTENTOS_SLUG):
         if pedido is not None:
@@ -257,13 +309,13 @@ async def crear_restaurante(
                         rol=RolOperador.propietario,
                     )
                 )
-                if acepta is not None:
+                if terminos is not None:
                     sesion.add(
                         AceptacionTerminos(
                             restaurante_id=restaurante.id,
                             usuario_id=usuario.id,
-                            version=acepta.version,
-                            huella=acepta.huella,
+                            version=terminos.version,
+                            huella=terminos.huella,
                         )
                     )
                 await sesion.flush()
@@ -273,10 +325,31 @@ async def crear_restaurante(
             if pedido is not None:
                 raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409) from None
             continue
+        if clave:
+            await idempotencia.guardar(
+                sesion,
+                idempotencia.ambito(OPERACION_CREAR, usuario.id),
+                clave,
+                201,
+                {"restaurante_id": str(restaurante.id)},
+            )
         await sesion.commit()
         await sesion.refresh(restaurante)
-        return restaurante
+        return Alta(restaurante, repetida=False)
     raise ErrorCarta("CONFLICTO", MENSAJE_SLUG_OCUPADO, 409)  # pragma: no cover
+
+
+async def crear_restaurante(
+    sesion: AsyncSession,
+    usuario: Usuario,
+    datos: dict[str, Any],
+    *,
+    acepta: Terminos | None = None,
+) -> Restaurante:
+    """`dar_de_alta` sin la clave de un intento: la semilla, la carga y las pruebas. Llamarla dos veces crea
+    dos."""
+    alta = await dar_de_alta(sesion, usuario, datos, acepta=lambda: acepta, clave=None)
+    return alta.restaurante
 
 
 def _logo_que_deja(restaurante: Restaurante, cambios: dict[str, Any]) -> str | None:

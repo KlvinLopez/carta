@@ -103,6 +103,8 @@ async def test_ni_la_direccion_ni_las_llaves_ni_el_codigo_salen_en_ningun_sitio(
     sentry_sdk.flush()
     eventos = list(sentry_sdk.get_client().transport.eventos)  # type: ignore[union-attr]
     assert len(eventos) == 2 and "nadie previó <aviso> ni" in repr(eventos)
+    # Qué aviso fue: como argumento no llegaba (T-4.102).
+    assert eventos[-1]["logentry"]["message"] == "avisos: falló probar"
 
     registros = [r for r in caplog.records if r.name != "asyncio"]
     formato = FormateadorJson()

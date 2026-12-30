@@ -1,4 +1,4 @@
-import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { ErrorApi, type ClienteHttp, type UnaVez } from '../../compartido/http';
 import { empiezaConPdf } from '../alta/archivo';
 import type { Mesa } from '../alta/tipos';
 
@@ -13,7 +13,8 @@ export const TOPES_MESAS = { porLlamada: 100, capacidad: 50, activas: 500 } as c
 export interface ServicioMesas {
   /** Todas las mesas (activas y dadas de baja); `activa` filtra y `limite` acota (máx. 500). */
   listar(rid: string, opciones?: { activa?: boolean; limite?: number }, signal?: AbortSignal): Promise<Mesa[]>;
-  crear(rid: string, datos: { cantidad: number; capacidad: number }, signal?: AbortSignal): Promise<Mesa[]>;
+  /** Con la clave de un intento que ya las creó, llegan ésas y no se crean más (T-4.134). */
+  crear(rid: string, datos: { cantidad: number; capacidad: number }, signal?: AbortSignal, unaVez?: UnaVez): Promise<Mesa[]>;
   /** Código nuevo: el QR impreso anterior deja de servir al instante (AC-21.3). */
   regenerar(id: string, signal?: AbortSignal): Promise<Mesa>;
   /** El PDF de tarjetas con QR y el nombre que sugiere el servidor (`qr-mesas-<slug>.pdf`). */
@@ -25,7 +26,8 @@ export function crearServicioMesas(api: ClienteHttp): ServicioMesas {
   return {
     listar: (rid, { activa, limite = TOPES_MESAS.activas } = {}, signal) =>
       api.obtener<Mesa[]>(`${base(rid)}/mesas`, { consulta: { activa, limit: limite }, signal }),
-    crear: (rid, datos, signal) => api.solicitar<Mesa[]>('POST', `${base(rid)}/mesas`, { cuerpo: datos, signal }),
+    crear: (rid, datos, signal, unaVez) =>
+      api.solicitar<Mesa[]>('POST', `${base(rid)}/mesas`, { cuerpo: datos, signal, unaVez }),
     regenerar: (id, signal) =>
       api.solicitar<Mesa>('POST', `/admin/mesas/${encodeURIComponent(id)}/regenerar-codigo`, { signal }),
     async descargarQr(rid, signal) {

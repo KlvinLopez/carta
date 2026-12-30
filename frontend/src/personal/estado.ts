@@ -23,8 +23,8 @@ type ResumenComanda = Pick<ComandaOp, 'estado' | 'creada_en'>;
 
 /**
  * Las comandas pendientes de la **sesión viva** de la mesa. Con `comandas` (la lectura de `GET /op/comandas`, que
- * trae todas las abiertas y atendidas del restaurante) una ronda anterior sin atender no se esconde detrás de una
- * posterior ya servida; sin ellas (todavía no llegaron) se usa `ultima_comanda`, la de mayor `secuencia`.
+ * trae las abiertas y atendidas de las sesiones vivas, T-4.78) una ronda anterior sin atender no se esconde detrás de
+ * una posterior ya servida; sin ellas (todavía no llegaron) se usa `ultima_comanda`, la de mayor `secuencia`.
  */
 function pendientesDe(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): { abierta: ResumenComanda | null; atendida: ResumenComanda | null } {
   const mas_reciente = (lista: readonly ResumenComanda[]) =>

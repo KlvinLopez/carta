@@ -7,11 +7,13 @@ import { EstadoVacio } from '../armazon/EstadoVacio';
 import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteActivo';
 import { guardarComoArchivo } from '../alta/descarga';
 import { ErrorApi } from '../../compartido/http';
+import { AvisoEnDuda } from '../gestion/AvisoEnDuda';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import c from '../gestion/Gestion.module.css';
 import { mensajeDe } from '../gestion/mensajes';
 import { HojaAgregarMesas } from './HojaAgregarMesas';
 import { HojaRegenerar } from './HojaRegenerar';
+import { textoDeDuda } from './pedido';
 import { crearServicioMesas, type Mesa, type ServicioMesas } from './servicio';
 import { useMesas } from './useMesas';
 
@@ -128,8 +130,8 @@ function ListaMesas({
 }
 
 export function PantallaMesasConServicio({ servicio, restaurante }: { servicio: ServicioMesas; restaurante: Restaurante }) {
-  const m = useMesas(servicio, restaurante.id);
   const [hoja, setHoja] = useState<{ tipo: 'agregar' } | { tipo: 'regenerar'; id: string } | null>(null);
+  const m = useMesas(servicio, restaurante.id, () => setHoja((h) => (h?.tipo === 'agregar' ? null : h)));
   const [descargando, setDescargando] = useState(false);
   const [errorDescarga, setErrorDescarga] = useState<string | null>(null);
   const [avisoLista, setAvisoLista] = useState<string | null>(null);
@@ -193,18 +195,49 @@ export function PantallaMesasConServicio({ servicio, restaurante }: { servicio: 
     }
   }
 
+  const agregar = () => {
+    m.descartarFalloAlCrear();
+    m.descartarAvisoDeCreadas();
+    setHoja({ tipo: 'agregar' });
+  };
+  // Con la hoja abierta lo dice ella.
+  const deLasPedidas = hoja?.tipo !== 'agregar' && (
+    <>
+      {m.alta.duda && (
+        <AvisoEnDuda enCamino={m.alta.enCamino} alComprobar={m.alta.duda.pedido ? m.alta.comprobar : undefined}>
+          {textoDeDuda(m.alta.duda, m.alta.duda.pedido ? undefined : 'Agregar mesas')}
+        </AvisoEnDuda>
+      )}
+      {m.falloAlCrear && (
+        <div className={c.aviso} role="alert">
+          <span>{m.falloAlCrear.message}</span>
+          <button type="button" className={c.cerrarAviso} onClick={m.descartarFalloAlCrear} aria-label="Cerrar aviso">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+      {m.avisoDeCreadas && (
+        <div className={c.exito} role="status">
+          <span>{m.avisoDeCreadas}</span>
+          <button type="button" className={c.cerrarAviso} onClick={m.descartarAvisoDeCreadas} aria-label="Cerrar aviso">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   const sinMesas = m.mesas.length === 0;
   return (
     <>
       {encabezado}
       {sinMesas ? (
-        <EstadoVacio
-          glifo="Q"
-          titulo="Aún no hay mesas"
-          accion={<Boton onClick={() => setHoja({ tipo: 'agregar' })}>Agregar mesas</Boton>}
-        >
-          Crea tus mesas y descarga los QR listos para imprimir.
-        </EstadoVacio>
+        <>
+          {deLasPedidas}
+          <EstadoVacio glifo="Q" titulo="Aún no hay mesas" accion={<Boton onClick={agregar}>Agregar mesas</Boton>}>
+            Crea tus mesas y descarga los QR listos para imprimir.
+          </EstadoVacio>
+        </>
       ) : (
         <div className={c.pantalla}>
           <div className={c.barra}>
@@ -212,7 +245,7 @@ export function PantallaMesasConServicio({ servicio, restaurante }: { servicio: 
               {activas.length} {activas.length === 1 ? 'mesa activa' : 'mesas activas'}
             </p>
             <div className={c.botonera}>
-              <Boton compacto onClick={() => setHoja({ tipo: 'agregar' })}>
+              <Boton compacto onClick={agregar}>
                 Agregar mesas
               </Boton>
               <Boton
@@ -226,6 +259,8 @@ export function PantallaMesasConServicio({ servicio, restaurante }: { servicio: 
               </Boton>
             </div>
           </div>
+
+          {deLasPedidas}
 
           {avisoLista && (
             <div className={c.aviso} role="alert">
@@ -275,7 +310,7 @@ export function PantallaMesasConServicio({ servicio, restaurante }: { servicio: 
       )}
 
       {hoja?.tipo === 'agregar' && (
-        <HojaAgregarMesas activas={activas.length} alCrear={m.crear} alCerrar={() => setHoja(null)} />
+        <HojaAgregarMesas activas={activas.length} alta={m.alta} fallo={m.falloAlCrear} alCerrar={() => setHoja(null)} />
       )}
       {aRegenerar && (
         <HojaRegenerar

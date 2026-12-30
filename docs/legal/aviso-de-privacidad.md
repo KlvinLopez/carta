@@ -61,7 +61,7 @@ Lo demás de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un lí
 - **Tu cuenta.** Tu nombre y un identificador que nos da Google cuando entras, con qué forma entraste (cuenta de Google o enlace por correo), cuándo la creaste y cuándo entraste por última vez. Tu correo lo guarda Google en su servicio de acceso; en nuestra base sólo está el correo de contacto que escribas en Ajustes y si ya lo comprobaste.
 - **Tu restaurante.** Nombre, dirección, teléfono, correo de contacto, logo, horario, mesas y carta. Si el restaurante está a tu nombre, estos también son datos tuyos.
 - **Lo que haces en el panel y en las mesas.** Qué comandas atiendes, qué cuentas cierras o cobras y qué aparatos autorizas.
-- **Tus avisos,** si los activas en tu teléfono: la dirección que tu navegador nos da para mandarte avisos y si es iPhone o Android.
+- **Tus avisos,** si los activas en tu teléfono: la dirección que tu navegador nos da para mandarte avisos, si es iPhone o Android, cuándo lo conectaste, cuándo enseñó el último y a qué hora te avisamos de cada comanda sin atender.
 - **Los términos que aceptaste.** Qué versión, el día y la hora, tu restaurante y un identificador de tu cuenta.
 - **Tu dirección IP.** La usamos un momento para frenar abusos. Mientras conectas un teléfono a los avisos guardamos una clave de tu red, que no deja ver la dirección.
 
@@ -78,7 +78,7 @@ Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: 
 - Los de tu cuenta y tu restaurante, mientras los tengas en Carta.
 - El PDF de tu carta se borra solo a los 90 días de que la confirmas, o a los 30 días de subirla si nadie la confirma.
 - Una foto que quitas o cambias se borra sola a los 35 días. La de un platillo que quitas de tu carta se queda guardada con él.
-- Los avisos de un teléfono se dejan de guardar cuando los quitas.
+- Los avisos de un teléfono se dejan de guardar cuando los quitas. A qué hora te avisamos de cada comanda se borra sola a las 48 horas.
 - Qué términos aceptaste se guarda 10 años, porque es la prueba del contrato. Se conserva aunque pidas que quitemos tus datos, sin tu nombre.
 
 Dar de baja tu restaurante lo apaga y no borra tus datos: quedan guardados, sin usarse, para que puedas volver a abrirlo. Si quieres que los quitemos, pídelo como dice la sección 8. Te diremos qué quitamos, qué tenemos que conservar, por qué y hasta cuándo.
@@ -124,7 +124,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, si apagaste el conteo de uso, qué aviso de privacidad ya te enseñamos, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué cambios de estos textos ya leíste, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, si apagaste el conteo de uso, qué aviso de privacidad ya te enseñamos, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué cambios de estos textos ya leíste, qué restaurante elegiste, hasta dónde llegaste al crearlo, lo último que pediste crear y de qué cuenta fue, y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 

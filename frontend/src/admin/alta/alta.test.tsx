@@ -101,7 +101,7 @@ describe('paso 1 · tu restaurante', () => {
     const { sim, u } = montar();
     const correo = screen.getByLabelText('Correo (opcional)');
     expect(correo).toHaveAccessibleDescription(
-      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes. Si no es el correo con el que entras, te mandamos uno para confirmarlo.',
+      'Aquí te avisamos si una comanda se queda sin atender. Sin correo no hay respaldo si tu teléfono está apagado; lo puedes poner después en Ajustes. Si no es el correo con el que entras, te mandamos uno para confirmarlo.',
     );
     await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
     await u.type(correo, 'a@x.mx, b@y.mx');
@@ -529,7 +529,7 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     await hastaMesas(u);
     sim.fallarUnaVez('crearMesas', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
     await u.click(screen.getByRole('button', { name: 'Crear mesas' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos conectar con Carta.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no sabemos si tus 8 mesas quedaron creadas');
     await u.click(screen.getByRole('button', { name: 'Crear mesas' }));
     await screen.findByText(/Creamos 8 mesas/);
     sim.fallarUnaVez('descargarQr', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos tus mesas.'));
