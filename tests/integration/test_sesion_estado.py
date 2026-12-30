@@ -62,6 +62,7 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         "id": ana["sesion"]["id"],
         "estado": "activa",
         "mesa": {"numero": mesa.numero, "capacidad": mesa.capacidad},
+        "restaurante": ana["sesion"]["restaurante"],  # T-4.145
         "yo": ana["miembro"]["id"],
         "listos": 0,
         "total_miembros": 2,

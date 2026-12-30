@@ -20,23 +20,27 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-correo'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-correo.html');
-const tsx = join(frontend, 'src', 'captura-correo.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'correo');
+const html = join(carpetaDelGuion, 'captura-correo.html');
+const tsx = join(carpetaDelGuion, 'captura-correo.tsx');
+mkdirSync(carpetaDelGuion, { recursive: true });
 writeFileSync(
   html,
-  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-correo.tsx"></script></body></html>',
+  '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-correo.tsx"></script></body></html>',
 );
 writeFileSync(
   tsx,
-  `import './compartido/tokens.css';
-import './compartido/base.css';
+  `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { PantallaAjustesConServicio } from './admin/ajustes/PantallaAjustes';
-import PantallaCorreo from './admin/correo/PantallaCorreo';
-import { ErrorApi } from './compartido/http';
-import { Pantalla } from './compartido/pantalla/Pantalla';
-import { crearServicioAjustesSimulado, restauranteSemilla } from './mocks/servicioAjustesSimulado';
+import { PantallaAjustesConServicio } from '../../../src/admin/ajustes/PantallaAjustes';
+import PantallaCorreo from '../../../src/admin/correo/PantallaCorreo';
+import { ErrorApi } from '../../../src/compartido/http';
+import { Pantalla } from '../../../src/compartido/pantalla/Pantalla';
+import { crearServicioAjustesSimulado, restauranteSemilla } from '../../../src/mocks/servicioAjustesSimulado';
 
 const q = new URLSearchParams(location.search);
 const estado = q.get('estado');
@@ -93,7 +97,7 @@ const servidor = await createServer({ root: frontend, server: { port: 0, host: '
 let navegador;
 try {
   await servidor.listen();
-  const origen = `http://127.0.0.1:${servidor.httpServer.address().port}/captura-correo.html`;
+  const origen = `http://127.0.0.1:${servidor.httpServer.address().port}/node_modules/.guiones/correo/captura-correo.html`;
   navegador = await abrirNavegador();
   for (const ancho of [320, 390]) {
     const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: ancho, height: 700 }, deviceScaleFactor: 2, locale: 'es-MX', timezoneId: 'America/Mexico_City' });
@@ -131,8 +135,7 @@ try {
 } finally {
   await navegador?.close();
   await servidor.close();
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 }
 console.log(`Capturas en ${salida}`);
 for (const p of new Set(problemas)) console.log(`✗ ${p}`);

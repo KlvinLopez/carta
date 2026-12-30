@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { Celebracion } from '../compartido/componentes';
+import { Boton, Celebracion } from '../compartido/componentes';
 import { analiticaDelComensal, type Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
@@ -9,9 +9,10 @@ import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
+import { PantallaError } from './entrada/PantallaError';
 import { CLASES_CON_MENU, pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
-import type { ServicioEntrada } from './entrada/servicio';
-import { useEntrada, type ComoUnirse, type PaseInicial, type ResultadoUnirse } from './entrada/useEntrada';
+import type { EntrarRespuesta, ServicioEntrada } from './entrada/servicio';
+import { useEntrada, type ComoUnirse, type PaseInicial, type PasoDeMesa, type ResultadoUnirse } from './entrada/useEntrada';
 import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
 import { AvisosDeLaMesa } from './llave/AvisosDeLaMesa';
 import { BarraUnirme } from './llave/BarraUnirme';
@@ -68,6 +69,8 @@ export interface PropsSesionMesa {
   pase?: PaseInicial;
   /** Platillos armados antes de unirse que no subieron (de `/m/llave`): se dicen una vez. */
   noSubieron?: string[];
+  /** Lo que trae la navegación es de otra mesa, o no se sabe: nada de ahí se dice. */
+  historialAjeno?: boolean;
   /** Lo que se arma antes de unirse (AC-42.1): sólo en el teléfono. */
   almacenArmado?: AlmacenArmado;
   /** Pruebas y capturas inyectan los servicios simulados. */
@@ -89,14 +92,41 @@ export interface PropsSesionMesa {
 }
 
 /**
+ * La mesa de esta pestaña. En `/m/mesa` la mesa es la de la cookie, y una pestaña vieja puede traer en su historial la entrada
+ * de otra (de otro día y de otro restaurante): se pinta mientras no se sabe más y, en cuanto el servidor dice cuál es
+ * (T-4.145), **se monta todo otra vez** con la suya. Así la orden que se armaba, las hojas abiertas, la cuenta, el canal y la
+ * carta de la otra se van juntos, y no hay que acordarse de limpiar cada cosa.
+ */
+export function SesionMesa(props: PropsSesionMesa) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [cuenta] = useState<PasoDeMesa['cuenta']>(() => ({ horas: [] }));
+  const [pasada, setPasada] = useState<{ n: number; pase: PaseInicial } | null>(null);
+  if (props.codigo !== null) return <MesaMontada {...props} />;
+  const pasar = (entrada: EntrarRespuesta) => {
+    setPasada((antes) => ({ n: (antes?.n ?? 0) + 1, pase: { entrada } }));
+    // Lo que traía el historial era de la otra mesa: sin quitarlo, al recargar se volvería a pintar. Un platillo suyo no está en
+    // esta carta: queda el menú, en el mismo lugar del historial (volver atrás llevaría a la página que sí trae lo de la otra).
+    navigate(pathname.startsWith('/m/mesa/platillo/') ? '/m/mesa/menu' : pathname, { replace: true, state: null });
+  };
+  return <MesaMontada key={pasada?.n ?? 0} {...props} {...(pasada ? { pase: pasada.pase, noSubieron: undefined, historialAjeno: true, trasPasar: true } : {})} paso={{ cuenta, pasar }} />;
+}
+
+interface PropsMesaMontada extends PropsSesionMesa {
+  paso?: PasoDeMesa;
+  /** Se montó al pasar de otra mesa: lo que traía la navegación era de aquélla. */
+  trasPasar?: boolean;
+}
+
+/**
  * La sesión del comensal en esta pestaña. Por encima de las rutas viven **una sola vez** `useEntrada` (el
  * sondeo de la mesa sigue vivo al pasar de la bienvenida al menú y no se crea otro comensal) y el
  * controlador del menú (datos, búsqueda y filtros: volver de «Mi mesa» o del detalle muestra la misma
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
-  const entrada = useEntrada(codigo, servicio, espejo, pase);
+function MesaMontada({ codigo, pase, paso, trasPasar = false, historialAjeno = false, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsMesaMontada) {
+  const entrada = useEntrada(codigo, servicio, espejo, pase, paso);
   const navigate = useNavigate();
   const { vista } = entrada;
   /** `/m/<codigo>` o, con el pase, `/m/mesa`: toda ruta de la mesa cuelga de aquí. */
@@ -111,7 +141,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   /** Lo que `/m/llave` no mandó porque su nota no cabe: llega con la navegación; mal formado se ignora. */
   const ubicacion = useLocation();
   const [notaLarga, setNotaLarga] = useState<string[]>(() => {
-    const v = (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
+    const v = historialAjeno ? null : (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
     return Array.isArray(v) && v.every((x): x is string => typeof x === 'string') ? v : [];
   });
   const cerrarLoQueNoSubio = () => {
@@ -349,8 +379,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setAvisoUnirme(null); // lo que explicaba por qué se pidieron ya no viene al caso: manda la respuesta a estas cifras
     return unirse({ cifras });
   };
-  // `/m/mesa` leída sólo con el pase (recarga, otra pestaña) no trae el nombre ni el logo del restaurante: los pone el menú,
-  // que ya se pide. No se guarda nada más en el teléfono.
+  // Con una API de antes, `/m/mesa` leída sólo con el pase (recarga, otra pestaña) no trae el nombre ni el logo del
+  // restaurante: los pone el menú, que ya se pide. No se guarda nada más en el teléfono.
   const entradaConMarca =
     vista.fase === 'lista' && !vista.sesion.restaurante.nombre && menuListo
       ? { ...entrada, vista: { ...vista, sesion: { ...vista.sesion, restaurante: { ...vista.sesion.restaurante, nombre: menuListo.restaurante.nombre, logo_url: menuListo.restaurante.logo_url } } } }
@@ -368,6 +398,11 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     },
     analitica,
   };
+
+  // Otra carta empieza por arriba, no a la altura a la que se había quedado la de la otra mesa.
+  useEffect(() => {
+    if (trasPasar) window.scrollTo?.(0, 0);
+  }, [trasPasar]);
 
   // Al volver del detalle el menú se coloca solo donde estaba: el navegador no debe adelantarse.
   useEffect(() => {
@@ -538,7 +573,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -636,6 +671,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           almacenPropina={almacenPropina}
           sinPedir={cierre.sinPedir}
           llamarMesero={<LlamarMesero controlador={orden} conFallo />}
+          dudasResueltas={orden.dudasResueltas}
           tomar={tomar}
           nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
           antesDeConfirmar={antesDeConfirmarLoPendiente}
@@ -694,10 +730,13 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * Una apertura del detalle = una instancia (`key` = la entrada del historial): dos platillos seguidos no
  * comparten estado. «Volver» regresa en el historial si se llegó desde el menú; con un enlace directo
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
- * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
- * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta: olvidaría los alérgenos que ya dijo.
+ * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista. Si el menú falla,
+ * con código de mesa se pide igual; en `/m/mesa` (`sinCodigo`) la dirección no dice de qué restaurante es, y una pestaña vieja
+ * enseñaría el de otro bajo esta mesa: se dice que el menú falló, y se reintenta como en él (T-4.145).
+ * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta, tampoco si falla: ya se sabe que es de
+ * esta mesa, y olvidaría los alérgenos que ya dijo.
  */
-function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
+function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -718,5 +757,13 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
   const alPintar = useCallback(() => setPintada(ubicacion.key), [ubicacion.key]);
   if (estadoMenu.fase === 'cargando' && pintada !== ubicacion.key) return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
+  if (estadoMenu.fase === 'error' && sinCodigo && pintada !== ubicacion.key)
+    return (
+      <PantallaError clase={estadoMenu.clase} reintentarEn={estadoMenu.reintentarEn} onReintentar={controlador.reintentar}>
+        <Boton variante="secundario" onClick={volver}>
+          Volver al menú
+        </Boton>
+      </PantallaError>
+    );
   return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
 }

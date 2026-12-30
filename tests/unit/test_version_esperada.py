@@ -146,6 +146,17 @@ def test_una_version_con_forma_de_etag_se_usa(valor: str) -> None:
     assert version_esperada(_pide(valor)) == valor
 
 
+def test_la_version_de_ninguna_mesa_llega_al_servidor_y_no_es_la_de_ninguna() -> None:
+    """Con ella el teléfono pide la mesa de ahora (`useEntrada.releer`, T-4.142). Sin forma de
+    versión contaría como si no viniera, y un worker atrasado contestaría con la que guarda."""
+    servicio = (RAIZ / "frontend/src/comensal/entrada/servicio.ts").read_text(encoding="utf-8")
+    hallada = re.search(r"VERSION_DE_NINGUNA = '([^']+)'", servicio)
+    assert hallada is not None
+    assert version_esperada(_pide(hallada[1])) == hallada[1]
+    # Una de verdad es un hash en hexadecimal.
+    assert re.fullmatch(r'"[0-9a-f]+"', hallada[1]) is None
+
+
 @pytest.mark.parametrize(
     "valor",
     [

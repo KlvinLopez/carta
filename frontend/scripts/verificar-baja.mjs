@@ -7,7 +7,7 @@
  *   node frontend/scripts/verificar-baja.mjs [carpeta-de-capturas]
  *
  * El panel es el de verdad, servido por Vite con una página temporal que sólo cambia quién es el dueño (aquí no hay
- * Firebase): `guion-baja.html` + `src/guion-baja.tsx`, que se borran al terminar. «Entrar con Google» entrega el token
+ * Firebase): `guion-baja.html` + `guion-baja.tsx` en `node_modules/.guiones/baja/`, que se borran al terminar. «Entrar con Google» entrega el token
  * con `.ahora`, que `servidor_de_guiones.py` cuenta como recién entrado. El comensal usa el build que sirve la API. Vite se
  * abre en `panel.localhost`: su proxy conserva ese nombre, y por él la API sabe que le habla el panel (ADR-023).
  *
@@ -49,26 +49,29 @@ function comprobar(nombre, condicion, detalle = '') {
   if (!condicion) fallos.push(nombre);
 }
 
-const paginaDelGuion = join(frontend, 'guion-baja.html');
-const entradaDelGuion = join(frontend, 'src', 'guion-baja.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'baja');
+const paginaDelGuion = join(carpetaDelGuion, 'guion-baja.html');
+const entradaDelGuion = join(carpetaDelGuion, 'guion-baja.tsx');
 const borrarTemporales = () => {
-  rmSync(paginaDelGuion, { force: true });
-  rmSync(entradaDelGuion, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 
 /** Un `MemoryRouter`: la dirección se queda en `guion-baja.html`, así que una recarga de Vite vuelve a esta página. */
 function escribirPagina() {
+  mkdirSync(carpetaDelGuion, { recursive: true });
   writeFileSync(
     paginaDelGuion,
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>guion</title></head><body><div id="app"></div><script type="module" src="/src/guion-baja.tsx"></script></body></html>',
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>guion</title></head><body><div id="app"></div><script type="module" src="./guion-baja.tsx"></script></body></html>',
   );
   writeFileSync(
     entradaDelGuion,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import AreaOperador from './admin/Area';
+import AreaOperador from '../../../src/admin/Area';
 
 const token = (window as unknown as { __token: string }).__token;
 const usuario = { correo: 'dueno@guion.local', nombre: 'Dueño' };
@@ -135,7 +138,7 @@ async function main() {
       logLevel: 'error',
     });
     await vite.listen();
-    const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-baja.html`;
+    const panel = `http://panel.localhost:${vite.httpServer.address().port}/node_modules/.guiones/baja/guion-baja.html`;
 
     const [mesa] = servidor.mesas();
     const qr = `${servidor.origen}/m/${encodeURIComponent(mesa.codigo)}`;

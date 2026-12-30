@@ -413,7 +413,10 @@ async def test_lo_que_guarda_una_subida_lo_borra_la_purga(local: Local, formato:
 async def test_un_archivo_que_no_se_borra_conserva_su_fila_y_no_detiene_a_las_demas(
     local: Local, otro: Local, monkeypatch: pytest.MonkeyPatch, error: Exception | str
 ) -> None:
-    monkeypatch.setattr(purga_importaciones, "PLAZO_ARCHIVO_S", 0.2)
+    # El plazo del archivo vale también para los buenos, así que se acorta con holgura: con 0.2 s, un
+    # borrado lento en la CI se contaba como colgado (T-4.137).
+    if error == "cuelga":
+        monkeypatch.setattr(purga_importaciones, "PLAZO_ARCHIVO_S", 2.0)
     mala = await local.importar()
     buenas = [await escena.importar() for escena in (local, otro, otro, otro)]
 
@@ -421,9 +424,10 @@ async def test_un_archivo_que_no_se_borra_conserva_su_fila_y_no_detiene_a_las_de
         if clave == mala.archivo_url:
             if isinstance(error, Exception):
                 raise error
-            await _cuelga(clave)
+            await asyncio.Event().wait()  # no vuelve: sólo lo suelta el plazo
 
-    vuelta = await local.vuelta(_Almacen(local.almacen, falla))
+    async with asyncio.timeout(ESPERA):
+        vuelta = await local.vuelta(_Almacen(local.almacen, falla))
     clase = type(error).__name__ if isinstance(error, Exception) else "TimeoutError"
     assert vuelta == Vuelta(borradas=4, quedan=1, fallos=vuelta.fallos)
     assert dict(vuelta.fallos) == {clase: 1}

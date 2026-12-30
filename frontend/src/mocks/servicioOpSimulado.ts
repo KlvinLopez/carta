@@ -145,6 +145,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<MetodoOp, ErrorApi[]>> = {};
   const retenidas: Partial<Record<MetodoOp, Promise<void>>> = {};
+  const perdidas: Partial<Record<MetodoOp, ErrorApi[]>> = {};
 
   const personas: PersonalDelRestaurante['personas'] = [
     { id: idPersona(1), nombre: 'Valeria Ruiz' },
@@ -943,6 +944,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     fallarSiguiente(metodo: MetodoOp, error: ErrorApi) {
       (fallos[metodo] ??= []).push(error);
     },
+    /** El siguiente `metodo` se hace en el servidor, pero en vez de su respuesta llega `error` (T-4.142). */
+    perderRespuesta(metodo: MetodoOp, error: ErrorApi) {
+      (perdidas[metodo] ??= []).push(error);
+    },
   };
   // Una respuesta lenta: el resultado se toma al terminar la acción y se entrega cuando se suelta la compuerta.
   for (const clave of Object.keys(servicio) as (keyof ServicioOp)[]) {
@@ -954,6 +959,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       let fallado = false;
       try {
         r = await original(...a);
+        const perdida = perdidas[clave as MetodoOp]?.shift();
+        if (perdida) throw perdida;
       } catch (error) {
         fallado = true;
         fallo = error;

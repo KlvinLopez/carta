@@ -23,11 +23,13 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'posicion-comensal'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-posicion.html');
-const tsx = join(frontend, 'src', 'captura-posicion.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'posicion');
+const html = join(carpetaDelGuion, 'captura-posicion.html');
+const tsx = join(carpetaDelGuion, 'captura-posicion.tsx');
 const limpiar = () => {
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 process.on('SIGINT', () => {
   limpiar();
@@ -38,18 +40,19 @@ let servidor;
 let navegador;
 const fallos = [];
 try {
-  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>posición</title></head><body><div id="app"></div><script type="module" src="/src/captura-posicion.tsx"></script></body></html>');
+  mkdirSync(carpetaDelGuion, { recursive: true });
+  writeFileSync(html, '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>posición</title></head><body><div id="app"></div><script type="module" src="./captura-posicion.tsx"></script></body></html>');
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { SesionMesa } from './comensal/SesionMesa';
-import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
-import { crearMenuGrande, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
-import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
-import { analiticaSimulada } from './mocks/analiticaSimulada';
+import { SesionMesa } from '../../../src/comensal/SesionMesa';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from '../../../src/mocks/servicioEntradaSimulado';
+import { crearMenuGrande, crearServicioMenuSimulado } from '../../../src/mocks/servicioMenuComensalSimulado';
+import { crearServicioPlatilloSimulado } from '../../../src/mocks/servicioPlatilloSimulado';
+import { analiticaSimulada } from '../../../src/mocks/analiticaSimulada';
 
 const n = Number(new URLSearchParams(location.search).get('n') ?? 132);
 const menu = crearMenuGrande(n, Math.ceil(n / 4));
@@ -82,7 +85,7 @@ createRoot(document.getElementById('app')!).render(
 
   const tarjetas = () => pagina.locator('section[id^="categoria-"] [data-platillo]');
   const abrirMenu = async (n) => {
-    await pagina.goto(`${origen}/captura-posicion.html?n=${n}`);
+    await pagina.goto(`${origen}/node_modules/.guiones/posicion/captura-posicion.html?n=${n}`);
     await pagina.getByRole('searchbox', { name: 'Buscar en el menú' }).waitFor();
     await pagina.waitForTimeout(400);
   };

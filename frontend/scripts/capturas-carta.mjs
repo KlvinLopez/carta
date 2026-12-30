@@ -20,8 +20,11 @@ const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-carta'));
 mkdirSync(salida, { recursive: true });
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
-const html = join(frontend, 'captura-carta.html');
-const tsx = join(frontend, 'src', 'captura-carta.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'carta');
+const html = join(carpetaDelGuion, 'captura-carta.html');
+const tsx = join(carpetaDelGuion, 'captura-carta.tsx');
 const TOMAS = [
   ['1-sigue-comprobando', 'perdida', /Lo seguimos comprobando/],
   ['2-toca-comprobar', 'otra', /toca «Comprobar»/],
@@ -33,20 +36,21 @@ const TOMAS = [
 let servidor;
 let navegador;
 try {
+  mkdirSync(carpetaDelGuion, { recursive: true });
   writeFileSync(
     html,
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-carta.tsx"></script></body></html>',
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-carta.tsx"></script></body></html>',
   );
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+import '../../../src/compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import PasoCarta from './admin/alta/PasoCarta';
-import type { Restaurante } from './admin/alta/tipos';
-import { Pantalla } from './compartido/pantalla/Pantalla';
-import { crearServicioSimulado } from './mocks/servicioSimulado';
+import PasoCarta from '../../../src/admin/alta/PasoCarta';
+import type { Restaurante } from '../../../src/admin/alta/tipos';
+import { Pantalla } from '../../../src/compartido/pantalla/Pantalla';
+import { crearServicioSimulado } from '../../../src/mocks/servicioSimulado';
 
 const caso = new URLSearchParams(location.search).get('caso');
 const final = caso === 'fallido' ? 'fallido' : 'listo';
@@ -79,7 +83,7 @@ createRoot(document.getElementById('app')!).render(
   for (const [nombre, caso, texto] of TOMAS) {
     const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     const p = await contexto.newPage();
-    await p.goto(`${origen}/captura-carta.html?caso=${caso}`);
+    await p.goto(`${origen}/node_modules/.guiones/carta/captura-carta.html?caso=${caso}`);
     const subir = p.getByRole('button', { name: 'Subir y leer mi carta' });
     await p.locator('#archivo-carta').setInputFiles(archivo('carta-de-verano.pdf', 'a'));
     await subir.click();
@@ -102,6 +106,5 @@ createRoot(document.getElementById('app')!).render(
 } finally {
   await navegador?.close();
   await servidor?.close();
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 }

@@ -8,6 +8,7 @@ import {
   Palomita,
   Rebota,
   Rotulo,
+  frenarToques,
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import { fraseDeSobran } from "../../compartido/letras";
@@ -29,7 +30,7 @@ const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pag
  * Cuánto se ignora un toque después de que la hoja creció sola (T-4.131): los renglones llegan con su lectura y empujan los
  * botones, y quien apuntaba a uno tocaba otro. Es la regla del repo para filas que se mueven solas.
  */
-const ESPERA_TRAS_CRECER_MS = 600;
+export const ESPERA_TRAS_CRECER_MS = 600;
 
 export interface PropsHojaOrden {
   abierta: boolean;
@@ -84,11 +85,12 @@ export function HojaOrden({
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
   const mias = partidas?.filter((p) => p.pidio === estado?.yo) ?? [];
-  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones y el contador. `undefined` es
+  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones, el contador y una duda que se
+  // quita sola (sube lo de abajo, y «Deshacer» ocupa el lugar de «No voy a pedir»). `undefined` es
   // «cerrada» o «la mesa aún sin leer»: ni lo que ya traiga al abrirse ni lo primero que llega de la mesa cuenta.
   const alto =
     abierta && estado
-      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado])])
+      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado]), controlador.dudasResueltas])
       : undefined;
   // Sin clave la espera es de 0: cerrar la hoja la quita, y al reabrirla no queda ninguna.
   const recienCrecida = useEnfriamientoTrasCambio(alto, alto === undefined ? 0 : ESPERA_TRAS_CRECER_MS);
@@ -165,12 +167,7 @@ export function HojaOrden({
     >
       <div
         className={estilos.hoja}
-        onClickCapture={(e) => {
-          // Con el teclado `detail` es 0: quien navega así no apunta a un sitio de la pantalla.
-          if (e.detail === 0 || !recienCrecida()) return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
+        onClickCapture={frenarToques(recienCrecida)}
       >
         {aviso && (
           <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>

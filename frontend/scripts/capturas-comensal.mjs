@@ -6,7 +6,7 @@
  *   node frontend/scripts/capturas-comensal.mjs [carpeta-de-salida]
  *
  * Como `capturas-admin.mjs`: levanta Vite con una página temporal (`captura-comensal.html` +
- * `src/captura-comensal.tsx`, que se borran al terminar) y usa Playwright. Genera: bienvenida,
+ * `captura-comensal.tsx`, que se borran al terminar) y usa Playwright. Genera: bienvenida,
  * alias-edicion, mesa-invalida, mesa-llena, sesion-cerrada, sin-conexion, error-generico, sin-lugar
  * («No pudimos guardar tu lugar»), cargando; y el menú (T-2.5): menu-inicio (con «Top 3 del chef»),
  * menu-lista (más abajo), menu-busqueda, menu-sin-resultados, menu-filtros (hoja), menu-filtrado
@@ -71,12 +71,14 @@ const FRASE_COPIA = /copia: '([^']+)'/.exec(readFileSync(join(frontend, 'src', '
 if (!FRASE_COPIA) throw new Error('No encuentro el texto del aviso de copia en AvisoConexion.tsx');
 const AVISO_COPIA = new RegExp(FRASE_COPIA.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
-const html = join(frontend, 'captura-comensal.html');
-const tsx = join(frontend, 'src', 'captura-comensal.tsx');
+// Fuera de `frontend/src` y de lo que otros guiones copian (`construccion.mjs` copia todo `frontend/` menos `node_modules`
+// y `dist`): con la página ahí, una copia a la vez fallaba con ENOENT al borrarse (T-4.137).
+const carpetaDelGuion = join(frontend, 'node_modules', '.guiones', 'comensal');
+const html = join(carpetaDelGuion, 'captura-comensal.html');
+const tsx = join(carpetaDelGuion, 'captura-comensal.tsx');
 
 const limpiar = () => {
-  rmSync(html, { force: true });
-  rmSync(tsx, { force: true });
+  rmSync(carpetaDelGuion, { recursive: true, force: true });
 };
 // Ctrl-C también deja el repositorio como estaba.
 process.on('SIGINT', () => {
@@ -86,30 +88,31 @@ process.on('SIGINT', () => {
 let servidor;
 let navegador;
 try {
+  mkdirSync(carpetaDelGuion, { recursive: true });
   writeFileSync(
     html,
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="/src/captura-comensal.tsx"></script></body></html>',
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>captura</title></head><body><div id="app"></div><script type="module" src="./captura-comensal.tsx"></script></body></html>',
   );
   writeFileSync(
     tsx,
-    `import './compartido/tokens.css';
-  import './compartido/base.css';
+    `import '../../../src/compartido/tokens.css';
+  import '../../../src/compartido/base.css';
   import { createRoot } from 'react-dom/client';
-  import { PantallaEntrada } from './comensal/entrada/PantallaEntrada';
-  import { Menu } from './comensal/menu/Menu';
-  import { PlatilloVista } from './comensal/platillo/Platillo';
-  import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA } from './mocks/servicioEntradaSimulado';
-  import { crearMenuSemilla, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
-  import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
-  import { analiticaSimulada } from './mocks/analiticaSimulada';
+  import { PantallaEntrada } from '../../../src/comensal/entrada/PantallaEntrada';
+  import { Menu } from '../../../src/comensal/menu/Menu';
+  import { PlatilloVista } from '../../../src/comensal/platillo/Platillo';
+  import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA } from '../../../src/mocks/servicioEntradaSimulado';
+  import { crearMenuSemilla, crearServicioMenuSimulado } from '../../../src/mocks/servicioMenuComensalSimulado';
+  import { crearServicioPlatilloSimulado } from '../../../src/mocks/servicioPlatilloSimulado';
+  import { analiticaSimulada } from '../../../src/mocks/analiticaSimulada';
   import { MemoryRouter, Route, Routes } from 'react-router-dom';
-  import { SesionMesa } from './comensal/SesionMesa';
-  import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
-  import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
-  import { ErrorApi } from './compartido/http';
+  import { SesionMesa } from '../../../src/comensal/SesionMesa';
+  import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from '../../../src/mocks/servicioOrdenSimulado';
+  import { crearServicioCuentaSimulado } from '../../../src/mocks/servicioCuentaSimulado';
+  import { ErrorApi } from '../../../src/compartido/http';
   window.__ErrorApi = ErrorApi;
-  import { crearAlmacenArmado } from './comensal/armado/almacenArmado';
-  import { PantallaLlave } from './comensal/llave/PantallaLlave';
+  import { crearAlmacenArmado } from '../../../src/comensal/armado/almacenArmado';
+  import { PantallaLlave } from '../../../src/comensal/llave/PantallaLlave';
   
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
@@ -304,7 +307,7 @@ try {
     });
   });
   const ir = async (nombre, esperar) => {
-    await pagina.goto(`${origen}/captura-comensal.html?p=${nombre}`);
+    await pagina.goto(`${origen}/node_modules/.guiones/comensal/captura-comensal.html?p=${nombre}`);
     await esperar();
     await pagina.waitForTimeout(600);
   };
@@ -562,7 +565,7 @@ try {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [modo, preparar] of Object.entries(t315)) {
       const etiqueta = modo + ' ' + ancho + '×' + alto;
-      await pagina.goto(origen + '/captura-comensal.html?p=t315-' + modo);
+      await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=t315-' + modo);
       await preparar();
       await pagina.waitForTimeout(500);
       // Las del cierre, del tamaño de la pantalla: es lo que la persona ve de golpe.
@@ -641,7 +644,7 @@ try {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [modo, preparar] of Object.entries(t424)) {
       const etiqueta = 'llave-' + modo + ' ' + ancho + '×' + alto;
-      await pagina.goto(origen + '/captura-comensal.html?p=t424-' + modo + (modo === 'pantalla-llave' ? '#secreto-de-prueba-aaaaaaaa' : ''));
+      await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=t424-' + modo + (modo === 'pantalla-llave' ? '#secreto-de-prueba-aaaaaaaa' : ''));
       await preparar();
       await pagina.waitForTimeout(500);
       await guardar('llave-' + modo + '-' + ancho + 'x' + alto);
@@ -666,7 +669,7 @@ try {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [modo, tituloFinal] of Object.entries(t445)) {
       const etiqueta = 'cambio-' + modo + ' ' + ancho + '×' + alto;
-      await pagina.goto(origen + '/captura-comensal.html?p=t445-' + modo + (modo.startsWith('llave') ? '#secreto-de-prueba-aaaaaaaa' : ''));
+      await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=t445-' + modo + (modo.startsWith('llave') ? '#secreto-de-prueba-aaaaaaaa' : ''));
       if (modo.startsWith('llave')) await pagina.getByRole('button', { name: 'Unirme a la mesa' }).click();
       else {
         await pagina.getByRole('button', { name: 'Unirme a la mesa 8' }).click();
@@ -844,7 +847,7 @@ try {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [modo, preparar] of Object.entries(t453)) {
       const etiqueta = modo + ' ' + ancho + '×' + alto;
-      await pagina.goto(origen + '/captura-comensal.html?p=t453-' + modo);
+      await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=t453-' + modo);
       await pagina.getByRole('button', { name: /^Mi (orden|cuenta)/ }).first().waitFor();
       await preparar();
       await pagina.waitForTimeout(600);
@@ -873,7 +876,7 @@ try {
   const pregunta = async (modo, que, ancho, alto, letra, antes = async () => {}) => {
     const etiqueta = `pregunta-${que}-${ancho}-${letra}`;
     await pagina.setViewportSize({ width: ancho, height: alto });
-    await pagina.goto(`${origen}/captura-comensal.html?p=t491-${modo}`);
+    await pagina.goto(`${origen}/node_modules/.guiones/comensal/captura-comensal.html?p=t491-${modo}`);
     await pagina.getByText(/^Dice "/).first().waitFor();
     await ponerLetra(letra);
     await antes();
@@ -910,7 +913,7 @@ try {
     for (const [donde, modo] of [['en-la-mesa', 'orden-hoja'], ['antes-de-unirse', 't424-viendo']]) {
       for (const cuantos of ['varios', 'uno']) {
         const etiqueta = `nota-${donde}-${cuantos}-${ancho}x${alto}`;
-        await pagina.goto(origen + '/captura-comensal.html?p=' + modo);
+        await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=' + modo);
         await abrirHojaOrden();
         const campos = pagina.getByRole('textbox', { name: 'Nota para la cocina' });
         await campos.nth(1).waitFor();

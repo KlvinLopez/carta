@@ -28,6 +28,7 @@ afterEach(() => {
 
 const RID = '00000000-0000-4000-8000-0000000000a1';
 const NO_SE_SABE = 'No sabemos si se aplicó. Revisa la mesa antes de repetirlo.';
+const TODO_BIEN_SIN_SABER = 'No sabemos si quedó «Todo bien». Si la mesa sigue sin movimiento, tócalo otra vez.';
 const CAMBIO = 'Esta mesa cambió mientras la veías. Ya la actualizamos.';
 const sinSaber = () => new ErrorApi(503, 'SERVICIO_OCUPADO', 'x');
 const otraSesion = () => new ErrorApi(409, 'SESION_NO_VIGENTE', 'x');
@@ -251,9 +252,28 @@ describe('la lista del panel, al lado de la mesa abierta', () => {
     op.fallarSiguiente('todoBien', sinSaber());
     await avanzar(ESPERA_TRAS_MOVERSE_MS);
     await u.click(await screen.findByRole('button', { name: 'Todo bien en la mesa 2' }));
-    const texto = 'No pudimos hacerlo. Inténtalo de nuevo en un momento.';
+    const texto = TODO_BIEN_SIN_SABER;
     await screen.findByText(abierta === 2 ? texto : `Mesa 2: ${texto}`);
     expect(detalle(abierta).queryByText(texto) !== null).toBe(abierta === 2);
+  });
+
+  // @ac AC-13.5
+  it.each([3, 2])('«Todo bien» de la 2 que quedó, con la respuesta perdida y la %s abierta: no se dice en ningún lado', async (abierta) => {
+    const { op, u } = await enElPanel((o) => {
+      dosMesas(o);
+      o.ultimaAccion(2, 85);
+    }, abierta);
+    op.silenciarAvisos();
+    op.perderRespuesta('todoBien', sinSaber());
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    let dicho = false; // ni un momento: un lector de pantalla lo leería
+    const mira = new MutationObserver(() => void (dicho ||= screen.queryByText(/No sabemos/) !== null));
+    mira.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await u.click(await screen.findByRole('button', { name: 'Todo bien en la mesa 2' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Todo bien en la mesa 2' })).toBeNull());
+    await avanzar(3000);
+    mira.disconnect();
+    expect(dicho).toBe(false);
   });
 });
 
@@ -298,6 +318,6 @@ describe('de vuelta en la lista de mesas', () => {
     await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await act(async () => contesta());
-    expect(await screen.findByText('Mesa 2: No pudimos hacerlo. Inténtalo de nuevo en un momento.')).toBeInTheDocument();
+    expect(await screen.findByText(`Mesa 2: ${TODO_BIEN_SIN_SABER}`)).toBeInTheDocument();
   });
 });

@@ -6476,6 +6476,8 @@ export interface components {
              * @description En orden de llegada; el `host` primero. Un retirado no aparece; un flotante sí, con `estado = flotante` y sin ítems, y no cuenta en `listos` ni en `total_miembros`.
              */
             miembros: components["schemas"]["MiembroDeSesion"][];
+            /** @description De qué restaurante es la mesa (T-4.145), con lo mismo que `POST /p/sesion/entrar`. Opcional: una API de antes no lo manda. Si viene, manda sobre lo que el teléfono tenga guardado: con él se pide el menú. */
+            restaurante?: components["schemas"]["RestauranteDeSesion"] | null;
             /**
              * Entrada Cerrada
              * @description AC-33.1: con la entrada cerrada, los miembros siguen pidiendo (T-3.10).

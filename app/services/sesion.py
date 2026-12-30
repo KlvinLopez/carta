@@ -798,7 +798,15 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     si su mesa está dada de baja o su restaurante inactivo (revisión de T-2.1, B2)."""
     fila = (
         await sesion.execute(
-            select(SesionGrupal, Mesa, Restaurante.activo)
+            select(
+                SesionGrupal,
+                Mesa,
+                Restaurante.activo,
+                Restaurante.nombre,
+                Restaurante.slug,
+                Restaurante.logo_url,
+                Restaurante.tema,
+            )
             .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
             .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
             .where(SesionGrupal.id == sesion_id)
@@ -806,7 +814,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     ).first()
     if fila is None or fila[0].estado not in ESTADOS_VIVOS or not fila[1].activa or not fila[2]:
         raise sesion_cerrada()
-    grupal, mesa, _ = fila
+    grupal, mesa, _, nombre, slug, logo_url, tema = fila
     miembros = await _miembros(sesion, sesion_id)
     # `listo` = confirmó su orden viva (Fase 3; INV-2: una orden viva por miembro).
     ordenes, listos = await _ordenes_vivas(sesion, sesion_id)
@@ -837,6 +845,15 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         "estado": grupal.estado,
         "entrada_cerrada": grupal.entrada_cerrada,
         "mesa": {"numero": mesa.numero, "capacidad": mesa.capacidad},
+        # De qué restaurante es (T-4.145): el teléfono pide con esto el menú, sin adivinarlo de lo
+        # guardado. Va en la versión: `fn_avisar_cambio` ya avisa a cada mesa viva si cambia.
+        "restaurante": {
+            "id": str(grupal.restaurante_id),
+            "nombre": nombre,
+            "slug": slug,
+            "logo_url": logo_url,
+            "tema": tema,
+        },
         "listos": sum(1 for m in en_la_mesa if m.id in listos),
         "total_miembros": len(en_la_mesa),
         "miembros": [

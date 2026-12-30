@@ -28,7 +28,10 @@ async function telefono() {
   const escrituras = crearEscrituras();
   /** Con cuántas escrituras en curso salió cada lectura. */
   const lecturas: boolean[] = [];
-  const releer = vi.fn(async () => void lecturas.push(escrituras.enCurso()));
+  const releer = vi.fn(async () => {
+    lecturas.push(escrituras.enCurso());
+    return { estado: null, reintentarEnS: null };
+  });
   const { result, rerender } = renderHook((p: { mesaCerrada?: boolean }) => useOrden({ sesionId: 'S', estado, servicio: s.servicio, almacen, escrituras, releer, ...p }), { initialProps: {} });
   s.fijar(recalcular(orden, orden.items.slice(1)));
   return { s, result, rerender, releer, lecturas, almacen, ids: orden.items.map((i) => i.id) };

@@ -27,7 +27,10 @@
  *      de pintar, ni él ni las cifras van en la URL de ninguna petición y sus cachés tampoco los guardan, ni el código;
  *   r. (T-4.144, AC-01.4) ese mismo teléfono, con su pase de verdad: recargar en /m/mesa/menu y abrir /m/mesa en otra
  *      pestaña lo dejan en su mesa, con el nombre del restaurante. El control: sin el pase sí dice que su lugar venció. Y
- *      liberada la mesa dice que se cerró;
+ *      liberada la mesa dice que se cerró. (T-4.145) Y las pestañas que se quedaron de otro restaurante, con su historial
+ *      puesto a mano: aquella carta no se ve nunca, tampoco mientras el servidor no contesta ni al volver atrás y recargar.
+ *      El control: si lo guardado dice que aquélla es su mesa, sí se ve; y entonces, en cuanto el servidor contesta, se quita
+ *      sin esperar a la de esta mesa y queda «La Ceiba» con lo guardado bien;
  *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, ese 404 no queda en la caché, y
  *      `/wp-admin`, `/index` y `/health` llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
@@ -103,7 +106,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 210;
+const PASOS = 221;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -131,10 +134,12 @@ const hayServiceWorkerActivo = (pagina) =>
   });
 
 const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
+const esElEstado = (url) => url === '/api/v1/p/sesion';
 /**
  * `estado.alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
  * (`'despues'`), como en `frente.mjs`; también puede cambiarle las cabeceras. `page.route` no sirve: contesta por el
- * navegador, que entonces no reenvía nada.
+ * navegador, que entonces no reenvía nada. `estado.estadoRetenido`, una promesa: el estado de la mesa no sale a la API
+ * hasta que se cumpla.
  */
 function cortar(corte, req, res) {
   if (corte === 'antes') return void req.socket.destroy();
@@ -150,11 +155,15 @@ const contestar503 = (res) => {
 
 /** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
 function proxyEnElFrente() {
-  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     const corte = estado.alMandar?.(req);
     if (corte) {
       cortar(corte, req, res);
+      return true;
+    }
+    if (estado.estadoRetenido && esElEstado(req.url)) {
+      void estado.estadoRetenido.then(() => seguir());
       return true;
     }
     if (!esElMenu(req.url)) return false;
@@ -171,7 +180,7 @@ function proxyEnElFrente() {
 function levantarProxy() {
   if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   const frente = createServer((req, res) => {
     const corte = estado.alMandar?.(req);
     if (corte) return cortar(corte, req, res);
@@ -190,7 +199,8 @@ function levantarProxy() {
       });
       req.pipe(saliente);
     };
-    if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
+    if (estado.estadoRetenido && esElEstado(req.url)) void estado.estadoRetenido.then(reenviar);
+    else if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
     else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
     else reenviar();
   });
@@ -1253,6 +1263,111 @@ async function main() {
       comprobar('sin el pase, sí dice que su lugar venció', await seVe(vencio(p)));
       await conQr.addCookies(pase);
       comprobar('con su pase de vuelta, sigue en su mesa', await enSuMenu());
+
+      // Las pestañas de otro restaurante (T-4.145): su carta existe de verdad, con un platillo que lleva cacahuate.
+      servidor.sql(`with r as (insert into restaurante (nombre, slug) values ('Otra casa', 'otra-casa') returning id),
+        c as (insert into categoria_menu (restaurante_id, nombre) select id, 'De la casa' from r returning id, restaurante_id)
+        insert into platillo (restaurante_id, categoria_id, nombre, precio, alergenos) select restaurante_id, id, 'Pozole de Otra casa', 120, '["cacahuate"]' from c`);
+      // En otro contexto con el mismo pase, y desde una página sin app: la carta de «La Ceiba» no puede salir de la caché del
+      // navegador (30 s), que se saltaría la demora de abajo.
+      const deAntes = await contextoNuevo(navegador);
+      await deAntes.addCookies(pase);
+      const vieja = await deAntes.newPage();
+      await vieja.goto(`${ORIGEN}/health`, { waitUntil: 'load' });
+      const entradaDeOtra = {
+        sesion: {
+          id: '00000000-0000-4000-8000-00000000beef', estado: 'activa', mesa: { numero: 903, capacidad: 4 },
+          restaurante: { id: '00000000-0000-4000-8000-00000000abcd', nombre: 'Otra casa', slug: 'otra-casa', logo_url: null, tema: 'vino' },
+        },
+        miembro: { id: '00000000-0000-4000-8000-00000000cafe', alias: 'Antes', color_avatar: '#4F1728', rol: 'miembro' },
+      };
+      const espejoDeOtra = { miembro: entradaDeOtra.miembro.id, sesion: entradaDeOtra.sesion.id, slug: 'otra-casa' };
+      const espejo = () => vieja.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
+      /** Recarga la pestaña con ese historial y ese espejo; el estado de la mesa no contesta hasta llamar a lo que devuelve. */
+      const recargarComo = async (usr, guardado) => {
+        await vieja.evaluate(([u, g]) => {
+          history.replaceState(u && { usr: u, key: 'vieja', idx: 0 }, '', '/m/mesa/menu');
+          if (g) localStorage.setItem('carta:invitado:v1', JSON.stringify(g));
+          else localStorage.removeItem('carta:invitado:v1');
+        }, [usr, guardado]);
+        let contestar;
+        proxy.estado.estadoRetenido = new Promise((listo) => (contestar = listo));
+        await vieja.reload({ waitUntil: 'load' });
+        return () => {
+          proxy.estado.estadoRetenido = null;
+          contestar();
+        };
+      };
+      const deOtra = (pagina) => pagina.getByText(/Otra casa|^Mesa 903$/).count();
+      /** Cuántas veces se pinta algo de la otra casa en ese rato: lo mira la propia página en cada cambio, y no se le pasa un parpadeo. */
+      const deOtraDurante = (pagina, ms) =>
+        pagina.evaluate(
+          (plazo) =>
+            new Promise((listo) => {
+              let veces = 0;
+              const mirar = () => (veces += /Otra casa|Mesa 903/.test(document.body.textContent ?? '') ? 1 : 0);
+              const observador = new MutationObserver(mirar);
+              observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+              mirar();
+              setTimeout(() => {
+                observador.disconnect();
+                listo(veces);
+              }, plazo);
+            }),
+          ms,
+        );
+      // Quién es y en qué sesión, no sólo de qué restaurante: con la dirección buena y la sesión de la otra casa también estaría mal.
+      const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
+      const esElSuyo = (g) => Boolean(suEspejo?.miembro && suEspejo.sesion) && suEspejo.slug === SLUG && ['miembro', 'sesion', 'slug'].every((c) => g?.[c] === suEspejo[c]);
+      const enLaSuya = async (pagina) =>
+        (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: /^Mi orden/ }))) &&
+        (await deOtra(pagina)) === 0 && esElSuyo(await espejo());
+
+      // Lo guardado y el historial dicen los dos que aquélla es su mesa (la pestaña de quien estaba allí): ésa sí se pinta. Va
+      // primero, con la carta de «La Ceiba» todavía sin pedir en este contexto.
+      const contestar = await recargarComo({ entrada: entradaDeOtra }, espejoDeOtra);
+      const seVeia = (await seVe(vieja.getByText('Pozole de Otra casa'))) && (await seVe(vieja.getByText('Mesa 903', { exact: true })));
+      comprobar('control: si lo guardado dice que aquélla es su mesa, su carta sí se ve', seVeia);
+      proxy.estado.demoraMenuMs = 2500;
+      contestar();
+      const sinCarta = (await seVe(vieja.getByText('Preparando el menú…'))) && (await vieja.getByRole('listitem').count()) === 0;
+      comprobar('en cuanto contesta se quita y no vuelve, sin esperar a la carta de esta mesa', sinCarta && (await deOtraDurante(vieja, 1500)) === 0);
+      comprobar('y queda la suya, con su mesa y lo guardado', await enLaSuya(vieja));
+      proxy.estado.demoraMenuMs = 0;
+      comprobar('de aquel día no queda nada en el historial de la pestaña', (await vieja.evaluate(() => history.state?.usr ?? null)) === null);
+      // Y la que se abre después de unirse a ésta: lo guardado ya es de ésta y el historial, de aquélla.
+      const pregunta = vieja.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/p/sesion', { timeout: 20000 }).then(() => true, () => false);
+      const contestarALaVieja = await recargarComo({ entrada: entradaDeOtra }, suEspejo);
+      const pregunto = await pregunta;
+      const deOtraVisto = await deOtraDurante(vieja, 1500);
+      comprobar('una pestaña vieja de otro restaurante no enseña su carta mientras el servidor no contesta', pregunto && deOtraVisto === 0 && (await vieja.getByRole('listitem').count()) === 0);
+      contestarALaVieja();
+      comprobar('y al contestar queda la de esta mesa', await enLaSuya(vieja));
+      await vieja.evaluate((usr) => {
+        history.replaceState({ usr, key: 'a0', idx: 0 }, '', '/m/mesa');
+        history.pushState({ usr: null, key: 'a1', idx: 1 }, '', '/m/mesa/menu');
+      }, { entrada: entradaDeOtra });
+      await vieja.reload({ waitUntil: 'load' });
+      const antesDeVolver = await enLaSuya(vieja);
+      await vieja.evaluate(() => history.back());
+      await vieja.waitForURL(`${ORIGEN}/m/mesa`);
+      const siguePuesta = await vieja.evaluate(() => history.state?.usr?.entrada?.sesion?.mesa?.numero === 903);
+      await vieja.reload({ waitUntil: 'load' });
+      const enSuBienvenida = await sigue(vieja, vieja.getByRole('heading', { name: `Estás en la mesa ${mesaDos.numero}`, exact: true }), vieja.getByText('La Ceiba', { exact: true }));
+      comprobar('volver atrás a la entrada de aquel día y recargar, tampoco', antesDeVolver && siguePuesta && enSuBienvenida && (await deOtra(vieja)) === 0);
+      const otraVez = async (nombre, usr, guardado) => {
+        (await recargarComo(usr, guardado))();
+        comprobar(`${nombre} queda en su mesa y su carta`, await enLaSuya(vieja));
+      };
+      await otraVez('la de «Seguir en la mesa N» de aquel restaurante', { restaurante: { nombre: 'Otra casa', slug: 'otra-casa' } }, espejoDeOtra);
+      // La buena, en el mismo teléfono y después de esas dos: lee lo que ellas dejaron guardado.
+      const buena = await deAntes.newPage();
+      await buena.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
+      comprobar('la pestaña buena, abierta después de esas dos, también', await enLaSuya(buena));
+      await buena.close();
+      await otraVez('la suya con el espejo de otra sesión', null, espejoDeOtra);
+      await otraVez('la suya con el espejo borrado', null, null);
+      await deAntes.close();
       await personal.liberar(mesaDos.numero);
       await p.reload({ waitUntil: 'load' });
       const seCerro = await seVe(p.getByRole('heading', { name: 'La mesa se cerró' }));
