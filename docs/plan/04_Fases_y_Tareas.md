@@ -3452,7 +3452,7 @@ Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §
 **Hecho cuando:** con un aviso a la vista se puede regresar siempre, y quien entró con el QR del mesero ve sin red lo mismo que quien escaneó la mesa.
 
 ### T-4.157 — Una respuesta atrasada no regresa a nadie a la mesa de antes
-**Depende de:** T-4.145 en la rama base · **Carriles:** servidor del comensal: `app/core/seguridad.py` (sólo lo del invitado), `app/api/publico/{tope,sesion}.py` y, si hace falta, `app/services/entrada.py`; un guion en `frontend/scripts/`; enmienda al ADR-017 punto 4 y a `docs/legal/inventario-de-datos.md` · **Modelo:** Opus `xhigh` (es la credencial del comensal) · **Cuándo:** después de la v0.3.0; puede ir a la vez que T-4.146 si no comparten archivos
+**Depende de:** T-4.145 en la rama base · **Carriles:** servidor del comensal: `app/core/seguridad.py` (sólo lo del invitado), `app/api/publico/{tope,sesion}.py` y, si hace falta, `app/services/entrada.py`; un guion en `frontend/scripts/`; enmienda al ADR-017 punto 4 y a `docs/legal/inventario-de-datos.md` · **Modelo:** Opus `xhigh` (es la credencial del comensal) · **Cuándo:** después de la v0.3.0 y de T-4.86, que toca `seguridad.py` antes; puede ir a la vez que T-4.146 si no comparten archivos
 **Criterios:** AC-30.1, AC-34.6 (sin criterio nuevo: hoy no se cumplen en este caso)
 
 **Problema**
@@ -3464,17 +3464,21 @@ Hace falta: pase de más de 5 min, una respuesta que tarda (el teléfono la espe
 
 **Entregable**
 1. **Primero en rojo**, con la reproducción que trae la maestra convertida en guion del repositorio: retiene la **respuesta**, no la petición, y espera la edad del pase de verdad (o la acorta con un reloj de prueba, y lo dice).
-2. **Quién eres sólo lo escribe quien te sienta**: `entrar` (también con `cambiarme`). Una respuesta que sólo alarga el pase no puede cambiar la identidad, llegue cuando llegue. Propuesta: la prórroga va en **otra** cookie que dice de qué miembro es y hasta cuándo, y se ignora si no es el de la identidad. Compárala con lo que se te ocurra y escribe por qué ganó.
-3. `olvidar_anterior` también vuelve a emitir la identidad entera, sin esperar 5 min: con dos cambios seguidos es el mismo caso. Ciérralo igual.
+2. **Dos salidas, en este orden. Mide la primera antes de construir la segunda.**
+   - **La chica: sólo renuevan las lecturas (`GET`), nunca una escritura.** Hoy `RutaComensal` llama a `renovar_pase` en todo. «Agregar», que es lo que no se cancela al ocultar la pestaña, deja de traer la cookie; cada escritura avisa a la mesa y el teléfono lee `GET /p/sesion` enseguida, así que el pase no debería perder vida (el 304 también renueva). Sin otra cookie no cambian el inventario ni el aviso, no hay versiones que convivan y volver atrás es trivial. Es una idea leída en el código, sin probar. **Lo que hay que medir:** qué lecturas **no** se cancelan al ocultar la pestaña (`useEntrada.releer` y la cuenta piden sin quien las corte), y qué pasa con quien sólo escribe y nunca lee. Si basta con cortar esas lecturas al ocultarse, también es chica.
+   - **La grande, sólo si lo medido la pide:** quién eres lo escribe sólo quien te sienta (`entrar`, también con `cambiarme`). La prórroga va en **otra** cookie que dice de qué miembro es y hasta cuándo, y se ignora si no es el de la identidad.
+   - Lo que quede abierto con la primera (una lectura atrasada con las dos pestañas a la vista, como en una tableta con la pantalla partida) se dice con su medida, y la maestra decide si amerita la segunda.
+3. `olvidar_anterior` también vuelve a emitir la identidad entera, sin esperar 5 min: con dos cambios seguidos es el mismo caso. Ciérralo, o di con la medida por qué no hace falta.
 4. Lo de hoy se conserva, cada cosa con su prueba: caduca a las 24 h sin usarse y no antes (AC-30.1), `entrar` reconoce el pase caducado (AC-30.5), el pase de antes vale por el nuevo hasta que se usa (AC-34.6), y un 401, 403, 410, 202, 204 o la línea que sólo manda `fin` no alargan nada.
-5. Enmienda corta al ADR-017 punto 4. La cookie nueva entra en `docs/legal/inventario-de-datos.md` y en la tabla de cookies del aviso de privacidad (regla de T-4.101); esos archivos son de la maestra A: mándame el texto y lo ve con ella.
+5. **Mide qué hace el personal hoy con ese lugar vacío:** que «Mandar la ronda» y «quitar» de verdad destraban la mesa. Está en el plan, no medido en este caso; es lo que se le dijo a Calvin.
+6. Enmienda corta al ADR-017 punto 4 si cambia qué renueva el pase. Si hay cookie nueva, entra en `docs/legal/inventario-de-datos.md` y en la tabla de cookies del aviso de privacidad (regla de T-4.101); esos archivos son de la maestra A: mándame el texto y lo ve con ella.
 
 **Ya descartado, con su porqué**
 - «No renovar si el pase ya no es el vigente»: cuando el servidor contestó sí lo era; la renovación salió en el segundo 0.0 y el cambio llegó en el 0.2.
 - Alargar cuánto vale el registro del cambio: pide recargar igual, y devuelve valor a una copia del pase de antes, que T-4.45 cerró a propósito (paso 12 de `verificar-eventos`).
 
 **Trampas**
-- **La prórroga sola no autoriza nada**, ni la de otro miembro, ni una vencida, ni una firmada para otra cosa (`aud` propio). La cookie nueva se lee como manda `CLAUDE.md` (`_cookies_con_nombre`: vale la que valida).
+- Las cuatro que siguen son de la salida grande. **La prórroga sola no autoriza nada**, ni la de otro miembro, ni una vencida, ni una firmada para otra cosa (`aud` propio). La cookie nueva se lee como manda `CLAUDE.md` (`_cookies_con_nombre`: vale la que valida).
 - **Convivencia de versiones:** una pestaña y un pase de la versión de antes siguen valiendo, y volver a la versión anterior (`deploy/README.md` §4) no puede echar a quien ya estaba sentado: di qué pasa en los dos sentidos y pruébalo.
 - La identidad ya no se vuelve a escribir en cada uso: su `Max-Age` tiene que cubrir una mesa que se queda abierta días. Dos workers y ninguna escritura en la base por renovar, como hoy.
 - El `ETag` y el 304 siguen iguales; ninguna respuesta que el borde guarde lleva una cookie.
