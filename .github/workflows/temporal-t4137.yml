@@ -1,4 +1,4 @@
-# TEMPORAL (T-4.137): repite el paso n de verificar-pwa en WebKit, solo y con carga. No se integra.
+# TEMPORAL (T-4.137): mide en una página mínima si WebKit aplica el último cuadro de una animación corta. No se integra.
 name: Temporal T-4.137
 
 on:
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        que: [solo-1, solo-2, carga-1, carga-2, entero-1, entero-2]
+        que: [aviso sola, aviso muchas, ayuda sola, ayuda muchas, entradas sola, entradas muchas]
     runs-on: ubuntu-latest
     # Lo normal son unos 6 min. El margen es para el peor día de apt (lo guardado no sirve y el
     # espejo va lento): hasta 12 min antes de los guiones.
@@ -168,29 +168,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/paquetes-webkit
           key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Repetir
+      - name: Medir
         env:
           QUE: ${{ matrix.que }}
-        # `solo-*`: el paso n una vez tras otra. `carga-*`: igual, con otros dos guiones a la vez, como en la CI.
-        # `entero-*`: el guion entero, sin parche, con esos dos a la vez.
-        run: |
-          case "$QUE" in
-            entero-*) paso="" ;;
-            *) python3 frontend/scripts/_temporal-n.py; paso="--solo-n" ;;
-          esac
-          node --check frontend/scripts/verificar-pwa.mjs
-          case "$QUE" in
-            solo-*) ;;
-            *)
-              for g in verificar-eventos verificar-personal; do
-                (while [ "$SECONDS" -lt 1320 ]; do timeout 900 node "frontend/scripts/$g.mjs" > "/tmp/$g.log" 2>&1 || echo "== $g en rojo"; done) &
-              done ;;
-          esac
-          vuelta=0
-          while [ "$SECONDS" -lt 1320 ]; do
-            vuelta=$((vuelta + 1))
-            echo "== vuelta $vuelta"
-            s0=$SECONDS; timeout 900 node frontend/scripts/verificar-pwa.mjs $paso || echo "== vuelta $vuelta en rojo ($?)"; echo "== vuelta $vuelta duró $((SECONDS - s0)) s"
-          done
-          echo "== $vuelta vueltas"
-          wait
+          MINUTOS: "18"
+        run: node frontend/scripts/_temporal-min.mjs $QUE
