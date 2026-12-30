@@ -333,6 +333,11 @@ export function escenariosDelComensal(servidor, textos) {
     });
 
     // T-4.146 (AC-34.7): en otra pestaña pasó a otra mesa. El servidor no hace lo que se tocó y dice cuál es la suya, puesto a mano.
+    // Lo hace otra persona, con su propio límite de 120 peticiones por minuto: a la de antes, que ya abrió catorce pantallas, le
+    // quedaban unas pocas, y en una máquina rápida estas dos daban 429 (medido: hasta 139 en un minuto, contando las de la IP).
+    await pagina.context().clearCookies();
+    await pagina.evaluate(() => window.localStorage.clear());
+    await sentarse(g, personal, 3);
     let enOtra = false;
     const siEsOtra = (contestar) => (ruta) => (enOtra ? contestar(ruta) : ruta.fallback());
     await pagina.route('**/api/v1/p/orden/items', (ruta) => {
