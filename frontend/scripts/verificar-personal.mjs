@@ -438,6 +438,37 @@ async function tarjetaQueLlegaTarde(pagina) {
 /** La carpeta del worker de avisos del personal. */
 const ALCANCE = '/staff/_avisos/';
 
+/**
+ * Espera a que la franja diga `frase` y lleve 700 ms sin cambiar. Puede irse y volver después de verla por primera vez, y
+ * recién puesta ignora el toque 600 ms: contando desde que se vio, parte de los toques caía dentro de esa guarda (T-4.137).
+ */
+const franjaQuieta = (pagina, frase) =>
+  pagina.evaluate(
+    (texto) =>
+      new Promise((listo, mal) => {
+        const firma = () => [...document.querySelectorAll('[data-franja], [data-empuja]')].map((n) => `${n.textContent} ${Math.round(n.getBoundingClientRect().height)}`).join(' | ');
+        let ahora = firma();
+        let desde = performance.now();
+        const mirar = () => {
+          const otra = firma();
+          if (otra !== ahora) [ahora, desde] = [otra, performance.now()];
+        };
+        const cambios = new MutationObserver(mirar);
+        cambios.observe(document.body, { childList: true, subtree: true, characterData: true });
+        const limite = performance.now() + 15_000;
+        const reloj = setInterval(() => {
+          mirar();
+          const quieta = ahora.includes(texto) && performance.now() - desde > 700;
+          if (!quieta && performance.now() < limite) return;
+          clearInterval(reloj);
+          cambios.disconnect();
+          if (quieta) listo();
+          else mal(new Error(`la franja no quedó quieta con «${texto}»: «${ahora}»`));
+        }, 100);
+      }),
+    frase,
+  );
+
 /** AD. Los avisos en el aparato. Va con su propio navegador: el reducido de Playwright niega siempre las notificaciones. */
 async function avisosEnElAparato(mesa) {
   const ORIGEN = servidor.origen;
@@ -1266,12 +1297,12 @@ async function main() {
       const despues = await persona.boundingBox();
       const corrido = Math.round(Math.abs(despues.y - antes.y));
       const franjaArriba = await aLaVista(franja);
-      await espera(700); // recién aparecida no atiende el toque
+      await franjaQuieta(pagina, `La mesa ${mesaT.numero} llama`);
       await franja.click();
       const fue = await pagina.getByRole('heading', { name: `Mesa ${mesaT.numero}`, exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false);
       // Desde la otra mesa, la franja regresa al pedido que sigue sin atender.
       await franja.filter({ hasText: `La mesa ${mesaS.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
-      await espera(700);
+      await franjaQuieta(pagina, `La mesa ${mesaS.numero} mandó su pedido`);
       await franja.click();
       await pagina.getByRole('heading', { name: `Mesa ${mesaS.numero}`, exact: true }).waitFor({ timeout: 6000 });
       await atender.waitFor();
@@ -1407,7 +1438,10 @@ async function main() {
         new MutationObserver(mirar).observe(document.body, { childList: true, subtree: true, characterData: true });
         for (const tipo of ['pointerdown', 'click']) {
           document.addEventListener(tipo, (e) => {
-            if (!e.target.closest?.('[data-franja]')) return;
+            if (!e.target.closest?.('[data-franja]')) {
+              window.toquesALaFranja.push(`${tipo} fuera de ella, en ${e.target.tagName} «${e.target.textContent.trim().slice(0, 30)}»`);
+              return;
+            }
             const cambios = window.cambiosDeLaFranja.slice(-3).map(([cuando, que]) => `hace ${Math.round(performance.now() - cuando)} ms «${que}»`);
             window.toquesALaFranja.push(tipo === 'click' ? `${tipo}${e.defaultPrevented ? ' frenado' : ''} (la franja cambió ${cambios.join(', ')})` : tipo);
           }, true);
@@ -1420,16 +1454,7 @@ async function main() {
       }
       await pagina.getByLabel('Comanda 4').waitFor({ timeout: 8000 });
       await pagina.evaluate(() => window.scrollTo(0, 0));
-      // La franja puede irse y volver después de verla por primera vez, y recién puesta ignora el toque 600 ms: se toca cuando
-      // lleva 700 sin cambiar. Contando desde que se vio, 2 de 200 toques caían dentro de la guarda (T-4.137).
-      await pagina.waitForFunction(
-        (frase) => {
-          const [cuando, que] = window.cambiosDeLaFranja.at(-1);
-          return que.includes(frase) && performance.now() - cuando > 700;
-        },
-        `La mesa ${mesaU.numero} mandó su pedido`,
-        { polling: 100, timeout: 15_000 },
-      );
+      await franjaQuieta(pagina, `La mesa ${mesaU.numero} mandó su pedido`);
       const enLaFranja = await centro(franja);
       // La franja dice lo mismo para los dos pedidos de la mesa: de cuál habla se ve en cuál queda fuera de lo que ella
       // cuenta como visto (64 px arriba, 24 abajo; `QueMesaLlama`). Y si el toque le llegó (T-4.137).
@@ -1441,7 +1466,11 @@ async function main() {
           });
           return `bajado ${Math.round(scrollY)} px, ${pedidos.join(', ')}, franja ${document.querySelector('[data-franja]') ? 'puesta' : 'quitada'}`;
         });
-      const antesDelToque = await dondeEstan();
+      const enElPunto = await pagina.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return `${el?.tagName} «${el?.textContent.trim().slice(0, 30)}» en ${Math.round(x)},${Math.round(y)}`;
+      }, enLaFranja);
+      const antesDelToque = `${await dondeEstan()}, en el punto ${enElPunto}`;
       const quedo = await tocarYVerQueQueda(enLaFranja);
       const trasElToque = `${await dondeEstan()}, le llegó ${(await pagina.evaluate(() => window.toquesALaFranja)).join(' y ') || 'nada'}`;
       await pagina.mouse.click(...enLaFranja);
