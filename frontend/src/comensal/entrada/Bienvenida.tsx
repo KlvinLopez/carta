@@ -71,7 +71,7 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
         <div className={estilos.marca}>
           {restaurante.nombre ? (
             <>
-              <Logo nombre={restaurante.nombre} url={restaurante.logo_url} />
+              <Logo key={restaurante.logo_url} nombre={restaurante.nombre} url={restaurante.logo_url} />
               <span className={estilos.restaurante}>{restaurante.nombre}</span>
             </>
           ) : (
