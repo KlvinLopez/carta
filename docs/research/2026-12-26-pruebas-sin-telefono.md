@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 617 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.43 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.84 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 91 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 613 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.18 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.02 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -142,7 +142,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848510) | al salir la ronda, «Pedir otra vez» queda a la vista | Sí | 10 de 10 |
+|  | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
 | [iPhone · la nota, con el arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726967) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
@@ -527,7 +528,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | Control | Qué salió en rojo |
 |---|---|
 | [iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886) | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo: 0 de 5 |
-| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586501) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
+| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848493) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458309) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)<br>al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
 | [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244620) | el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 97, 100, 100)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 352, 204, 343)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -185, -185, -300) |
 | [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | lo que agrega otro se ve en 1 segundo o menos: 2.09 s · 2.11 s · 2.16 s · 2.22 s · 2.27 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 4.54 s · 1.19 s · 3.96 s · 1.67 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.80 s · 6.17 s · 10.67 s · 7.58 s · 9.51 s |
@@ -536,7 +537,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
 | [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 262 ms cerró · 155 ms cerró · 245 ms cerró |
 | [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
-| [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047055) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
+| [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848511) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
 | [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236675) | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
 | [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 220.5 · 317.7 · 322.6 · 114.6 · 312.3 px; con ellos -224.7 px · -50.2 px · -29.3 px; entre medianas, 363 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 51 ms siguió 0 px de 313 · a los 54 ms siguió -48 px de 325 · a los 84 ms siguió -53 px de 315<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 326 · 326 · 327 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
 | [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952827) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 259 ms atendió · 493 ms atendió |
@@ -627,6 +628,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 |---|---|---|
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | 1 de 4 (desde la 7.ª) | ninguna de 5 |
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | 2 de 5 (desde la 7.ª) | ninguna de 5 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848510) | ninguna de 5 | ninguna de 5 |
 | [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864) | 10 de 13 (desde la 7.ª) | ninguna de 13 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | 11 de 13 (desde la 5.ª) | ninguna de 13 |
@@ -675,13 +677,13 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
 | iPhone · el teclado y las seis cifras, en iOS 18 | 6.8 | 2.2 | 3 |
-| iPhone · la nota | 15.3 | 8.0 | 11 |
+| iPhone · la nota | 18.2 | 9.7 | 12 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
 | iPhone · la nota, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.7 | 11.6 | 1 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97 (aparte) | 17.6 | 10.3 | 3 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.1 | 9.1 | 3 |
 | iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97 (aparte) | 18.0 | 9.8 | 4 |
-| iPhone · control: la nota, sin guardarla | 17.9 | 8.1 | 3 |
+| iPhone · control: la nota, sin guardarla | 11.9 | 7.1 | 4 |
 | iPhone · la nota, en iOS 18 | 13.8 | 7.2 | 4 |
 | iPhone · deslizar una hoja abierta | 28.4 | 21.7 | 4 |
 | iPhone · escribir una nota y cerrar la hoja: dónde queda el menú (aparte) | 11.2 | 3.5 | 1 |
@@ -734,7 +736,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · el teclado, con los renglones legales que llegan tarde | 11.6 | 3.8 | 2 |
 | iPhone · iOS 18: el teclado, con los renglones legales | 8.9 | 2.6 | 2 |
 | iPhone · iPhone chico: el teclado, con los renglones legales | 10.2 | 3.8 | 2 |
-| iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 10.7 | 3.9 | 2 |
+| iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 9.6 | 3.9 | 3 |
 | iPhone · el pedido que entra mientras el dedo desliza | 13.0 | 6.6 | 5 |
 | iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 13.2 | 8.8 | 7 |
 | iPhone · control: el desliz, sin compensar | 10.4 | 5.1 | 4 |
@@ -789,7 +791,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **617** (427 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **613** (423 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -962,9 +964,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 92 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 617 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.43 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.84 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 91 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 613 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 28.18 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.02 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 

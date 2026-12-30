@@ -481,6 +481,43 @@
   }
  },
  {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "971742b2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848510",
+  "minutos": 18.2,
+  "guion_s": 583,
+  "comprobaciones": [
+   {
+    "nombre": "al salir la ronda, «Pedir otra vez» queda a la vista",
+    "bien": true,
+    "detalle": "10 de 10"
+   },
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": []
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
+ },
+ {
   "id": "ios-nota-arreglada",
   "que": "iPhone · la nota, con el arreglo de T-4.97",
   "aparte": true,
@@ -834,6 +871,44 @@
      7,
      9
     ]
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
+ },
+ {
+  "id": "ios-nota-rota",
+  "que": "iPhone · control: la nota, sin guardarla",
+  "cae": "sin cerrar el teclado, la nota llega",
+  "aparte": false,
+  "corta": false,
+  "sha": "971742b2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848493",
+  "minutos": 11.9,
+  "guion_s": 425,
+  "comprobaciones": [
+   {
+    "nombre": "al salir la ronda, «Pedir otra vez» queda a la vista",
+    "bien": true,
+    "detalle": "10 de 10"
+   },
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": []
    },
    "cerrado": {
     "rondas": 5,
@@ -6231,6 +6306,44 @@
     "nombre": "el guion llegó al final",
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-textos-roto",
+  "que": "iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir",
+  "cae": "y «Entrar a la mesa»",
+  "aparte": false,
+  "corta": false,
+  "sha": "971742b2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848511",
+  "minutos": 9.6,
+  "guion_s": 235,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa» abre la hoja al primer toque",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "los renglones legales llegan con el teclado ya abierto",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": false,
+    "detalle": "0 de 5"
    }
   ]
  },
