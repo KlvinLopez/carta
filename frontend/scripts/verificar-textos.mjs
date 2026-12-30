@@ -337,7 +337,7 @@ async function main() {
       construir(carpeta, 'hoy'),
       construir(carpeta, 'como-marcado', {
         ajustar: (f) =>
-          sustituir(join(f, 'src', 'personal', 'DetalleMesa.tsx'), '<span className={estilos.nota}> — {i.notas}</span>', '<span className={estilos.nota} dangerouslySetInnerHTML={{ __html: i.notas }} />'),
+          sustituir(join(f, 'src', 'personal', 'Comanda.tsx'), '<span className={estilos.nota}> — {i.notas}</span>', '<span className={estilos.nota} dangerouslySetInnerHTML={{ __html: i.notas }} />'),
       }),
     ]);
     const token = tokenDeDuena();

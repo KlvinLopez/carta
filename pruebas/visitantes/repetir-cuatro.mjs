@@ -204,7 +204,7 @@ try {
       sentados.push(comensal);
     }
   };
-  // La ronda ya enviada, como la vio la dueña: antes, la tarjeta dice «Ordenando» y no cuántos comensales hay.
+  // La ronda ya enviada, como la vio la dueña.
   const pedirTodos = async () => {
     for (const comensal of sentados) await comensal.agregar(c.platillos()[0]);
     for (const comensal of sentados) await comensal.confirmar();
@@ -216,7 +216,7 @@ try {
   await unaLlave(3, 1);
   await pedirTodos();
   const tarjeta = async (numero) => (await pagina.locator('[data-estado]').filter({ has: boton(pagina, new RegExp(`^Mesa ${numero}, `)) }).first().innerText()).split('\n').map((t) => t.trim()).filter(Boolean).join(' · ');
-  const llegaron = await esperarA(async () => (await tarjeta(1)).includes('2 comensales') && (await tarjeta(3)).includes('2 comensales'), { plazo: 15_000 });
+  const llegaron = await esperarA(async () => (await tarjeta(1)).includes('2\u00a0personas') && (await tarjeta(3)).includes('2\u00a0personas'), { plazo: 15_000 });
   if (!llegaron) throw new Error('La lista de mesas no enseñó a los dos comensales.');
   medido.entradas = [
     { que: 'dos personas con la misma llave', tarjeta: await tarjeta(1) },

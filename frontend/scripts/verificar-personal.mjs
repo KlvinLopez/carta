@@ -732,12 +732,14 @@ async function pedidosJuntos(navegador, salon, platillo) {
   await pedido(primera).getByRole('button', { name: 'Servida', exact: true }).click();
   const salio = await pedido(primera).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
   const enLaBase = servidor.sql(`select string_agg(c.estado::text, ',') from comanda c join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${primera.numero} and s.estado <> 'cerrada'`);
-  const queda = (await cuantos()) === 1;
+  // La pestaña y «Mesas» se esperan: la cuenta sale de la lectura del piso, y volver con «atrás» tarda (en WebKit, más).
+  const aLaVista = (donde) => donde.first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const queda = await aLaVista(pagina.getByRole('button', { name: /^Pedidos\s·\s1$/ }));
 
   await pagina.getByRole('button', { name: 'Mesas', exact: true }).click();
   const titulo = pagina.getByRole('heading', { name: 'Mesas', exact: true }).locator('xpath=..');
-  const ocupadas = (await titulo.getByText(/^\d+ de \d+ ocupadas?$/).count()) === 1;
-  const gente = (await pagina.getByRole('button', { name: new RegExp(`^Mesa ${primera.numero},`) }).locator('xpath=..').getByText(/^1\spersona\s·\s\d+\smin$/).count()) === 1;
+  const ocupadas = await aLaVista(titulo.getByText(/^\d+ de \d+ ocupadas?$/));
+  const gente = await aLaVista(pagina.getByRole('button', { name: new RegExp(`^Mesa ${primera.numero},`) }).locator('xpath=..').getByText(/^1\spersona\s·\s\d+\smin$/));
   await contexto.close();
 
   const pasos = { orden, cuenta, calla, nombra, sigueEnPedidos, salio, enLaBase: enLaBase === 'servida', queda, ocupadas, gente };
