@@ -721,13 +721,8 @@ export class PersonalDeGuion {
 /** Un comensal sin pantalla que se une con las cifras que le enseña el personal, en la mesa cuyo QR escaneó. */
 export class ComensalHttp {
   static async sentar(servidor, personal, mesa) {
-    const { cifras } = await personal.darEntrada(mesa.numero);
-    return ComensalHttp.conCifras(servidor, mesa, cifras);
-  }
-
-  /** Con las cifras que ya se leyeron en la pantalla de alguien del personal. */
-  static async conCifras(servidor, mesa, cifras) {
     const comensal = new ComensalHttp(new ClienteHttp(`${servidor.origen}/api/v1/p`, servidor.puerto));
+    const { cifras } = await personal.darEntrada(mesa.numero);
     exigir(`unirse a la mesa ${mesa.numero}`, await comensal.http.pedir('POST', '/sesion/entrar', { codigo_mesa: mesa.codigo, cifras }), 200, 201);
     return comensal;
   }

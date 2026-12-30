@@ -13,8 +13,7 @@
     1 · la app: `alerta.ts` compilado tal cual, sin cambiarle nada. El sonido nace en `pointerup` y nada suena en el toque.
     2 · igual, pero nace en `click`.
     3 · igual que la 1, y en el toque suena algo que no se alcanza a oír.
-    4 · el arreglo: `alerta.ts` nuevo, compilado tal cual. Hace lo de la 3, y después del toque se duerme y se despierta
-        justo para sonar.
+    4 · igual que la 1, y después del toque se duerme: se despierta justo para sonar.
   Se abre por GitHub Pages, fuera de la app. Lo que contestas se queda en el teléfono y no se manda a ningún lado.
 -->
 <style>
@@ -105,167 +104,6 @@ const alertaDeLaApp = (() => {
   // </ANTES>
   return crearAlerta;
 })();
-const alertaArreglada = (() => {
-  // <AHORA>
-  const PLAZO_PENDIENTE_MS = 30000;
-  const MISMO_TOQUE_MS = 1000;
-  const DESCANSO_MS = 1000;
-  const REVISAR_MS = 2000;
-  const NOTA_S = 0.18;
-  const crearDelNavegador = () => {
-    const w = window;
-    return new (w.AudioContext ?? w.webkitAudioContext)();
-  };
-  const enSilencio = (hacer) => {
-    try {
-      void hacer()?.catch(() => undefined);
-    }
-    catch {
-    }
-  };
-  const susurrar = (c) => {
-    const nada = c.createConstantSource();
-    nada.offset.value = 0.0005;
-    nada.connect(c.destination);
-    nada.start();
-    nada.stop(c.currentTime + 0.1);
-  };
-  function crearAlerta({ crearContexto = crearDelNavegador, documento = document } = {}) {
-    let ctx = null;
-    let nacio = 0;
-    let estrenado = false;
-    let dudoso = false;
-    let pendiente = null;
-    let aviso = null;
-    let reloj;
-    const oculta = () => documento.visibilityState === 'hidden';
-    const terminarAviso = () => {
-      if (!aviso || !ctx)
-        return;
-      if (ctx.currentTime >= aviso.fin)
-        pendiente = null;
-      else
-        for (const nota of aviso.notas)
-          nota.disconnect();
-      aviso = null;
-    };
-    const revisar = () => {
-      clearTimeout(reloj);
-      terminarAviso();
-      if (pendiente !== null)
-        dudoso = true;
-      if (ctx?.state === 'running')
-        enSilencio(() => ctx?.suspend());
-    };
-    const revisarEn = (ms) => {
-      clearTimeout(reloj);
-      reloj = setTimeout(revisar, ms);
-    };
-    const alDespertar = (c) => {
-      if (c !== ctx || c.state !== 'running')
-        return;
-      estrenado = true;
-      intentar();
-      if (!aviso)
-        revisarEn(DESCANSO_MS);
-    };
-    const despertar = (c) => enSilencio(() => c.resume().then(() => alDespertar(c)));
-    const tocar = (c) => {
-      const t = c.currentTime;
-      const notas = [];
-      for (const [i, hz] of [880, 1175].entries()) {
-        const osc = c.createOscillator();
-        const ganancia = c.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = hz;
-        ganancia.gain.setValueAtTime(0.0001, t + i * NOTA_S);
-        ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * NOTA_S + 0.02);
-        ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * NOTA_S + 0.16);
-        osc.connect(ganancia);
-        ganancia.connect(c.destination);
-        osc.start(t + i * NOTA_S);
-        osc.stop(t + (i + 1) * NOTA_S);
-        notas.push(osc);
-      }
-      aviso = { fin: t + 2 * NOTA_S, notas };
-      revisarEn(REVISAR_MS);
-    };
-    const intentar = () => {
-      if (!ctx || aviso || pendiente === null || oculta())
-        return;
-      if (Date.now() - pendiente > PLAZO_PENDIENTE_MS)
-        pendiente = null;
-      else if (ctx.state === 'running')
-        tocar(ctx);
-      else {
-        revisarEn(REVISAR_MS);
-        despertar(ctx);
-      }
-    };
-    const cerrar = () => {
-      terminarAviso();
-      const viejo = ctx;
-      ctx = null;
-      if (!viejo)
-        return;
-      viejo.onstatechange = null;
-      enSilencio(() => viejo.close());
-    };
-    const estrenar = () => {
-      cerrar();
-      const c = crearContexto();
-      [ctx, nacio, estrenado, dudoso] = [c, Date.now(), false, false];
-      c.onstatechange = () => {
-        if (c.state === 'interrupted')
-          dudoso = true;
-        else
-          alDespertar(c);
-      };
-      enSilencio(() => susurrar(c));
-    };
-    const alTocar = () => {
-      try {
-        const cuenta = navigator.userActivation?.isActive ?? true;
-        const sirve = ctx && !dudoso && (estrenado || Date.now() - nacio < MISMO_TOQUE_MS);
-        if (cuenta && !sirve)
-          estrenar();
-        if (ctx && !estrenado)
-          despertar(ctx);
-        intentar();
-      }
-      catch {
-        dudoso = true;
-      }
-    };
-    const alCambiarDeVista = () => {
-      if (!oculta())
-        return intentar();
-      dudoso = true;
-      revisar();
-    };
-    const gestos = ['pointerup', 'touchend', 'click', 'keydown'];
-    for (const e of gestos)
-      documento.addEventListener(e, alTocar, { passive: true });
-    documento.addEventListener('visibilitychange', alCambiarDeVista);
-    return {
-      sonar() {
-        if (aviso && ctx && ctx.currentTime >= aviso.fin)
-          terminarAviso();
-        pendiente = Date.now();
-        enSilencio(intentar);
-      },
-      soltar() {
-        for (const e of gestos)
-          documento.removeEventListener(e, alTocar);
-        documento.removeEventListener('visibilitychange', alCambiarDeVista);
-        cerrar();
-        pendiente = null;
-      },
-    };
-  }
-  // </AHORA>
-  return crearAlerta;
-})();
 </script>
 <script>
 'use strict';
@@ -273,10 +111,10 @@ const $ = (id) => document.getElementById(id);
 const dormir = (ms) => new Promise((sigue) => setTimeout(sigue, ms));
 /** `?segundos=5` sólo sirve para ensayar la página. */
 const CALLADO_S = Number(new URLSearchParams(location.search).get('segundos') ?? 60);
-const FORMAS = ['como la app', 'nace en click', 'algo inaudible en el toque', 'el arreglo'];
+const FORMAS = ['como la app', 'nace en click', 'algo inaudible en el toque', 'dormido hasta sonar'];
 
 // ── Lo que se guarda entre una carga y otra ───────────────────────────────────────────────────────────────────────
-const LLAVE = 'carta:prueba-de-sonido:3';
+const LLAVE = 'carta:prueba-de-sonido:2';
 const guardado = JSON.parse(localStorage.getItem(LLAVE) ?? 'null') ?? { respuestas: [], apuntes: [], repetidos: 0 };
 const guardar = () => localStorage.setItem(LLAVE, JSON.stringify(guardado));
 const n = guardado.respuestas.length + 1;
@@ -292,10 +130,6 @@ class ContextoQueApunta extends (window.AudioContext ?? window.webkitAudioContex
     super();
     hechos.push(`nace en ${enQue()} (activación ${activa()}) ${this.state}`);
   }
-  suspend() {
-    hechos.push('se duerme');
-    return super.suspend();
-  }
   resume() {
     const [quien, en] = [`resume() en ${enQue()} (activación ${activa()})`, Date.now()];
     const i = hechos.push(`${quien} sin contestar`) - 1;
@@ -306,14 +140,15 @@ class ContextoQueApunta extends (window.AudioContext ?? window.webkitAudioContex
 }
 const crearContexto = () => (ctx = new ContextoQueApunta());
 
-/** Lo mismo que hace el arreglo en el toque: 500 veces más bajo que el aviso, no se oye. */
+/** Un tono 500 veces más bajo que el de la app: no se oye, pero la página ya hizo sonar algo. */
 function susurrar() {
   if (!ctx) return;
-  const nada = ctx.createConstantSource();
-  nada.offset.value = 0.0005;
-  nada.connect(ctx.destination);
-  nada.start();
-  nada.stop(ctx.currentTime + 0.1);
+  const [osc, ganancia] = [ctx.createOscillator(), ctx.createGain()];
+  ganancia.gain.value = 0.0005;
+  osc.connect(ganancia);
+  ganancia.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.1);
   hechos.push(`suena algo inaudible en ${enQue()}`);
 }
 const soloClick = { addEventListener: (e, f, o) => e === 'click' && document.addEventListener(e, f, o) };
@@ -325,7 +160,11 @@ const PREPARAR = [
     for (const e of ['pointerup', 'touchend', 'click']) document.addEventListener(e, susurrar, { once: true, passive: true });
     return alerta;
   },
-  () => alertaArreglada({ crearContexto }),
+  () => {
+    const alerta = alertaDeLaApp({ crearContexto });
+    document.addEventListener('click', () => setTimeout(() => ctx.suspend().then(() => hechos.push('se durmió')), 1000), { once: true });
+    return alerta;
+  },
 ];
 
 // ── La pantalla ───────────────────────────────────────────────────────────────────────────────────────────────────

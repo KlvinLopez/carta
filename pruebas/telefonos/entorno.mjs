@@ -11,14 +11,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { abrirFrente, HOST_PANEL } from './frente.mjs';
-import { PRODUCTO } from './producto.mjs';
 
 // Una conexión nueva por petición. Node las guarda para la siguiente y uvicorn las cierra a los 5 s sin uso: una petición que
 // salía justo entonces se caía con «socket hang up», y con ella el guion.
 http.globalAgent = new http.Agent({ keepAlive: false });
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
-export { PRODUCTO };
+export const PRODUCTO = resolve(process.env.CARTA_PRODUCTO ?? join(AQUI, '..', '..'));
 export const SALIDA = resolve(process.env.CARTA_SALIDA ?? join(AQUI, 'salida'));
 mkdirSync(SALIDA, { recursive: true });
 

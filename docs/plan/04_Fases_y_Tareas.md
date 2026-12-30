@@ -3104,20 +3104,21 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 - El sonido hecho con Web Audio obedece al modo silencio, y desde iOS 17 `navigator.audioSession.type = 'playback'` lo saca de ahí ([huddee](https://huddee.com/blog/apple-quietly-fixed-web-audio-bug), [lightningjar](https://www.lightningjar.com/findings/ring-silent-switch)). Calvin dice que no estaba en silencio.
 - Un contexto puede decir `running` y estar callado, con su reloj detenido o no, después de ir a segundo plano; `resume()` fuera de un toque puede quedarse sin contestar (WebKit [276016](https://bugs.webkit.org/show_bug.cgi?id=276016) y [291892](https://bugs.webkit.org/show_bug.cgi?id=291892), abiertos).
 
-**Lo que dijo su iPhone** (30 de diciembre, 16 Pro Max con iOS 27.2.1): en una primera página se oyeron los nueve sonidos, el de hoy también, recién tocada la pantalla y 30 s después. Los tonos, el canal del timbre y Web Audio sirven en ese teléfono. **No fue el bloqueo:** Calvin confirmó ese día que la pantalla seguía encendida cuando llegó el pedido. Esa página sonaba en el mismo toque, y la app no: su primer sonido llega solo, minutos después. El «sí» en silencio no prueba nada: iba después de un `<audio>` que ya había sonado.
-
-**La prueba que decide** ([`docs/piloto/prueba-de-sonido.html`](../piloto/prueba-de-sonido.html), paso P26 del registro): cuatro sonidos, cada uno en una carga nueva, con un toque y un minuto callado. El 1 es `alerta.ts` de antes; el 2 nace en el `click`; el 3 hace sonar algo inaudible en el toque; el 4 es el arreglo, que además duerme el sonido y lo despierta para sonar.
+**Primero, la prueba** ([`docs/piloto/prueba-de-sonido.html`](../piloto/prueba-de-sonido.html)): los mismos dos tonos de `alerta.ts` como hoy (1 y 2), con la sesión de reproducción (3 y 4) y con un archivo en un `<audio>` (5 y 6), recién tocada la pantalla y tras 30 s quieta; después, los tres en silencio (7, 8 y 9). Qué quiere decir:
 
 | Se oyó | Quiere decir | Arreglo |
 |---|---|---|
-| 1 no y 4 sí | Un sonido que lleva rato callado se queda mudo | El de esta tarea |
-| 1 no, 3 sí y 4 no | Despertarlo sin un toque no suena en su iPhone | El de esta tarea sin dormir: es una línea |
-| 1 y 3 no, 2 sí | Importa en qué suceso nace | Que nazca en el `click` |
-| Los cuatro | La causa está en el camino de la app y no en cómo suena | Se habla antes de publicar |
-| Ninguno | Un minuto callado basta para perder Web Audio | `<audio>` o la sesión de reproducción, que decide Calvin |
+| 1 y 2 | El sonido de hoy sirve; falla cómo lo usa la app | Comparar la app con la página: qué toque lo desbloquea, qué pasa al abrir la mesa o al cambiar de pestaña |
+| 1, y 2 no | El contexto se calla solo con el teléfono quieto | Rehacerlo o mantenerlo despierto; mirar si 4 o 6 sí |
+| 3 y 4, y 1 no | Sale por el canal del timbre | La sesión de reproducción |
+| Sólo 5 y 6 | Web Audio no suena en ese iPhone | Un `<audio>` desbloqueado con el toque |
+| Ninguno de los seis, y el largo y fuerte sí | Los dos tonos son demasiado cortos o débiles | Otro sonido |
+| Nada | No es de Carta | Preguntar a Calvin por la salida de sonido del teléfono |
+
+**Lo que dijo su iPhone** (30 de diciembre, 16 Pro Max con iOS 27.2.1): se oyeron los nueve, así que vale la primera fila. La forma de hoy suena recién tocada la pantalla y 30 s después, con el contexto en `running` y su reloj avanzando. **No fue el bloqueo:** Calvin confirmó ese día que la pantalla seguía encendida cuando llegó el pedido. **Lo que la página hizo distinto de la app** (hipótesis, por orden): el primer sonido del contexto salió dentro del toque, y en la app nada suena hasta que llega la comanda, minutos después y sin tocar; el contexto nació en el `click`, y en la app nace en `pointerup`; se midieron 30 s de silencio, y en la app pueden ser varios minutos; y nadie ha comprobado que en un iPhone la app llegue a pedir el sonido. El 7 (la forma de hoy, en silencio) no es una prueba limpia: iba después de un `<audio>` que ya había sonado, y no consta que el modo silencio estuviera puesto.
 
 **Entregable**
-1. El arreglo, en `alerta.ts` y en un solo sitio, sin cambiar cuándo suena. Cubre también el bloqueo, otra app y una llamada, que pueden dejar mudo el sonido (razonado, no visto).
+1. El arreglo que señale la tabla, en `alerta.ts` y en un solo sitio, sin cambiar cuándo suena.
 2. Lo que no se pueda saber no se calla: si el navegador dice que no pudo sonar, queda en el registro de la prueba, y la página de prueba se actualiza con la forma nueva para volver a oírla.
 3. Qué pasa con la música de otra app y con el modo silencio se dice en la fila. **Sonar en silencio es una decisión de Calvin** (registro), no del arreglo: si la forma que sirve lo trae consigo, se le pregunta antes de unirla.
 

@@ -6,7 +6,6 @@
  *
  * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
  * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno.
- * `bloqueo,seguidos`: diez bloqueos de 20 s, para contar en cuántos suena al volver.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,9 +18,8 @@ import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
+const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
-const SEGUIDOS = PASOS.includes('seguidos');
-const VUELTAS = Number(process.env.VUELTAS ?? (SEGUIDOS ? '10' : '5'));
 const PERSONA = 'Marisol';
 
 const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });
@@ -35,8 +33,6 @@ const resultados = [];
 const sinProbar = [];
 /** En Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el grabador. */
 const campanasDe = [];
-/** En ms desde que se desbloqueó, o `null` si no se oyó una sola campana. */
-const alDesbloquear = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
@@ -154,6 +150,18 @@ try {
     }
     const vio = [];
     const oyo = [];
+    // La vibración se cuenta donde la página la pide, con lo que contesta Chrome; qué hizo Android con ella, en su registro.
+    const vibra = await telefono.mirar(() => {
+      if (!navigator.vibrate) return false;
+      const deVerdad = navigator.vibrate.bind(navigator);
+      window.vibraciones = [];
+      navigator.vibrate = (patron) => {
+        const acepto = deVerdad(patron);
+        window.vibraciones.push({ patron: patron.join(','), acepto });
+        return acepto;
+      };
+      return true;
+    });
     for (let v = 1; v <= VUELTAS; v += 1) {
       const en = await pedir();
       vio.push(await vigia.tardo(COMANDA, en - 500));
@@ -171,6 +179,13 @@ try {
     }
     comprobar('la comanda se ve en 1 segundo o menos', enMenosDe(vio.map((t) => (t === null ? null : Math.max(0, t - 500))), 1000), lista(vio.map((t) => (t === null ? null : Math.max(0, t - 500)))));
     comprobarSonido('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
+    if (vibra) {
+      const pedidas = await telefono.mirar(() => window.vibraciones);
+      comprobar('y vibra una vez cada una', pedidas.length === VUELTAS && pedidas.every((x) => x.acepto && x.patron === '70,60,70,60,250'), `${pedidas.filter((x) => x.acepto).length} de ${VUELTAS}`);
+      const registro = (await telefono.orden?.('dumpsys vibrator_manager; true').catch(() => '')) ?? '';
+      for (const renglon of registro.split('\n').filter((x) => /chrome/i.test(x)).slice(-VUELTAS)) decir(`    Android: ${renglon.trim().slice(0, 260)}`);
+      if (registro) decir(`    Android: ${/mAllVibratorIds.*|VibratorIds.*|mVibrators.*/.exec(registro)?.[0]?.slice(0, 200) ?? 'no dice qué vibrador tiene'}`);
+    } else decir('    este navegador no sabe vibrar');
     await paso('atender y servir desde el teléfono', async () => {
       await pedir();
       await telefono.tocar({ empieza: COMANDA });
@@ -187,8 +202,7 @@ try {
     decir('▶ Bloqueado mientras piden');
     await telefono.ponerPin?.('2580');
     const alDia = [];
-    const suena = [];
-    const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? (SEGUIDOS ? '20' : '300'))];
+    const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
     for (const [i, s] of segundos.entries()) {
       await decirAudio(Date.now(), ', antes de bloquear');
       await telefono.bloquear();
@@ -200,18 +214,12 @@ try {
       await telefono.desbloquear();
       const despierto = Date.now();
       alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
-      await esperar(SEGUIDOS ? 4000 : 1500);
-      const campanas = oido?.entre(en) ?? [];
-      suena.push(campanas.length === 1 ? Math.max(0, campanas[0].t - despierto) : null);
       await decirAudio(en, ', al desbloquear');
-      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms; campanas oídas: ${campanas.length}${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
+      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();
     }
     comprobar(`tras el bloqueo (${segundos.join(', ')} s) está al día en 3 segundos o menos`, enMenosDe(alDia, 3000), lista(alDia));
-    // Se cuenta y no se juzga: en el Android simulado falla parte de las veces, con este código y con el de antes (T-4.135).
-    if (oido) decir(`  suena al volver, sin tocar la pantalla: ${suena.filter((t) => t !== null).length} de ${suena.length} (${lista(suena)})`);
-    if (oido) alDesbloquear.push(...suena);
   }
 
   if (PASOS.includes('sin-internet')) {
@@ -294,7 +302,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }), ...(alDesbloquear.length && { alDesbloquear }) }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
   if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
   audio?.cerrar();
