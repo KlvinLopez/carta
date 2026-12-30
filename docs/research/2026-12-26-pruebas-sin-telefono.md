@@ -15,8 +15,8 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 598 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.50 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 87 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 594 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.25 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
@@ -240,7 +240,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | B, una página ajena con un botón: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.6) |
 |  | C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.7) |
 |  | D, el menú de Carta sin carrusel que deslice: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 1.9 a 4.4 s, mediana 2.7); no cuentan: 1 antes de tiempo |
-| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52735880969/job/163217375047) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377215) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | el guion llegó al final | **No** | No apareció en la pantalla: «Compartir» |
 | [iPhone · temporal: el ícono del personal, con el arreglo simulado](https://github.com/KlvinLopez/carta/actions/runs/52735880969/job/163217375050) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | el ícono guarda la app del personal | Sí | «Personal», abre «/staff/<slug>», sin barra de Safari |
@@ -297,13 +297,13 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
 |  | «Seguir en la mesa» lo regresa a la suya | Sí | — |
-| [iPhone · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244576) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | la comanda se ve en 1 segundo o menos | Sí | 0.13 s · 0.39 s · 0.39 s · 0.28 s · 0.44 s |
-|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.46 s · 0.34 s · 0.00 s · 0.00 s · 0.00 s |
-|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 55.93 s · 18.77 s · 18.58 s |
-|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.74 s · 5.83 s · 5.92 s |
-|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.93 s · 0.09 s · 0.08 s · 0.12 s · 0.06 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.00 s · 4.54 s · 4.73 s · 4.74 s · 4.74 s · 4.68 s |
+| [iPhone · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377270) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | la comanda se ve en 1 segundo o menos | Sí | 0.20 s · 0.32 s · 0.51 s · 0.42 s · 0.01 s |
+|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.72 s · 0.00 s · 0.00 s · 0.74 s |
+|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 56.52 s · 18.82 s · 18.78 s |
+|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.79 s · 5.96 s · 5.76 s |
+|  | dado de baja, vuelve solo a la pantalla del código | Sí | 4.01 s · 0.08 s · 0.09 s · 0.19 s · 0.04 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 4.58 s · 4.40 s · 4.66 s · 4.63 s · 4.67 s · 4.64 s |
 |  | y suena una sola vez, en 1 segundo o menos | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y suena al volver | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 | [iPhone · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587436) | sin autorizar se ve un código y ningún nombre | Sí | — |
@@ -706,6 +706,54 @@ La causa es la misma en los dos primeros: para compensar, Carta desplaza la pág
 
 La primera versión sólo miraba dónde acababa la lista, y salió en verde en el iPhone con la inercia cortada: el margen era de 173 px y el corte se escondía dentro. La regla que la sustituye mira cuadro por cuadro cuánto siguió la lista después de entrar el pedido, contra lo que le faltaba sin pedidos. Sobre los cuadros ya grabados dio: con Carta tal cual, entre 0.07 y 0.18 en iPhone (cortada) y entre 0.97 y 1.05 en Android (entera); y en el iPhone sin la compensación, cerca de 1.
 
+### La vuelta del 30 de diciembre, frente a la del 27
+
+Todas las pruebas de la vuelta del 27, repetidas sobre lo unido después de la v0.3.0. El producto es el mismo en todas: `app/` y `frontend/` de `18e44065`, cuya CI salió con 10 de 11 ([el trabajo en rojo](https://github.com/KlvinLopez/carta/actions/runs/52686460069/job/163052646690), de un guion del navegador, lo tiene la maestra). Un trabajo se repitió como mucho una vez con el mismo guion; con más corridas, el guion cambió entre una y otra. De los rojos del 27, qué era cada uno está en [04 §11](../plan/04_Fases_y_Tareas.md), fila del 27 de diciembre.
+
+<!-- tabla:vuelta -->
+
+El 27 de diciembre: 25 en verde y 10 en rojo de 35. El 30: 33 en verde y 1 en rojo, 1 sin correr.
+
+| Prueba | 27 de diciembre | 30 de diciembre (la última) | Corridas del 30 | Dueño del rojo de hoy |
+|---|---|---|---|---|
+| iPhone · el teclado y las seis cifras | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244593) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050862) | 1 | — |
+| iPhone · el teclado y las seis cifras, en iOS 18 | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244550) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52703279830/job/163108050858) | 1 | — |
+| iPhone · la nota | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244562) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848510) | 1 | — |
+| iPhone · control: la nota, sin guardarla | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244563) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52705085458/job/163113848493) | 1 | — |
+| iPhone · la nota, en iOS 18 | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244558) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52707868802/job/163122936068) | 1 | — |
+| iPhone · deslizar una hoja abierta | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244510) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52713562139/job/163141889055) | 2 | — |
+| iPhone · deslizar una hoja abierta, en iOS 18 | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244553) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52713562139/job/163141889063) | 2 | — |
+| iPhone · control: deslizar una hoja, con el fondo suelto | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244620) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52713562139/job/163141889088) | 1 | — |
+| iPhone · el ícono del personal y «Usar este teléfono» | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244555) | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377215) | 4 | Carta: el ícono puesto desde la entrada del personal abre la portada de quien come. Lo arregla [T-4.159](../plan/04_Fases_y_Tareas.md) |
+| iPhone · una mesa, y el mesero en un navegador | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244565) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52731614732/job/163202832733) | 2 | — |
+| iPhone · control: la mesa, sin avisos | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52731614732/job/163202832706) | 2 | — |
+| iPhone · el panel del dueño | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244607) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080794) | 1 | — |
+| iPhone · control: el panel, sin avisos | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244549) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760) | 1 | — |
+| iPhone · cambiarse de mesa | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244557) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406699) | 1 | — |
+| iPhone · control: cambiarse, sin pedir el cambio | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | Sin correr | 0 | — |
+| iPhone · el teléfono del mesero | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244576) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377270) | 1 | — |
+| iPhone · control: el mesero, sin avisos ni sonido | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587502) | 1 | — |
+| iPhone · una mesa sin movimiento | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244660) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52740153875/job/163231587436) | 1 | — |
+| iPhone · Carta Avisos y su ícono | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244656) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236620) | 1 | — |
+| Android · el teclado y las seis cifras | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996133) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614103) | 1 | — |
+| Android · la nota | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996002) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614196) | 1 | — |
+| Android · control: la nota, sin guardarla | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996056) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614055) | 1 | — |
+| Android · el teléfono del mesero | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996016) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614256) | 1 | — |
+| Android · control: el mesero, sin avisos ni sonido | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996000) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614245) | 1 | — |
+| Android · una mesa sin movimiento | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996087) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614296) | 1 | — |
+| Android · control: una mesa sin movimiento, sin sonido | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996006) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614277) | 1 | — |
+| Android · una mesa con dos teléfonos a la vez | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996034) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163073922861) | 2 | — |
+| Android · control: la mesa, sin avisos | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996017) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614156) | 1 | — |
+| Android · cambiarse de mesa | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822995961) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614176) | 1 | — |
+| Android · control: cambiarse, sin pedir el cambio | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996052) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614189) | 1 | — |
+| Android · el panel del dueño | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996009) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614182) | 1 | — |
+| Android · control: el panel, sin avisos | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996050) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614324) | 1 | — |
+| Android · los avisos de la dueña | [**Rojo**](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996089) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614143) | 1 | — |
+| Android · control: los avisos, con el worker mudo | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996054) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614243) | 1 | — |
+| Android · la cámara lee el QR | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996008) | [Verde](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614252) | 1 | — |
+
+<!-- /tabla:vuelta -->
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
@@ -759,7 +807,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18 (aparte) | 17.2 | 13.4 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas (aparte) | 26.6 | 18.5 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
-| iPhone · el ícono del personal y «Usar este teléfono» | 10.6 | 1.9 | 9 |
+| iPhone · el ícono del personal y «Usar este teléfono» | 7.7 | 1.2 | 10 |
 | iPhone · temporal: el ícono del personal, con el arreglo simulado (aparte) | 9.1 | 4.7 | 1 |
 | iPhone · una mesa, con la rama de prueba 440df260 (1 de 3) (aparte) | 13.3 | 4.7 | 2 |
 | iPhone · una mesa, con la rama de prueba 440df260 (2 de 3) (aparte) | 14.6 | 5.5 | 1 |
@@ -776,7 +824,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: el panel, sin avisos | 11.8 | 4.5 | 4 |
 | iPhone · cambiarse de mesa | 7.6 | 2.7 | 6 |
 | iPhone · control: cambiarse, sin pedir el cambio | 7.2 | 1.8 | 2 |
-| iPhone · el teléfono del mesero | 22.5 | 13.0 | 8 |
+| iPhone · el teléfono del mesero | 21.8 | 12.7 | 9 |
 | iPhone · control: el mesero, sin avisos ni sonido | 12.2 | 3.1 | 4 |
 | iPhone · una mesa sin movimiento | 16.5 | 9.2 | 5 |
 | iPhone · Carta Avisos y su ícono | 14.4 | 5.1 | 8 |
@@ -843,7 +891,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
 | Android · el ícono del personal en la pantalla de inicio (aparte) | 4.1 | 1.5 | 1 |
-| **Una vuelta de todo** | **598** (409 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **594** (405 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -1016,8 +1064,8 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 598 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.50 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 87 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 594 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.25 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->

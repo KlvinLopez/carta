@@ -81,6 +81,7 @@ for (const corrida of corridas) {
       corta: enLaCorta(id),
       sha: sha.slice(0, 8),
       enlace: job.html_url,
+      conclusion: job.conclusion,
       minutos: Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 6000) / 10,
       guion_s: Math.round(((s) => (s ? (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000 : 0))(job.steps?.find((p) => p.name === 'El guion'))),
       comprobaciones: comprobaciones(datos),
@@ -136,7 +137,35 @@ const tramo = (lista) => (lista.length ? `${(Math.min(...lista) / 1000).toFixed(
 const conCampanas = trabajos.filter((t) => t.campanas?.length && !t.cae);
 const retrasos = conCampanas.flatMap((t) => t.campanas.filter((c) => c.pedida !== null && c.grabada !== null).map((c) => c.grabada - c.pedida));
 const enFuera = ({ rondas, fuera }) => (fuera.length ? `${fuera.length} de ${rondas} (desde la ${fuera[0]}.ª)` : `ninguna de ${rondas}`);
+/**
+ * La vuelta del 30 de diciembre (T-4.139) frente a la del 27 (T-4.100): por cada prueba de aquélla, cómo acabó su trabajo
+ * en GitHub entonces y en la última corrida de ésta. De un rojo que siga, quién lo tiene.
+ */
+const VUELTA = { antes: 52014073891, desde: 52667504485, hasta: 52741805992 };
+const DUENOS = { 'ios-personal': 'Carta: el ícono puesto desde la entrada del personal abre la portada de quien come. Lo arregla [T-4.159](../plan/04_Fases_y_Tareas.md)' };
+const corridaDe = (t) => Number(/runs\/(\d+)/.exec(t.enlace)[1]);
+const conclusionDe = (t) => (t.conclusion ??= gh(`${REPO}/actions/jobs/${/job\/(\d+)/.exec(t.enlace)[1]}`).conclusion);
+const celdaDe = (t) => (t ? `[${conclusionDe(t) === 'success' ? 'Verde' : '**Rojo**'}](${t.enlace})` : 'Sin correr');
+const comparadas = trabajos
+  .filter((t) => corridaDe(t) === VUELTA.antes)
+  .map((antes) => {
+    const suyas = trabajos.filter((t) => t.id === antes.id && corridaDe(t) >= VUELTA.desde && corridaDe(t) <= VUELTA.hasta);
+    return { antes, ahora: suyas.at(-1), corridas: suyas.length };
+  });
+const verdes = (lista) => lista.filter((t) => t && conclusionDe(t) === 'success').length;
+const vueltaTabla = comparadas.length
+  ? [
+      `El 27 de diciembre: ${verdes(comparadas.map((c) => c.antes))} en verde y ${comparadas.length - verdes(comparadas.map((c) => c.antes))} en rojo de ${comparadas.length}. El 30: ${verdes(comparadas.map((c) => c.ahora))} en verde y ${comparadas.filter((c) => c.ahora).length - verdes(comparadas.map((c) => c.ahora))} en rojo${comparadas.some((c) => !c.ahora) ? `, ${comparadas.filter((c) => !c.ahora).length} sin correr` : ''}.`,
+      '',
+      '| Prueba | 27 de diciembre | 30 de diciembre (la última) | Corridas del 30 | Dueño del rojo de hoy |',
+      '|---|---|---|---|---|',
+      ...comparadas.map(({ antes, ahora, corridas }) => `| ${celda(antes.que)} | ${celdaDe(antes)} | ${celdaDe(ahora)} | ${corridas} | ${ahora && conclusionDe(ahora) !== 'success' ? celda(DUENOS[antes.id] ?? '**sin dueño**') : '—'} |`),
+    ]
+  : ['Sin datos de la vuelta del 27.'];
+if (corridas.length) writeFileSync(DATOS, `${JSON.stringify(trabajos, null, 1)}\n`); // con las conclusiones que hubo que preguntar
+
 const tablas = {
+  vuelta: vueltaTabla,
   cifras,
   cancela: [
     '| Toques cancelados | A · el menú de Carta | B · ajena, un solo botón | C · ajena, larga, con barra fija y carrusel | D · el menú sin carrusel |',

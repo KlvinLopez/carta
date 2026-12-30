@@ -4755,6 +4755,28 @@
   ]
  },
  {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "bfc785e7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377215",
+  "minutos": 7.7,
+  "guion_s": 71,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: «Compartir»"
+   }
+  ]
+ },
+ {
   "id": "ios-personal-control",
   "que": "iPhone · temporal: el ícono del personal, con el arreglo simulado",
   "aparte": true,
@@ -6713,6 +6735,63 @@
     "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
     "detalle": "3.00 s · 4.54 s · 4.73 s · 4.74 s · 4.74 s · 4.68 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   },
+   {
+    "nombre": "y suena al volver",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "bfc785e7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737988915/job/163224377270",
+  "minutos": 21.8,
+  "guion_s": 759,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.20 s · 0.32 s · 0.51 s · 0.42 s · 0.01 s"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.00 s · 0.72 s · 0.00 s · 0.00 s · 0.74 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "56.52 s · 18.82 s · 18.78 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.79 s · 5.96 s · 5.76 s"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "4.01 s · 0.08 s · 0.09 s · 0.19 s · 0.04 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.58 s · 4.40 s · 4.66 s · 4.63 s · 4.67 s · 4.64 s"
    },
    {
     "nombre": "y suena una sola vez, en 1 segundo o menos",
