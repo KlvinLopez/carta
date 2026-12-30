@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        que: [frente-1, frente-2, desenfoque-1, desenfoque-2, fila-1, fila-2]
+        que: [final-1, final-2, final-3, final-4, final-5]
     runs-on: ubuntu-latest
     # Lo normal son unos 6 min. El margen es para el peor día de apt (lo guardado no sirve y el
     # espejo va lento): hasta 12 min antes de los guiones.
@@ -174,47 +174,6 @@ jobs:
           MINUTOS: "22"
         # `completo-*`: el guion entero, una vez tras otra, que es la carga con la que salió el rojo de la cuenta.
         run: |
-          # Sólo en la CI: cada toque a «Cerrar mi cuenta» dice cuánto tardó y, si no se dio, los cuadros por segundo.
-          python3 - <<'PY'
-          import os
-          p = 'frontend/scripts/letra-comensal.mjs'
-          s = open(p).read()
-          a = "        if (como === 'dado') primerDado ??= Date.now();\n"
-          assert s.count(a) == 1
-          s = s.replace(a, a + """        const tardo = Date.now() - empezo - antes;
-                  const cps = como === 'dado' ? '' : ` ${await cuadrosPorSegundo(g.pagina)} c/s ${await g.pagina.evaluate(() => document.visibilityState)}`;
-                  console.log(`[toque] mesa ${numero} desde ${antes} tardó ${tardo} ms ${como.slice(0, 7)}${cps}`);
-          """)
-          b = "    await laCuentaAbierta\n      .waitFor({ timeout: 100 })"
-          assert s.count(b) == 1
-          s = s.replace(b, "    console.log(`[fin] mesa ${numero} en ${Date.now() - empezo} ms, ${await cuadrosPorSegundo(g.pagina)} c/s`);\n" + b)
-          que = os.environ['QUE'].split('-')[0]
-          antes = "        const antes = Date.now() - empezo;\n"
-          assert s.count(antes) == 1
-          if que == 'frente':
-              s = s.replace(antes, "        await g.pagina.bringToFront();\n" + antes)
-          if que == 'desenfoque':
-              abrir = "    await g.boton(/^Mi orden/).click();\n"
-              assert s.count(abrir) == 1
-              s = s.replace(abrir, """    await g.pagina.evaluate(() => { const h = new CSSStyleSheet(); h.replaceSync('* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, h]; });
-          """ + abrir)
-          open(p, 'w').write(s)
-          if que == 'fila':
-              p = 'frontend/scripts/verificar-letra.mjs'
-              s = open(p).read()
-              a = "const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));"
-              assert s.count(a) == 1
-              s = s.replace(a, """let fila = Promise.resolve();
-              const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => {
-                const este = () => correr(grupos[i]).finally(grupos[i].decirTodo);
-                if (i < 3 || i >= 8) return este();
-                const suyo = fila.then(este);
-                fila = suyo.catch(() => {});
-                return suyo;
-              }));""")
-              open(p, 'w').write(s)
-          PY
-          node --check frontend/scripts/letra-comensal.mjs
           case "$QUE" in
             *)
               vuelta=0

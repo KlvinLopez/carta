@@ -1181,11 +1181,26 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
-    const delComensal = [...escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal)), ...escenariosDelPersonal(servidorPersonal)];
+    const comensales = escenariosDelComensal(servidorComensal, await leerTextosPublicados(servidorComensal));
+    const delComensal = [...comensales, ...escenariosDelPersonal(servidorPersonal)];
     for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
 
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.
-    const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));
+    // En WebKit los del comensal van de uno en uno (T-4.137). A la vez, en la CI sus páginas pintaban 2 cuadros por segundo
+    // (mediana) y un toque tardaba 2 s en darse o no llegaba, porque Playwright espera dos cuadros con el botón quieto. En
+    // fila pintan 24, abrir la cuenta baja de 2.3 s a 0.4 y el guion tarda unos 40 s más.
+    let turno = Promise.resolve();
+    const enFila = (correr) => {
+      const suyo = turno.then(correr);
+      turno = suyo.catch(() => {});
+      return suyo;
+    };
+    const finales = await Promise.allSettled(
+      [entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => {
+        const este = () => correr(grupos[i]).finally(grupos[i].decirTodo);
+        return WEBKIT && comensales.includes(correr) ? enFila(este) : este();
+      }),
+    );
     const caidos = finales.filter((final) => final.status === 'rejected');
     for (const { reason } of caidos.slice(1)) console.error(limpio(reason?.stack ?? reason).split('\n').slice(0, 12).join('\n'));
     if (caidos.length) throw caidos[0].reason;
