@@ -416,6 +416,8 @@ export function escenariosDelComensal(servidor, textos) {
     let primerDado = null;
     // Un toque que Playwright no llega a dar es del guion o de la máquina: se insiste lo que espera el resto. Uno dado que no
     // abre nada le pasaría igual a una persona: se tolera lo que la hoja ignora al crecer y, a los 2 s del primero, es rojo.
+    // Lo que esto no vigila: con esa guarda puesta a 10 s en una copia el paso no cae, porque aquí la hoja no crece después de
+    // abrirse. Armada al abrir la hoja, sí: 17 toques dados en 2 s y rojo (T-4.137).
     await esperarA(
       async () => {
         if ((await laCuentaAbierta.count()) > 0) return true;

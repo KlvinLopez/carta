@@ -1393,6 +1393,26 @@ async function main() {
       // W. Dos pedidos sin atender otra vez, el segundo fuera de la pantalla: la franja lo dice y el primer toque baja a él.
       const enQueEsta = (punto) => pagina.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent ?? '', punto);
       const sinAtenderAhora = async () => (await salon.http.pedir('GET', '/comandas')).datos.comandas.filter((c) => c.estado === 'abierta').length;
+      // Un clic que llega con `preventDefault` lo frenó una guarda de la página. Y qué hizo la franja antes: si apareció, cambió
+      // de alto o se fue hace poco, las guardas de 600 ms todavía cuentan.
+      await pagina.evaluate(() => {
+        window.toquesALaFranja = [];
+        window.cambiosDeLaFranja = [];
+        let firma = null;
+        const mirar = () => {
+          const ahora = [...document.querySelectorAll('[data-franja], [data-empuja]')].map((n) => `${n.textContent.slice(0, 30)} ${Math.round(n.getBoundingClientRect().height)} px`).join(' + ') || 'sin franja';
+          if (ahora !== firma) window.cambiosDeLaFranja.push([performance.now(), (firma = ahora)]);
+        };
+        mirar();
+        new MutationObserver(mirar).observe(document.body, { childList: true, subtree: true, characterData: true });
+        for (const tipo of ['pointerdown', 'click']) {
+          document.addEventListener(tipo, (e) => {
+            if (!e.target.closest?.('[data-franja]')) return;
+            const cambios = window.cambiosDeLaFranja.slice(-3).map(([cuando, que]) => `hace ${Math.round(performance.now() - cuando)} ms «${que}»`);
+            window.toquesALaFranja.push(tipo === 'click' ? `${tipo}${e.defaultPrevented ? ' frenado' : ''} (la franja cambió ${cambios.join(', ')})` : tipo);
+          }, true);
+        }
+      });
       await limpiar();
       for (let ronda = 0; ronda < 2; ronda++) {
         for (const p of disponibles.slice(0, 12)) await sola.agregar(p.id);
@@ -1403,11 +1423,24 @@ async function main() {
       await franja.filter({ hasText: `La mesa ${mesaU.numero} mandó su pedido` }).waitFor({ timeout: 8000 });
       await espera(1000);
       const enLaFranja = await centro(franja);
+      // La franja dice lo mismo para los dos pedidos de la mesa: de cuál habla se ve en cuál queda fuera de lo que ella
+      // cuenta como visto (64 px arriba, 24 abajo; `QueMesaLlama`). Y si el toque le llegó (T-4.137).
+      const dondeEstan = () =>
+        pagina.evaluate(() => {
+          const pedidos = [...document.querySelectorAll('[data-ancla^="comanda:"][data-ancla$=":pendiente"]')].map((el) => {
+            const { top, bottom } = el.getBoundingClientRect();
+            return `${el.getAttribute('aria-label')} de ${Math.round(top)} a ${Math.round(bottom)}${bottom < 64 || top > innerHeight - 24 ? ' (tapado)' : ''}`;
+          });
+          return `bajado ${Math.round(scrollY)} px, ${pedidos.join(', ')}, franja ${document.querySelector('[data-franja]') ? 'puesta' : 'quitada'}`;
+        });
+      const antesDelToque = await dondeEstan();
       const quedo = await tocarYVerQueQueda(enLaFranja);
+      const trasElToque = `${await dondeEstan()}, le llegó ${(await pagina.evaluate(() => window.toquesALaFranja)).join(' y ') || 'nada'}`;
       await pagina.mouse.click(...enLaFranja);
       await espera(1500);
       const siguen = await sinAtenderAhora();
-      anotar('W. un doble toque en la franja no atiende el pedido que queda donde ella estaba', quedo === 'Atender' && siguen === 2, `debajo del segundo toque «${quedo}», sin atender ${siguen}`);
+      console.log(`[W] antes: ${antesDelToque}\n[W] después: ${trasElToque}`);
+      anotar('W. un doble toque en la franja no atiende el pedido que queda donde ella estaba', quedo === 'Atender' && siguen === 2, `debajo del segundo toque «${quedo}», sin atender ${siguen}; antes: ${antesDelToque}; tras el primer toque: ${trasElToque}`);
 
       // X. Otra persona atiende la llamada con la página bajada: la franja se va y no se corre nada.
       const mesaX = servidor.mesas()[3];
