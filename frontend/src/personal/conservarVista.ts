@@ -97,13 +97,21 @@ export function useConservarVista(ms: number, pantalla: string): void {
   const encabezadoEn = encabezado?.getBoundingClientRect().top ?? 0;
   const empujeAntes = altoDeLoQueEmpuja();
   const pintada = useRef<string | null>(null);
+  /**
+   * Safari desplaza píxeles enteros y corta la fracción: tres pedidos seguidos corrían 2.7 px el botón que se iba a tocar.
+   * Se pide entero, y lo que falte (medio píxel como mucho) se suma a la siguiente: si no, se acumularía siempre al mismo lado.
+   */
+  const resto = useRef(0);
   useLayoutEffect(() => {
     const otraPantalla = pintada.current !== pantalla;
     pintada.current = pantalla;
     const quieto = antes.find((a) => a.nodo.isConnected && a.nodo.getAttribute('data-ancla') === a.marca);
     const corrido = () => (quieto ? quieto.nodo.getBoundingClientRect().top - quieto.arriba : 0);
-    const falta = corrido();
-    if (Math.abs(falta) >= 1) window.scrollBy(0, falta);
+    const falta = quieto ? Math.round(corrido() + resto.current) : 0;
+    if (falta !== 0) window.scrollBy(0, falta);
+    const quedo = corrido() + resto.current;
+    // Más de medio píxel no es un resto: la página no podía desplazarse, y ese hueco no se repone después de golpe.
+    resto.current = Math.abs(quedo) <= 0.5 ? quedo : 0;
     if (otraPantalla || altoDeLoQueEmpuja() === empujeAntes) return;
     // El encabezado es lo que se mira en una pantalla sin bloques que seguir («Turno»).
     const subio = encabezado?.isConnected ? encabezado.getBoundingClientRect().top - encabezadoEn : 0;
