@@ -80,7 +80,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 
 ## Lo que flota arriba no tapa la salida (T-4.156)
 
-- La salida de una pantalla (la flecha del platillo, «Mi mesa») lleva `data-salida`, y los avisos de arriba van en `comensal/llave/PilaDeAvisos.tsx`, que los pone debajo de ella. Se mide en el navegador porque el encabezado se parte en dos con la letra grande: un desplazamiento fijo no sirve. Lo mismo vale para una pantalla nueva con avisos.
+- La salida de una pantalla (la flecha del platillo, «Mi mesa») lleva `data-salida`, y los avisos de arriba van en `comensal/llave/PilaDeAvisos.tsx`, que los pone debajo de ella. Cuenta sólo la de la pantalla de encima, el último `<main>`: la del menú que quedó bajo un platillo sin salida no se ve. Se mide en el navegador porque el encabezado se parte en dos con la letra grande: un desplazamiento fijo no sirve. Lo mismo vale para una pantalla nueva con avisos.
 - Un aviso que aparece o se mueve ignora el toque 600 ms; una prueba que toca uno recién puesto espera (`pasaElFrenoDelAviso`), y un guion de navegador o de teléfono, también.
 - Que algo esté a la vista no dice que reciba el toque: se mide con `elementFromPoint` en el centro del control, y su control le quita la regla para verlo caer.
 

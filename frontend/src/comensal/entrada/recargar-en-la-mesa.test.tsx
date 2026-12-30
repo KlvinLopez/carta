@@ -10,7 +10,7 @@ import type { ComponentProps } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla, crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
@@ -22,6 +22,7 @@ import type { PantallaLlave } from '../llave/PantallaLlave';
 import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import { diferido } from '../orden/utilesPrueba';
+import { marcaDeMesa } from './espejo';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -47,8 +48,8 @@ afterEach(() => {
 });
 
 /** El servidor de antes de T-4.145: su estado no dice de qué restaurante es la mesa. */
-function servidores() {
-  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: false });
+function servidores({ conRestaurante = false } = {}) {
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante });
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const menu = crearServicioMenuSimulado();
   return { entrada, menu };
@@ -340,6 +341,46 @@ describe('sin red, quien entró con el QR del mesero ve su carta (AC-42.1, AC-42
     await abrir('/m/mesa');
     await laCarta();
     expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+  });
+
+  // @ac AC-42.1 AC-01.4
+  it('quien entró por la mesa impresa conserva la carta de su código después de abrir /m/mesa', async () => {
+    const s = servidores();
+    conectar(s);
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    window.history.replaceState(null, '', `/m/${CODIGO_SEMILLA}/menu`);
+    abrirLaPagina();
+    await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 7' }));
+    await u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
+    await u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
+    await enLaMesa();
+    await abrir('/m/mesa/menu');
+    await enLaMesa();
+    // Otro QR a la vista sin unirse deja su huella en lo armado: la de la mesa propia sólo la guarda el espejo.
+    window.localStorage.removeItem('carta:armado:v1');
+    sinRed(s);
+    // En la ruta de un código lo que se pregunta es `ver` y `entrar`: sin red, tampoco contestan.
+    const sinContestar = () => Promise.reject(errorSimulado(0, 'SIN_CONEXION'));
+    Object.assign(s.entrada.servicio, { ver: sinContestar, entrar: sinContestar });
+    await abrir(`/m/${CODIGO_SEMILLA}/menu`);
+    await laCarta();
+    expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+  });
+
+  // @ac AC-42.1 AC-01.4
+  it('y la huella de la mesa de antes no pasa a otra sesión', async () => {
+    // El servidor dice de qué restaurante es: la mesa se enseña aunque lo guardado sea de antes.
+    const s = servidores({ conRestaurante: true });
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const guardado = JSON.parse(window.localStorage.getItem('carta:invitado:v1')!) as Record<string, string>;
+    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ ...guardado, sesion: '00000000-0000-4000-8000-00000000beef', mesa: marcaDeMesa(CODIGO_SEMILLA) }));
+    conectar(s, s.menu.servicio);
+    await abrir('/m/mesa');
+    await bienvenida();
+    await enLaMesa();
+    const despues = JSON.parse(window.localStorage.getItem('carta:invitado:v1')!) as Record<string, string>;
+    expect(despues.sesion).toBe(guardado.sesion);
+    expect(despues.mesa).toBeUndefined();
   });
 
   // @ac AC-42.1

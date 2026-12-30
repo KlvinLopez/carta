@@ -1,9 +1,15 @@
 // T-4.156: los avisos de la mesa van debajo de la salida de la pantalla y no reciben un toque recién puestos. jsdom no coloca
 // nada: las medidas se fingen aquí y quién recibe de verdad el toque se prueba en el navegador (`verificar-pwa.mjs`).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AvisoYaPasoEnElMenu } from '../cuenta/CuentasEnLaMesa';
+import type { ControladorTomar } from '../cuenta/useTomarCuenta';
+import { AvisoCambioDeMesa } from '../entrada/CambioDeMesa';
+import type { SesionEstado } from '../entrada/servicio';
+import { AvisoNoSubieron } from './AvisoNoSubieron';
+import { AvisosDeLaMesa } from './AvisosDeLaMesa';
 import { BAJO_LA_SALIDA, ESPERA_DEL_AVISO_MS, PilaDeAvisos } from './PilaDeAvisos';
 
 /** Dónde está cada cosa en su pantalla: `data-y` desde quien la contiene y `data-alto`. */
@@ -308,5 +314,47 @@ describe('un aviso recién puesto no recibe toques (AC-42.15)', () => {
     await pasan(ESPERA_DEL_AVISO_MS);
     tocar('Está bien 0');
     expect(tocado).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Yo llegué primero y Beto después: sale «Entró Beto». */
+const LLEGADA = Date.parse('2026-12-30T20:00:00Z');
+const estadoConBeto = {
+  id: 'sesion',
+  yo: 'yo',
+  miembros: [
+    { id: 'yo', alias: 'Ana', unido_en: new Date(LLEGADA).toISOString() },
+    { id: 'beto', alias: 'Beto', unido_en: new Date(LLEGADA + 1000).toISOString() },
+  ],
+  dudas: [],
+} as unknown as SesionEstado;
+
+describe('cada aviso de la mesa va en la pila (AC-42.15)', () => {
+  const nada = () => undefined;
+  /** El aviso, su botón y cómo se sabe que el toque pasó. */
+  const casos: [string, string, (toque: () => void) => ReactElement][] = [
+    ['«Entró Beto»', 'Está bien', () => <AvisosDeLaMesa estado={estadoConBeto} ahora={() => LLEGADA + 2000} servicio={{ noLoConozco: vi.fn() }} />],
+    ['«Ahora estás en la mesa 5»', 'Entendido', (toque) => <AvisoCambioDeMesa frases={['Ahora estás en la mesa 5.']} onEntendido={toque} onSeguir={nada} />],
+    ['«La cuenta de Ana sí pasó a la tuya»', 'Entendido', (toque) => <AvisoYaPasoEnElMenu tomar={{ pasadas: [{ miembroId: 'ana', nombre: 'Ana' }], entendido: toque } as unknown as ControladorTomar} />],
+    ['«No pudimos subir a tu orden»', 'Entendido', (toque) => <AvisoNoSubieron nombres={['Guacamole']} onCerrar={toque} />],
+  ];
+
+  // @ac AC-42.15
+  it.each(casos)('%s va debajo de la salida y no recibe el toque que llega de golpe', async (_, boton, aviso) => {
+    const toque = vi.fn();
+    render(
+      <>
+        <Pantalla y={6} />
+        {aviso(toque)}
+      </>,
+    );
+    expect(debajoDe()).toBe('82px');
+    // «Entró» se cierra solo, sin avisar a nadie: que pasó el toque se ve en que ya no está.
+    const sigue = () => toque.mock.calls.length === 0 && screen.queryByRole('button', { name: boton }) !== null;
+    tocar(boton);
+    expect(sigue()).toBe(true);
+    await pasan(600);
+    tocar(boton);
+    expect(sigue()).toBe(false);
   });
 });
