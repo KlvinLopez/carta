@@ -30,6 +30,9 @@ const ficha = (platillo: string) => [...interruptor(platillo).parentElement!.que
 /** Deja pasar lo que dura la guarda: el siguiente toque ya es de la persona y no el segundo de un doble toque. */
 const pasarLaGuarda = () => avanzar(ESPERA_TRAS_MOVERSE_MS + 1);
 
+/** El servidor dijo que no: sin respuesta se buscaría otra vez (T-4.142). */
+const rechazado = () => new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x');
+
 async function conAgotado(preparar?: (op: OpSimulado) => void) {
   const r = await montar({ preparar });
   await r.u.click(screen.getByRole('button', { name: 'Agotado' }));
@@ -192,7 +195,7 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
     await avanzar(10);
     expect(nombre('Cochinita pibil')).toHaveAccessibleDescription(/Lo marcó/);
     expect(ficha('Cochinita pibil')).toEqual(COMPLETA);
-    op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+    op.fallarSiguiente('marcarDisponible', rechazado());
     await u.click(interruptor('Cochinita pibil'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(interruptor('Cochinita pibil')).toHaveAttribute('aria-checked', 'true');
@@ -225,7 +228,7 @@ describe('AC-47.19: el interruptor no se lleva los alérgenos', () => {
 
     await pasarLaGuarda();
     const soltar = op.retener('marcarDisponible');
-    op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+    op.fallarSiguiente('marcarDisponible', rechazado());
     await u.click(interruptor('Cochinita pibil'));
     op.platillos[0]!.alergenos = ['gluten'];
     await buscar('i');
@@ -297,6 +300,21 @@ describe('AC-47.19: no se leen alérgenos de hace rato', () => {
   });
 
   // @ac AC-47.19
+  it('volver no calla un «no» del servidor que llegó con la página oculta', async () => {
+    const { op, u } = await conAgotado();
+    const soltar = op.retener('marcarDisponible');
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    await u.click(interruptor('Pozole rojo'));
+    ocultar(true);
+    soltar();
+    await avanzar(10);
+    ocultar(false);
+    await avanzar(400);
+    expect(screen.getByRole('alert')).toHaveTextContent('Demasiadas acciones seguidas. Espera un momento.');
+    expect(interruptor('Pozole rojo')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  // @ac AC-47.19
   it('volver no calla que algo no quedó; y con la hoja cerrada no pide nada', async () => {
     const { op, u } = await conAgotado();
     const soltar = op.retener('marcarDisponible');
@@ -307,7 +325,7 @@ describe('AC-47.19: no se leen alérgenos de hace rato', () => {
     await avanzar(10);
     ocultar(false);
     await avanzar(400);
-    expect(screen.getByRole('alert')).toHaveTextContent('Sin conexión');
+    expect(screen.getByRole('alert')).toHaveTextContent('«Pozole rojo» sigue disponible.');
     expect(interruptor('Pozole rojo')).toHaveAttribute('aria-checked', 'false');
     await u.keyboard('{Escape}');
     const antes = op.cuantas('platillos');
@@ -346,7 +364,7 @@ describe('AC-47.19: la ficha entera a la vista y ningún toque en otra fila', ()
   // @ac AC-47.19
   it('un aviso que aparece o se va, u otros resultados, mueven las filas: el toque pegado no cuenta', async () => {
     const { op, u } = await conAgotado();
-    op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+    op.fallarSiguiente('marcarDisponible', rechazado());
     // La primera lista no movió nada: este toque sí cuenta.
     await u.click(interruptor('Pozole rojo'));
     expect(op.cuantas('marcarDisponible')).toBe(1);

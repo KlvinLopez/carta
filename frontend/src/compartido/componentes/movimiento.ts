@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
 
 /** ¿La persona pidió menos movimiento? Sin `matchMedia` (jsdom, navegadores viejos) se asume que no. */
 export function prefiereMenosMovimiento(): boolean {
@@ -48,3 +48,13 @@ export function useEnfriamientoTrasCambio(clave: unknown, ms: number = ENFRIAMIE
   }
   return () => Date.now() < hasta.current;
 }
+
+/**
+ * Para `onClickCapture`: mientras `frenar()`, un toque dentro no hace nada. Con el teclado `detail` es 0 y sí pasa: quien
+ * navega así no apunta a un sitio de la pantalla.
+ */
+export const frenarToques = (frenar: () => boolean) => (e: MouseEvent) => {
+  if (e.detail === 0 || !frenar()) return;
+  e.preventDefault();
+  e.stopPropagation();
+};

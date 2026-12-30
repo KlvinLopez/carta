@@ -26,7 +26,7 @@ import type { MiOrden } from '../orden/servicioOrden';
 import { avanzar } from '../orden/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import { marcaDeMesa } from './espejo';
-import type { EntrarRespuesta, ServicioEntrada, SesionEstado } from './servicio';
+import { VERSION_DE_NINGUNA, type EntrarRespuesta, type ServicioEntrada, type SesionEstado } from './servicio';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -947,6 +947,78 @@ describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
     expect(screen.getByText('Mesa 3')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('Guacamole de la casa')).toBeNull();
+  });
+});
+
+describe('lo que quedó en duda en la otra mesa no llega a ésta (T-4.142)', () => {
+  /** En la mesa 7, con «Mi orden» abierta. La mesa no enseña lo que se confirme, y se anotan las lecturas que pide una acción. */
+  async function enMiOrden() {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    const cookie = conCookie(s, false);
+    const relecturas: string[] = [];
+    let alReleer = () => {};
+    let laMesaLoEnsena = true;
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => void (laMesaLoEnsena && s.entrada.fijarMiOrden(o)) });
+    await act(async () => void (await orden.servicio.agregar('00000000-0000-4000-8000-000000001001', 1, null)));
+    laMesaLoEnsena = false;
+    conectar(s, {
+      ...cookie.servicio,
+      async estado(...argumentos) {
+        const r = await cookie.servicio.estado(...argumentos);
+        if (argumentos[2] === VERSION_DE_NINGUNA && !r.sinCambios) {
+          relecturas.push(r.estado.id);
+          alReleer();
+        }
+        return r;
+      },
+    });
+    simulados.mesa.servicioOrden = orden.servicio;
+    abrirPestana(null, '/m/mesa/menu');
+    await u.click(await enLaMesa());
+    const tocar = async (boton: string) => u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: boton }));
+    return { s, u, cookie, orden, relecturas, tocar, alReleer: (hacer: () => void) => void (alReleer = hacer) };
+  }
+  /** Ya en la mesa 3: sin hoja, sin avisos y, un rato después, sin otra relectura de la de antes. */
+  async function enLaMesa3(relecturas: string[]) {
+    await screen.findByText('Pozole de Otra casa');
+    const hechas = relecturas.length;
+    await avanzar(1_000);
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/No sabemos|se deshizo|ya no está|No pudimos/);
+    expect(relecturas).toHaveLength(hechas);
+  }
+
+  // @ac AC-11.1
+  it.each([
+    ['la relectura ya es de la otra mesa', async (e: Awaited<ReturnType<typeof enMiOrden>>) => e.cookie.cambiar()],
+    [
+      'el aviso llega mientras se espera para leer otra vez',
+      async (e: Awaited<ReturnType<typeof enMiOrden>>) =>
+        e.alReleer(() => {
+          e.cookie.cambiar();
+          e.s.entrada.cambiarRestaurante({});
+        }),
+    ],
+  ])('confirmar en duda, y %s: ni su aviso ni su clave pasan', async (_caso, cambiar) => {
+    const e = await enMiOrden();
+    e.orden.perderRespuesta('confirmar');
+    await e.tocar('Confirmar mi orden');
+    await screen.findByText(/no sabemos si tu orden quedó confirmada/i);
+    await avanzar(700);
+    await cambiar(e);
+    await e.tocar('Confirmar mi orden');
+    await enLaMesa3(e.relecturas);
+    expect(e.relecturas).toHaveLength(1);
+    // Lo que se confirme aquí es otro intento.
+    await e.u.click(await enLaMesa());
+    expect(within(await screen.findByRole('dialog')).queryByRole('alert')).toBeNull();
+    await e.tocar('Confirmar mi orden');
+    const claves = e.orden.llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0]);
+    expect(claves).toHaveLength(3);
+    expect(claves[1]).toBe(claves[0]);
+    expect(claves[2]).not.toBe(claves[0]);
   });
 });
 

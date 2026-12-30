@@ -372,14 +372,14 @@ describe('agotado', () => {
   });
 
   // @ac AC-27.1
-  it('si falla vuelve el interruptor y avisa', async () => {
+  it('si no quedó vuelve el interruptor y avisa', async () => {
     const { op, u } = await montar();
     await u.click(screen.getByRole('button', { name: 'Agotado' }));
     await avanzar(400);
     const interruptor = await screen.findByRole('switch', { name: 'Cochinita pibil: agotado' });
     op.fallarSiguiente('marcarDisponible', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
     await u.click(interruptor);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
+    expect(await screen.findByRole('alert')).toHaveTextContent('«Cochinita pibil» sigue disponible.');
     expect(interruptor).toHaveAttribute('aria-checked', 'false');
     expect(op.platillos[0]!.disponible).toBe(true);
   });

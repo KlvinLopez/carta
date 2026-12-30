@@ -5,6 +5,9 @@ export const ESPERA_LLAMADA_MS = 180_000;
 /** Lo que una cuenta puede pasarse de la espera (un reloj que se ajusta) antes de tenerla por imposible [supuesto]. */
 const MARGEN_DE_RELOJ_MS = 5_000;
 
+/** Lo que le queda por lo menos a «no sabemos si le llegó» cuando sale (T-4.142) [supuesto]. **Dato por conseguir:** el piloto (T-4.7). */
+const PARA_LEERLO_MS = 10_000;
+
 /** La `Idempotency-Key` de una llamada y cuándo nació. */
 export interface ClaveDeLlamada {
   clave: string;
@@ -12,12 +15,13 @@ export interface ClaveDeLlamada {
 }
 
 /**
- * La clave de este toque. Vale los 3 minutos de la espera: dentro de ellos es un reintento del mismo intento (misma clave,
- * 02 §11). Pasados, o si el reloj del teléfono se atrasó, es otra llamada: reusarla haría que el servidor repitiera la vieja.
+ * La clave de este toque: dentro de la espera es un reintento del mismo intento (misma clave, 02 §11). Pasada, o si el reloj del
+ * teléfono se atrasó, es otra llamada: reusarla haría que el servidor repitiera la vieja. En los últimos segundos ya es otra,
+ * para que su «no sabemos» se alcance a leer; al mesero no le llega dos veces, porque el servidor cuenta la espera completa.
  */
 export function claveDeLlamada(anterior: ClaveDeLlamada | null, nueva: () => string): ClaveDeLlamada {
   const ahora = Date.now();
-  if (anterior && ahora >= anterior.desde && ahora - anterior.desde < ESPERA_LLAMADA_MS) return anterior;
+  if (anterior && ahora >= anterior.desde && ahora - anterior.desde <= ESPERA_LLAMADA_MS - PARA_LEERLO_MS) return anterior;
   return { clave: nueva(), desde: ahora };
 }
 

@@ -38,7 +38,7 @@ describe('la cuenta atrás de la llamada (AC-12.3)', () => {
   });
 
   // @ac AC-12.3
-  it('la clave de la llamada vale los 3 minutos de la espera: dentro es un reintento, fuera es otra llamada', () => {
+  it('la clave de la llamada vale la espera menos sus últimos 10 segundos: dentro es un reintento, fuera es otra llamada', () => {
     vi.useFakeTimers();
     try {
       let n = 0;
@@ -50,8 +50,8 @@ describe('la cuenta atrás de la llamada (AC-12.3)', () => {
         vi.setSystemTime(t0 + ms);
         return claveDeLlamada(primera, nueva);
       };
-      expect([a(0), a(179_999)]).toEqual([primera, primera]);
-      expect(a(180_000)).toEqual({ clave: 'clave-2', desde: t0 + 180_000 });
+      expect([a(0), a(170_000)]).toEqual([primera, primera]);
+      expect(a(170_001)).toEqual({ clave: 'clave-2', desde: t0 + 170_001 });
       expect(a(-1)).toEqual({ clave: 'clave-3', desde: t0 - 1 });
     } finally {
       vi.useRealTimers();

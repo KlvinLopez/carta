@@ -26,6 +26,8 @@ export const CATALOGO_SIMULADO: Record<string, PlatilloSimulado> = {
 };
 
 const centavos = (n: number) => Math.round(n * 100);
+/** `llamadas.ENFRIAMIENTO` del servidor (AC-12.3). */
+const ENFRIAMIENTO_MS = 180_000;
 
 /**
  * Servicio en memoria con la forma del contrato de la orden (`app/schemas/orden.py`) y las reglas de
@@ -41,8 +43,11 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
   /** Cada `Idempotency-Key` que ya agregó, con la orden que recibió el platillo (T-4.140). */
   const agregadas = new Map<string, MiOrden>();
-  let respuestaPerdida: ErrorApi | null = null;
-  let llamadasAlMesero = 0;
+  const perdidas: Partial<Record<Metodo, ErrorApi[]>> = {};
+  /** Lo que contestó cada `Idempotency-Key`: repetirla lo devuelve sin hacer nada, aunque se haya deshecho o se cerrara la cuenta. */
+  const confirmadas = new Map<string, MiOrden>();
+  const sinPedir = new Map<string, MiOrden>();
+  const avisosAlMesero: { clave: string; hora: number; respuesta: LlamadaRespuesta }[] = [];
   /** La mesa ya mandó una comanda (ronda ≥ 2 para quien pida ahora): «No voy a pedir» da 409. */
   let rondaEnviada = false;
   /** Mi cuenta está cerrada: ya no se agrega ni se confirma nada (llamar al mesero sí). */
@@ -51,14 +56,22 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   const claves = () => llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0] as string);
   const total = (items: ItemDeOrden[]) => items.reduce((t, i) => t + centavos(i.subtotal), 0) / 100;
   const publicar = () => opciones.alCambiar?.(orden ? structuredClone(orden) : null);
-  async function entrar(metodo: Metodo, ...argumentos: unknown[]) {
+  async function llega(metodo: Metodo, ...argumentos: unknown[]) {
     llamadas.push({ metodo, argumentos });
     await retenidas[metodo];
     const fallo = pendientes[metodo]?.shift();
     if (fallo) throw fallo;
-    // Como `orden.bloquear_para_pedir`: manda el estado al responder, no al pedir.
-    if (cuentaCerrada && metodo !== 'llamarMesero') throw errorSimulado(409, 'CUENTA_CERRADA', 'Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.');
   }
+  /** Como `orden.bloquear_para_pedir`: manda el estado al responder, no al pedir. */
+  function exigirCuentaAbierta() {
+    if (cuentaCerrada) throw errorSimulado(409, 'CUENTA_CERRADA', 'Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.');
+  }
+  async function entrar(metodo: Metodo, ...argumentos: unknown[]) {
+    await llega(metodo, ...argumentos);
+    exigirCuentaAbierta();
+  }
+  /** `orden._no_encontrado`: uno solo, sin decir qué falta. */
+  const noEncontrado = () => errorSimulado(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
   function armada(): MiOrden {
     if (!orden) orden = { id: `00000000-0000-4000-8000-0000000d${String(++n).padStart(4, '0')}`, estado: 'armando', items: [], subtotal: 0 };
     return orden;
@@ -94,7 +107,7 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       if (clave && agregadas.has(clave)) return orden ? respuesta() : structuredClone(agregadas.get(clave)!);
       validar('ItemCrear', notas ? { platillo_id: platilloId, cantidad, notas } : { platillo_id: platilloId, cantidad });
       const platillo = catalogo[platilloId];
-      if (!platillo) throw errorSimulado(404, 'PLATILLO_NO_ENCONTRADO', 'Ese platillo ya no está en el menú.');
+      if (!platillo) throw noEncontrado();
       const o = editable();
       o.items.push({
         id: `00000000-0000-4000-8000-0000000e${String(++n).padStart(4, '0')}`,
@@ -108,11 +121,7 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       o.items = o.items.map((i) => ({ ...i, subtotal: (centavos(i.precio_unitario) * i.cantidad) / 100 }));
       o.subtotal = total(o.items);
       if (clave) agregadas.set(clave, o);
-      const contesta = respuesta();
-      const perdida = respuestaPerdida;
-      respuestaPerdida = null;
-      if (perdida) throw perdida;
-      return contesta;
+      return respuesta();
     },
     async cambiar(itemId, cambios) {
       await entrar('cambiar', itemId, cambios);
@@ -121,7 +130,9 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       validar('ItemCambios', nota === undefined ? cambios : { ...cambios, notas: nota });
       const o = editable();
       const i = o.items.find((x) => x.id === itemId);
-      if (!i) throw errorSimulado(404, 'ITEM_NO_ENCONTRADO', 'Ese platillo ya no está en tu orden.');
+      if (!i) throw noEncontrado();
+      // Subir la cantidad es pedir más: un platillo de baja da el mismo 404 que uno que ya no está en la orden.
+      if (cambios.cantidad !== undefined && cambios.cantidad > i.cantidad && !catalogo[i.platillo_id]) throw noEncontrado();
       if (cambios.cantidad !== undefined) i.cantidad = cambios.cantidad;
       if (cambios.notas !== undefined) i.notas = nota || null;
       i.subtotal = (centavos(i.precio_unitario) * i.cantidad) / 100;
@@ -131,31 +142,38 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     async quitar(itemId) {
       await entrar('quitar', itemId);
       const o = editable();
-      if (!o.items.some((x) => x.id === itemId)) throw errorSimulado(404, 'ITEM_NO_ENCONTRADO', 'Ese platillo ya no está en tu orden.');
+      if (!o.items.some((x) => x.id === itemId)) throw noEncontrado();
       o.items = o.items.filter((x) => x.id !== itemId);
       o.subtotal = total(o.items);
       return respuesta();
     },
     async confirmar(clave) {
-      await entrar('confirmar', clave);
+      await llega('confirmar', clave);
+      const guardada = confirmadas.get(clave);
+      if (guardada) return structuredClone(guardada);
+      exigirCuentaAbierta();
       const o = armada();
-      // Confirmar después de «No voy a pedir» responde 200 sin cambios (T-3.23).
-      if (o.estado === 'confirmada' && o.items.length === 0) return respuesta();
-      if (o.estado === 'confirmada' && claves().filter((c) => c === clave).length > 1) return respuesta(); // idempotente
+      // Ya confirmada, también con «No voy a pedir» (T-3.23) y con otra clave: 200 sin cambios.
+      if (o.estado === 'confirmada') return respuesta();
       if (o.estado !== 'armando') throw errorSimulado(403, 'ORDEN_BLOQUEADA', 'Tu orden ya no se puede cambiar.');
       if (o.items.length === 0) throw errorSimulado(409, 'ORDEN_VACIA', 'Tu orden está vacía.');
       repreciar(o); // se congela el precio vigente al confirmar
       o.estado = 'confirmada';
+      confirmadas.set(clave, structuredClone(o));
       return respuesta();
     },
     async noVoyAPedir(clave) {
-      await entrar('noVoyAPedir', clave);
+      await llega('noVoyAPedir', clave);
+      const guardada = sinPedir.get(clave);
+      if (guardada) return structuredClone(guardada);
+      exigirCuentaAbierta();
       if (rondaEnviada) throw errorSimulado(409, 'RONDA_YA_ENVIADA', 'La mesa ya mandó su primera ronda.');
       const o = armada();
       if (o.estado === 'confirmada' && o.items.length === 0) return respuesta(); // idempotente
       if (o.estado !== 'armando') throw errorSimulado(403, 'ORDEN_BLOQUEADA', 'Tu orden ya no se puede cambiar.');
       if (o.items.length > 0) throw errorSimulado(409, 'ORDEN_CON_PLATILLOS', 'Tu orden tiene platillos: quítalos o confírmala.');
       o.estado = 'confirmada';
+      sinPedir.set(clave, structuredClone(o));
       return respuesta();
     },
     async deshacer() {
@@ -166,11 +184,27 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       return respuesta();
     },
     async llamarMesero(clave): Promise<LlamadaRespuesta> {
-      await entrar('llamarMesero', clave);
-      llamadasAlMesero += 1;
-      return { id: `00000000-0000-4000-8000-0000000a${String(llamadasAlMesero).padStart(4, '0')}`, creada_en: '2026-11-30T20:15:00Z' };
+      await llega('llamarMesero', clave);
+      const previo = avisosAlMesero.find((a) => a.clave === clave);
+      if (previo) return previo.respuesta;
+      const ultimo = avisosAlMesero.at(-1);
+      const falta = ultimo ? Math.ceil((ultimo.hora + ENFRIAMIENTO_MS - Date.now()) / 1000) : 0;
+      if (falta > 0) throw errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya avisamos al mesero.', falta);
+      const contesta = { id: `00000000-0000-4000-8000-0000000a${String(avisosAlMesero.length + 1).padStart(4, '0')}`, creada_en: '2026-11-30T20:15:00Z' };
+      avisosAlMesero.push({ clave, hora: Date.now(), respuesta: contesta });
+      return contesta;
     },
   };
+  for (const metodo of Object.keys(servicio) as Metodo[]) {
+    const escribir = servicio[metodo] as (...argumentos: unknown[]) => Promise<unknown>;
+    const conPerdida = async (...argumentos: unknown[]) => {
+      const contesta = await escribir(...argumentos);
+      const perdida = perdidas[metodo]?.shift();
+      if (perdida) throw perdida;
+      return contesta;
+    };
+    Object.assign(servicio, { [metodo]: conPerdida });
+  }
 
   return {
     servicio,
@@ -181,6 +215,10 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     /** El restaurante cambió el precio de un platillo: lo que se arma lo refleja en la siguiente respuesta. */
     cambiarPrecio(platilloId: string, precio: number) {
       catalogo[platilloId] = { ...catalogo[platilloId]!, precio };
+    },
+    /** El restaurante dio de baja un platillo: lo que ya está en la orden se queda, y pedir más es 404. */
+    darDeBaja(platilloId: string) {
+      delete catalogo[platilloId];
     },
     /** La comanda salió: la orden se cierra y la siguiente acción abre otra ronda (AC-29.2). */
     cerrarRonda() {
@@ -210,10 +248,12 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       orden = o ? structuredClone(o) : null;
       publicar();
     },
-    /** El siguiente «agregar» queda en la orden, pero su respuesta no llega (T-4.140). */
-    perderAgregar(error: ErrorApi = errorSimulado(0, 'SIN_RED', 'Sin conexión.')) {
-      respuestaPerdida = error;
+    /** El siguiente `metodo` se hace en el servidor, pero su respuesta no llega (T-4.140 y T-4.142). */
+    perderRespuesta(metodo: Metodo, error: ErrorApi = errorSimulado(0, 'SIN_RED', 'Sin conexión.')) {
+      (perdidas[metodo] ??= []).push(error);
     },
+    /** Cuántas llamadas le llegaron al mesero de verdad. */
+    avisosAlMesero: () => avisosAlMesero.length,
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       (pendientes[metodo] ??= []).push(error);
     },

@@ -1,6 +1,5 @@
-import { ErrorApi } from '../../compartido/http';
 import { nuevaClave } from '../entrada/claveDeIntento';
-import { esTransitorio } from '../entrada/errores';
+import { dijoQueNo } from '../entrada/errores';
 import { notaParaEnviar } from './nota';
 import type { MiOrden } from './servicioOrden';
 
@@ -11,12 +10,6 @@ export interface IntentoDeAgregar {
 }
 
 const huellaDe = (platilloId: string, cantidad: number, notas?: string | null) => JSON.stringify([platilloId, cantidad, notaParaEnviar(notas ?? '')]);
-
-/**
- * Un 4xx dice que no se agregó, salvo los transitorios y el 401, que llega antes de que el servidor mire la clave. Todo lo
- * demás deja la duda: sin red, un 5xx, y también un 201 cuyo cuerpo no llegó entero.
- */
-const dijoQueNo = (error: unknown) => error instanceof ErrorApi && error.estado >= 400 && error.estado !== 401 && !esTransitorio(error);
 
 /**
  * Con qué clave sale cada «Agregar a mi orden» (T-4.140). Cada toque es otro platillo y lleva la suya: dos iguales a propósito

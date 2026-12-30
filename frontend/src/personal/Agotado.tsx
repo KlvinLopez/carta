@@ -3,12 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import { nombreDeClave } from '../comensal/menu/filtros';
 import { enUnaFrase } from '../comensal/platillo/queLleva';
 import { HojaInferior, useEnfriamientoTrasCambio } from '../compartido/componentes';
-import { ErrorApi } from '../compartido/http';
+import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { apunta } from './conservarVista';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
 import estilos from './Personal.module.css';
 import type { PlatilloOp, ServicioOp } from './servicio';
-import { textoDeFallo } from './textos';
+import { ESPERA_ANTES_DE_DECIRLO_MS, sinRespuesta, textoDeFallo, textoDePorAclarar, type PorAclarar } from './textos';
 import { useRepetirLectura } from './useRepetirLectura';
 
 export const ESPERA_BUSQUEDA_MS = 250;
@@ -24,16 +24,36 @@ type Disponible = Pick<PlatilloOp, 'disponible' | 'no_disponible_desde' | 'no_di
 /** Lo único que pinta un interruptor, conteste o falle: lo demás de la fila es de la carta y sale siempre de una búsqueda. */
 const soloDisponible = ({ disponible, no_disponible_desde, no_disponible_por }: PlatilloOp): Disponible => ({ disponible, no_disponible_desde, no_disponible_por });
 
+/** Los interruptores sin respuesta, por platillo. */
+type SinRespuesta = ReadonlyMap<string, PorAclarar>;
+const NINGUNO: SinRespuesta = new Map();
+
+function conLaBusqueda(antes: SinRespuesta, lista: readonly PlatilloOp[]): SinRespuesta {
+  const quedan = new Map(antes);
+  for (const [id, d] of antes) {
+    const p = lista.find((x) => x.id === id);
+    if (p === undefined) quedan.set(id, d.como === 'leyendo' ? { ...d, como: 'sin_leer' } : d); // se buscó otra cosa
+    else if (p.disponible === d.disponible) quedan.delete(id);
+    else quedan.set(id, { ...d, como: 'no_quedo' });
+  }
+  return quedan;
+}
+const yaSeDice = (antes: SinRespuesta): SinRespuesta => new Map([...antes].map(([id, d]) => [id, d.como === 'leyendo' ? { ...d, como: 'sin_leer' } : d]));
+
 /**
- * «Agotado»: búsqueda rápida con un interruptor por platillo (US-27). Optimista, con reversión si falla. Tocar el nombre abre
- * ahí mismo sus alérgenos y qué lleva (AC-47.19), con lo que trajo la búsqueda: lo que el dueño corrija con la hoja abierta
- * sale al buscar otra cosa, al volver a la página o al volver a abrirla. De la lista de antes no queda nada en esos dos casos.
+ * «Agotado»: búsqueda rápida con un interruptor por platillo (US-27). Optimista: un «no» lo regresa y, sin respuesta, el
+ * interruptor no dice nada hasta que una búsqueda lea cómo quedó (T-4.142). Tocar el nombre abre ahí mismo sus alérgenos y
+ * qué lleva (AC-47.19), con lo que trajo la búsqueda: lo que el dueño corrija con la hoja abierta sale al buscar otra cosa,
+ * al volver a la página o al volver a abrirla. De la lista de antes no queda nada en esos dos casos.
  */
 export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) {
   const [q, setQ] = useState('');
   const [platillos, setPlatillos] = useState<PlatilloOp[] | null>(null);
   /** Lo que se le respondió a la persona al tocar un interruptor: una búsqueda no lo quita ni lo sustituye. */
   const [rechazo, setRechazo] = useState<string | null>(null);
+  const [porAclarar, setPorAclarar] = useState(NINGUNO);
+  /** Lo último que se tocó de cada interruptor con una petición en camino: va una a la vez, y al contestar sale ésa. */
+  const enviando = useRef(new Map<string, boolean>());
   const pedida = useRef(0);
   const enCamino = useRef(0);
   /** Ordena interruptores y búsquedas: lo marcado después de salir una búsqueda, o aún en camino, gana a lo que ella traiga. */
@@ -59,10 +79,12 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
             return marcado && marcado.hasta > salio ? { ...p, ...marcado.cambio } : p;
           }),
         );
+        setPorAclarar((antes) => conLaBusqueda(antes, lista));
         anotar(null);
       } catch (error) {
         if (mia !== pedida.current || signal.aborted) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
+        setPorAclarar(yaSeDice);
         anotar(error);
       } finally {
         enCamino.current--;
@@ -91,8 +113,16 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
   useEffect(() => {
     anotar(null);
     setRechazo(null);
+    setPorAclarar(NINGUNO);
     olvidarLoLeido();
   }, [abierta, anotar, olvidarLoLeido]);
+
+  const leyendoComoQuedo = [...porAclarar.values()].some((d) => d.como === 'leyendo');
+  useEffect(() => {
+    if (!leyendoComoQuedo) return;
+    const t = setTimeout(() => setPorAclarar(yaSeDice), ESPERA_ANTES_DE_DECIRLO_MS);
+    return () => clearTimeout(t);
+  }, [leyendoComoQuedo]);
 
   // El teléfono vuelve de la bolsa con la hoja abierta. `rechazo` se queda: pudo llegar con la página oculta.
   useEffect(() => {
@@ -122,23 +152,44 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
   }, [abiertos]);
 
   async function cambiar(p: PlatilloOp) {
-    const disponible = !p.disponible;
     const pintar = (cambio: Disponible, hasta: number) => {
       marcados.current.set(p.id, { cambio, hasta });
       setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? { ...x, ...cambio } : x)) ?? null);
     };
     setRechazo(null);
-    pintar({ ...soloDisponible(p), disponible }, Infinity);
+    setPorAclarar((antes) => new Map([...antes].filter(([id]) => id !== p.id)));
+    pintar({ ...soloDisponible(p), disponible: !p.disponible }, Infinity);
+    const habiaOtra = enviando.current.has(p.id);
+    enviando.current.set(p.id, !p.disponible);
+    if (habiaOtra) return;
+    let consta = soloDisponible(p);
     try {
-      const nuevo = await servicio.marcarDisponible(p.id, disponible);
-      pintar(soloDisponible(nuevo), ++reloj.current);
+      let pedido: boolean;
+      do {
+        pedido = enviando.current.get(p.id)!;
+        consta = soloDisponible(await servicio.marcarDisponible(p.id, pedido));
+      } while (pedido !== enviando.current.get(p.id));
+      pintar(consta, ++reloj.current);
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-      pintar(soloDisponible(p), ++reloj.current);
-      setRechazo(textoDeFallo(error));
+      if (!sinRespuesta(error)) {
+        pintar(consta, ++reloj.current);
+        return setRechazo(textoDeFallo(error));
+      }
+      const sinRed = error instanceof ErrorApi && error.estado === ESTADO_SIN_RED;
+      const duda = { nombre: p.nombre, disponible: enviando.current.get(p.id)!, sinRed, como: 'leyendo' as const };
+      marcados.current.delete(p.id);
+      pedida.current++; // lo que venía en camino salió antes del toque: no dice cómo quedó
+      setPorAclarar((antes) => new Map(antes).set(p.id, duda));
+      // Con la página oculta no sale nada (AC-40.6): al volver se busca otra vez.
+      if (!document.hidden) setVuelta((n) => n + 1);
+    } finally {
+      enviando.current.delete(p.id);
     }
   }
-  const textoDelAviso = rechazo ?? (fallo === null ? null : textoDeFallo(fallo));
+  const sinSaber = (id: string) => ['leyendo', 'sin_leer'].includes(porAclarar.get(id)?.como ?? '');
+  const respondido = [rechazo, textoDePorAclarar(porAclarar.values())].filter(Boolean).join(' ');
+  const textoDelAviso = respondido || (fallo === null ? null : textoDeFallo(fallo));
 
   // Una ficha, el aviso u otros resultados corren las filas casi lo que mide una: el toque que iba a un platillo caería en otro.
   // `undefined` sin lista: la primera no movió nada.
@@ -199,11 +250,16 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
               </div>
               <button
                 type="button"
-                role="switch"
-                aria-checked={!p.disponible}
-                aria-label={`${p.nombre}: agotado`}
+                // Un interruptor sólo puede decir sí o no: mientras no se sabe, no lo es.
+                role={sinSaber(p.id) ? undefined : 'switch'}
+                aria-checked={sinSaber(p.id) ? undefined : !p.disponible}
+                aria-disabled={sinSaber(p.id) || undefined}
+                aria-label={`${p.nombre}: ${sinSaber(p.id) ? 'comprobando' : 'agotado'}`}
+                data-sin-saber={sinSaber(p.id) || undefined}
                 className={estilos.interruptor}
-                onClick={siNoVienePegado(() => void cambiar(p))}
+                onClick={siNoVienePegado(() => {
+                  if (!sinSaber(p.id)) void cambiar(p);
+                })}
               />
             </div>
           ))}

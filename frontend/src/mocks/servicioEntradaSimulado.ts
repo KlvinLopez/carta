@@ -548,11 +548,11 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       version += 1;
       avisar();
     },
-    /** El servidor entrega mi orden con el estado (`mi_orden`) y se avisa por la línea. */
-    fijarMiOrden(orden: SesionEstado['mi_orden']) {
+    /** El servidor entrega mi orden con el estado (`mi_orden`) y se avisa por la línea; sin aviso, sólo se sabe leyendo. */
+    fijarMiOrden(orden: SesionEstado['mi_orden'], conAviso = true) {
       miOrdenFija = orden;
       version += 1;
-      avisar();
+      if (conAviso) avisar();
     },
     fijarComandas(comandas: SesionEstado['comandas']) {
       comandasFijas = comandas;

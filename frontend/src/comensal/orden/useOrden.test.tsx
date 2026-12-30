@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import type { SesionEstado } from '../entrada/servicio';
+import type { Relectura, SesionEstado } from '../entrada/servicio';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { CambiosItem, ItemDeOrden, MiOrden, ServicioOrden } from './servicioOrden';
 import { crearEscrituras } from './escrituras';
@@ -371,11 +371,13 @@ describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
   // @ac AC-11.4
   it.each(casos)('%s sin respuesta: el aviso se quita en cuanto el servidor enseña que sí quedó', async (_n, metodo, antes, tocar, quedo, noQuedo) => {
     const { result, rerender } = await fallar(metodo, antes, tocar);
-    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    // Confirmar y «No voy a pedir» dicen que no se sabe (T-4.142).
+    const dice = metodo === 'confirmar' || metodo === 'noVoyAPedir' ? 'sin_saber' : 'sin_conexion';
+    expect(result.current.aviso?.tipo).toBe(dice);
     // Una lectura sin el cambio no lo quita: sigue siendo verdad.
     rerender({ estado: estadoCon({ ...noQuedo }), sesionId: 'S' });
     await asentar();
-    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    expect(result.current.aviso?.tipo).toBe(dice);
     rerender({ estado: estadoCon(quedo), sesionId: 'S' });
     await asentar();
     expect(result.current.aviso).toBeNull();
@@ -466,3 +468,282 @@ describe('«Confirmar» con la orden que se fue mientras preparaba', () => {
   });
 });
 
+describe('un 404 al cambiar un platillo, leído cuando esta mesa ya no es la de antes (T-4.142)', () => {
+  /** El cambio dio 404 y la mesa todavía no contesta. */
+  async function esperandoALaMesa() {
+    const m = servicioManual();
+    const almacen = crearAlmacenOrden();
+    const lectura = diferido<Relectura>();
+    const h = renderHook((p: { estado: SesionEstado; sesionId: string; mesaCerrada: boolean }) => useOrden({ ...p, servicio: m.servicio, almacen, releer: () => lectura.promesa }), {
+      initialProps: { estado: estadoCon(orden(1)), sesionId: 'S', mesaCerrada: false },
+    });
+    await asentar();
+    await act(async () => void h.result.current.cambiar('i1', { cantidad: 2 }));
+    await act(async () => m.de('cambiar')[0]!.d.rechazar(error(404, 'ITEM_NO_ENCONTRADO')));
+    await asentar();
+    return { ...h, contesta: () => act(async () => lectura.resolver({ estado: estadoCon(SIN_EL), reintentarEnS: null })) };
+  }
+  const SIN_EL = { ...orden(1), items: [] };
+
+  // @ac AC-10.2
+  it('en la misma mesa lo dice (control)', async () => {
+    const h = await esperandoALaMesa();
+    h.rerender({ estado: estadoCon(SIN_EL), sesionId: 'S', mesaCerrada: false });
+    await h.contesta();
+    expect(h.result.current.aviso).toMatchObject({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }] });
+  });
+
+  // @ac AC-10.2
+  it.each([
+    ['en otra mesa', { sesionId: 'OTRA', mesaCerrada: false }],
+    ['con la mesa ya cerrada', { sesionId: 'S', mesaCerrada: true }],
+  ])('%s: no dice nada', async (_caso, ahora) => {
+    const h = await esperandoALaMesa();
+    h.rerender({ estado: estadoCon(SIN_EL), ...ahora });
+    await h.contesta();
+    await asentar();
+    expect(h.result.current.aviso).toBeNull();
+  });
+});
+
+describe('lo que dice la mesa leída después de la acción (T-4.142)', () => {
+  const GUACAMOLE = item(1);
+  const FLAN: ItemDeOrden = { ...item(1, 'i2'), nombre: 'Flan' };
+  const con = (items: ItemDeOrden[], cambios: Partial<MiOrden> = {}): MiOrden => ({ id: 'o1', estado: 'armando', items, subtotal: 145 * items.length, ...cambios });
+
+  /** `mesa.ahora` es lo que contesta la siguiente lectura (`null`, no se pudo leer); lo que se ve lo cambia `enseña`. */
+  async function enLaMesa(mia: MiOrden | null) {
+    const m = servicioManual();
+    const almacen = crearAlmacenOrden();
+    const mesa = { ahora: estadoCon(mia) as SesionEstado | null, tarda: Promise.resolve() };
+    const releer = async (): Promise<Relectura> => {
+      await mesa.tarda;
+      return { estado: mesa.ahora, reintentarEnS: null };
+    };
+    const h = renderHook((p: { estado: SesionEstado }) => useOrden({ ...p, sesionId: 'S', servicio: m.servicio, almacen, releer }), { initialProps: { estado: estadoCon(mia) } });
+    await asentar();
+    const responder = async (metodo: string, como: MiOrden | ErrorApi) => {
+      const { d } = m.de(metodo).at(-1)!;
+      await act(async () => (como instanceof ErrorApi ? d.rechazar(como) : d.resolver(como)));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 350)))); // la segunda lectura, si hace falta
+    };
+    const ensena = (nueva: MiOrden | null) => act(async () => h.rerender({ estado: estadoCon(nueva) }));
+    const tocar = async (que: (c: typeof h.result.current) => Promise<boolean>) => {
+      let quedo!: Promise<boolean>;
+      await act(async () => void (quedo = que(h.result.current)));
+      return { quedo }; // envuelta: devuelta sola, el `await` de quien toca esperaría la respuesta
+    };
+    return { m, h, mesa, responder, ensena, tocar, aviso: () => h.result.current.aviso, nombres: () => h.result.current.orden?.items.map((i) => i.nombre) };
+  }
+  type Escena = Awaited<ReturnType<typeof enLaMesa>>;
+  const escribir = (e: Escena, ...ids: string[]) => act(async () => ids.forEach((id) => e.h.result.current.escribirNota(id, 'sin nuez')));
+
+  // @ac AC-11.1
+  it.each([
+    ['sigue confirmada', 'confirmada', true],
+    ['se deshizo', 'armando', false],
+  ] as const)('confirmar otra vez con la clave en duda: si %s, contesta %s → %s', async (_que, estado, quedo) => {
+    const e = await enLaMesa(con([GUACAMOLE]));
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', SIN_RED);
+    e.mesa.ahora = estadoCon(con([GUACAMOLE], { estado }));
+    const segundo = await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', con([GUACAMOLE], { estado: 'confirmada' }));
+    await expect(segundo.quedo).resolves.toBe(quedo);
+    expect(e.h.result.current.orden!.estado).toBe(estado);
+  });
+
+  // @ac AC-11.5
+  it('un «Confirmar» que no pasó no le deja su intento a «No voy a pedir»', async () => {
+    const e = await enLaMesa(con([GUACAMOLE]));
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', error(429, 'DEMASIADAS_PETICIONES'));
+    await e.ensena(con([])); // en otra pestaña se quitó todo
+    await e.tocar((c) => c.noVoyAPedir());
+    await e.responder('noVoyAPedir', SIN_RED);
+    e.mesa.ahora = estadoCon(con([])); // y ahí mismo se deshizo
+    await e.tocar((c) => c.noVoyAPedir());
+    await e.responder('noVoyAPedir', con([], { estado: 'confirmada' }));
+    expect(e.m.de('noVoyAPedir')[0]!.argumentos[0]).not.toBe(e.m.de('confirmar')[0]!.argumentos[0]);
+    expect(e.aviso()).toMatchObject({ tipo: 'deshecha', que: 'no_voy' });
+  });
+
+  // @ac AC-11.5
+  // @ac AC-29.4
+  it('«No voy a pedir» y el personal cerró mi cuenta: no se deshizo, y no pide tocarlo otra vez', async () => {
+    const e = await enLaMesa(null);
+    await e.tocar((c) => c.noVoyAPedir());
+    await e.responder('noVoyAPedir', SIN_RED);
+    e.mesa.ahora = { ...estadoCon(null), miembros: [{ id: 'y', estado: 'cuenta_cerrada' }] } as unknown as SesionEstado;
+    await e.tocar((c) => c.noVoyAPedir());
+    await e.responder('noVoyAPedir', con([], { estado: 'confirmada' }));
+    expect(e.aviso()).toBeNull();
+  });
+
+  // @ac AC-10.2
+  it('se pinta lo leído aunque la mesa diga lo mismo que la última vez: lo que se veía era de una respuesta', async () => {
+    const e = await enLaMesa(con([GUACAMOLE]));
+    await e.tocar((c) => c.agregar(P));
+    await e.responder('agregar', con([GUACAMOLE, FLAN]));
+    expect(e.nombres()).toEqual(['Guacamole', 'Flan']); // la mesa todavía no lo enseña, y en otra pestaña ya se quitó
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toMatchObject({ tipo: 'ya_no_esta', renglones: [{ id: 'i2', nombre: 'Flan' }], conNota: false });
+    expect(e.nombres()).toEqual(['Guacamole']);
+  });
+
+  // @ac AC-10.6
+  it('se fueron dos con su nota y se tocó uno: se dicen los dos', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1', 'i2');
+    e.mesa.ahora = estadoCon(con([]));
+    await e.tocar((c) => c.cambiar('i1', { cantidad: 2 }));
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }, { id: 'i2', nombre: 'Flan' }], conNota: true });
+  });
+
+  // @ac AC-10.6
+  it.each([
+    ['«+»', 'cambiar', (c) => c.cambiar('i2', { cantidad: 2 }), [{ ...FLAN, cantidad: 2 }]],
+    ['«Quitar»', 'quitar', (c) => c.quitar('i2'), []],
+  ] as [string, string, (c: ReturnType<typeof useOrden>) => Promise<boolean>, ItemDeOrden[]][])(
+    'con otro toque en la cola (%s), la nota del que se fue también se dice',
+    async (_boton, metodo, toque, quedan) => {
+      const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+      e.mesa.ahora = estadoCon(con(quedan)); // en otra pestaña se quitó el guacamole, y aquí todavía no se sabe
+      await escribir(e, 'i1');
+      await e.tocar((c) => c.cambiar('i1', { notas: 'sin nuez' })); // al salir del campo
+      await e.tocar(toque);
+      await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+      await e.responder(metodo, con(quedan));
+      expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+    },
+  );
+
+  // @ac AC-10.6
+  it('la nota que no se pudo guardar y el platillo que se fue: lo dice la respuesta de otro toque', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1');
+    await e.tocar((c) => c.cambiar('i1', { notas: 'sin nuez' }));
+    await e.responder('cambiar', SIN_RED);
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    await e.responder('cambiar', con([{ ...FLAN, cantidad: 2 }]));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+  });
+
+  // @ac AC-10.2
+  it('se tocaron dos que ya no estaban, uno detrás de otro: se dicen los dos', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    e.mesa.ahora = estadoCon(con([]));
+    await e.tocar((c) => c.cambiar('i1', { cantidad: 2 }));
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    e.m.de('cambiar')[0]!.d.rechazar(error(404, 'ITEM_NO_ENCONTRADO'));
+    await asentar();
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }, { id: 'i2', nombre: 'Flan' }], conNota: false });
+  });
+
+  // @ac AC-11.1
+  it.each([
+    ['confirmar', (c) => c.confirmar(), con([GUACAMOLE])],
+    ['noVoyAPedir', (c) => c.noVoyAPedir(), null],
+  ] as [string, (c: ReturnType<typeof useOrden>) => Promise<boolean>, MiOrden | null][])(
+    '%s sin red, y el otro toque lo contesta el servidor pero la mesa no se lee: sigue la duda, ya sin «Sin conexión»',
+    async (metodo, toque, mia) => {
+      const e = await enLaMesa(mia);
+      await e.tocar(toque);
+      await e.responder(metodo, SIN_RED);
+      expect(e.aviso()).toMatchObject({ tipo: 'sin_saber', sinRed: true });
+      e.mesa.ahora = null;
+      const segundo = await e.tocar(toque);
+      await e.responder(metodo, con(mia?.items ?? [], { estado: 'confirmada' }));
+      await expect(segundo.quedo).resolves.toBe(false);
+      expect(e.aviso()).toMatchObject({ tipo: 'sin_saber', sinRed: false });
+      expect(e.m.de(metodo)[1]!.argumentos[0]).toBe(e.m.de(metodo)[0]!.argumentos[0]);
+    },
+  );
+
+  // @ac AC-11.1
+  it('si mientras se lee la mesa la orden cambió, la duda ya no vuelve aunque no se haya podido leer', async () => {
+    const e = await enLaMesa(con([GUACAMOLE]));
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', SIN_RED);
+    let soltar!: () => void;
+    e.mesa.tarda = new Promise((r) => (soltar = r));
+    e.mesa.ahora = null;
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', con([GUACAMOLE], { estado: 'confirmada' }));
+    await e.tocar((c) => c.agregar(P));
+    await e.responder('agregar', con([GUACAMOLE, FLAN]));
+    expect(e.aviso()).toBeNull();
+    await act(async () => soltar());
+    await asentar();
+    expect(e.aviso()).toBeNull();
+  });
+
+  // @ac AC-10.6
+  it('ni que se tocara el otro, que no tenía nota', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1');
+    e.mesa.ahora = estadoCon(con([]));
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }, { id: 'i2', nombre: 'Flan' }], conNota: true });
+  });
+
+  // @ac AC-11.5
+  it('en otra mesa no queda la duda de la anterior', async () => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(null));
+    await asentar();
+    await act(async () => void result.current.noVoyAPedir());
+    await act(async () => m.de('noVoyAPedir')[0]!.d.rechazar(SIN_RED));
+    expect(result.current.aviso).toMatchObject({ tipo: 'sin_saber', que: 'no_voy' });
+    await act(async () => rerender({ estado: { ...estadoCon(null), id: 'S2' }, sesionId: 'S2' }));
+    expect(result.current.aviso).toBeNull();
+    await act(async () => void result.current.noVoyAPedir());
+    expect(m.de('noVoyAPedir')[1]!.argumentos[0]).not.toBe(m.de('noVoyAPedir')[0]!.argumentos[0]);
+  });
+
+  // @ac AC-10.6
+  it('si la mesa ya enseñó que se fue con su nota, que la lectura falle no lo borra', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1');
+    e.mesa.ahora = null;
+    await e.tocar((c) => c.cambiar('i1', { cantidad: 2 }));
+    await e.ensena(con([FLAN])); // el canal, con la acción en vuelo
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toMatchObject({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+  });
+
+  // @ac AC-10.6
+  it.each([
+    ['quitarlo no se pudo', async (e: Escena) => {
+      await escribir(e, 'i1');
+      await e.tocar((c) => c.quitar('i1'));
+      await e.responder('quitar', error(429, 'DEMASIADAS_PETICIONES'));
+    }],
+    ['quitarlo se quedó sin respuesta y se siguió escribiendo', async (e: Escena) => {
+      await e.tocar((c) => c.quitar('i1'));
+      await e.responder('quitar', SIN_RED);
+      await escribir(e, 'i1');
+    }],
+  ])('%s: si después se va, su nota sí se dice', async (_caso, antes) => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await antes(e);
+    await e.ensena(con([FLAN]));
+    expect(e.aviso()).toMatchObject({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+  });
+
+  // @ac AC-10.6
+  it.each([
+    ['la ronda salió y en otra pestaña ya se arma otra orden', con([], { id: 'o2' })],
+    ['se quitó y se confirmó en otra pestaña', con([FLAN], { estado: 'confirmada' })],
+  ])('%s: la nota que faltó la dice su aviso, y no que el platillo ya no está', async (_caso, nueva) => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1');
+    await e.ensena(nueva);
+    expect(e.h.result.current.notasPerdidas).toEqual(['Guacamole']);
+    expect(e.aviso()).toBeNull();
+  });
+});
