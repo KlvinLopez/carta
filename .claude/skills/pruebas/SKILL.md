@@ -693,8 +693,9 @@ La cookie es del teléfono; la mesa que se ve, de la pestaña. `comensal/entrada
 
 - **Una escritura nueva del comensal** entra en tres sitios: su ruta depende de `invitado_de_la_mesa` (`test_toda_escritura_del_comensal_esta_clasificada` falla si no), su servicio recibe `ComoSale` y su método va en `entrada/mesaQueSeVe.ts` (sin eso no compila). Si se repite sola, repite **la función del toque**, no la vigente.
 - **Si un simulado contesta al instante, React junta «cargando» y «lista»** y la pantalla nunca pasa por estar sin mesa: lo que limpia ese paso queda sin probar. Retén la respuesta (`d.retenerRespuesta('estado')`) y suéltala después de mirar.
+- **«Ya estás en la mesa N» también es de una mesa:** `yaEstasEnLa3(d)` la monta (escanea la 8 estando en la 3), y `d.cookieDe(d.la3)` es la cookie que regresó sin que cambie lo guardado (T-4.157). Con `pasarA` solo no se ven los fallos que borran lo de la mesa buena: hay que probar los dos, y la nota sin mandar de **cada** mesa.
 - **«No se hizo» se cuenta en las dos mesas**, no sólo en la de ahora: que no aparezca en la 5 también pasa si se quedó en la 3.
-- **Con dos pestañas de verdad**, `node frontend/scripts/verificar-pwa.mjs --solo-v` (medio minuto). Su control quita la cabecera por el camino y exige que el platillo **sí** quede en la otra mesa: sin él, el paso saldría en verde aunque las dos pestañas fueran de la misma.
+- **Con dos pestañas de verdad**, `node frontend/scripts/verificar-pwa.mjs --solo-v` (menos de un minuto). Su control quita la cabecera por el camino y exige que el platillo y la llamada **sí** queden en la otra mesa: sin él, el paso saldría en verde aunque las dos pestañas fueran de la misma.
 
 ## Una conexión con la base que muere callada (T-4.94)
 

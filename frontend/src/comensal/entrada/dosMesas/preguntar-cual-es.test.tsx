@@ -317,6 +317,23 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
   });
 
   // @ac AC-34.7
+  it('con el primer «ya es otra» basta: lo que venía detrás en la cola ni sale', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    const contestar = d.retenerRespuesta('cambiar');
+    d.cookieDe(d.la5);
+    await tocar(u, MAS)();
+    await tocar(u, MAS)();
+    await act(async () => contestar());
+    await enLaMesa(5);
+    await avanzar(100);
+    expect(d.la5.orden.salidas.filter((s) => s.metodo === 'cambiar')).toHaveLength(1);
+    expect(aviso()).toBe(`${AHORA_EN_LA_5} ${NO_SE_HIZO}Entendido`);
+  });
+
+  // @ac AC-34.7
   it('si al preguntar seguía en la 3, cuando de verdad pasa a la 5 vuelve a preguntar', async () => {
     const d = await dosMesas();
     await pestanaEnLa3(d);

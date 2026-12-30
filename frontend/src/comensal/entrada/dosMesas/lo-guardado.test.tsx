@@ -160,6 +160,20 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
   });
 
   // @ac AC-10.3 AC-34.7
+  it('con una API de antes, si se preguntó por la que guardó otra pestaña y se cerró, se olvida cuál era', async () => {
+    const d = await dosMesas({ comparaLaMesa: false });
+    await conPlatillo(d);
+    await pestanaEnLa3(d);
+    conNotaSinMandar(d.la3);
+    d.pasarA(d.la5);
+    d.la5.entrada.cerrar();
+    await avisarDelEspejo();
+    await titulo('La mesa se cerró');
+    expect(espejo()).toBeNull();
+    expect(nota(d.la3)).toBe(false);
+  });
+
+  // @ac AC-10.3 AC-34.7
   it('en `/m/<código>`, al saberse que ya está en otra, se borra lo que se armaba en la dejada y se conserva lo demás', async () => {
     const d = await dosMesas();
     await conPlatillo(d);

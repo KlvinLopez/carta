@@ -114,7 +114,7 @@ const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : u
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 234;
+const PASOS = 235;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1148,7 +1148,7 @@ async function main() {
       comprobar('con el `storage` del navegador la pestaña pasa sola, sin que nadie toque', await aparece(enSuMesa(vieja, mesas[7])));
       comprobar('y sin decir que algo no se hizo', (await vieja.getByText('Lo que acabas de tocar no se hizo.').count()) === 0);
     });
-    for (const sinCabecera of [true, false]) {
+    for (const { sinCabecera = false, conLlave = false } of [{ sinCabecera: true }, {}, { conLlave: true }]) {
       const [una, otra] = [mesas[4], mesas[5]];
       const contexto = await contextoNuevo(navegador, 'block');
       try {
@@ -1167,8 +1167,13 @@ async function main() {
           if (sinCabecera) delete headers['x-carta-sesion'];
           return ruta.continue({ headers });
         });
-        await vieja.goto(`${ORIGEN}/m/${otra.codigo}`, { waitUntil: 'load' });
-        await unirseEnPantalla(vieja, (await personal.darEntrada(otra.numero)).cifras);
+        if (conLlave) {
+          await vieja.goto(`${ORIGEN}${(await personal.darEntrada(otra.numero)).rutaLlave}`, { waitUntil: 'load' });
+          await vieja.getByRole('button', { name: 'Unirme a la mesa' }).click({ timeout: 20_000 });
+        } else {
+          await vieja.goto(`${ORIGEN}/m/${otra.codigo}`, { waitUntil: 'load' });
+          await unirseEnPantalla(vieja, (await personal.darEntrada(otra.numero)).cifras);
+        }
         const llamar = vieja.getByRole('button', { name: 'Llamar a mi mesero' });
         const antes = (await aparece(vieja.getByRole('heading', { name: `Ya estás en la mesa ${una.numero} de La Ceiba` }))) && (await aparece(llamar));
         // El personal cancela lo que pidió, y en la primera pestaña se cambia.
@@ -1183,6 +1188,13 @@ async function main() {
         if (sinCabecera) {
           const llamo = await esperarA(() => llamadasDe(otra) === 1, { plazo: 10_000 });
           comprobar('control: sin la cabecera, «Ya estás en la mesa N», atrasada, llama al personal de la otra', listo && llamo, `${llamadasDe(otra)} en la de ahora`);
+          continue;
+        }
+        if (conLlave) {
+          const vuelve = (await aparece(vieja.getByRole('heading', { name: 'Te dieron entrada a una mesa' }))) && (await aparece(vieja.getByRole('alert').filter({ hasText: 'Lo que acabas de tocar no se hizo.' })));
+          await retratar(vieja, 'llamar-con-el-qr-de-la-llave');
+          // @ac AC-34.7
+          comprobar('con el QR de una llave tampoco: vuelve a preguntar si se une y dice que no se hizo', listo && vuelve && llamadasDe(otra) === 0, `${llamadasDe(otra)} llamadas; ${limpio((await vieja.getByRole('main').first().innerText()).slice(0, 200))}`);
           continue;
         }
         // @ac AC-34.7
