@@ -4659,6 +4659,43 @@
   ]
  },
  {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "9d317f55",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080871",
+  "minutos": 12.9,
+  "guion_s": 337,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3469 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": false,
+    "detalle": "otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada."
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "903 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
   "id": "ios-mesa",
   "que": "iPhone · una mesa, y el mesero en un navegador",
   "aparte": false,
@@ -4870,6 +4907,43 @@
   ]
  },
  {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "9d317f55",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080830",
+  "minutos": 11.5,
+  "guion_s": 327,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.11 s · 0.03 s · 0.05 s · 0.11 s · 0.07 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "0.41 s · 1.54 s · 0.28 s · 0.27 s · 0.35 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.42 s · 0.20 s · 0.06 s · 0.05 s · 0.09 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 74 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
   "id": "ios-mesa-rota",
   "que": "iPhone · control: la mesa, sin avisos",
   "cae": "en 1 segundo o menos",
@@ -4960,6 +5034,24 @@
     "nombre": "la tarjeta de la mesa dijo cada fase",
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 4931 ms · Pagando: 1238 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-rota",
+  "que": "iPhone · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": false,
+  "sha": "9d317f55",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080863",
+  "minutos": 9.2,
+  "guion_s": 150,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "El teléfono del mesero no enseña las seis cifras."
    }
   ]
  },
@@ -5241,6 +5333,63 @@
     "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
     "bien": true,
     "detalle": "0.51 s · 0.06 s · 0.56 s · 0.09 s · 0.06 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "9d317f55",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080794",
+  "minutos": 7.5,
+  "guion_s": 169,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "Safari dice que no lee códigos con la cámara",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "y no ofrece un botón que no serviría",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el código se escribe con el teclado",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.39 s · 0.08 s · 0.10 s · 0.04 s · 0.05 s"
    }
   ]
  },

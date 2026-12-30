@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 90 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 611 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.12 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.96 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 603 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.62 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.90 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -240,17 +240,17 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | B, una página ajena con un botón: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.6) |
 |  | C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.7) |
 |  | D, el menú de Carta sin carrusel que deslice: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 1.9 a 4.4 s, mediana 2.7); no cuentan: 1 antes de tiempo |
-| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
-|  | en 10 segundos o menos | Sí | 3312 ms |
+| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080871) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+|  | en 10 segundos o menos | Sí | 3469 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
-|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 669 ms |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 903 ms |
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
-| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244565) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.10 s · 0.08 s · 0.08 s · 0.05 s · 0.08 s |
-|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.52 s · 0.31 s · 0.21 s · 0.25 s · 0.29 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.20 s · 0.16 s · 0.04 s · 0.07 s · 0.06 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 115 ms · Pagando: 37 ms · Por limpiar: 103 ms · Libre: 0 ms |
-| [iPhone · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244607) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
+| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080830) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.11 s · 0.03 s · 0.05 s · 0.11 s · 0.07 s |
+|  | el mesero ve la comanda en 1 segundo o menos | **No** | 0.41 s · 1.54 s · 0.28 s · 0.27 s · 0.35 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.42 s · 0.20 s · 0.06 s · 0.05 s · 0.09 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 74 ms · Por limpiar: 0 ms · Libre: 0 ms |
+| [iPhone · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080794) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
 |  | y dice que tu panel estrena dirección | Sí | — |
 |  | entró a su menú con el enlace del correo | Sí | — |
 |  | el panel dice que se copió | Sí | — |
@@ -258,7 +258,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | Safari dice que no lee códigos con la cámara | Sí | — |
 |  | y no ofrece un botón que no serviría | Sí | — |
 |  | el código se escribe con el teclado | Sí | — |
-|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.51 s · 0.06 s · 0.56 s · 0.09 s · 0.06 s |
+|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.39 s · 0.08 s · 0.10 s · 0.04 s · 0.05 s |
 | [iPhone · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993863) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
@@ -720,10 +720,10 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18 (aparte) | 17.2 | 13.4 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas (aparte) | 26.6 | 18.5 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
-| iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
-| iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
-| iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
-| iPhone · el panel del dueño | 11.9 | 3.6 | 8 |
+| iPhone · el ícono del personal y «Usar este teléfono» | 12.9 | 5.6 | 7 |
+| iPhone · una mesa, y el mesero en un navegador | 11.5 | 5.5 | 9 |
+| iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 4 |
+| iPhone · el panel del dueño | 7.5 | 2.8 | 9 |
 | iPhone · control: el panel, sin avisos | 11.7 | 4.4 | 3 |
 | iPhone · cambiarse de mesa | 11.7 | 3.5 | 5 |
 | iPhone · control: cambiarse, sin pedir el cambio | 7.2 | 1.8 | 2 |
@@ -793,7 +793,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **611** (421 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **603** (413 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -966,9 +966,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 90 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 611 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 28.12 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.96 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 603 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.62 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.90 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
