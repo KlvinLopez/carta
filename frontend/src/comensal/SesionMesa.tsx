@@ -70,6 +70,8 @@ export interface PropsSesionMesa {
   pase?: PaseInicial;
   /** Platillos armados antes de unirse que no subieron (de `/m/llave`): se dicen una vez. */
   noSubieron?: string[];
+  /** Lo que trae la navegación es de otra mesa, o no se sabe: nada de ahí se dice. */
+  historialAjeno?: boolean;
   /** Lo que se arma antes de unirse (AC-42.1): sólo en el teléfono. */
   almacenArmado?: AlmacenArmado;
   /** Pruebas y capturas inyectan los servicios simulados. */
@@ -108,7 +110,7 @@ export function SesionMesa(props: PropsSesionMesa) {
     // esta carta: queda el menú, en el mismo lugar del historial (volver atrás llevaría a la página que sí trae lo de la otra).
     navigate(pathname.startsWith('/m/mesa/platillo/') ? '/m/mesa/menu' : pathname, { replace: true, state: null });
   };
-  return <MesaMontada key={pasada?.n ?? 0} {...props} {...(pasada ? { pase: pasada.pase, noSubieron: undefined, trasPasar: true } : {})} paso={{ cuenta, pasar }} />;
+  return <MesaMontada key={pasada?.n ?? 0} {...props} {...(pasada ? { pase: pasada.pase, noSubieron: undefined, historialAjeno: true, trasPasar: true } : {})} paso={{ cuenta, pasar }} />;
 }
 
 interface PropsMesaMontada extends PropsSesionMesa {
@@ -124,7 +126,7 @@ interface PropsMesaMontada extends PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-function MesaMontada({ codigo, pase, paso, trasPasar = false, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsMesaMontada) {
+function MesaMontada({ codigo, pase, paso, trasPasar = false, historialAjeno = false, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsMesaMontada) {
   const entrada = useEntrada(codigo, servicio, espejo, pase, paso);
   const navigate = useNavigate();
   const { vista } = entrada;
@@ -138,7 +140,7 @@ function MesaMontada({ codigo, pase, paso, trasPasar = false, noSubieron: noSubi
   /** Lo que `/m/llave` no mandó porque su nota no cabe: llega con la navegación; mal formado se ignora. */
   const ubicacion = useLocation();
   const [notaLarga, setNotaLarga] = useState<string[]>(() => {
-    const v = trasPasar ? null : (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
+    const v = historialAjeno ? null : (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
     return Array.isArray(v) && v.every((x): x is string => typeof x === 'string') ? v : [];
   });
   const cerrarLoQueNoSubio = () => {

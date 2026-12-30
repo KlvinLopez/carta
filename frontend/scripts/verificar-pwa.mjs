@@ -28,8 +28,9 @@
  *   r. (T-4.144, AC-01.4) ese mismo teléfono, con su pase de verdad: recargar en /m/mesa/menu y abrir /m/mesa en otra
  *      pestaña lo dejan en su mesa, con el nombre del restaurante. El control: sin el pase sí dice que su lugar venció. Y
  *      liberada la mesa dice que se cerró. (T-4.145) Y las pestañas que se quedaron de otro restaurante, con su historial
- *      puesto a mano y el espejo de otra sesión: en cuanto el servidor contesta se quita aquella carta, sin esperar a la de
- *      esta mesa, y queda «La Ceiba» con lo guardado bien. El control: mientras no contesta, aquella carta sí se ve;
+ *      puesto a mano: aquella carta no se ve nunca, tampoco mientras el servidor no contesta ni al volver atrás y recargar.
+ *      El control: si lo guardado dice que aquélla es su mesa, sí se ve; y entonces, en cuanto el servidor contesta, se quita
+ *      sin esperar a la de esta mesa y queda «La Ceiba» con lo guardado bien;
  *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, ese 404 no queda en la caché, y
  *      `/wp-admin`, `/index` y `/health` llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
@@ -80,7 +81,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 140;
+const PASOS = 143;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -990,9 +991,11 @@ async function main() {
         (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: /^Mi orden/ }))) &&
         (await deOtra(pagina)) === 0 && (await espejo())?.slug === SLUG;
 
+      // Lo guardado y el historial dicen los dos que aquélla es su mesa (la pestaña de quien estaba allí): ésa sí se pinta. Va
+      // primero, con la carta de «La Ceiba» todavía sin pedir en este contexto.
       const contestar = await recargarComo({ entrada: entradaDeOtra }, espejoDeOtra);
       const seVeia = (await seVe(vieja.getByText('Pozole de Otra casa'))) && (await seVe(vieja.getByText('Mesa 903', { exact: true })));
-      comprobar('una pestaña de otro restaurante enseña su carta mientras el servidor no contesta', seVeia);
+      comprobar('control: si lo guardado dice que aquélla es su mesa, su carta sí se ve', seVeia);
       proxy.estado.demoraMenuMs = 2000;
       contestar();
       const sinCarta = await seVe(vieja.getByText('Preparando el menú…'));
@@ -1000,6 +1003,31 @@ async function main() {
       comprobar('y queda la suya, con su mesa y lo guardado', await enLaSuya(vieja));
       proxy.estado.demoraMenuMs = 0;
       comprobar('de aquel día no queda nada en el historial de la pestaña', (await vieja.evaluate(() => history.state?.usr ?? null)) === null);
+      // Y la que se abre después de unirse a ésta: lo guardado ya es de ésta y el historial, de aquélla.
+      const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
+      const pregunta = vieja.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/p/sesion', { timeout: 20000 }).then(() => true, () => false);
+      const contestarALaVieja = await recargarComo({ entrada: entradaDeOtra }, suEspejo);
+      const pregunto = await pregunta;
+      let deOtraVisto = 0;
+      for (let i = 0; i < 15; i += 1) {
+        deOtraVisto += await deOtra(vieja);
+        await vieja.waitForTimeout(100);
+      }
+      comprobar('una pestaña vieja de otro restaurante no enseña su carta mientras el servidor no contesta', pregunto && deOtraVisto === 0 && (await vieja.getByRole('listitem').count()) === 0);
+      contestarALaVieja();
+      comprobar('y al contestar queda la de esta mesa', await enLaSuya(vieja));
+      await vieja.evaluate((usr) => {
+        history.replaceState({ usr, key: 'a0', idx: 0 }, '', '/m/mesa');
+        history.pushState({ usr: null, key: 'a1', idx: 1 }, '', '/m/mesa/menu');
+      }, { entrada: entradaDeOtra });
+      await vieja.reload({ waitUntil: 'load' });
+      const antesDeVolver = await enLaSuya(vieja);
+      await vieja.evaluate(() => history.back());
+      await vieja.waitForURL(`${ORIGEN}/m/mesa`);
+      const siguePuesta = await vieja.evaluate(() => history.state?.usr?.entrada?.sesion?.mesa?.numero === 903);
+      await vieja.reload({ waitUntil: 'load' });
+      const enSuBienvenida = await sigue(vieja, vieja.getByRole('heading', { name: `Estás en la mesa ${mesaDos.numero}`, exact: true }), vieja.getByText('La Ceiba', { exact: true }));
+      comprobar('volver atrás a la entrada de aquel día y recargar, tampoco', antesDeVolver && siguePuesta && enSuBienvenida && (await deOtra(vieja)) === 0);
       const otraVez = async (nombre, usr, guardado) => {
         (await recargarComo(usr, guardado))();
         comprobar(`${nombre} queda en su mesa y su carta`, await enLaSuya(vieja));

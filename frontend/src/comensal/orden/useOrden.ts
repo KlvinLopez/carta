@@ -265,6 +265,15 @@ export function useOrden({
     claveLlamada.current = null;
   }, [sesionId, almacen, anotarPorPedir, dejarNotas]);
 
+  // La pantalla se fue (T-4.145: `/m/mesa` se monta otra vez al pasar de mesa): lo que quedó en la cola era de su orden y la
+  // cookie puede ser ya de otra. El efecto de arriba la enciende de nuevo si React la vuelve a montar (StrictMode).
+  useEffect(
+    () => () => {
+      terminada.current = true;
+    },
+    [],
+  );
+
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
     if (!mesaCerrada || !ultimaSesion.current) return;

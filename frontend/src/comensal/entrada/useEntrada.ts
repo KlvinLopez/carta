@@ -223,6 +223,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   pasoRef.current = paso;
   /** Ya se pidió montar otra vez: lo que siga llegando a esta pantalla no pide otra. */
   const pasando = useRef(false);
+  /** La sesión que esta pantalla ya enseñó. */
+  const ensenada = useRef<string | null>(null);
   /** La entrada que esta pantalla traía sabida pinta una sola vez: todo reintento, venga de donde venga, pregunta antes de pintar. */
   const sabida = useRef(pase.entrada);
 
@@ -244,6 +246,13 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
 
   const aplicar = useCallback(
     (r: EntrarRespuesta) => {
+      // En `/m/mesa`, un reintento que da con otra mesa que la que se enseñó también la monta otra vez.
+      if (pasoRef.current && ensenada.current !== null && ensenada.current !== r.sesion.id) {
+        pasando.current = true;
+        pasoRef.current.pasar(r);
+        return;
+      }
+      ensenada.current = r.sesion.id;
       const previo = espejo.leer();
       espejo.guardar({ miembro: r.miembro.id, sesion: r.sesion.id, slug: r.sesion.restaurante.slug, mesa: codigo === null ? undefined : marcaDeMesa(codigo) });
       restaurante.current = r.sesion.restaurante.nombre;
