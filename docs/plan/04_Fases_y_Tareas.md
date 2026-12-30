@@ -3097,6 +3097,28 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 **Verificar:** `uv run pytest tests/integration/ -k "restaurante or mesas or idempot or aceptacion or aislamiento"`; `npm --prefix frontend run sincronizar`; `node frontend/scripts/verificar-panel.mjs`; puerta de calidad.
 **Marcha atrás:** la versión anterior ignora la cabecera; las filas se purgan solas a las 24 h.
 
+### T-4.141 — En el panel, un toque crea un platillo, una categoría o una lectura de la carta, no dos
+**Depende de:** T-4.134, ya en `agente/integracion-tras-v0.3.0` (se construye desde ahí y entra a `master` después de la v0.3.0) · **Carriles:** A (`app/api/admin/{menu,una_vez}.py`, `app/services/menu.py`, `app/core/idempotencia.py`), B (`app/api/admin/importaciones.py`, `app/services/importaciones.py`) y C (`frontend/src/admin/{alta,menu,gestion}/`, `frontend/scripts/`) · **Modelo:** Opus `xhigh`; la revisión la hace otra sesión · **Cuándo:** antes del primer restaurante
+**Criterios:** AC-16.1, AC-17.1, AC-25.1 (ninguno nuevo)
+
+**Problema.** Chromium reenvía solo un `POST` cuya conexión se cae sin contestar (medido en T-4.134, §11): basta **un** toque para crear dos, aunque la pantalla no repita nada. T-4.134 lo cerró para el restaurante y las mesas. Falta lo demás del panel que crea:
+- **El alta de un platillo** (reproducido en T-4.134: un toque y un corte dejan dos). La búsqueda por nombre de T-4.82 cuida el segundo toque de la persona, no el del navegador.
+- **El alta de una categoría:** hay que ver qué hace hoy. El nombre es único entre las activas, así que el reenvío podría contestar un 409 que se lee como error cuando sí quedó.
+- **Subir la carta** (leído, sin reproducir): dejaría dos lecturas pagadas a la API de Claude y gastaría dos de la cuota.
+- **La foto de un platillo:** qué pasa si llega dos veces; sólo se arregla si deja algo mal.
+
+**Entregable**
+1. **Primero, reproducirlas** en Chromium contra la base, con el corte en la conexión y después del `commit()` (`frente.mjs`), y con su control. La lectura va simulada: nunca se llama a la API de Claude.
+2. **Servidor:** la `Idempotency-Key` opcional en los tres `POST`, con lo de T-4.134 (ids y no la respuesta; todo rechazo después de la segunda búsqueda, con la fila tomada), sin otra tabla ni migración. En la importación, además: la clave se busca antes de leer el archivo, y quien llega segundo mientras el primero sigue subiendo no crea otra, no borra el archivo del primero y no deja uno que nadie nombre.
+3. **Panel:** la carta sube con `useCrearUnaVez`. El archivo no se guarda en el navegador: tras recargar sólo se puede preguntar si quedó. Si para un platillo es demasiado aparato, se dice: el servidor con la clave y el reenvío del navegador es lo que no puede faltar.
+4. Los textos nuevos, los menos posibles y con la forma de los de T-4.134.
+5. El panel de antes, sin la cabecera, sigue como hoy.
+
+**Fuera de alcance:** `frontend/src/comensal/` y `frontend/src/personal/` («Agregar a mi orden» es de T-4.140) y `frontend/src/admin/avisos/` (T-4.126); borrar los platillos que ya salieron dobles (se dan de baja en Menú).
+**Pruebas primero:** la misma clave repetida; dos peticiones a la vez con la misma clave, y con claves distintas como control; la misma clave desde otro restaurante; un rechazo entre los dos intentos; la primera que llena el cupo de importaciones; la primera que sigue subiendo cuando llega la segunda; cuántos archivos quedan en el almacén.
+**Verificar:** `uv run pytest tests/integration/ -k "crear_una_sola_vez or importaciones or admin_menu or aislamiento"`; `npm --prefix frontend run sincronizar`; `node frontend/scripts/verificar-panel.mjs`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.141 --estricto`; puerta de calidad.
+**Marcha atrás:** la versión anterior ignora la cabecera; las filas se purgan solas a las 24 h.
+
 ### T-4.125 — El menú no dice «no se pudo» sin saberlo, ni regresa a como estaba antes
 **Depende de:** T-4.82, T-4.105 y T-4.123 (las tres en la rama de prueba) · **Carriles:** C (`frontend/src/admin/menu/`; de `admin/gestion/` sólo se usa lo que hay) y E (`frontend/src/comensal/menu/{servicioMenu,useReintentoSolo}.ts`, `frontend/scripts/{medir-menu-viejo,verificar-pwa}.mjs`) · **Modelo:** Opus `xhigh`; tres lentes · **Cuándo:** antes del primer restaurante
 **Criterios:** AC-04.4, AC-16.1, AC-47.6, AC-47.21
