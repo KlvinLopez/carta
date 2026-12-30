@@ -66,11 +66,17 @@ export const TRABAJOS = {
   'ios-teclado-textos-chico': { que: 'iPhone chico: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
   'ios-teclado-textos-roto': { que: 'control: en el iPhone chico, los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
   // T-4.139, para T-4.128: tres pedidos entran mientras la mesa se desliza.
-  'ios-deslice': { que: 'el pedido que entra mientras el dedo desliza', corta: '1', guion: 'mesero', pasos: 'deslice', ...IOS_26 },
-  'ios-deslice-18': { que: 'iOS 18: el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice', ...IOS_18 },
+  'ios-deslice': { que: 'el pedido que entra mientras el dedo desliza', corta: '1', guion: 'mesero', pasos: 'deslice,atender', ...IOS_26 },
+  'ios-deslice-18': { que: 'iOS 18: el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice,atender', ...IOS_18 },
   'ios-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta', ...IOS_26 },
-  'android-deslice': { que: 'el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice' },
+  'android-deslice': { que: 'el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice,atender' },
   'android-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta' },
+  // T-4.139: el control del toque sobre «Atender» recién movido, que corre en los tres de arriba.
+  'ios-atender-roto': { que: 'control: «Atender» recién movido, sin la guarda', guion: 'mesero', pasos: 'atender', roto: '1', cae: 'un toque donde estaba «Atender»', ...IOS_26 },
+  'android-atender-roto': { que: 'control: «Atender» recién movido, sin la guarda', guion: 'mesero', pasos: 'atender', roto: '1', cae: 'un toque donde estaba «Atender»' },
+  // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
+  'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
+  'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
   // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
   'android-agotado': { que: 'un nombre en «Agotado» con el teclado abierto', guion: 'mesero', pasos: 'agotado' },
   'android-agotado-roto': { que: 'control: «Agotado», con la hoja corriéndose al soltar el campo', guion: 'mesero', pasos: 'agotado', roto: '1', cae: 'con el teclado abierto' },

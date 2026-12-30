@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, pasosDe, puntoDe, tocarEnPunto, tocarHasta, unirseConElQr } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, puntoDe, tocarEnPunto, tocarHasta, unirse } from './telefono.mjs';
 
 const ROTO = process.env.ROTO === '1';
 const PLATILLO = 'Guacamole de la casa';
@@ -45,8 +45,9 @@ const vigilar = (platillo) => {
 };
 const loVigilado = () => telefono.mirar(() => ({ ...window.__pegado, abierta: Boolean(document.querySelector('[role="dialog"]')) }));
 /**
- * La página otra vez desde cero, como quien vuelve a escanear el QR de su mesa: reanuda su lugar sin la cuenta leída. No con
- * «recargar»: quien se unió con el QR del mesero y recarga ve «Tu lugar en la mesa venció» (T-4.139, hallazgo).
+ * La página otra vez desde cero, como quien vuelve a escanear el QR de su mesa: reanuda su lugar sin la cuenta leída. Por eso
+ * la persona se une con las seis cifras: quien se une con el QR del mesero pierde su lugar al volver a cargar la página
+ * (hallazgo de T-4.139, que vigila `recarga.mjs`), y aquí lo que se mide es el toque.
  */
 async function recargar() {
   await telefono.mirar((ruta) => {
@@ -64,7 +65,8 @@ try {
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   const mesa = servidor.mesas()[0];
-  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  await paso('escanear', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
+  await paso('unirse con las seis cifras', () => unirse(telefono, mesa.numero, async () => (await mesero.darEntrada(mesa.numero)).cifras));
   await paso('pedir una ronda', async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
     await telefono.tocar({ empieza: 'Agregar a mi orden' });

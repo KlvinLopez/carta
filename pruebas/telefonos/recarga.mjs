@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+/**
+ * Quien se unió con el QR del mesero sigue en su mesa al recargar la página (T-4.139; AC-01.4 y AC-34.1). Tres formas de
+ * volver a cargarla: recargar, abrir `/m/mesa` como en otra pestaña y «Seguir en la mesa N» tras escanear otra. Después,
+ * quien sale y entra con las seis cifras hace las dos primeras: es la medida de que la mirada sabe decir que sí.
+ *
+ * No lleva `ROTO`: el 30 de diciembre de 2026 las comprobaciones del QR salían en rojo contra Carta tal cual, y ése es su
+ * control hasta que llegue el arreglo.
+ */
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, unirse, unirseConElQr } from './telefono.mjs';
+
+const { frente, servidor, apagar } = await levantar({});
+let telefono;
+const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+const resultados = [];
+const vistas = {};
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+
+/**
+ * Lo que enseña la página: a qué mesa dice que pertenece, si a alguna. Quien está en una ve su bienvenida («Estás en la mesa
+ * N») o el menú con «Mi mesa» y el número arriba.
+ */
+const loQueVe = () =>
+  telefono.mirar(() => {
+    const titulo = document.querySelector('h1')?.textContent.trim().slice(0, 60) ?? null;
+    const enElMenu = [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Mi mesa');
+    const numero = /^Estás en la mesa (\d+)$/.exec(titulo ?? '')?.[1] ?? (enElMenu ? /Mesa\s*(\d+)/.exec(document.querySelector('header')?.textContent ?? document.body.textContent)?.[1] : null);
+    return {
+      ruta: location.pathname.replace(/^\/m\/(?!mesa|llave)[^/]+/, '/m/<codigo>'),
+      mesa: numero ? Number(numero) : null,
+      titulo,
+      vencio: /Tu (?:lugar en la mesa|sesión) venció/.test(titulo ?? ''),
+    };
+  });
+/** Espera a que la página diga algo, una mesa o que venció, y lo apunta con su foto. */
+async function mirarLo(nombre) {
+  await esperarA(async () => {
+    const v = await loQueVe().catch(() => null);
+    return Boolean(v && (v.mesa || v.vencio));
+  }, { plazo: 30_000 });
+  await esperar(3000); // que no sea una pantalla de paso
+  vistas[nombre] = await loQueVe();
+  await foto(nombre);
+  decir(`    ${nombre}: ${JSON.stringify(vistas[nombre])}`);
+  return vistas[nombre];
+}
+async function recargar() {
+  await telefono.mirar(() => {
+    window.__antes = true;
+    location.reload();
+  });
+  if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
+}
+const dice = (v) => (v.mesa ? `en la mesa ${v.mesa} (${v.ruta})` : `«${v.titulo}» (${v.ruta})`);
+
+try {
+  const mesero = await comun.PersonalDeGuion.entrar(servidor);
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  const [una, otra] = servidor.mesas();
+  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(una.numero)).rutaLlave}`));
+  const recien = await mirarLo('recien-unido');
+  if (recien.mesa !== una.numero) throw new Error(`Recién unido no se ve su mesa: ${JSON.stringify(recien)}`);
+
+  await paso('recargar', recargar);
+  const recargada = await mirarLo('tras-recargar');
+  comprobar('quien se unió con el QR del mesero recarga y sigue en su mesa', recargada.mesa === una.numero, dice(recargada));
+
+  await paso('abrir /m/mesa como en otra pestaña', () => telefono.abrir(`${frente.carta}/m/mesa`));
+  const aparte = await mirarLo('otra-pestana');
+  comprobar('y abrir /m/mesa en otra pestaña lo lleva a su mesa', aparte.mesa === una.numero, dice(aparte));
+
+  // «Seguir en la mesa N»: escanea otra, intenta unirse y el servidor le dice que ya está en una.
+  await paso('escanear otra mesa', () => escanear(telefono, `${frente.carta}/m/${otra.codigo}`, otra.numero));
+  const SEGUIR = { boton: `Seguir en la mesa ${una.numero}` };
+  await paso('intentar unirse a ella', () => unirse(telefono, otra.numero, async () => (await mesero.darEntrada(otra.numero)).cifras, foto, SEGUIR));
+  await paso('tocar «Seguir en la mesa»', () => tocarHasta(telefono, SEGUIR, async () => !(await telefono.hay(SEGUIR))));
+  const seguida = await mirarLo('tras-seguir');
+  comprobar('y «Seguir en la mesa» tras escanear otra lo regresa a la suya', seguida.mesa === una.numero, dice(seguida));
+
+  // La medida: sale de su mesa y entra a otra con las seis cifras; las mismas dos formas de cargar.
+  const salida = await telefono.mirar(() => {
+    window.__salio = null;
+    fetch('/api/v1/p/mesa/salir', { method: 'POST' }).then((r) => (window.__salio = r.status));
+    return true;
+  });
+  if (!salida || !(await esperarA(() => telefono.mirar(() => window.__salio !== null), { plazo: 30_000 }))) throw new Error('No contestó «salir».');
+  const contesto = await telefono.mirar(() => window.__salio);
+  if (contesto !== 204) throw new Error(`«Salir» contestó ${contesto}.`);
+  await paso('escanear la otra mesa', () => escanear(telefono, `${frente.carta}/m/${otra.codigo}`, otra.numero));
+  await paso('unirse con las seis cifras', () => unirse(telefono, otra.numero, async () => (await mesero.darEntrada(otra.numero)).cifras, foto));
+  await paso('recargar', recargar);
+  const conCifras = await mirarLo('cifras-tras-recargar');
+  comprobar('con las seis cifras, recargar deja a la persona en su mesa', conCifras.mesa === otra.numero, dice(conCifras));
+  await paso('abrir /m/mesa como en otra pestaña', () => telefono.abrir(`${frente.carta}/m/mesa`));
+  const conCifrasAparte = await mirarLo('cifras-otra-pestana');
+  comprobar('y con las seis cifras, abrir /m/mesa lo lleva a su mesa', conCifrasAparte.mesa === otra.numero, dice(conCifrasAparte));
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+  await telefono?.captura(SALIDA, 'fallo').catch(() => undefined);
+} finally {
+  writeFileSync(join(SALIDA, 'recarga.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', resultados, vistas, pasos }, null, 1)));
+  await telefono?.cerrar().catch(() => undefined);
+  await apagar();
+}
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);

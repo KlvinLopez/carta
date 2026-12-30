@@ -54,7 +54,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `sistema.mjs` | Del registro de Android: instalaciones, qué procesos murieron y por qué, y memoria. Lo dejan cámara y avisos en `registro-sistema.txt`, también en verde. En avisos, `main` y `system` sólo desde la última ronda: el guion los vacía |
 | `roto.mjs` | Carta rota a propósito, para los controles |
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo. `hoja.mjs` también vale ahí: desliza con un dedo de verdad |
-| `nota.mjs`, `teclado.mjs`, `mesero.mjs` (con `mesero-avisa.mjs`), `mesa.mjs`, `cambio.mjs`, `panel.mjs`, `pegado.mjs` | Los guiones que corren en los dos teléfonos |
+| `nota.mjs`, `teclado.mjs`, `mesero.mjs` (con `mesero-avisa.mjs`), `mesa.mjs`, `cambio.mjs`, `panel.mjs`, `pegado.mjs`, `recarga.mjs` | Los guiones que corren en los dos teléfonos |
 | `hoja.mjs`, `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
 | `red.mjs` | Qué pasa con una petición en camino cuando cambia la red. Es una medición: llega a Carta por la red del emulador y no por `adb reverse` |
 | `red-reglas.mjs`, `red-informe.mjs` | Cuándo una vuelta de `red.mjs` no vale, y las tablas de su informe |
@@ -106,6 +106,8 @@ Las tablas del informe de las demás vueltas (no el de la red) se rehacen con `n
 - **Lo que el teléfono guarda en su caché no vuelve a tardar**: `GET /p/textos` se guarda cinco minutos, así que la segunda mesa ya lo tenía. `frente.estado.sinCache` lo sirve sin guardar.
 - **En un iPhone alto, una hoja que crece sube y su botón no se mueve**: romper que se vuelva a medir el teclado no tira nada. Ese control va en un iPhone chico (`iPhone SE (3rd generation)`, con iOS 18).
 - **Un salto al deslizar se mide en lo que había en pantalla** (la hoja de texto a dos quintos, cuadro por cuadro), no en un bloque fijo, y un botón se sigue por su nodo: lo que llega puede traer otro con el mismo texto. El arrastre que hace una pausa antes de levantar el dedo no deja inercia.
+- **La orden de deslizar no vuelve hasta que la lista para** (T-4.139): lo que tiene que llegar con la lista en movimiento lo suelta la propia página al levantarse el dedo (`touchend` pide una ruta de `frente.paginas`). Y la llegada se mira en el alto de la página, sin restar la ventana, que cambia cuando la barra del navegador se esconde. El ensayo no tiene inercia.
+- **Quien está en una mesa ve «Estás en la mesa N» o el menú con «Mi mesa»** (T-4.139): una comprobación que mire sólo «Mi mesa» da por fuera a quien está en su bienvenida. Mira la captura antes de creer un rojo.
 - **El Chromium sin cabeza da los avisos por bloqueados**: el ensayo de la tarjeta le dice que aún no se le preguntó.
 - **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
 - **Un rojo puede ser de la máquina.** El Mac de GitHub tiene tres núcleos y el simulador lo llena: `maquina.log` dice cada 12 s quién se lo come. Un control que tarda más de 25 s en responder lo dice en el registro. Antes de culpar a Carta, mira la captura y ese archivo.

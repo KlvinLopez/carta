@@ -1,8 +1,10 @@
 /**
- * Tres comprobaciones del teléfono del mesero (T-4.139), que `mesero.mjs` corre con `PASOS`:
+ * Las comprobaciones del teléfono del mesero que trajo T-4.139, que `mesero.mjs` corre con `PASOS`:
  *
  * - `deslice` (para T-4.128, AC-14.2): entran tres pedidos mientras la mesa se desliza con inercia. Lo que se leía no salta ni
  *   la inercia se corta; con la lista quieta, «Atender» no se mueve.
+ * - `atender` (para T-4.128): otro pedido de la mesa entra entre «Atender» y los botones de la mesa; un toque donde estaba
+ *   «Atender», justo entonces, no atiende nada. Cuánto se movió y las capturas de antes y después quedan en la corrida.
  * - `agotado` (para T-4.83): con el teclado abierto en «Agotado», un toque en un nombre abre su ficha y sólo la suya.
  * - `tarjeta` (para T-4.71): la tarjeta de los avisos llega a «Mesas» sin mover lo que se veía, y un toque justo cuando llega no
  *   cae en «Activar avisos» ni en una mesa.
@@ -18,6 +20,8 @@ export const ROTURAS = {
   // Sin compensar (`conservarVista.ts`) y sin el anclaje que Chrome hace por su cuenta, para que también ahí se note.
   // Dos veces: el personal y «Pedidos» del panel llevan cada uno su copia.
   deslice: [[/(Math\.round\([\w$]+\(\)\+[\w$]+\.current\):0;)([\w$]+)!==0&&window\.scrollBy\(0,\2\)/g, '$1(document.documentElement.style.overflowAnchor="none")', 2]],
+  // Sin la guarda de lo recién movido (`useRecienMovido`): el toque cae en el «Atender» del pedido que acaba de llegar.
+  atender: [[/([\w$]+)\.current\.(todo|lasDemas)=Date\.now\(\)\+[\w$]+/g, '$1.current.$2=0', 4]],
   // La hoja que se corre al soltar el campo: el clic ya no cae donde bajó el dedo.
   agotado: [['placeholder:`Buscar platillo`', 'placeholder:`Buscar platillo`,ref:e=>{e&&!e.dataset.corre&&(e.dataset.corre="1",e.addEventListener("focusout",()=>{e.parentElement.style.paddingTop="160px"}),e.addEventListener("focusin",()=>{e.parentElement.style.paddingTop=""}))}', 1]],
   // Sin `useSinMoverLoDeAbajo`: ni desplaza lo que se corrió ni deja de atender el toque.
@@ -227,7 +231,8 @@ export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar
 
 /**
  * Corre en la página: cuadro por cuadro, cuánto se movió en la pantalla **lo que se estaba leyendo** en el cuadro de antes (la
- * hoja de texto que había a dos quintos de la pantalla), cuánto va desplazado y cuánto mide la página.
+ * hoja de texto que había a dos quintos de la pantalla), cuánto va desplazado, cuánto mide la página y cuánto la ventana. Los
+ * dos altos van aparte: al deslizar, la barra del navegador se esconde y la ventana cambia sin que haya llegado nada.
  */
 const grabar = () => {
   const v = (window.__traza = []);
@@ -243,7 +248,7 @@ const grabar = () => {
   const ver = () => {
     if (window.__traza !== v || v.length >= 900) return;
     const movido = antes?.nodo.isConnected ? antes.nodo.getBoundingClientRect().top - antes.arriba : null;
-    v.push([performance.now(), window.scrollY, movido, document.documentElement.scrollHeight - window.innerHeight]);
+    v.push([performance.now(), window.scrollY, movido, document.documentElement.scrollHeight, window.innerHeight]);
     const nodo = loLeido();
     antes = nodo && { nodo, arriba: nodo.getBoundingClientRect().top };
     requestAnimationFrame(ver);
@@ -254,10 +259,11 @@ const loGrabado = () => [window.__traza, (window.__traza = null)][0];
 
 /**
  * De la traza: a qué velocidad iba cuando llegó lo nuevo, cuánto saltó lo que se leía y a qué velocidad siguió. «Llegar» es
- * que la página cambie de alto; el salto, lo que lo leído se movió de más o de menos de lo que la inercia traía.
+ * que la página cambie de alto; el salto, lo que lo leído se movió de más o de menos de lo que la inercia traía. `hueco` es el
+ * cuadro más largo de una llegada: si el teléfono dejó de pintar, la velocidad de antes no dice qué se esperaba.
  */
 function analizar(cuadros) {
-  const llegadas = cuadros.map((c, i) => (i > 1 && Math.abs(c[3] - cuadros[i - 1][3]) >= 2 ? i : null)).filter((i) => i !== null);
+  const llegadas = cuadros.map((c, i) => (i > 1 && c[3] - cuadros[i - 1][3] >= 40 ? i : null)).filter((i) => i !== null);
   if (!llegadas.length) return { llego: false };
   const dura = (i) => Math.max(1, cuadros[i][0] - cuadros[i - 1][0]);
   const velocidad = (i) => (cuadros[i][2] ?? 0) / dura(i);
@@ -267,37 +273,42 @@ function analizar(cuadros) {
   const saltos = llegadas.map((i) => Math.abs((cuadros[i][2] ?? Infinity) - mediana(entre(cuadros[i][0] - 120, cuadros[i][0])) * dura(i)));
   const despues = mediana(entre(ultima + 1, ultima + 150));
   const alLlegar = cuadros[llegadas.at(-1)];
-  return { llego: true, antes: redondear(antes), salto: redondear(Math.max(...saltos)), despues: redondear(despues), alFondo: alLlegar[3] - alLlegar[1] < 40, cambios: llegadas.length };
+  return { llego: true, antes: redondear(antes), salto: redondear(Math.max(...saltos)), despues: redondear(despues), alFondo: alLlegar[3] - alLlegar[4] - alLlegar[1] < 40, hueco: Math.round(Math.max(...llegadas.map(dura))), cambios: llegadas.length };
 }
 
-/** Un dedo que se va rápido hacia arriba y se levanta sin frenar: la lista sigue sola. */
+/** Un dedo que sube rápido un quinto de pantalla y se levanta sin frenar: la lista sigue sola sin llegar al fondo. */
 async function lanzar(telefono) {
   if (telefono.sesion) {
     const { width, height } = await telefono.ventana();
     await telefono.sesion.gesto([
-      { type: 'pointerMove', duration: 0, x: Math.round(width / 2), y: Math.round(height * 0.72) },
+      { type: 'pointerMove', duration: 0, x: Math.round(width / 2), y: Math.round(height * 0.64) },
       { type: 'pointerDown', button: 0 },
-      { type: 'pointerMove', duration: 120, x: Math.round(width / 2), y: Math.round(height * 0.32) },
+      { type: 'pointerMove', duration: 150, x: Math.round(width / 2), y: Math.round(height * 0.44) },
       { type: 'pointerUp', button: 0 },
     ]);
   } else if (telefono.deslizar) {
-    await telefono.deslizar(600, 350); // el ensayo: casi sin inercia
+    await telefono.deslizar(600, 450); // el ensayo: casi sin inercia
   } else {
     const r = await telefono.buscar({ boton: '← Mesas' });
     const inicio = await telefono.inicioDeLaPagina(r.interior);
     const [x, y] = [(px) => Math.round(inicio.x + px * r.escala), (px) => Math.round(inicio.y + px * r.escala)];
-    await telefono.orden(`input swipe ${x(r.ancho / 2)} ${y(r.alto * 0.72)} ${x(r.ancho / 2)} ${y(r.alto * 0.32)} 120`);
+    await telefono.orden(`input swipe ${x(r.ancho / 2)} ${y(r.alto * 0.64)} ${x(r.ancho / 2)} ${y(r.alto * 0.44)} 150`);
   }
 }
 
-export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, comensal, comprobar, foto, VUELTAS, medidas }) {
-  decir('▶ Tres pedidos entran mientras la mesa se desliza');
+const DEDO_ARRIBA = '/__dedo-arriba';
+const delPiso = (p) => p.metodo === 'GET' && /\/op\/(mesas|comandas)/.test(p.ruta);
+/** Quién está sentado en la mesa 1: se sientan una vez, aunque corran los dos pasos. */
+let sentados = null;
+
+/** Lo que se pide por fuera del teléfono para que entre en su pantalla. */
+async function laCocina({ servidor, otro, mesas, comensal }) {
   const platillos = servidor
     .sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.disponible and p.activo order by p.nombre limit 5`)
     .split('\n')
     .filter(Boolean);
-  const enLaUno = [comensal, await comun.ComensalHttp.sentar(servidor, otro, mesas[0]), await comun.ComensalHttp.sentar(servidor, otro, mesas[0])];
-  const enOtras = [await comun.ComensalHttp.sentar(servidor, otro, mesas[1]), await comun.ComensalHttp.sentar(servidor, otro, mesas[2])];
+  sentados ??= [comensal, await comun.ComensalHttp.sentar(servidor, otro, mesas[0]), await comun.ComensalHttp.sentar(servidor, otro, mesas[0])];
+  const enLaUno = sentados;
   /** Un pedido largo en la mesa 1: los tres piden cinco platillos y sale cuando confirma el último. */
   const pedidoLargo = async () => {
     for (const c of enLaUno) for (const id of platillos) await c.agregar(id);
@@ -307,10 +318,6 @@ export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, com
     await c.agregar(platillos[0]);
     await c.confirmar();
   };
-  /** Tres cosas que entran a la vez: otro pedido de la mesa 1 y uno de cada una de las otras dos. */
-  const tresPedidos = async () => {
-    for (const c of [enLaUno[0], ...enOtras]) await unPedido(c);
-  };
   const servirTodo = async () => {
     for (const { id } of (await otro.http.pedir('GET', '/comandas')).datos.comandas) {
       await otro.http.pedir('POST', `/comandas/${id}/atender`);
@@ -318,7 +325,18 @@ export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, com
     }
     await esperar(2500);
   };
-  const delPiso = (p) => p.metodo === 'GET' && /\/op\/(mesas|comandas)/.test(p.ruta);
+  return { enLaUno, pedidoLargo, unPedido, servirTodo };
+}
+
+export async function pasoDeslice(contexto) {
+  const { telefono, frente, servidor, otro, mesas, comprobar, foto, VUELTAS, medidas } = contexto;
+  decir('▶ Tres pedidos entran mientras la mesa se desliza');
+  const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
+  const enOtras = [await comun.ComensalHttp.sentar(servidor, otro, mesas[1]), await comun.ComensalHttp.sentar(servidor, otro, mesas[2])];
+  /** Tres cosas que entran a la vez: otro pedido de la mesa 1 y uno de cada una de las otras dos. */
+  const tresPedidos = async () => {
+    for (const c of [enLaUno[0], ...enOtras]) await unPedido(c);
+  };
   const alto = () => telefono.mirar(() => document.documentElement.scrollHeight);
   const creceConTres = async (pedir) => {
     const antes = await alto();
@@ -331,21 +349,34 @@ export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, com
   await tocarHasta(telefono, { empieza: 'Mesa 1, ' }, () => telefono.hay({ boton: 'Atender' }));
   await esperar(2000);
 
+  // Se suelta cuando la página avisa que el dedo se levantó: la orden de deslizar no vuelve hasta que la lista para.
+  let soltar = null;
+  let sueltas = null;
+  frente.paginas.set(DEDO_ARRIBA, (_, salida) => {
+    sueltas ??= soltar?.() ?? null;
+    salida.writeHead(204).end();
+  });
   const vueltas = [];
-  for (let vez = 1; vez <= Math.min(VUELTAS, 3); vez += 1) {
+  /** Las que llegaron con la lista moviéndose, sin tocar el fondo y sin que el teléfono dejara de pintar. */
+  const enMarcha = () => vueltas.filter((v) => v.llego && Math.abs(v.antes) >= 0.15 && !v.alFondo && v.hueco <= 100);
+  for (let vez = 1; vez <= Math.min(VUELTAS, 5) && enMarcha().length < 3; vez += 1) {
     // Desde las personas de la mesa: lo que entra se pinta arriba de ellas.
     await telefono.mirar(() => window.scrollTo(0, 0));
     await esperar(500);
     await telefono.mirar(() => window.scrollBy(0, document.querySelector('[data-miembro]').getBoundingClientRect().top - window.innerHeight * 0.3));
     await esperar(1500);
-    const soltar = frente.retener(delPiso);
+    soltar = frente.retener(delPiso);
+    sueltas = null;
     await tresPedidos();
     await esperar(1500); // el teléfono ya pidió el piso, y la respuesta espera en el camino
     await telefono.mirar(grabar);
+    await telefono.mirar((ruta) => window.addEventListener('touchend', () => fetch(ruta, { cache: 'no-store' }), { once: true, capture: true, passive: true }), DEDO_ARRIBA);
     await lanzar(telefono);
-    const sueltas = soltar();
-    await esperar(3000);
-    const v = { vez, sueltas, ...analizar(await telefono.mirar(loGrabado)) };
+    await esperar(1000);
+    const porElDedo = sueltas !== null;
+    sueltas ??= soltar();
+    await esperar(porElDedo ? 2000 : 3000);
+    const v = { vez, sueltas, porElDedo, ...analizar(await telefono.mirar(loGrabado)) };
     vueltas.push(v);
     decir(`    ${JSON.stringify(v)}`);
     if (vez === 1) await foto('tras-deslizar');
@@ -353,6 +384,7 @@ export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, com
     await pedidoLargo();
     await esperar(2500);
   }
+  frente.paginas.delete(DEDO_ARRIBA);
 
   // Con la lista quieta, leyendo a media comanda: «Atender» va pegado abajo y entran otros tres.
   await telefono.mirar(() => window.scrollTo(0, 0));
@@ -377,32 +409,132 @@ export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, com
   const [atender, leido] = await cuanto();
   await foto('quieta');
 
-  // Lo otro que puede pasar, que se mide y no se juzga aquí: «Atender» sin pegar, con las acciones de la mesa a la vista.
-  await servirTodo();
-  await pedidoLargo();
-  await esperar(2500);
-  await telefono.mirar(() => window.scrollTo(0, 0));
-  await esperar(500);
-  await telefono.mirar(() => window.scrollBy(0, document.querySelector('[data-ancla$=":pendiente"]').getBoundingClientRect().bottom - window.innerHeight * 0.6));
-  await esperar(1500);
-  await apuntar();
-  await foto('con-acciones-antes');
-  const crecioConAcciones = await creceConTres(() => unPedido(enLaUno[1]));
-  const [atenderConAcciones] = await cuanto();
-  await foto('con-acciones-despues');
-  decir(`    con las acciones a la vista, un segundo pedido de la mesa movió «Atender» ${atenderConAcciones} px (la página creció ${crecioConAcciones} px)`);
-  medidas.deslice = { vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, conAcciones: { atenderMovido: atenderConAcciones, crecio: crecioConAcciones } };
+  medidas.deslice = { vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio } };
 
-  const conInercia = vueltas.filter((v) => v.llego && Math.abs(v.antes) >= 0.15 && !v.alFondo);
+  const conInercia = enMarcha();
   const lista = (f) => vueltas.map(f).join(' · ');
-  comprobar('los pedidos llegan con la lista todavía moviéndose', conInercia.length === vueltas.length, lista((v) => (v.llego ? `${Math.abs(v.antes)} px/ms${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar')));
-  comprobar('lo que se estaba leyendo no salta', conInercia.length > 0 && conInercia.every((v) => v.salto <= 24), lista((v) => (v.llego ? `${v.salto} px` : '–')));
-  comprobar('y la inercia no se corta de golpe', conInercia.length > 0 && conInercia.every((v) => Math.abs(v.despues) >= 0.25 * Math.abs(v.antes)), lista((v) => (v.llego ? `${Math.abs(v.antes)} → ${Math.abs(v.despues)} px/ms` : '–')));
+  const conPero = (v) => (v.alFondo ? ', ya al fondo' : v.hueco > 100 ? `, sin pintar ${v.hueco} ms` : '');
+  comprobar('los pedidos llegan con la lista todavía moviéndose', conInercia.length >= 3, lista((v) => (v.llego ? `${Math.abs(v.antes)} px/ms${conPero(v)}` : 'no se vio llegar')));
+  comprobar('lo que se estaba leyendo no salta', conInercia.length > 0 && conInercia.every((v) => v.salto <= 24), conInercia.map((v) => `${v.salto} px`).join(' · ') || 'ninguna vuelta en marcha');
+  comprobar('y la inercia no se corta de golpe', conInercia.length > 0 && conInercia.every((v) => Math.abs(v.despues) >= 0.25 * Math.abs(v.antes)), conInercia.map((v) => `${Math.abs(v.antes)} → ${Math.abs(v.despues)} px/ms`).join(' · ') || 'ninguna vuelta en marcha');
   comprobar(
     'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
     crecio > 0 && atender !== null && leido !== null && atender <= 2 && leido <= 2,
     `«Atender» ${atender} px y lo leído ${leido} px; la página creció ${crecio} px`,
   );
+  await servirTodo();
+  await telefono.mirar(() => window.scrollTo(0, 0));
+  await telefono.tocar({ boton: '← Mesas' });
+  await telefono.buscar({ empieza: 'Mesa 1, ' });
+}
+
+// ── Un toque sobre «Atender» recién movido ────────────────────────────────────────────────────────────────────
+
+const PENDIENTES = '[data-ancla$=":pendiente"]';
+
+/** Corre en la página: cuándo apareció el segundo pedido sin atender y qué clics llegaron, con su hora. */
+const vigilarElSegundo = (pendientes) => {
+  const v = (window.__segundo = { aparecio: null, clics: [] });
+  new MutationObserver(() => {
+    if (v.aparecio === null && document.querySelectorAll(pendientes).length > 1) v.aparecio = Date.now();
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ancla'] });
+  window.addEventListener('click', () => v.clics.push(Date.now()), true);
+};
+/** El centro del único «Atender», en la medida de la página; se apunta su nodo para saber después cuánto se movió. */
+const apuntarAtender = () => {
+  const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Atender');
+  const r = b.getBoundingClientRect();
+  window.__atender = { b, arriba: r.top };
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2, alto: document.documentElement.scrollHeight };
+};
+const loQueHayEn = ({ x, y, pendientes }) => {
+  const b = document.elementFromPoint(x, y)?.closest('button');
+  const cual = [...document.querySelectorAll(pendientes)].findIndex((c) => c.contains(b));
+  return {
+    ...window.__segundo,
+    debajo: b?.textContent.trim() ?? null,
+    pedido: cual < 0 ? null : cual + 1,
+    movido: window.__atender.b.isConnected ? Math.round((window.__atender.b.getBoundingClientRect().top - window.__atender.arriba) * 10) / 10 : null,
+  };
+};
+
+export async function pasoAtender(contexto) {
+  const { telefono, frente, comprobar, foto, medidas } = contexto;
+  decir('▶ Otro pedido de la mesa mueve «Atender»: un toque justo ahí');
+  const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
+  const atendidos = () => frente.peticiones.filter((p) => p.metodo === 'POST' && /\/op\/comandas\/[^/]+\/atender$/.test(p.ruta)).length;
+  await servirTodo();
+  await pedidoLargo();
+  await tocarHasta(telefono, { empieza: 'Mesa 1, ' }, () => telefono.hay({ boton: 'Atender' }));
+  /** Un pedido largo sin atender, con su «Atender» sin pegar a tres quintos de la pantalla y las acciones de la mesa debajo. */
+  const preparar = async () => {
+    await servirTodo();
+    await pedidoLargo();
+    await esperar(2500);
+    await telefono.mirar(() => window.scrollTo(0, 0));
+    await esperar(500);
+    await telefono.mirar((p) => window.scrollBy(0, document.querySelector(p).getBoundingClientRect().bottom - window.innerHeight * 0.6), PENDIENTES);
+    await esperar(1500);
+  };
+
+  // Cuánto se mueve, con su captura de antes y de después.
+  await preparar();
+  const antes = await telefono.mirar(apuntarAtender);
+  await foto('atender-antes');
+  await unPedido(enLaUno[1]);
+  if (!(await esperarA(() => telefono.mirar((p) => document.querySelectorAll(p).length > 1, PENDIENTES), { plazo: 30_000 }))) throw new Error('El segundo pedido no llegó.');
+  await esperar(2000);
+  const tras = await telefono.mirar(loQueHayEn, { ...antes, pendientes: PENDIENTES });
+  const crecio = (await telefono.mirar(() => document.documentElement.scrollHeight)) - antes.alto;
+  await foto('atender-despues');
+  const seMovio = `«Atender» se movió ${tras.movido} px (la página creció ${crecio} px) y en su sitio quedó «${tras.debajo}» del pedido ${tras.pedido ?? '–'}`;
+  decir(`    ${seMovio}`);
+
+  // Y el toque: justo cuando llega, y pasados los 600 ms.
+  /** Cuánto se espera para soltar tras empezar el toque; negativo, se suelta antes. Se ajusta solo. */
+  let adelanto = 150;
+  const vueltas = [];
+  const pegados = () => vueltas.filter((v) => v.tras !== null && v.tras >= 0 && v.tras < 500);
+  const tardios = () => vueltas.filter((v) => v.tras !== null && v.tras >= 700);
+  for (let vez = 1; vez <= 8 && (pegados().length < 2 || tardios().length < 1); vez += 1) {
+    const tarde = pegados().length >= 2;
+    await preparar();
+    const punto = await puntoDe(telefono, { boton: 'Atender' });
+    const enLaPagina = await telefono.mirar(apuntarAtender);
+    const soltar = frente.retener(delPiso);
+    await unPedido(enLaUno[1]);
+    await esperar(1500); // el teléfono ya pidió el piso, y la respuesta espera en el camino
+    await telefono.mirar(vigilarElSegundo, PENDIENTES);
+    const ya = atendidos();
+    const espera = tarde ? -1500 : adelanto;
+    if (espera >= 0) {
+      const toque = tocarEnPunto(telefono, punto);
+      await esperar(espera);
+      soltar();
+      await toque;
+    } else {
+      soltar();
+      await esperar(-espera);
+      await tocarEnPunto(telefono, punto);
+    }
+    await esperar(2000);
+    const v = await telefono.mirar(loQueHayEn, { ...enLaPagina, pendientes: PENDIENTES });
+    const en = v.clics.length && v.aparecio !== null ? v.clics[0] - v.aparecio : null;
+    vueltas.push({ vez, tras: en, atendio: atendidos() - ya, debajo: v.debajo, movido: v.movido });
+    decir(`    vuelta ${vez}: el toque llegó ${en === null ? 'no se sabe cuándo' : `${en} ms tras entrar el pedido`}; ${atendidos() - ya ? 'atendió' : 'no atendió nada'}; ahí hay «${v.debajo}»`);
+    if (vez === 1) await foto('atender-tras-el-toque');
+    // Que la siguiente caiga a unos 200 ms de llegado el pedido.
+    if (!tarde && en !== null) adelanto = Math.max(-300, Math.min(3000, adelanto + (en - 200)));
+    else if (!tarde && v.aparecio === null) adelanto = Math.max(-300, adelanto - 300);
+  }
+  medidas.atender = { movido: tras.movido, crecio, enElSitio: { boton: tras.debajo, pedido: tras.pedido }, vueltas };
+  const lista = (l) => l.map((v) => `${v.tras} ms ${v.atendio ? 'atendió' : 'sin efecto'}`).join(' · ') || 'ningún toque llegó en su tramo';
+  comprobar(
+    'un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada',
+    pegados().length >= 2 && pegados().every((v) => v.atendio === 0 && v.debajo === 'Atender'),
+    `${seMovio}; ${lista(pegados())}`,
+  );
+  comprobar('y pasados los 600 ms, el mismo toque sí atiende', tardios().length >= 1 && tardios().every((v) => v.atendio === 1), lista(tardios()));
   await servirTodo();
   await telefono.mirar(() => window.scrollTo(0, 0));
   await telefono.tocar({ boton: '← Mesas' });
