@@ -3451,6 +3451,41 @@ Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §
 
 **Hecho cuando:** con un aviso a la vista se puede regresar siempre, y quien entró con el QR del mesero ve sin red lo mismo que quien escaneó la mesa.
 
+### T-4.157 — Una respuesta atrasada no regresa a nadie a la mesa de antes
+**Depende de:** T-4.145 en la rama base · **Carriles:** servidor del comensal: `app/core/seguridad.py` (sólo lo del invitado), `app/api/publico/{tope,sesion}.py` y, si hace falta, `app/services/entrada.py`; un guion en `frontend/scripts/`; enmienda al ADR-017 punto 4 y a `docs/legal/inventario-de-datos.md` · **Modelo:** Opus `xhigh` (es la credencial del comensal) · **Cuándo:** después de la v0.3.0; puede ir a la vez que T-4.146 si no comparten archivos
+**Criterios:** AC-30.1, AC-34.6 (sin criterio nuevo: hoy no se cumplen en este caso)
+
+**Problema**
+Usar el pase lo renueva: cada respuesta 200, 201 o 304 a un pase de más de 5 min trae la cookie de identidad **entera** (`renovar_pase`). Si la persona se cambia de mesa mientras esa respuesta viene en camino, la cookie de la mesa de antes llega después y pisa la de ahora. Reproducido el 30 de diciembre en Chromium contra uvicorn con dos workers, con pases de más de 5 min de verdad y un intermediario que retiene la respuesta ya procesada:
+- **Con «Agregar a mi orden» en camino y la pestaña de antes oculta, la cookie regresa** (1 de 1; a la vista, también 1 de 1). La escritura no se cancela al ocultar la pestaña; la lectura de la mesa sí. Con la línea viva y la respuesta soltada justo al cambiarse, 2 de 2.
+- La persona lee «Ya no estás en la mesa». Si la mesa nueva no se había leído, al recargar vuelve sola. **Si ya se había leído, pierde su lugar**: con otra llave entra como otra persona, y su lugar de antes sigue contando: con las dos personas presentes confirmadas, **2 de 3 listos y ninguna comanda** (3 de 3).
+- La carta de la mesa de antes no se ve en la de ahora en ningún momento.
+Hace falta: pase de más de 5 min, una respuesta que tarda (el teléfono la espera hasta 15 s) y tocar «Cambiarme a esta mesa» en ese rato. Raro, pero posible con un teléfono normal: escanear el segundo QR abre otra pestaña.
+
+**Entregable**
+1. **Primero en rojo**, con la reproducción que trae la maestra convertida en guion del repositorio: retiene la **respuesta**, no la petición, y espera la edad del pase de verdad (o la acorta con un reloj de prueba, y lo dice).
+2. **Quién eres sólo lo escribe quien te sienta**: `entrar` (también con `cambiarme`). Una respuesta que sólo alarga el pase no puede cambiar la identidad, llegue cuando llegue. Propuesta: la prórroga va en **otra** cookie que dice de qué miembro es y hasta cuándo, y se ignora si no es el de la identidad. Compárala con lo que se te ocurra y escribe por qué ganó.
+3. `olvidar_anterior` también vuelve a emitir la identidad entera, sin esperar 5 min: con dos cambios seguidos es el mismo caso. Ciérralo igual.
+4. Lo de hoy se conserva, cada cosa con su prueba: caduca a las 24 h sin usarse y no antes (AC-30.1), `entrar` reconoce el pase caducado (AC-30.5), el pase de antes vale por el nuevo hasta que se usa (AC-34.6), y un 401, 403, 410, 202, 204 o la línea que sólo manda `fin` no alargan nada.
+5. Enmienda corta al ADR-017 punto 4. La cookie nueva entra en `docs/legal/inventario-de-datos.md` y en la tabla de cookies del aviso de privacidad (regla de T-4.101); esos archivos son de la maestra A: mándame el texto y lo ve con ella.
+
+**Ya descartado, con su porqué**
+- «No renovar si el pase ya no es el vigente»: cuando el servidor contestó sí lo era; la renovación salió en el segundo 0.0 y el cambio llegó en el 0.2.
+- Alargar cuánto vale el registro del cambio: pide recargar igual, y devuelve valor a una copia del pase de antes, que T-4.45 cerró a propósito (paso 12 de `verificar-eventos`).
+
+**Trampas**
+- **La prórroga sola no autoriza nada**, ni la de otro miembro, ni una vencida, ni una firmada para otra cosa (`aud` propio). La cookie nueva se lee como manda `CLAUDE.md` (`_cookies_con_nombre`: vale la que valida).
+- **Convivencia de versiones:** una pestaña y un pase de la versión de antes siguen valiendo, y volver a la versión anterior (`deploy/README.md` §4) no puede echar a quien ya estaba sentado: di qué pasa en los dos sentidos y pruébalo.
+- La identidad ya no se vuelve a escribir en cada uso: su `Max-Age` tiene que cubrir una mesa que se queda abierta días. Dos workers y ninguna escritura en la base por renovar, como hoy.
+- El `ETag` y el 304 siguen iguales; ninguna respuesta que el borde guarde lleva una cookie.
+- Un `entrar` atrasado (dos seguidos) queda fuera; dilo en la fila si lo ves posible.
+
+**Fuera:** devolver su lugar a quien ya lo perdió; `personal/`, `admin/`, migraciones.
+
+**Verificar:** `uv run python scripts/pruebas_en_grupos.py`; `node frontend/scripts/verificar-eventos.mjs` y `verificar-pwa.mjs`; el guion nuevo, en rojo con el código de antes y en verde con el de ahora; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.157 --estricto`.
+
+**Hecho cuando:** ninguna respuesta de la mesa de antes, tarde lo que tarde, cambia en qué mesa está el teléfono.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -4295,3 +4330,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-30 | Maestra (los PR 282 y 283 en la rama de prueba) | Unido `master` en `93e1677d`. **PR 282** (`67c46bf5`): CI de `master` en verde, staging desde las 06:02Z sin avisos, `/health` y `/ready` bien en las dos direcciones, cabeceras 27 de 27 y ningún 5xx. **La CI ya dice quién retiene un candado:** en su primera corrida nombró seis esperas de más de un segundo y quién las causaba: tres de un candado consultivo, dos de una migración que toma `comanda` y una de 1.5 s sobre la fila de una mesa, dentro del plazo de 3 s del comensal. También enseña los abrazos mortales que las pruebas provocan a propósito (N02, en `test_orden_concurrencia.py`): uno en el log no es un fallo mientras la prueba pase. La página de sonido pasó en el iPhone simulado con iOS 26 y 18, y el recorrido de Calvin en la app pide sus dos tonos tras tres minutos callado: que no se oigan en su iPhone no es que la app no los pida | Falta la respuesta de Calvin a la segunda página (P26) |
 | 2026-12-30 | Segunda maestra (tarjeta B64 y encargo de T-4.146) | La lente de aislamiento de T-4.145 reprodujo que «Confirmar mi orden», tocado en una pestaña que se quedó en la mesa de antes, confirma la orden de la mesa de ahora. Ningún criterio lo decía: AC-34.1 a AC-34.6 hablan de escanear y de cambiarse, no de una pantalla atrasada. **Calvin contestó B64 desde la página: «Sí, así, después de la v0.3.0».** Queda **AC-34.7** en la Spec 001 y en 01 §6, y el encargo de **T-4.146** en §8, con los dos textos que él aprobó. Se lanza cuando T-4.145 esté aceptada, porque se apoya en ella. **Dato por conseguir en el piloto:** cuántas veces contesta el servidor `SESION_NO_VIGENTE` en `/p`. `/metrics` cuenta por ruta y estado, no por código, así que los 409 de cada ruta son sólo un techo; lo «poco probable» es hoy un juicio | Spec 001 (US-34), 01 §6, §8 |
 | 2026-12-30 | Segunda maestra (encargo de T-4.156) | Tres detalles del teléfono de quien ya está en la mesa, juntos porque comparten pantalla: el aviso «Entró Beto» tapa la flecha del platillo (lo vio la sesión de la Spec 012 y lo comprobó en Chromium sobre `master`); sin red, quien entró con el QR del mesero no ve la copia de su carta (medido por T-4.139 en los teléfonos simulados; igual antes que después de T-4.145); y la entrada que falla por algo pasajero no se repite sola (visto en una captura de T-4.145). Sin criterio nuevo. Va después de T-4.146. Numeración: T-4.147 a T-4.155 quedan para la Spec 012; la siguiente libre es T-4.157 | §8 |
+| 2026-12-30 | Segunda maestra (encargo de T-4.157) | La hija de T-4.145 midió, sin arreglar nada, si una respuesta de la mesa de antes que llega después de «Cambiarme a esta mesa» regresa la cookie. **Sí, también con un teléfono normal:** con «Agregar» en camino y la pestaña de antes oculta (1 de 1) y con la línea viva (2 de 2). La persona pierde su lugar si la mesa nueva ya se había leído, y ese lugar detiene la ronda 1 (3 de 3: 2 de 3 listos, ninguna comanda). Nunca se vio la carta de la otra mesa. Lo oculto se simuló en Chromium; sin medir en un teléfono ni en Safari. Ya era así desde T-4.45 | §8, T-4.157, aparte de T-4.146 porque se arregla en el servidor, en la credencial. No espera ni detiene la v0.3.0. La siguiente tarea libre es T-4.158 |
