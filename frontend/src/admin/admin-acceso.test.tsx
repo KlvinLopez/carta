@@ -152,6 +152,8 @@ describe('acceso del operador (US-15)', () => {
     await iniciar(prov, null);
     expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tu restaurante, listo en minutos' })).toBeInTheDocument();
+    // Sale en un efecto: el botón puede verse antes de que la petición haya salido.
+    await waitFor(() => expect(pedir).toHaveBeenCalled());
     expect(pedir.mock.calls.map(([url]) => new URL(String(url), 'http://x').pathname)).toEqual(['/api/v1/admin/textos']);
     expect(new Headers(pedir.mock.calls[0]![1]?.headers).has('Authorization')).toBe(false);
   });
