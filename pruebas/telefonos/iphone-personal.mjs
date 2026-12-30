@@ -79,7 +79,8 @@ try {
     await telefono.cerrarConsejo?.();
   });
   comprobar('sin autorizar se ve un código con su QR y ningún nombre', !(await telefono.hay(NOMBRES)));
-  const puesto = await telefono.mirar(() => `manifiesto ${document.querySelector('link[rel="manifest"]')?.getAttribute('href')}, nombre «${document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content')}»`);
+  // La dirección va en la línea: con la app de un ícono abierta de fondo, esto puede leer su ventana y no la de Safari.
+  const puesto = await telefono.mirar(() => `en ${location.pathname}: manifiesto ${document.querySelector('link[rel="manifest"]')?.getAttribute('href')}, nombre «${document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content')}»`);
   decir(`  ▪ la página, antes de «Agregar a Inicio», enlaza: ${puesto}`);
   if (EN_IPHONE) {
     acceso = await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicioYLeer(ver));
@@ -138,7 +139,9 @@ try {
     // Lo que no puede romperse al arreglar lo del personal: desde una mesa, el ícono es el de quien come.
     await telefono.volverASafari();
     await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
-    await esperar(6000);
+    // En el árbol de lo que se ve, que es Safari: hasta que la carta de la mesa no está delante, no se agrega nada.
+    await telefono.buscar({ boton: 'Filtros' }, { plazo: 60_000 });
+    await esperar(2000);
     const carta = await paso('desde una mesa, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
     comprobar('desde una mesa, el ícono es el de la carta', carta?.nombre === 'Carta' && carta.ruta === '/', loGuardado(carta));
   }
