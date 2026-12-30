@@ -15093,5 +15093,27 @@
     "detalle": "0.5 s · 0.9 s · 0.9 s · 0.6 s · 0.6 s"
    }
   ]
+ },
+ {
+  "id": "android-icono",
+  "que": "Android · el ícono del personal en la pantalla de inicio",
+  "aparte": true,
+  "corta": false,
+  "sha": "40b6609f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737158505/job/163221112956",
+  "minutos": 4.1,
+  "guion_s": 91,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono queda en la pantalla de inicio con el nombre «Personal»",
+    "bien": true,
+    "detalle": "«Personal»"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal, sin la barra de Chrome",
+    "bien": true,
+    "detalle": "/staff/<slug> · standalone true"
+   }
+  ]
  }
 ]

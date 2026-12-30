@@ -541,6 +541,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | la cámara está encendida y tiene delante el QR de una mesa | Sí | 1 QR a la vista |
 |  | y con ése Carta no escribe nada | Sí | el campo dice «» |
 |  | la cámara leyó el código y el aparato quedó autorizado, 5 de 5 veces | Sí | 0.5 s · 0.9 s · 0.9 s · 0.6 s · 0.6 s |
+| [Android · el ícono del personal en la pantalla de inicio](https://github.com/KlvinLopez/carta/actions/runs/52737158505/job/163221112956) | el ícono queda en la pantalla de inicio con el nombre «Personal» | Sí | «Personal» |
+|  | el ícono abre la entrada del personal, sin la barra de Chrome | Sí | /staff/<slug> · standalone true |
 
 <!-- /tabla:medido -->
 
@@ -828,6 +830,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
+| Android · el ícono del personal en la pantalla de inicio (aparte) | 4.1 | 1.5 | 1 |
 | **Una vuelta de todo** | **596** (407 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
