@@ -160,6 +160,41 @@ describe('«Ya estás en la mesa 3» también pregunta sin que nadie toque (AC-3
     expect(d.alUnirse).toHaveLength(1);
   });
 
+  // @ac AC-34.6 AC-34.7
+  it('con «Cambiarme» en camino no se pregunta: en cuál está lo contesta él', async () => {
+    const d = await dosMesas();
+    const u = await yaEstasEnLa3(d);
+    const preguntas = () => d.la5.entrada.llamadas.filter((l) => l.metodo === 'estado').length;
+    d.pasarA(d.la5);
+    const contestar = d.retenerRespuesta('unirse');
+    await tocar(u, 'Cambiarme a esta mesa')();
+    await avisarDelEspejo();
+    await avanzar(5_000);
+    expect(preguntas()).toBe(0);
+    await titulo('Ya estás en la mesa 3 de La Ceiba');
+    await act(async () => contestar());
+    await titulo(EN_LA_5);
+    expect(aviso()).toBe(NO_SE_HIZO);
+  });
+
+  // @ac AC-34.6 AC-34.7
+  it('un cambio que quedó sin confirmar calla la pregunta 3 minutos, y no más', async () => {
+    const d = await dosMesas();
+    const u = await yaEstasEnLa3(d);
+    vi.spyOn(d.la8.entrada.servicio, 'entrar').mockRejectedValue(errorSimulado(0, 'SIN_CONEXION'));
+    await tocar(u, 'Cambiarme a esta mesa')();
+    await avanzar(180_000);
+    await titulo('No pudimos confirmar tu cambio de mesa');
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await avanzar(1_000);
+    await titulo('No pudimos confirmar tu cambio de mesa');
+    await ponerVisible(false);
+    await avanzar(180_000);
+    await ponerVisible(true);
+    await titulo(EN_LA_5);
+  });
+
   // @ac AC-34.7
   it('un cambio que quedó sin confirmar no calla la pregunta una vez abierta la mesa', async () => {
     const d = await dosMesas();
@@ -176,6 +211,25 @@ describe('«Ya estás en la mesa 3» también pregunta sin que nadie toque (AC-3
     d.pasarA(d.la5);
     await avisarDelEspejo();
     await titulo(EN_LA_5);
+  });
+
+  // @ac AC-34.7
+  it.each<[string, (d: DosMesas) => Promise<unknown>]>([
+    ['se confirmó', async (d) => (await enLaMesa(8), d.pasarA(d.la5), avisarDelEspejo())],
+    ['fue que no', async (d) => expect(d.alUnirse).toHaveLength(3)],
+  ])('ni uno que al final %s, si después va de una mesa a otra', async (caso, enterarse) => {
+    const d = await dosMesas();
+    const u = await yaEstasEnLa3(d);
+    vi.spyOn(d.la8.entrada.servicio, 'entrar').mockRejectedValueOnce(errorSimulado(0, 'SIN_CONEXION'));
+    await tocar(u, 'Cambiarme a esta mesa')();
+    await titulo('Estamos confirmando tu cambio de mesa');
+    if (caso === 'fue que no') d.pasarA(d.la5);
+    await avanzar(10_000);
+    await enterarse(d);
+    await titulo(EN_LA_5);
+    d.pasarA(d.la3);
+    await avisarDelEspejo();
+    await titulo('Ya estás en la mesa 3 de La Ceiba');
   });
 
   // @ac AC-34.7

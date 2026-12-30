@@ -31,7 +31,7 @@ export const NO_SE_HIZO = 'Lo que acabas de tocar no se hizo.';
 
 type OpcionesCuenta = NonNullable<Parameters<typeof conectarServidores>[0]>['cuenta'];
 function mesa(numero: number, codigo: string, primeraSesion: number, comparaLaMesa: boolean, cuenta?: OpcionesCuenta) {
-  const sims = conectarServidores({ entrada: { numeroMesa: numero, codigo, primeraSesion, comparaLaMesa, conUnidoEn: true, linea: { modo: 'normal' } }, cuenta });
+  const sims = conectarServidores({ entrada: { numeroMesa: numero, codigo, primeraSesion, primerMiembro: primeraSesion, comparaLaMesa, conUnidoEn: true, linea: { modo: 'normal' } }, cuenta });
   return { ...sims, codigo, numero };
 }
 type Mesa = ReturnType<typeof mesa>;

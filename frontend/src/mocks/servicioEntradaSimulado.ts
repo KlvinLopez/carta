@@ -84,6 +84,8 @@ export interface OpcionesEntradaSimulado {
   comparaLaMesa?: boolean;
   /** Con qué número empieza su sesión: dos mesas simuladas a la vez no pueden ser la misma. */
   primeraSesion?: number;
+  /** Desde qué número cuentan sus comensales: con varias mesas, para que ninguno tenga el id de otro, como en la base. */
+  primerMiembro?: number;
 }
 
 /** La llave en curso del servidor simulado: sus cifras y su secreto (lo que lleva el QR tras el `#`). */
@@ -131,7 +133,7 @@ export function cuerpoDeError(e: ErrorApi) {
 export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado = {}) {
   const codigo = opciones.codigo ?? CODIGO_SEMILLA;
   let sesionN = opciones.primeraSesion ?? 1;
-  let miembroN = 0;
+  let miembroN = opciones.primerMiembro ?? 0;
   let miembros: MiembroDeSesion[] = [];
   let yo: string | null = null; // la «cookie»: id del miembro, o null si no hay
   let cerrada = false;

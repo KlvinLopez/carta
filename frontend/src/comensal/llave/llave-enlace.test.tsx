@@ -1,7 +1,7 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
@@ -338,11 +338,40 @@ describe('con el QR de una llave tampoco se hace nada en una mesa que no se ve (
     expect(orden.avisosAlMesero()).toBe(0);
   });
 
+  /** A «Cambiarme»: no se hizo, y está en la 5. */
+  const enLaCinco = () => new ErrorApi(409, 'YA_EN_OTRA_MESA', 'x', { mesa_numero: 5, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, puede_llamar: true, sesion_id: EN_LA_OTRA, sigue_en_mesa: 5 }, 'r', null);
+
+  // El toque iba a la pantalla de antes, y en ese sitio quedó un botón que sienta a la persona o la cambia de mesa.
+  // @ac AC-34.7
+  it.each<[string, (sim: Awaited<ReturnType<typeof enLaSiete>>['sim'], tocarEn: (nombre: string) => void) => Promise<unknown>, string, string]>([
+    ['al volver al primer paso', async () => (guardar(EN_LA_OTRA), deOtraPestana()), 'Te dieron entrada a una mesa', 'Unirme a la mesa'],
+    ['al resultar que está en otra', async (sim, tocarEn) => (sim.fallarUnaVez('unirse', enLaCinco()), tocarEn('Cambiarme a esta mesa')), 'Ya estás en la mesa 5 de La Ceiba', 'Cambiarme a esta mesa'],
+  ])('%s, un toque no manda nada hasta los 600 ms', async (_, cambia, dice, queda) => {
+    const { sim } = await enLaSiete();
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const tocarEn = (nombre: string) => void fireEvent.click(screen.getByRole('button', { name: nombre }), { detail: 1 });
+    const salieron = () => sim.llamadas.filter((l) => l.metodo === 'unirse').length;
+    await cambia(sim, tocarEn);
+    await pasan(0);
+    expect(screen.getByRole('heading', { name: dice })).toBeInTheDocument();
+    const antes = salieron();
+    tocarEn(queda);
+    await pasan(590);
+    tocarEn(queda);
+    await pasan(0);
+    expect(salieron()).toBe(antes);
+    await pasan(20);
+    tocarEn(queda);
+    await pasan(0);
+    expect(salieron()).toBe(antes + 1);
+  });
+
   // @ac AC-34.7
   it('si al cambiarse resulta que está en otra, dice en cuál y que no se hizo', async () => {
     const { sim, u } = await enLaSiete();
-    const cinco = new ErrorApi(409, 'YA_EN_OTRA_MESA', 'x', { mesa_numero: 5, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, puede_llamar: true, sesion_id: EN_LA_OTRA, sigue_en_mesa: 5 }, 'r', null);
-    sim.fallarUnaVez('unirse', cinco);
+    sim.fallarUnaVez('unirse', enLaCinco());
     await u.click(await boton('Cambiarme a esta mesa'));
     await screen.findByRole('heading', { name: 'Ya estás en la mesa 5 de La Ceiba' });
     expect(screen.getByRole('alert')).toHaveTextContent('Lo que acabas de tocar no se hizo.');

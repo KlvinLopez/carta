@@ -93,6 +93,7 @@ describe('si se sabe que no se hizo (AC-34.7)', () => {
     ['con un 503', () => contesta(503, 'SERVICIO_OCUPADO'), false],
     ['con una respuesta a medias', () => new Response('{', { status: 200 }), false],
     ['con un «no» que no es de Carta', () => new Response('<h1>Forbidden</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } }), false],
+    ['con un 408 que no es de Carta', () => new Response('<h1>Request Timeout</h1>', { status: 408, headers: { 'Content-Type': 'text/html' } }), false],
     ['con un «no»', () => contesta(409, 'ORDEN_BLOQUEADA'), true],
     ['con el límite', () => contesta(429, 'DEMASIADAS_PETICIONES'), true],
     ['sin pase', () => contesta(401, 'TOKEN_EXPIRADO'), true],
