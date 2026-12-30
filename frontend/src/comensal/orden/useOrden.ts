@@ -363,6 +363,29 @@ export function useOrden({
       setNotasPerdidas((antes) => [...antes.filter((p) => !perdidas.some((i) => i.id === p.id)), ...perdidas.map((i) => ({ id: i.id, nombre: i.nombre }))]);
   }, []);
 
+  /** Platillos que ya no están en mi orden: se suman a los que se estuvieran diciendo, y una nota perdida no se deja de decir. */
+  const decirQueNoEstan = useCallback((cuales: { id: string; nombre: string }[], conNota: boolean) => {
+    if (cuales.length === 0) return;
+    setAviso((a) => {
+      const ya = a?.tipo === "ya_no_esta" ? a : null;
+      const nuevos = cuales.filter((c) => !ya?.renglones.some((r) => r.id === c.id));
+      return { tipo: "ya_no_esta", renglones: [...(ya?.renglones ?? []), ...nuevos], conNota: conNota || ya?.conNota === true };
+    });
+  }, []);
+
+  /**
+   * Los que se quitaron en otra pestaña con algo escrito en su nota, que se va con ellos (AC-10.6). Se mira cada vez que cambia
+   * lo que confirmó el servidor, antes de cambiarlo: lo trae el canal o la respuesta de cualquier otra acción. Si la orden dejó
+   * de armarse lo dice `anotarNotasPerdidas`.
+   */
+  const seFueronConNota = useCallback((nueva: MiOrden | null) => {
+    const previa = servidorRef.current;
+    if (!previa || nueva?.estado !== "armando" || nueva.id !== previa.id) return [];
+    return previa.items
+      .filter((i) => !nueva.items.some((n) => n.id === i.id) && !quitados.current.has(i.id) && notaParaEnviar(notasRef.current[i.id] ?? "") !== "")
+      .map((i) => ({ id: i.id, nombre: i.nombre }));
+  }, []);
+
   const poner = useCallback(
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
@@ -423,13 +446,7 @@ export function useOrden({
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
       const cambios = preciosCambiados(ordenRef.current, nueva);
-      // Se quitaron en otra pestaña con algo escrito en su nota, que se va con ellos (AC-10.6). Si la orden dejó de armarse lo
-      // dice `anotarNotasPerdidas`.
-      const previa = servidorRef.current;
-      const seFueron =
-        previa && nueva?.estado === "armando" && nueva.id === previa.id
-          ? previa.items.filter((i) => !nueva.items.some((n) => n.id === i.id) && !quitados.current.has(i.id) && notaParaEnviar(notasRef.current[i.id] ?? "") !== "")
-          : [];
+      const seFueron = seFueronConNota(nueva);
       poner(nueva);
       // El servidor enseña que lo que se dio por fallido sí quedó: el aviso ya no es verdad (T-4.69).
       if (porComprobar.current?.(nueva)) {
@@ -437,9 +454,9 @@ export function useOrden({
         setAviso((a) => (a?.tipo === "sin_conexion" || a?.tipo === "generico" ? null : a));
       }
       if (cambios.length > 0) setAviso({ tipo: "precio", cambios, confirmada: nueva?.estado === "confirmada" });
-      if (seFueron.length > 0) setAviso({ tipo: "ya_no_esta", renglones: seFueron.map((i) => ({ id: i.id, nombre: i.nombre })), conNota: true });
+      decirQueNoEstan(seFueron, true);
     },
-    [poner],
+    [poner, seFueronConNota, decirQueNoEstan],
   );
   // B1: con una acción en vuelo el aviso no se descarta (no vuelve a llegar hasta el siguiente cambio de la mesa): se
   // guarda y se aplica cuando la última acción termina. El canal gana a la respuesta: un aviso se emite después de un
@@ -572,6 +589,7 @@ export function useOrden({
           if (reinicia) soltarIntento();
           const cambios = preciosCambiados(alTocar ?? servidorRef.current, nueva);
           anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
+          const seFueron = seFueronConNota(nueva);
           servidorRef.current = nueva;
           clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
@@ -580,6 +598,7 @@ export function useOrden({
             poner(nueva);
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
           }
+          decirQueNoEstan(seFueron, true);
           salio = true;
           return true;
         } catch (error) {
@@ -608,7 +627,7 @@ export function useOrden({
       if (!confirmando) ultimoCambio.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, escrituras, soltarIntento],
+    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento],
   );
 
   const agregar = useCallback(
@@ -641,10 +660,10 @@ export function useOrden({
       if (leida === null || nombre === null) setAviso((a) => a ?? { tipo: "generico" }); // no se guardó; cuál de los dos, no se sabe
       else if (!leida.mi_orden) setAviso(null); // la ronda ya salió, o ya no hay orden: lo dice la pantalla
       else if (sigueEnMiOrden(leida)) setAviso({ tipo: "no_disponible" });
-      // Si se perdió una nota, la suya o la de otro, `aplicarCanal` ya lo dijo al pintar lo leído, y es lo que más importa.
-      else setAviso((a) => (a?.tipo === "ya_no_esta" ? a : { tipo: "ya_no_esta", renglones: [{ id, nombre }], conNota: false }));
+      // Su nota, si se perdió, ya quedó dicha al saberse que no está.
+      else decirQueNoEstan([{ id, nombre }], false);
     },
-    [leerMiOrden],
+    [leerMiOrden, decirQueNoEstan],
   );
 
   const cambiar = useCallback(
@@ -774,7 +793,12 @@ export function useOrden({
       const sesion = ultimaSesion.current;
       const sinHacerse = (e: SesionEstado) => sigueSinHacerse({ que, ordenId }, e.mi_orden ?? null, enPrimeraRonda(e));
       const leida = await leerMiOrden(sinHacerse);
-      if (leida === null || sesion !== ultimaSesion.current) return false; // sigue la duda, y otro toque es el mismo intento
+      if (sesion !== ultimaSesion.current) return false;
+      if (leida === null) {
+        // Sigue la duda, y otro toque es el mismo intento. El servidor contestó: «Sin conexión» ya no es cierto.
+        if (porConfirmarRef.current?.tipo === "sin_saber") decirPorConfirmar({ ...porConfirmarRef.current, sinRed: false });
+        return false;
+      }
       const deshecha = sinHacerse(leida);
       soltarIntento();
       if (deshecha) decirPorConfirmar({ tipo: "deshecha", que, ordenId });

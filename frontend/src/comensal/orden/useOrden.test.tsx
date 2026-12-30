@@ -600,13 +600,74 @@ describe('lo que dice la mesa leída después de la acción (T-4.142)', () => {
   });
 
   // @ac AC-10.6
+  it.each([
+    ['«+»', 'cambiar', (c) => c.cambiar('i2', { cantidad: 2 }), [{ ...FLAN, cantidad: 2 }]],
+    ['«Quitar»', 'quitar', (c) => c.quitar('i2'), []],
+  ] as [string, string, (c: ReturnType<typeof useOrden>) => Promise<boolean>, ItemDeOrden[]][])(
+    'con otro toque en la cola (%s), la nota del que se fue también se dice',
+    async (_boton, metodo, toque, quedan) => {
+      const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+      e.mesa.ahora = estadoCon(con(quedan)); // en otra pestaña se quitó el guacamole, y aquí todavía no se sabe
+      await escribir(e, 'i1');
+      await e.tocar((c) => c.cambiar('i1', { notas: 'sin nuez' })); // al salir del campo
+      await e.tocar(toque);
+      await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+      await e.responder(metodo, con(quedan));
+      expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+    },
+  );
+
+  // @ac AC-10.6
+  it('la nota que no se pudo guardar y el platillo que se fue: lo dice la respuesta de otro toque', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    await escribir(e, 'i1');
+    await e.tocar((c) => c.cambiar('i1', { notas: 'sin nuez' }));
+    await e.responder('cambiar', SIN_RED);
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    await e.responder('cambiar', con([{ ...FLAN, cantidad: 2 }]));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+  });
+
+  // @ac AC-10.2
+  it('se tocaron dos que ya no estaban, uno detrás de otro: se dicen los dos', async () => {
+    const e = await enLaMesa(con([GUACAMOLE, FLAN]));
+    e.mesa.ahora = estadoCon(con([]));
+    await e.tocar((c) => c.cambiar('i1', { cantidad: 2 }));
+    await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
+    e.m.de('cambiar')[0]!.d.rechazar(error(404, 'ITEM_NO_ENCONTRADO'));
+    await asentar();
+    await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }, { id: 'i2', nombre: 'Flan' }], conNota: false });
+  });
+
+  // @ac AC-11.1
+  it.each([
+    ['confirmar', (c) => c.confirmar(), con([GUACAMOLE])],
+    ['noVoyAPedir', (c) => c.noVoyAPedir(), null],
+  ] as [string, (c: ReturnType<typeof useOrden>) => Promise<boolean>, MiOrden | null][])(
+    '%s sin red, y el otro toque lo contesta el servidor pero la mesa no se lee: sigue la duda, ya sin «Sin conexión»',
+    async (metodo, toque, mia) => {
+      const e = await enLaMesa(mia);
+      await e.tocar(toque);
+      await e.responder(metodo, SIN_RED);
+      expect(e.aviso()).toMatchObject({ tipo: 'sin_saber', sinRed: true });
+      e.mesa.ahora = null;
+      const segundo = await e.tocar(toque);
+      await e.responder(metodo, con(mia?.items ?? [], { estado: 'confirmada' }));
+      await expect(segundo.quedo).resolves.toBe(false);
+      expect(e.aviso()).toMatchObject({ tipo: 'sin_saber', sinRed: false });
+      expect(e.m.de(metodo)[1]!.argumentos[0]).toBe(e.m.de(metodo)[0]!.argumentos[0]);
+    },
+  );
+
+  // @ac AC-10.6
   it('ni que se tocara el otro, que no tenía nota', async () => {
     const e = await enLaMesa(con([GUACAMOLE, FLAN]));
     await escribir(e, 'i1');
     e.mesa.ahora = estadoCon(con([]));
     await e.tocar((c) => c.cambiar('i2', { cantidad: 2 }));
     await e.responder('cambiar', error(404, 'ITEM_NO_ENCONTRADO'));
-    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }], conNota: true });
+    expect(e.aviso()).toEqual({ tipo: 'ya_no_esta', renglones: [{ id: 'i1', nombre: 'Guacamole' }, { id: 'i2', nombre: 'Flan' }], conNota: true });
   });
 
   // @ac AC-11.5
