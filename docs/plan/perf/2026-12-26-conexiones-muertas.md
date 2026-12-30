@@ -170,16 +170,15 @@ Un solo worker revisa las comandas sin atender: el que tiene un candado de la ba
 
 | Término | Lo más que tarda |
 | --- | --- |
-| los avisos de G1 | 94 s |
-| el correo que ya iba en camino al vencer la ronda | 10 s |
+| los avisos de G1 y el correo en camino al vencer la ronda | 142 s |
 | la lista de respaldos en R2 | 25 s |
 | el correo de los respaldos | 10 s |
 | las fotos sin uso | 107 s |
 | las dos purgas de importaciones | 97 s |
 | la pausa hasta la vuelta siguiente | 30 s |
-| los 11 pasos que van antes de G1 | 187 s |
+| los 14 pasos que van antes de G1 | 238 s |
 
-Suma 560 s (9.3 min): caben 1.6 veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber 1.25 veces [supuesto]. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de 1.9 s.
+Suma 649 s (10.8 min): caben 1.4 veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber 1.25 veces [supuesto]. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de 1.9 s.
 
 No hay otro candado que se retenga entre vueltas. La escucha de los avisos también es una conexión larga, pero no retiene nada y se comprueba cada 5 s.
 

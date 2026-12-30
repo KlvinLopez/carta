@@ -45,13 +45,13 @@ const LO_LEE_TU_EQUIPO = 'Tu equipo lo lee en su aviso de privacidad.';
 const AVISO_INCOMPLETO = 'Sin él, el aviso de privacidad de tu equipo está incompleto.';
 
 /**
- * Un correo guardado antes de T-4.29 puede no ser una dirección: así no le llega ningún aviso, pero no es motivo para
+ * Un correo guardado antes de T-4.29 puede no ser una dirección: así por ahí no le llega nada, pero no es motivo para
  * no dejar guardar el teléfono. El campo lo dice y no bloquea; sólo se valida (y se manda) si la persona lo cambia.
  */
 const sinCambiarElCorreo = (original: Restaurante, v: Valores) => v.email.trim() === (original.email ?? '').trim();
 const avisoDelCorreoGuardado = (original: Restaurante, v: Valores) =>
   sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
-    ? 'Por este correo no llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
+    ? 'Por este correo no llega nada. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
     : null;
 
 /** Lo mismo con un teléfono guardado antes de T-4.110 que no se puede marcar: se avisa y no bloquea. */

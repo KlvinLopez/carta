@@ -397,9 +397,10 @@ export function escenariosDelComensal(servidor, textos) {
     await g.boton(/^Mi orden/).click();
     // Lo pedido puede llegar justo ahora y hacer crecer la hoja, que entonces ignora los toques 600 ms (T-4.131): se toca otra
     // vez, como una persona. Sólo en «Mi orden»: la hoja de la cuenta tiene otro botón con ese nombre, que sí la cierra.
+    // Se insiste lo mismo que espera el resto del guion: con 5 s, si en la CI de WebKit no entraba ninguno, ya nadie tocaba.
     const desglose = g.hoja.getByRole('region', { name: 'Desglose' });
     const cerrar = g.pagina.getByRole('dialog', { name: 'Mi orden' }).getByRole('button', { name: 'Cerrar mi cuenta' });
-    await esperarA(async () => (await desglose.count()) > 0 || (await cerrar.click({ timeout: 1000 }).catch(() => {}), false), { plazo: 5_000 });
+    await esperarA(async () => (await desglose.count()) > 0 || (await cerrar.click({ timeout: 3000 }).catch(() => {}), false), { plazo: 20_000 });
     await desglose.waitFor();
   };
 

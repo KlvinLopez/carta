@@ -92,7 +92,7 @@ const FORMAS_SIN_DATOS = [
   String.raw`JSON Parse error: (?:Expected '[}\]]'|Unexpected token '[\[\]{}():;,.=]')`,
   // Firefox no cita lo recibido: lo que va antes de la posición es un texto fijo suyo, con signos entre comillas.
   String.raw`JSON\.parse: (?:[A-Za-z -]|'[,:}\]]')+ at line \d+ column \d+ of the JSON data`,
-  String.raw`La política «carta(?:-avisos)?» sólo admite el worker de (?:la carta|avisos)\.`,
+  String.raw`La política «carta(?:-avisos)?» sólo admite el worker de (?:la carta y el de avisos del personal|avisos)\.`,
 ].map((forma) => new RegExp(`^${forma}$`));
 
 // Principios que no traen datos y se conservan; lo de después se limpia igual: el que Chrome pone a los errores del DOM
