@@ -25,6 +25,7 @@ const CASOS = {
     { nombre: 'aviso como está (1 ms, demora 2.2 s)', reducir: true, css: `animation: entra 250ms ${RESORTE} backwards, sale 150ms ease-in 2.2s forwards`, ms: 2200, fin: { visibility: 'hidden' } },
     { nombre: 'aviso de control, 150 ms sin «Reducir movimiento»', reducir: false, css: `animation: entra 250ms ${RESORTE} backwards, sale 150ms ease-in 2.2s forwards`, ms: 2450, fin: { visibility: 'hidden' } },
     { nombre: 'aviso sin la animación de entrada (1 ms)', reducir: true, css: 'animation: sale 150ms ease-in 2.2s forwards', ms: 2200, fin: { visibility: 'hidden' } },
+    { nombre: 'aviso de control, 300 ms sin «Reducir movimiento»', reducir: false, css: `animation: entra 250ms ${RESORTE} backwards, sale 300ms ease-in 2.2s forwards`, ms: 2600, fin: { visibility: 'hidden' } },
     { nombre: 'aviso sólo con opacidad (1 ms)', reducir: true, css: 'animation: sale-opacidad 150ms ease-in 2.2s forwards', ms: 2200, fin: { opacity: '0' } },
   ],
   ayuda: [
@@ -63,7 +64,7 @@ const intento = (pagina, caso) =>
         el.remove();
         return null;
       }
-      const estado = el.getAnimations().map((a) => `${a.animationName}:${a.playState}:${a.currentTime}`);
+      const estado = el.getAnimations().map((a) => `${a.animationName}:${a.playState}:va ${a.currentTime}:avance ${a.effect.getComputedTiming().progress}`);
       const visto = { estado, calculado: `${getComputedStyle(el).opacity}/${getComputedStyle(el).visibility}` };
       window.__atorado = el;
       return visto;
@@ -139,15 +140,17 @@ async function correr(caso) {
             document.querySelector('.pie').appendChild(el);
             await dormir(ms + 1200);
             const bien = Object.entries(fin).every(([k, v]) => getComputedStyle(el)[k] === v);
+            const mal = bien ? null : `${getComputedStyle(el).opacity}/${getComputedStyle(el).visibility} ${el.getAnimations().map((a) => `${a.animationName}:${a.playState}:avance ${a.effect.getComputedTiming().progress}`)}`;
             el.remove();
-            return bien ? 0 : 1;
+            return mal;
           };
-          return (await Promise.all(Array.from({ length: 40 }, (_, i) => uno(i)))).reduce((a, b) => a + b, 0);
+          return (await Promise.all(Array.from({ length: 40 }, (_, i) => uno(i)))).filter(Boolean);
         },
         { ms: caso.ms, fin: caso.fin },
       );
       cuenta.n += 40;
-      cuenta.atorados += atorados;
+      cuenta.atorados += atorados.length;
+      cuenta.muestra ??= atorados[0];
     }
   }
   await contexto.close();
