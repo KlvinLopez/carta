@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 85 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 593 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.00 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.90 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 87 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 592 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.07 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -260,11 +260,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.39 s · 0.21 s · 0.62 s · 0.30 s · 0.23 s |
 |  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.08 s · 0.09 s · 0.15 s · 0.10 s · 0.07 s |
 |  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 70 ms · Pagando: 140 ms · Por limpiar: 139 ms · Libre: 0 ms |
-| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080830) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.11 s · 0.03 s · 0.05 s · 0.11 s · 0.07 s |
-|  | el mesero ve la comanda en 1 segundo o menos | **No** | 0.41 s · 1.54 s · 0.28 s · 0.27 s · 0.35 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.42 s · 0.20 s · 0.06 s · 0.05 s · 0.09 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 74 ms · Por limpiar: 0 ms · Libre: 0 ms |
+| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52731614732/job/163202832733) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.19 s · 0.08 s · 0.18 s · 0.16 s · 0.07 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.99 s · 0.41 s · 0.57 s · 0.88 s · 0.36 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.26 s · 0.19 s · 0.22 s · 0.18 s · 0.08 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 390 ms · Pagando: 473 ms · Por limpiar: 133 ms · Libre: 0 ms |
 | [iPhone · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52722213729/job/163171080794) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
 |  | y dice que tu panel estrena dirección | Sí | — |
 |  | entró a su menú con el enlace del correo | Sí | — |
@@ -550,7 +550,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: la mesa sin avisos, con master (1 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910282) | lo que agrega otro se ve en 1 segundo o menos: 1.20 s · 2.18 s · 2.17 s · 2.24 s · 2.21 s<br>el mesero ve la comanda en 1 segundo o menos: 4.90 s · 4.53 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 5.58 s · no |
 | [iPhone · control: la mesa sin avisos, con master (2 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315427) | lo que agrega otro se ve en 1 segundo o menos: 1.55 s · 2.19 s · 2.28 s · 2.31 s · 2.30 s<br>el mesero ve la comanda en 1 segundo o menos: 4.72 s · 2.62 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 2.90 s · no |
 | [iPhone · control: la mesa sin avisos, con master (3 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430588) | lo que agrega otro se ve en 1 segundo o menos: 1.67 s · 2.02 s · 2.14 s · 2.17 s · 2.20 s<br>el mesero ve la comanda en 1 segundo o menos: 5.05 s · 2.19 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.26 s · no |
-| [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | lo que agrega otro se ve en 1 segundo o menos: 2.09 s · 2.11 s · 2.16 s · 2.22 s · 2.27 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 4.54 s · 1.19 s · 3.96 s · 1.67 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.80 s · 6.17 s · 10.67 s · 7.58 s · 9.51 s |
+| [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52731614732/job/163202832706) | lo que agrega otro se ve en 1 segundo o menos: 0.28 s · 2.25 s · 2.29 s · 2.30 s · 2.06 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 1.37 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 8.04 s · no |
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52724958377/job/163180406760) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.96 s · 3.76 s · 4.00 s · 3.91 s · 3.91 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
 | [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
@@ -745,8 +745,8 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: la mesa sin avisos, con master (2 de 3) (aparte) | 12.2 | 4.7 | 1 |
 | iPhone · una mesa, con el producto de master (3 de 3) (aparte) | 11.5 | 4.9 | 1 |
 | iPhone · control: la mesa sin avisos, con master (3 de 3) (aparte) | 11.2 | 4.5 | 1 |
-| iPhone · una mesa, y el mesero en un navegador | 11.5 | 5.5 | 9 |
-| iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 4 |
+| iPhone · una mesa, y el mesero en un navegador | 15.1 | 6.5 | 10 |
+| iPhone · control: la mesa, sin avisos | 13.1 | 4.4 | 5 |
 | iPhone · el panel del dueño | 7.5 | 2.8 | 9 |
 | iPhone · control: el panel, sin avisos | 11.8 | 4.5 | 4 |
 | iPhone · cambiarse de mesa | 7.6 | 2.7 | 6 |
@@ -817,7 +817,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **593** (403 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **592** (403 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -990,9 +990,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 85 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 593 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.00 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.90 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 87 minutos por el reloj, sin que nadie la mire. Son 58 pruebas y 592 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.07 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 9.15 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
