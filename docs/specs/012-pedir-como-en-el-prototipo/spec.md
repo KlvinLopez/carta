@@ -34,7 +34,7 @@ En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de
 
 **Cuándo.** Después de la v0.3.0, que no espera esto. **Recomiendo que entre antes del primer restaurante real**, por tres razones:
 
-- Es la parte que más se usa. Cambiarla con el piloto andando obliga al personal a aprenderla dos veces.
+- El personal le explica a cada mesa cómo se pide. Cambiarlo con el piloto andando obliga a aprenderlo dos veces.
 - El piloto mide cómo se pide. Cambiarlo a la mitad junta dos productos en un mismo número.
 - Una de esas medidas, M2, cambia de sentido con el «+» (lectura 13).
 
@@ -58,7 +58,7 @@ Viernes, 21:00, La Ceiba. Ana quiere un mole y una ensalada, y Beto unas enchila
 
 ## Resultado esperado
 
-Ana pide desde el menú, sin salir de él. En «Mi mesa» ve quién está y qué lleva cada quien, y hay un solo botón grande por pantalla: el que toca en ese momento.
+Ana pide desde el menú, sin salir de él. En «Mi mesa» ve quién está y qué lleva cada quien, y cada pantalla tiene, como mucho, un botón principal: el que toca en ese momento.
 
 **Señales**
 
