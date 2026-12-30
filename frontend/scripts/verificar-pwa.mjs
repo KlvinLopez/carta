@@ -941,6 +941,41 @@ async function main() {
         const dijo = !termino ? 'nada' : (await agregado.isVisible()) ? 'agregado' : 'fallo';
         return { nuevos: enLaBase() - antes, claves, dijo };
       };
+      // «Agregado a tu orden» lo quita sólo una animación del CSS. Si no se va, el fallo dice qué hacía (T-4.137).
+      const seQuita = async () => {
+        await p.evaluate(() => {
+          const el = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent === 'Agregado a tu orden');
+          window.__aviso = { el, empezo: el?.getAnimations().map((a) => a.startTime) };
+        });
+        await agregado.waitFor({ state: 'hidden', timeout: 10_000 }).catch(async (e) => {
+          const visto = await p.evaluate(async () => {
+            const reloj = [document.timeline.currentTime];
+            let cuadros = 0;
+            const contar = () => {
+              cuadros += 1;
+              requestAnimationFrame(contar);
+            };
+            requestAnimationFrame(contar);
+            for (let i = 0; i < 2; i += 1) {
+              await new Promise((listo) => setTimeout(listo, 500));
+              reloj.push(document.timeline.currentTime);
+            }
+            // Se busca al final de la muestra: el que se ve ahora, no el de hace un segundo.
+            const el = [...document.querySelectorAll('[role="status"]')].find((x) => x.textContent === 'Agregado a tu orden');
+            return {
+              mismoNodo: el === window.__aviso.el,
+              pagina: document.visibilityState,
+              seVe: el && getComputedStyle(el).visibility,
+              relojCada500ms: reloj,
+              cuadrosEn1s: cuadros,
+              empezoAlPrincipio: window.__aviso.empezo,
+              animaciones: el?.getAnimations().map((a) => ({ nombre: a.animationName, estado: a.playState, va: a.currentTime, empezo: a.startTime, demora: a.effect.getTiming().delay, dura: a.effect.getTiming().duration, relleno: a.effect.getTiming().fill })),
+            };
+          });
+          e.message += `\nEl aviso: ${JSON.stringify(visto)}`;
+          throw e;
+        });
+      };
       const deUna = ({ claves }) => new Set(claves).size === 1 && Boolean(claves[0]);
       const detalle = (r) => `${r.nuevos} en la base, ${r.claves.length} peticiones con ${new Set(r.claves).size} clave(s), «${r.dijo}»`;
 
@@ -949,14 +984,14 @@ async function main() {
       else {
         const r = await tocar(1, { sinClave: true });
         comprobar(control, r.nuevos === 2 && r.claves.length === 2, detalle(r));
-        await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+        await seQuita();
       }
 
       let r = await tocar(1);
       const reenvio = WEBKIT ? r.claves.length === 1 && r.dijo === 'fallo' : r.claves.length === 2 && r.dijo === 'agregado';
       // @ac AC-10.1
       comprobar('un toque y un corte después de que la API contestó dejan un guacamole en la base', r.nuevos === 1 && deUna(r) && reenvio, detalle(r));
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       await aviso.waitFor({ state: 'hidden', timeout: 10_000 }); // la mesa ya enseñó el que quedó sin respuesta
 
       // Sin una sola respuesta y sin noticias de la mesa: el teléfono dice que no pudo, y la persona vuelve a tocar.
@@ -966,16 +1001,16 @@ async function main() {
       r = await tocar(0, { sinMesa: true });
       // @ac AC-10.1
       comprobar('volver a tocar no agrega otro: sale con la misma clave', r.nuevos === 0 && r.claves[0] === perdido.claves[0] && r.dijo === 'agregado', detalle(r));
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
 
       const dos = [await tocar(0)];
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       dos.push(await tocar(0));
       // @ac AC-10.1
       comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1) && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
 
       // Uno de más que llegue cuando el toque ya terminó entra en el «antes» del siguiente: sólo lo ve el total.
-      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await seQuita();
       const esperados = (WEBKIT ? 0 : 2) + 1 + 1 + 0 + 2;
       const total = enLaBase();
       // @ac AC-10.1
