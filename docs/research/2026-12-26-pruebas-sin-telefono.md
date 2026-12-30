@@ -245,6 +245,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
 |  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 112 ms |
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
+| [iPhone · una mesa, con la rama de prueba 440df260 (2 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753285) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.06 s · 0.06 s · 0.13 s · 0.14 s · 0.05 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.47 s · 0.23 s · 0.23 s · 0.28 s · 0.28 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.10 s · 0.10 s · 0.07 s · 0.04 s · 0.07 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 133 ms · Pagando: 450 ms · Por limpiar: 0 ms · Libre: 0 ms |
 | [iPhone · una mesa, con el producto de master (1 de 3)](https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910305) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
 |  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.09 s · 0.07 s · 0.07 s · 0.07 s · 0.09 s |
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.37 s · 0.23 s · 0.23 s · 0.19 s · 0.53 s |
@@ -739,6 +744,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · por qué se cancela un toque, cuatro páginas (aparte) | 26.6 | 18.5 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 6.9 | 2.9 | 8 |
+| iPhone · una mesa, con la rama de prueba 440df260 (2 de 3) (aparte) | 14.6 | 5.5 | 1 |
 | iPhone · una mesa, con el producto de master (1 de 3) (aparte) | 13.8 | 5.5 | 1 |
 | iPhone · control: la mesa sin avisos, con master (1 de 3) (aparte) | 12.4 | 4.7 | 1 |
 | iPhone · una mesa, con el producto de master (2 de 3) (aparte) | 10.5 | 4.7 | 1 |

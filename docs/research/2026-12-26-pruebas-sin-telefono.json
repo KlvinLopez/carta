@@ -4733,6 +4733,60 @@
   ]
  },
  {
+  "id": "ios-mesa-prueba-1",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "227e504d",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753295",
+  "minutos": 11.2,
+  "guion_s": 219,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-prueba-2",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (2 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "227e504d",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753285",
+  "minutos": 14.6,
+  "guion_s": 333,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.06 s · 0.06 s · 0.13 s · 0.14 s · 0.05 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.47 s · 0.23 s · 0.23 s · 0.28 s · 0.28 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.10 s · 0.10 s · 0.07 s · 0.04 s · 0.07 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 133 ms · Pagando: 450 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
   "id": "ios-mesa-master-1",
   "que": "iPhone · una mesa, con el producto de master (1 de 3)",
   "aparte": true,
