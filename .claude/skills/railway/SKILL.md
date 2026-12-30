@@ -46,6 +46,7 @@ traza: un fallo sale en una línea que empieza por `railway:`.
 |---|---|---|
 | Saber de qué proyecto y environment es el token | todas, siempre lo primero | `projectToken { projectId environmentId project { name } environment { name } }` |
 | Servicios, ramas que sigue cada uno, *Wait for CI*, cron, último despliegue | `estado` | `environment(id) { serviceInstances { … latestDeployment { id status createdAt } } deploymentTriggers { … branch checkSuites } }` |
+| Si `api` tiene puesta una *Custom Start Command* | `estado` (consulta aparte) | `serviceInstance(environmentId, serviceId) { startCommand }` |
 | Historial de despliegues | `despliegues <servicio>` | `deployments(first, input: { projectId, environmentId, serviceId }) { … id status createdAt meta }` |
 | Logs de ejecución, de construcción y de peticiones | `logs <servicio> [--tipo]` | `deploymentLogs`, `buildLogs`, `httpLogs` (`deploymentId`, `limit`, `filter`; `httpLogs`: `anchorDate`, `beforeLimit`, `afterLimit`, `filter`) |
 | Variables de un servicio | `variables <servicio>` | `variables(projectId, environmentId, serviceId, unrendered: true)` |
@@ -67,7 +68,8 @@ cambia el esquema, se lee por introspección (`{ __schema { queryType { fields {
    `unrendered`, la `DATABASE_URL` con su contraseña). `variables` sólo muestra el valor de las
    de `VARIABLES_NO_SECRETAS`; el resto sale «oculta», o «sellada» si Railway ya no la entrega, y
    `logs` tacha esos valores si un log los trae. No consultes `variables` con `curl` a mano: el
-   valor acabaría en el chat.
+   valor acabaría en el chat. La *Custom Start Command* es texto libre y puede llevar un secreto
+   pegado: `estado` la compara y **nunca la imprime**; no la consultes tampoco a mano.
    `logs` tacha también el **código de mesa** (es la credencial de la mesa): toda ruta `/m/…`
    sale como `/m/<codigo>` y, en los logs HTTP, cualquier segmento de 22 caracteres con forma de
    código sale como `<codigo>`. Los ids de petición y los UUID se siguen viendo. Toda dirección
@@ -124,7 +126,12 @@ ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
 - **Al abrir una sesión maestra y antes de pedir a Calvin que valide en staging:**
   `estado --estricto`. Avisa de un servicio que no sigue `master` (lo fusionado no está
   desplegado), de `api` sin despliegue activo, de *Wait for CI* apagado, de un último despliegue
-  en `FAILED` o `CRASHED`, de un servicio que falta y de un secreto sin sellar.
+  en `FAILED` o `CRASHED`, de un servicio que falta, de un secreto sin sellar y de una orden de
+  arranque puesta en `api` (T-4.143): sustituye el `CMD` del `Dockerfile` entero, y el aviso
+  nombra los argumentos de ahí que se pierden (sin `--timeout-keep-alive` vuelve el 502 de la
+  conexión callada y sin `--timeout-graceful-shutdown` cada despliegue corta las líneas). Si dice
+  «no pude leer la orden de arranque», no quiere decir que esté vacía: se mira en el panel. Sólo
+  la lee de `api`, que es donde la guía la pide vacía; vaciarla es de Calvin, en el panel.
 - **Tras un merge a `master`:** `esperar api` y luego `curl -sf https://staging.carta.cooking/ready`.
   Si termina en `FAILED`: `logs api --tipo construccion` (falló la imagen o el comando previo) o
   `logs api` (arrancó y se cayó). `esperar` aguanta hasta tres fallos transitorios seguidos de
@@ -163,3 +170,7 @@ ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
   del respaldo deciden quién entra y a dónde van los datos; por eso sólo se pueden dejar como la
   guía. Una herramienta con credencial se revisa como producto: valores por nombre, servicios
   permitidos, salida saneada y ninguna traza.
+- Antes de darle forma a un campo nuevo de la API se lee una vez en staging, sin imprimir el
+  valor. `serviceInstance.startCommand` vacío llega como `""` en `api` y como `null` en `respaldo`
+  y en `Postgres` (30 de diciembre de 2026): «vacío» son las dos, y lo demás que no sea texto es
+  «no pude leerlo».

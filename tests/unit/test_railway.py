@@ -99,6 +99,10 @@ class RailwayFalso:
         self.al_listar_servicios: Callable[[], None] | None = None
         self.confirma_variables = True
         self.proyecto = "carta"
+        # Lo que hoy contesta staging para `api` sin Custom Start Command: cadena vacía.
+        self.orden_de_arranque: object = ""
+        # Sustituye la respuesta de esa consulta, y sólo de ésa.
+        self.respuesta_orden: httpx.Response | Exception | None = None
 
     def cliente(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self._manejar))
@@ -122,6 +126,10 @@ class RailwayFalso:
         self.cabeceras.append(peticion.headers)
         if self.respuesta_forzada is not None:
             return self.respuesta_forzada
+        if "startCommand" in cuerpo["query"] and self.respuesta_orden is not None:
+            if isinstance(self.respuesta_orden, Exception):
+                raise self.respuesta_orden
+            return self.respuesta_orden
         return httpx.Response(200, json={"data": self._datos(cuerpo)})
 
     def _datos(self, cuerpo: dict[str, Any]) -> dict[str, Any]:
@@ -135,6 +143,9 @@ class RailwayFalso:
                     "environment": {"name": self.environment},
                 }
             }
+        if "startCommand" in consulta:
+            assert variables == {"environment": STAGING, "servicio": API}
+            return {"serviceInstance": {"startCommand": self.orden_de_arranque}}
         if "serviceInstances" in consulta:
             assert variables == {"environment": STAGING}
             if self.al_listar_servicios is not None:
@@ -2362,3 +2373,202 @@ def test_hora_con_offset_se_normaliza(desde: str) -> None:
 )
 def test_e6_tachar_ips_completas_y_octetos_extremos(texto: str, esperado: str) -> None:
     assert railway.tachar_ips(texto) == esperado
+
+
+# ── La orden de arranque del panel (T-4.143) ─────────────────────────────────
+# *Custom Start Command* sustituye el `CMD` del `Dockerfile` entero. Tres respuestas distintas:
+# vacía, puesta y «no pude leerlo». Es texto libre: su valor no se imprime nunca.
+
+PEGADO = "clave-pegada-en-la-orden-que-no-debe-verse"
+NO_LEIDA = "- api: no pude leer la orden de arranque"
+PUESTA = "- api: hay una orden de arranque puesta"
+
+
+def _arranques(salida: str) -> list[str]:
+    return [r.strip() for r in salida.splitlines() if "orden de arranque" in r]
+
+
+@pytest.mark.parametrize("vacia", [None, ""], ids=["null", "cadena-vacia"])
+def test_estado_no_dice_nada_de_una_orden_de_arranque_vacia(vacia: str | None) -> None:
+    falso = _sano()
+    falso.orden_de_arranque = vacia
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert (codigo, _arranques(salida)) == (0, [])
+    assert "Sin avisos." in salida
+    assert falso.campos().count("serviceInstance") == 1, "callar sólo vale si se miró"
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [f"uvicorn app.main:app --port 8000 --header x-clave:{PEGADO}", PEGADO, " ", "\u200b"],
+    ids=["uvicorn", "otra-cosa", "un-espacio", "invisible"],
+)
+def test_estado_avisa_de_una_orden_de_arranque_puesta_sin_imprimirla(
+    orden: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    falso = _sano()
+    falso.orden_de_arranque = orden
+    codigo, salida = correr(falso, "estado")
+    assert codigo == 0, "sin --estricto los avisos no cambian el código de salida"
+    (aviso,) = _arranques(salida)
+    assert aviso.startswith(PUESTA)
+    assert "sustituye el CMD del Dockerfile" in aviso
+    assert "--timeout-keep-alive 130" in aviso and "--timeout-graceful-shutdown 3" in aviso
+    assert "Settings → Deploy → Custom Start Command" in aviso
+    assert PEGADO not in salida + capsys.readouterr().err
+    assert correr(falso, "estado", "--estricto")[0] == 1
+    assert not any(m.startswith("mutation") for m in falso.consultas()), "avisar no es corregir"
+
+
+CMD_COMPLETO = (
+    "uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 4 --timeout-keep-alive 130 "
+    "--timeout-graceful-shutdown 3 --log-config deploy/uvicorn_log.json"
+)
+KEEP_ALIVE = "--timeout-keep-alive 130"
+
+
+@pytest.mark.parametrize(
+    ("orden", "faltan"),
+    [
+        (CMD_COMPLETO, []),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive=130"), []),
+        (f'sh -c "{CMD_COMPLETO}"', []),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, ""), [KEEP_ALIVE]),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive 5"), [KEEP_ALIVE]),
+        (CMD_COMPLETO.replace(KEEP_ALIVE, "--timeout-keep-alive 1300"), [KEEP_ALIVE]),
+        # Repetido, uvicorn se queda con el último.
+        (f"{CMD_COMPLETO} --timeout-keep-alive 5", [KEEP_ALIVE]),
+        # El puerto y los workers salen del entorno: basta con que el argumento esté.
+        (CMD_COMPLETO.replace("--workers 4", ""), ["--workers"]),
+        (CMD_COMPLETO.replace("--port $PORT", ""), ["--port"]),
+    ],
+)
+def test_estado_dice_que_argumentos_del_dockerfile_le_faltan_a_la_orden(
+    orden: str, faltan: list[str]
+) -> None:
+    falso = _sano()
+    falso.orden_de_arranque = orden
+    codigo, salida = correr(falso, "estado", "--estricto")
+    (aviso,) = _arranques(salida)
+    assert codigo == 1 and aviso.startswith(PUESTA), "aunque no le falte nada, sobra"
+    if faltan:
+        dicho = aviso.split("le faltan: ")[1].split(" (quítala")[0]
+        assert dicho.split(", ") == faltan
+    else:
+        assert "le faltan: " not in aviso and "trae todos sus argumentos" in aviso
+
+
+def test_los_argumentos_de_arranque_salen_del_dockerfile_de_verdad() -> None:
+    """Si el `CMD` cambia de forma y deja de entenderse, esta prueba lo dice."""
+    dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text(encoding="utf-8")
+    assert railway.argumentos_de_arranque(dockerfile) == [
+        ("--host", "0.0.0.0"),
+        ("--port", "${PORT:-8000}"),
+        ("--workers", "${WORKERS:-2}"),
+        ("--timeout-keep-alive", "130"),
+        ("--timeout-graceful-shutdown", "3"),
+        ("--log-config", "deploy/uvicorn_log.json"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("dockerfile", "dice"),
+    [
+        (
+            'HEALTHCHECK --interval=30s \\\n    CMD python -c "1"\n'
+            'CMD ["uvicorn", "app.main:app", "--timeout-keep-alive", "999", "--proxy-headers"]\n',
+            "le faltan: --timeout-keep-alive 999, --proxy-headers (",
+        ),
+        (
+            'CMD ["uvicorn", "app.main:app", \\\n     "--timeout-keep-alive", "77"]\n',
+            "le faltan: --timeout-keep-alive 77 (",
+        ),
+        ('CMD ["sh", "-c", "python -m otra"]\n', "no pude leer del Dockerfile"),
+        ("CMD uvicorn app.main:app\n", "no pude leer del Dockerfile"),
+        ("FROM python\n", "no pude leer del Dockerfile"),
+        (None, "no pude leer del Dockerfile"),
+    ],
+    ids=["otro-cmd", "cmd-partido", "sin-uvicorn", "forma-de-shell", "sin-cmd", "sin-archivo"],
+)
+def test_el_aviso_sigue_al_dockerfile_y_sin_entenderlo_no_calla(
+    dockerfile: str | None, dice: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copia = tmp_path / "Dockerfile"
+    if dockerfile is not None:
+        copia.write_text(dockerfile, encoding="utf-8")
+    monkeypatch.setattr(railway, "DOCKERFILE", copia)
+    falso = _sano()
+    falso.orden_de_arranque = PEGADO
+    codigo, salida = correr(falso, "estado", "--estricto")
+    (aviso,) = _arranques(salida)
+    assert codigo == 1 and aviso.startswith(PUESTA)
+    assert dice in aviso and PEGADO not in salida
+
+
+def _respuesta_de_la_orden(instancia: object) -> httpx.Response:
+    return httpx.Response(200, json={"data": {"serviceInstance": instancia}})
+
+
+@pytest.mark.parametrize(
+    "respuesta",
+    [
+        httpx.Response(
+            200,
+            json={"errors": [{"message": f"Cannot query field startCommand ({PEGADO})"}]},
+        ),
+        httpx.Response(200, json={"errors": [{"message": "Not Authorized"}]}),
+        httpx.Response(429, text="Too Many"),
+        httpx.Response(502, text=PEGADO),
+        httpx.ConnectError(PEGADO),
+        httpx.Response(200, json={"data": {}}),
+        _respuesta_de_la_orden(None),
+        _respuesta_de_la_orden({}),
+        _respuesta_de_la_orden([PEGADO]),
+        _respuesta_de_la_orden({"otroNombre": ""}),
+        _respuesta_de_la_orden({"startCommand": 0}),
+        _respuesta_de_la_orden({"startCommand": False}),
+        _respuesta_de_la_orden({"startCommand": []}),
+        _respuesta_de_la_orden({"startCommand": [PEGADO]}),
+    ],
+    ids=[
+        "campo-desconocido",
+        "sin-permiso",
+        "429",
+        "502",
+        "sin-red",
+        "sin-datos",
+        "instancia-nula",
+        "sin-el-campo",
+        "instancia-lista",
+        "cambio-de-nombre",
+        "numero",
+        "falso",
+        "lista-vacia",
+        "lista",
+    ],
+)
+def test_si_no_se_puede_leer_la_orden_estado_lo_dice_y_da_todo_lo_demas(
+    respuesta: httpx.Response | Exception, capsys: pytest.CaptureFixture[str]
+) -> None:
+    falso = RailwayFalso()  # con un secreto sin sellar: otro aviso que no se puede perder
+    falso.respuesta_orden = respuesta
+    codigo, salida = correr(falso, "estado")
+    assert codigo == 0
+    (aviso,) = _arranques(salida)
+    assert aviso.startswith(NO_LEIDA)
+    assert "Settings → Deploy → Custom Start Command" in aviso
+    assert "api: ANTHROPIC_API_KEY está sin sellar" in salida
+    assert "textos legales: apagados" in salida
+    assert "d-resp-1" in salida
+    assert PEGADO not in salida + capsys.readouterr().err
+    falso.variables[API]["ANTHROPIC_API_KEY"] = None
+    assert correr(falso, "estado", "--estricto")[0] == 1, "no haber mirado cuenta como aviso"
+
+
+def test_la_orden_de_arranque_va_en_su_propia_consulta() -> None:
+    """Si Railway deja de conocer el campo, no arrastra a los servicios."""
+    assert "startCommand" not in railway.CONSULTA_SERVICIOS
+    falso = _sano()
+    assert correr(falso, "estado")[0] == 0
+    (consulta,) = [c for c in falso.consultas() if "startCommand" in c]
+    assert consulta.count("serviceInstance") == 1 and "serviceInstances" not in consulta
