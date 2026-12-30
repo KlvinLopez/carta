@@ -1,5 +1,5 @@
 import type { components } from "../../compartido/api";
-import { crearPeticion, esObjetoJson, esTextoJson } from "../entrada/servicio";
+import { crearPeticion, deLaMesa, esObjetoJson, esTextoJson, type ComoSale } from "../entrada/servicio";
 
 export type MiOrden = components["schemas"]["MiOrden"];
 export type ItemDeOrden = components["schemas"]["ItemDeOrden"];
@@ -19,23 +19,23 @@ export interface ServicioOrden {
     cantidad: number,
     notas: string | null,
     clave: string,
-    signal?: AbortSignal,
+    como?: ComoSale,
   ): Promise<MiOrden>;
   cambiar(
     itemId: string,
     cambios: CambiosItem,
-    signal?: AbortSignal,
+    como?: ComoSale,
   ): Promise<MiOrden>;
-  quitar(itemId: string, signal?: AbortSignal): Promise<MiOrden>;
+  quitar(itemId: string, como?: ComoSale): Promise<MiOrden>;
   /** `clave` es el `Idempotency-Key`: el mismo valor en cada reintento de la misma confirmación. */
-  confirmar(clave: string, signal?: AbortSignal): Promise<MiOrden>;
-  deshacer(signal?: AbortSignal): Promise<MiOrden>;
+  confirmar(clave: string, como?: ComoSale): Promise<MiOrden>;
+  deshacer(como?: ComoSale): Promise<MiOrden>;
   /**
    * «No voy a pedir» (AC-11.5): una orden confirmada y vacía que cuenta como lista en la ronda 1. Sin cuerpo y con
    * `Idempotency-Key`: la misma respuesta `MiOrden` que confirmar. 409 `RONDA_YA_ENVIADA` o `ORDEN_CON_PLATILLOS`.
    */
-  noVoyAPedir(clave: string, signal?: AbortSignal): Promise<MiOrden>;
-  llamarMesero(clave: string, signal?: AbortSignal): Promise<LlamadaRespuesta>;
+  noVoyAPedir(clave: string, como?: ComoSale): Promise<MiOrden>;
+  llamarMesero(clave: string, como?: ComoSale): Promise<LlamadaRespuesta>;
 }
 
 const ESTADOS_ORDEN = ['armando', 'confirmada', 'enviada', 'cerrada'];
@@ -81,36 +81,32 @@ export function crearServicioOrden(
     opciones: Parameters<typeof pedir>[3],
   ) => (await pedir(metodo, ruta, esMiOrden, opciones))!.datos;
   return {
-    agregar: (platilloId, cantidad, notas, clave, signal) =>
+    agregar: (platilloId, cantidad, notas, clave, como) =>
       orden("POST", "/orden/items", {
-        cabeceras: { "Idempotency-Key": clave },
+        cabeceras: { "Idempotency-Key": clave, ...deLaMesa(como) },
         cuerpo: notas
           ? { platillo_id: platilloId, cantidad, notas }
           : { platillo_id: platilloId, cantidad },
-        signal,
       }),
-    cambiar: (itemId, cambios, signal) =>
+    cambiar: (itemId, cambios, como) =>
       orden("PATCH", `/orden/items/${encodeURIComponent(itemId)}`, {
         cuerpo: cambios,
-        signal,
+        cabeceras: deLaMesa(como),
       }),
-    quitar: (itemId, signal) =>
-      orden("DELETE", `/orden/items/${encodeURIComponent(itemId)}`, { signal }),
-    confirmar: (clave, signal) =>
+    quitar: (itemId, como) =>
+      orden("DELETE", `/orden/items/${encodeURIComponent(itemId)}`, { cabeceras: deLaMesa(como) }),
+    confirmar: (clave, como) =>
       orden("POST", "/orden/confirmar", {
-        cabeceras: { "Idempotency-Key": clave },
-        signal,
+        cabeceras: { "Idempotency-Key": clave, ...deLaMesa(como) },
       }),
-    deshacer: (signal) => orden("POST", "/orden/deshacer", { signal }),
-    noVoyAPedir: (clave, signal) =>
+    deshacer: (como) => orden("POST", "/orden/deshacer", { cabeceras: deLaMesa(como) }),
+    noVoyAPedir: (clave, como) =>
       orden("POST", "/orden/no-voy-a-pedir", {
-        cabeceras: { "Idempotency-Key": clave },
-        signal,
+        cabeceras: { "Idempotency-Key": clave, ...deLaMesa(como) },
       }),
-    async llamarMesero(clave, signal) {
+    async llamarMesero(clave, como) {
       return (await pedir("POST", "/llamar-mesero", esLlamada, {
-        cabeceras: { "Idempotency-Key": clave },
-        signal,
+        cabeceras: { "Idempotency-Key": clave, ...deLaMesa(como) },
       }))!.datos;
     },
   };

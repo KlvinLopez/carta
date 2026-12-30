@@ -80,6 +80,40 @@ describe('T-4.69: la cola fuera de la mesa', () => {
   });
 });
 
+describe('AC-34.7: lo que se vio en una mesa no se cuenta en otra', () => {
+  // @ac AC-34.7
+  it('cada lote dice en qué mesa se vio; fuera de una no dice ninguna', async () => {
+    const { cola, enviar } = colaDeFuera();
+    cola.registrar('menu_view');
+    cola.situar('la-ceiba', true, 'sesion-3'); // lo que miró antes de unirse también es de ésta
+    cola.registrar('search');
+    await avanzar(5_000);
+    expect(enviar.mock.calls.map(([, o]) => o.sesion)).toEqual(['sesion-3', 'sesion-3']);
+    cola.situar('la-ceiba', false);
+    cola.situar('la-ceiba', true);
+    cola.registrar('filter');
+    await avanzar(5_000);
+    expect(enviar.mock.calls[2]![1]).not.toHaveProperty('sesion');
+  });
+
+  // @ac AC-34.7
+  it('al pasar de una mesa a otra, lo pendiente de la primera se tira aunque nunca se quede sin mesa', async () => {
+    const { cola, enviar, tipos } = colaDeFuera();
+    cola.situar('la-ceiba', true, 'sesion-3');
+    cola.registrar('search');
+    cola.situar('la-ceiba', true, 'sesion-5');
+    cola.registrar('filter');
+    await avanzar(5_000);
+    expect(tipos()).toEqual(['filter']);
+    expect(enviar.mock.calls[0]![1].sesion).toBe('sesion-5');
+    // Volver a decir la misma no tira nada.
+    cola.registrar('search');
+    cola.situar('la-ceiba', true, 'sesion-5');
+    await avanzar(5_000);
+    expect(tipos()).toEqual(['filter', 'search']);
+  });
+});
+
 describe('T-4.69: quien sólo mira el menú no manda analítica', () => {
   it('mientras mira no sale nada; al unirse sale lo que juntó, sin el término buscado ni los filtros', async () => {
     const { cola, enviar, tipos, ocultarPagina } = colaDeFuera();

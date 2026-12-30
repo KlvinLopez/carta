@@ -1,0 +1,478 @@
+/**
+ * AC-34.7: qué ve la persona cuando esta pestaña enseña una mesa que ya no es la del pase, y cómo se entera sin que toque nada.
+ */
+import { act, fireEvent, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { errorSimulado } from '../../../mocks/servicioEntradaSimulado';
+import { PLATILLO_A } from '../../../mocks/servicioOrdenSimulado';
+import { avanzar } from '../../orden/utilesPrueba';
+import type { SesionMesa } from '../../SesionMesa';
+import { ESPERA_TRAS_CAMBIAR_MS } from '../CambioDeMesa';
+import { marcaDeMesa } from '../espejo';
+import { PASOS_MAXIMOS } from '../useEntrada';
+import { abrirCuenta, abrirOrden, AHORA_EN_LA_5, avisarDelEspejo, aviso, boton, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, ESPEJO, loDe, NO_SE_HIZO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
+
+vi.mock('../../SesionMesa', async (original) => {
+  const real = await original<{ SesionMesa: typeof SesionMesa }>();
+  return { SesionMesa: (p: ComponentProps<typeof SesionMesa>) => <real.SesionMesa {...p} {...props.actuales} /> };
+});
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  window.history.replaceState(null, '', '/');
+});
+
+const SIN_RED = () => errorSimulado(0, 'SIN_CONEXION');
+const CAIDO = () => errorSimulado(503, 'SERVICIO_OCUPADO');
+const EN_LA_3 = `/m/${CODIGO_DE_LA_3}/menu`;
+const YA_ESTAS_EN_LA_5 = 'Ya estás en la mesa 5 de La Ceiba';
+const pasoElFreno = () => avanzar(ESPERA_TRAS_CAMBIAR_MS);
+const laCarta = () => screen.queryByText('Guacamole de la casa');
+/** Lo que se le ha preguntado al servidor sobre en qué mesa está. */
+const preguntas = (d: DosMesas) => [d.la3, d.la5].flatMap((m) => m.entrada.llamadas.filter((l) => l.metodo === 'estado')).length;
+
+const alDetalle = async (u: Persona) => {
+  await u.click(await boton('Ver Guacamole de la casa'));
+  await boton(/^Agregar a mi orden/);
+};
+const agregar = (u: Persona) => tocar(u, /^Agregar a mi orden/)();
+/** Se toca «Agregar» en la 3 cuando el pase ya es de la 5. */
+async function agregarSinSaberlo(d: DosMesas, ruta?: string) {
+  const u = await pestanaEnLa3(d, ruta);
+  await alDetalle(u);
+  d.pasarA(d.la5);
+  await agregar(u);
+  return u;
+}
+
+describe('lo que pudo hacerse en la mesa de antes no se da por no hecho (AC-34.7)', () => {
+  // @ac AC-34.7
+  it('«Agregar» que se quedó sin respuesta y se vuelve a tocar: ni se agrega en la de ahora ni se dice que no se hizo', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    await alDetalle(u);
+    d.la3.orden.fallarUnaVez('agregar', SIN_RED());
+    await agregar(u);
+    await avanzar(1_000);
+    d.pasarA(d.la5);
+    const de5 = loDe(d.la5);
+    await agregar(u);
+    await enLaMesa(5);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso()).not.toContain(NO_SE_HIZO);
+    expect(loDe(d.la5)).toBe(de5);
+  });
+
+  // @ac AC-34.7
+  it('pero otra cosa que se toca después sí se sabe que no', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    d.la3.orden.fallarUnaVez('cambiar', SIN_RED());
+    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await avanzar(1_000);
+    d.pasarA(d.la5);
+    await tocar(u, 'Llamar al mesero')();
+    await enLaMesa(5);
+    expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
+  });
+
+  // @ac AC-34.7
+  it('«Yo pago la de Ana», que se repite solo, sale con la mesa del toque y deja de repetirse', async () => {
+    const d = await dosMesas();
+    dejarLaDeAna(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    await tocar(u, 'Yo pago la de Ana')();
+    await screen.findByRole('dialog', { name: 'Pagar otra cuenta' });
+    await avanzar(700);
+    d.la3.cuenta.fallarUnaVez('tomarCuenta', SIN_RED());
+    await tocar(u, /^Yo pago la de Ana/)();
+    d.pasarA(d.la5);
+    const de5 = loDe(d.la5);
+    await avanzar(30_000);
+    await enLaMesa(5);
+    expect(d.la5.cuenta.salidas).toEqual([{ metodo: 'tomarCuenta', sesion: d.la3.entrada.sesion() }]);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso()).not.toContain(NO_SE_HIZO);
+    await avanzar(180_000);
+    expect(d.la5.cuenta.salidas).toHaveLength(1);
+    expect(loDe(d.la5)).toBe(de5);
+  });
+
+  // @ac AC-34.7
+  it('la propina que sale sola detrás de cerrar la cuenta tampoco dice que no se cerró', async () => {
+    const d = await dosMesas({ cuentaDeLa3: { pendientesSinConfirmar: 1, pendientesCentavos: 10_000 } });
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    await tocar(u, 'Cerrar mi cuenta')();
+    await screen.findByRole('dialog', { name: /cuenta/i });
+    await u.click(await boton('15 %'));
+    await avanzar(700);
+    await tocar(u, 'Cerrar mi cuenta')();
+    await boton(/Confirmarlos y cerrar mi cuenta/);
+    await avanzar(700);
+    const contestar = d.retenerRespuesta('cerrar');
+    await tocar(u, /Confirmarlos y cerrar mi cuenta/)();
+    d.pasarA(d.la5);
+    await act(async () => contestar());
+    await enLaMesa(5);
+    expect(d.la3.cuenta.cuenta().estado).not.toBe('pidiendo');
+    expect(d.la5.cuenta.salidas).toEqual([{ metodo: 'cambiarPropina', sesion: d.la3.entrada.sesion() }]);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso()).not.toContain(NO_SE_HIZO);
+  });
+});
+
+describe('lo que se tocó y todavía no salía (AC-34.7)', () => {
+  // @ac AC-34.7
+  it('lo que esperaba turno no sale con el pase de la otra, y se dice', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    const contestar = d.la3.orden.retener('cambiar');
+    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    await act(async () => contestar());
+    await avanzar(100);
+    expect(d.la5.orden.salidas).toEqual([]);
+    expect(d.la3.orden.salidas.filter((s) => s.metodo === 'cambiar')).toHaveLength(1);
+    expect(aviso()).toContain(NO_SE_HIZO);
+  });
+
+  // @ac AC-34.7
+  it('un «no» que llega cuando la pestaña ya pasó de mesa también se dice', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    await alDetalle(u);
+    d.pasarA(d.la5);
+    const contestar = d.retenerRespuesta('agregar');
+    await agregar(u);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    expect(aviso()).toBe('');
+    await act(async () => contestar());
+    await avanzar(100);
+    expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
+  });
+});
+
+describe('preguntar cuál es su mesa y no poder (AC-34.7)', () => {
+  // @ac AC-34.7
+  it.each([
+    ['sin red', SIN_RED, '/m/mesa/menu'],
+    ['con el servidor ocupado', CAIDO, '/m/mesa/menu'],
+    ['sin red, con el código de la mesa', SIN_RED, EN_LA_3],
+  ])('%s: la carta de antes no vuelve, y en cuanto contestan se ve la de ahora', async (_, fallo, ruta) => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d, ruta);
+    await alDetalle(u);
+    // Lo guardado sigue diciendo que es la 3: sin cuidado, la copia del menú volvería a pintarse.
+    d.cookieDe(d.la5);
+    const conCodigo = ruta === EN_LA_3;
+    const caer = () => (conCodigo ? d.la3 : d.la5).entrada.fallarUnaVez(conCodigo ? 'ver' : 'estado', fallo());
+    caer();
+    await agregar(u);
+    await avanzar(1_000);
+    expect(laCarta()).toBeNull();
+    expect(screen.queryByText('Mesa 3')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    caer();
+    await tocar(u, 'Reintentar')();
+    await avanzar(1_000);
+    expect(laCarta()).toBeNull();
+    await avanzar(60_000);
+    if (conCodigo) {
+      await screen.findByRole('heading', { name: YA_ESTAS_EN_LA_5 });
+      expect(screen.getByText(NO_SE_HIZO)).toBeInTheDocument();
+    } else {
+      await enLaMesa(5);
+      expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
+    }
+  });
+
+  // @ac AC-34.7
+  it('si el pase volvió a ser el de esta mesa, sólo se dice que no se hizo', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    await alDetalle(u);
+    d.cookieDe(d.la5);
+    const contestar = d.retenerRespuesta('agregar');
+    await agregar(u);
+    d.cookieDe(d.la3);
+    await act(async () => contestar());
+    await enLaMesa(3);
+    expect(aviso()).toBe(`${NO_SE_HIZO}Entendido`);
+  });
+
+  // @ac AC-34.7
+  it('si ya no está en ninguna, con el código de la mesa ve su menú y que no se hizo', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d, EN_LA_3);
+    await abrirOrden(u);
+    d.pasarA(d.la5);
+    d.la5.entrada.retirar();
+    await tocar(u, 'No voy a pedir')();
+    await avanzar(100);
+    expect(await screen.findByRole('button', { name: /^Unirme/ })).toBeInTheDocument();
+    expect(aviso()).toBe(`${NO_SE_HIZO}Entendido`);
+    expect(window.localStorage.getItem(ESPEJO)).toBeNull();
+  });
+});
+
+describe('una pestaña que ya debería saberlo pregunta sin que nadie toque (AC-34.7)', () => {
+  // @ac AC-34.7
+  it.each<[string, (d: DosMesas) => Promise<unknown>]>([
+    ['otra pestaña guarda la suya', avisarDelEspejo],
+    ['la persona vuelve a ella', () => ponerVisible(true)],
+    ['vuelve del historial del navegador', () => act(async () => void window.dispatchEvent(new Event('pageshow')))],
+  ])('cuando %s, pasa a la mesa de ahora sin decir que algo falló', async (caso, seEntera) => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    if (caso === 'la persona vuelve a ella') await ponerVisible(false);
+    d.pasarA(d.la5);
+    await seEntera(d);
+    await enLaMesa(5);
+    expect(aviso()).toBe('');
+  });
+
+  // @ac AC-34.7
+  it('mientras nadie contesta, ni una vez se ve la carta de la otra', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    await ponerVisible(false);
+    d.pasarA(d.la5);
+    for (let i = 0; i < 4; i += 1) d.la5.entrada.fallarUnaVez('estado', CAIDO());
+    await ponerVisible(true);
+    for (let s = 0; s < 6; s += 1) {
+      expect(laCarta()).toBeNull();
+      expect(screen.queryByText('Mesa 3')).toBeNull();
+      await avanzar(1_000);
+    }
+    await avanzar(90_000);
+    await enLaMesa(5);
+  });
+
+  // @ac AC-34.7
+  it('con la página oculta no pide nada, y con lo guardado de su propia mesa tampoco', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d);
+    const antes = preguntas(d);
+    await avisarDelEspejo();
+    expect(preguntas(d)).toBe(antes);
+    await ponerVisible(false);
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await avanzar(60_000);
+    expect(preguntas(d)).toBe(antes);
+    await ponerVisible(true);
+    await enLaMesa(5);
+  });
+
+  // @ac AC-34.7
+  it('con el código de la mesa queda «Ya estás en la mesa 5», sin que nada se dé por no hecho', async () => {
+    const d = await dosMesas();
+    await pestanaEnLa3(d, EN_LA_3);
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await screen.findByRole('heading', { name: YA_ESTAS_EN_LA_5 });
+    expect(screen.queryByText(NO_SE_HIZO)).toBeNull();
+  });
+});
+
+describe('una cookie que va y viene (AC-34.7)', () => {
+  // @ac AC-34.7
+  it('no lleva a la pestaña de una mesa a otra sin fin: lo dice y espera un toque', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    let ahora = d.la3;
+    const otraVez = async () => {
+      ahora = ahora === d.la3 ? d.la5 : d.la3;
+      d.pasarA(ahora);
+      await avisarDelEspejo();
+      await avanzar(100);
+    };
+    for (let i = 0; i < PASOS_MAXIMOS; i += 1) {
+      await otraVez();
+      await enLaMesa(ahora.numero);
+    }
+    await otraVez();
+    await screen.findByRole('heading', { name: 'No pudimos guardar tu lugar' });
+    const hasta = preguntas(d);
+    await avanzar(120_000);
+    expect(preguntas(d)).toBe(hasta);
+    await tocar(u, 'Intentar de nuevo')();
+    await enLaMesa(ahora.numero);
+  });
+
+  // @ac AC-34.7
+  it('tampoco si cada toque da con otra mesa', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    let ahora = d.la3;
+    for (let i = 0; i <= PASOS_MAXIMOS; i += 1) {
+      await enLaMesa(ahora.numero);
+      await pasoElFreno();
+      await alDetalle(u);
+      ahora = ahora === d.la3 ? d.la5 : d.la3;
+      d.cookieDe(ahora);
+      await agregar(u);
+      await avanzar(100);
+    }
+    expect(screen.getByRole('heading', { name: 'No pudimos guardar tu lugar' })).toBeInTheDocument();
+    expect([d.la3, d.la5].map((m) => m.orden.orden())).toEqual([null, null]);
+  });
+});
+
+describe('el aviso (AC-34.7)', () => {
+  // @ac AC-34.7
+  it('se queda hasta «Entendido», y un segundo toque pegado no cae en lo que esperaba detrás', async () => {
+    const d = await dosMesas();
+    await avanzar(1_000); // sólo se duda de quien llegó después
+    act(() => void d.la5.entrada.sentarOtro());
+    const u = await agregarSinSaberlo(d);
+    await enLaMesa(5);
+    await avanzar(30_000);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    // Los demás avisos de la mesa esperan su turno.
+    expect(screen.queryByRole('button', { name: 'No lo conozco' })).toBeNull();
+    await tocar(u, 'Entendido')();
+    expect(aviso()).toBe('');
+    await u.click(await screen.findByRole('button', { name: 'No lo conozco' }));
+    expect(d.la5.entrada.salidas).toEqual([]);
+    await pasoElFreno();
+    await u.click(screen.getByRole('button', { name: 'No lo conozco' }));
+    expect(d.la5.entrada.salidas).toEqual([{ metodo: 'noLoConozco', sesion: d.la5.entrada.sesion() }]);
+  });
+
+  // @ac AC-34.7
+  it.each<[string, (u: Persona) => Promise<unknown>]>([
+    ['tocar otra cosa', (u) => alDetalle(u)],
+    ['volver atrás', () => act(async () => void window.dispatchEvent(new PopStateEvent('popstate')))],
+  ])('se va al %s', async (_, sigue) => {
+    const d = await dosMesas();
+    const u = await agregarSinSaberlo(d);
+    await enLaMesa(5);
+    await pasoElFreno();
+    await sigue(u);
+    await avanzar(0);
+    expect(aviso()).toBe('');
+  });
+
+  // @ac AC-34.7
+  it('recién cambiada, la pantalla no recibe el toque que iba a la otra; con el teclado sí', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    d.pasarA(d.la5);
+    await act(async () => void (await d.la5.orden.servicio.agregar(PLATILLO_A, 1, null, 'antes')));
+    d.pasarA(d.la3);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    d.pasarA(d.la5);
+    await tocar(u, 'Confirmar mi orden')();
+    await enLaMesa(5);
+    const miOrden = await screen.findByRole('button', { name: /^Mi orden/ });
+    fireEvent.click(miOrden, { detail: 1 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(aviso()).toContain(NO_SE_HIZO);
+    fireEvent.click(miOrden, { detail: 0 });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-34.7
+  it('«Ya estás en la mesa 5» tampoco lo recibe, y lo que no se hizo se deja de decir al tocar', async () => {
+    const d = await dosMesas();
+    const u = await agregarSinSaberlo(d, EN_LA_3);
+    const seguir = await screen.findByRole('button', { name: 'Seguir en la mesa 5' });
+    await u.click(seguir);
+    expect(window.location.pathname).toContain(CODIGO_DE_LA_3);
+    await pasoElFreno();
+    await u.click(seguir);
+    await enLaMesa(5);
+    expect(window.location.pathname).toBe('/m/mesa');
+    expect(screen.queryByText(NO_SE_HIZO)).toBeNull();
+  });
+});
+
+describe('la mesa de ahora también se cerró (AC-34.7, AC-10.3)', () => {
+  // @ac AC-34.7
+  it.each<[string, (d: DosMesas) => void, string]>([
+    ['se cerró', (d) => d.la5.entrada.cerrar(), 'La mesa se cerró'],
+    ['ya no está en ella', (d) => d.la5.entrada.retirar(), 'Ya no estás en la mesa'],
+  ])('si %s, se olvida lo guardado de las dos', async (_, pierde, titulo) => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    await alDetalle(u);
+    const copia = `carta:orden:v1:${d.la5.entrada.sesion()}`;
+    window.localStorage.setItem(copia, JSON.stringify({ guardado_en: Date.now(), orden: { id: '00000000-0000-4000-8000-0000000d0001', estado: 'armando', items: [], subtotal_centavos: 0 }, notas: { x: 'Soy alérgica al cacahuate' } }));
+    d.pasarA(d.la5);
+    pierde(d);
+    await agregar(u);
+    await screen.findByRole('heading', { name: titulo });
+    expect(window.localStorage.getItem(ESPEJO)).toBeNull();
+    expect(window.localStorage.getItem(copia)).toBeNull();
+    expect(JSON.stringify(window.localStorage)).not.toContain(marcaDeMesa(CODIGO_DE_LA_5));
+    expect(aviso()).not.toContain(NO_SE_HIZO);
+  });
+
+  // @ac AC-34.7
+  it('lo que otra pestaña guardó mientras se preguntaba no se borra', async () => {
+    const d = await dosMesas();
+    const u = await pestanaEnLa3(d);
+    await alDetalle(u);
+    d.pasarA(d.la5);
+    d.la5.entrada.cerrar();
+    const contestar = d.la5.entrada.retener('estado');
+    await agregar(u);
+    await avanzar(100);
+    const nueva = JSON.stringify({ miembro: 'x', sesion: '00000000-0000-4000-8000-000000000999', slug: 'la-ceiba' });
+    window.localStorage.setItem(ESPEJO, nueva);
+    await act(async () => contestar());
+    await screen.findByRole('heading', { name: 'La mesa se cerró' });
+    expect(window.localStorage.getItem(ESPEJO)).toBe(nueva);
+  });
+});
+
+describe('contra la API de antes, que no compara (AC-34.7)', () => {
+  // @ac AC-34.7
+  it('la app nueva hace lo mismo que la de siempre, y ningún aviso sale de más', async () => {
+    const d = await dosMesas({ comparaLaMesa: false });
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await avanzar(100);
+    expect(d.la3.orden.orden()?.items[0]?.cantidad).toBe(2);
+    await tocar(u, 'Confirmar mi orden')();
+    await avanzar(100);
+    expect(d.la3.orden.salidas.at(-1)).toEqual({ metodo: 'confirmar', sesion: d.la3.entrada.sesion() });
+    expect(d.la3.orden.orden()?.estado).not.toBe('armando');
+    expect(aviso()).toBe('');
+  });
+});
+
+// @ac AC-34.7
+it('la cuenta que se veía no deja su hoja abierta sobre la mesa de ahora', async () => {
+  const d = await dosMesas();
+  await act(async () => void (await d.la3.cuenta.servicio.cerrar(null, null)));
+  const u = await pestanaEnLa3(d, EN_LA_3);
+  await abrirCuenta(u);
+  d.pasarA(d.la5);
+  await avisarDelEspejo();
+  await screen.findByRole('heading', { name: YA_ESTAS_EN_LA_5 });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

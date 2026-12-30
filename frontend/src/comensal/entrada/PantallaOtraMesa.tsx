@@ -11,6 +11,7 @@ import { falloDeLaLlamada } from '../orden/useOrden';
 import type { Analitica } from '../analitica/cola';
 import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
 import estilos from './Entrada.module.css';
+import { NO_SE_HIZO, useCallarAlSeguir } from './CambioDeMesa';
 import { PIDEN_OTRO_CODIGO, type Cambio, type MotivoDeRechazo, type ResultadoCambio } from './cambio';
 import { claseDeError, dijoQueNo, type DetallesRechazo } from './errores';
 import { iniciarRepeticion } from './repetirCambio';
@@ -28,6 +29,7 @@ const nuevaClave = () => {
  * código de mesa ni llave. La app la sustituye por una navegación dentro de la SPA que ya lleva el nombre del restaurante.
  */
 export const irAMesaPorOmision = () => window.location.assign('/m/mesa');
+const nada = () => undefined;
 
 /** En qué va: pregunta qué hacer, no sabe todavía si se cambió (y lo repite, o ya dejó de repetirlo), o sigue en la suya y por qué. */
 type Paso =
@@ -78,6 +80,9 @@ export interface PropsPantallaOtraMesa extends Cambio {
   onVolverAEntrar?: () => void;
   servicioOrden?: ServicioOrden;
   analitica?: Analitica;
+  /** Lo que tocó en la mesa que se veía no se hizo (AC-34.7): se dice antes que nada, hasta que haga otra cosa. */
+  noSeHizo?: boolean;
+  callarNoSeHizo?: () => void;
 }
 
 /**
@@ -89,9 +94,11 @@ export interface PropsPantallaOtraMesa extends Cambio {
  * Si no llega la respuesta no afirma ni una cosa ni la otra: repite el mismo cambio durante unos minutos (`repetirCambio.ts`) y,
  * si nadie contesta, lo dice y deja de insistir: «Intentarlo ahora» o «Ver mi mesa».
  */
-export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, onOtroCodigo, onSeguir = irAMesaPorOmision, onVerMiMesa, onVolverAEntrar, servicioOrden = servicioOrdenReal, analitica }: PropsPantallaOtraMesa) {
+export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, onOtroCodigo, onSeguir = irAMesaPorOmision, onVerMiMesa, onVolverAEntrar, servicioOrden = servicioOrdenReal, analitica, noSeHizo = false, callarNoSeHizo = nada }: PropsPantallaOtraMesa) {
   const [paso, setPaso] = useState<Paso>({ tipo: 'pregunta' });
   const titulo = useRef<HTMLHeadingElement>(null);
+  const refNoSeHizo = useRef<HTMLParagraphElement>(null);
+  useCallarAlSeguir(noSeHizo, callarNoSeHizo, refNoSeHizo);
   useEffect(() => {
     // Cada paso es otra pantalla y el lector oye su título; un aviso junto a los botones ya se anuncia solo.
     if (paso.tipo !== 'pregunta' || !paso.aviso) titulo.current?.focus({ preventScroll: true });
@@ -335,6 +342,11 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
         <div className={e.ilustracion} aria-hidden="true">
           ↩
         </div>
+        {noSeHizo && (
+          <p ref={refNoSeHizo} className={estilos.error} role="alert">
+            {NO_SE_HIZO}
+          </p>
+        )}
         <h1 ref={titulo} tabIndex={-1} className={`${e.titulo} ${estilos.titulo}`}>
           {`Ya estás en ${donde}${de ? ` de ${de}` : ''}`}
         </h1>

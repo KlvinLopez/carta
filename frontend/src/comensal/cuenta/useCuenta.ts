@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarSondeo, SONDEO_RETRY_AFTER_MAX_MS } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio } from '../entrada/errores';
-import type { SesionEstado } from '../entrada/servicio';
+import type { ComoSale, SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
 import { useLecturaDeLasRondas, useLecturaPorComandaNueva } from './useLecturaDeLasRondas';
 
@@ -149,7 +149,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   // mucho después.
   useEffect(() => setAviso((v) => (v?.deLectura ? v : null)), [activa]);
 
-  /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
+  /** Lo que se hace con un fallo que no es propio de la acción: 410, 403, 401 y el pase de otra mesa son de la mesa. */
   const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
     const clase = claseDeError(error);
     if (clase === 'cerrada') {
@@ -160,6 +160,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
       alSalirRef.current?.();
       return null;
     }
+    if (clase === 'mesa_cambiada') return null; // lo dice y lo resuelve la entrada (AC-34.7)
     if (clase === 'sin_conexion') return 'sin_conexion';
     if (clase === 'limite') return 'limite';
     if (clase === 'credencial') return 'credencial';
@@ -314,9 +315,9 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
 
   /** Cambia la propina declarada hasta que el personal valide el pago (AC-37.8). */
   const cambiarPropina = useCallback(
-    (propinaCentavos: number) =>
+    (propinaCentavos: number, como?: ComoSale) =>
       accion(
-        () => servicio.cambiarPropina(propinaCentavos),
+        () => servicio.cambiarPropina(propinaCentavos, como),
         (error) => {
           const codigo = codigoDe(error);
           if (codigo === 'PAGO_YA_VALIDADO') {

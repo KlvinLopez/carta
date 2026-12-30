@@ -1,5 +1,5 @@
 import type { components } from '../../compartido/api';
-import { crearPeticion, esObjetoJson, esTextoJson } from '../entrada/servicio';
+import { crearPeticion, deLaMesa, esObjetoJson, esTextoJson, type ComoSale } from '../entrada/servicio';
 
 export type CuentaComensal = components['schemas']['CuentaComensal'];
 export type Partida = components['schemas']['Partida'];
@@ -17,16 +17,16 @@ export interface ServicioCuenta {
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   obtener(etag: string | null, signal?: AbortSignal): Promise<RespuestaCuenta>;
   /** Cierra mi cuenta con la propina declarada (`null` = sin propina elegida). */
-  cerrar(propinaCentavos: number | null, pendientes: PendientesAlCerrar | null, signal?: AbortSignal): Promise<CuentaComensal>;
+  cerrar(propinaCentavos: number | null, pendientes: PendientesAlCerrar | null, como?: ComoSale): Promise<CuentaComensal>;
   /** Cambia la propina declarada hasta que el personal valide el pago (AC-37.8). */
-  cambiarPropina(propinaCentavos: number, signal?: AbortSignal): Promise<CuentaComensal>;
+  cambiarPropina(propinaCentavos: number, como?: ComoSale): Promise<CuentaComensal>;
   /** «Ya pagué»: un aviso al personal, no un pago (AC-29.7). */
-  yaPague(signal?: AbortSignal): Promise<CuentaComensal>;
+  yaPague(como?: ComoSale): Promise<CuentaComensal>;
   /**
    * «Yo pago la de Ana» (AC-31.14): el total que la persona vio viaja con la petición y, si ya no es ése, no pasa nada. Sin
    * `Idempotency-Key`: el servidor reconoce la repetición y contesta la cuenta tal cual.
    */
-  tomarCuenta(miembroId: string, totalVistoCentavos: number, signal?: AbortSignal): Promise<CuentaComensal>;
+  tomarCuenta(miembroId: string, totalVistoCentavos: number, como?: ComoSale): Promise<CuentaComensal>;
 }
 
 const esEntero = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -53,12 +53,12 @@ export function crearServicioCuenta(buscar: typeof fetch = (...args) => fetch(..
       const r = await pedir('GET', '/cuenta', esCuenta, { etag, signal });
       return r === null ? { sinCambios: true } : { sinCambios: false, cuenta: r.datos, etag: r.etag };
     },
-    cerrar: (propinaCentavos, pendientes, signal) =>
-      cuenta('POST', '/cuenta/cerrar', { cuerpo: { propina_centavos: propinaCentavos, ...(pendientes ? { pendientes } : {}) }, signal }),
-    cambiarPropina: (propinaCentavos, signal) => cuenta('PUT', '/cuenta/propina', { cuerpo: { propina_centavos: propinaCentavos }, signal }),
-    yaPague: (signal) => cuenta('POST', '/cuenta/ya-pague', { signal }),
-    tomarCuenta: (miembroId, totalVistoCentavos, signal) =>
-      cuenta('POST', `/miembros/${encodeURIComponent(miembroId)}/tomar-cuenta`, { cuerpo: { total_visto_centavos: totalVistoCentavos }, signal }),
+    cerrar: (propinaCentavos, pendientes, como) =>
+      cuenta('POST', '/cuenta/cerrar', { cuerpo: { propina_centavos: propinaCentavos, ...(pendientes ? { pendientes } : {}) }, cabeceras: deLaMesa(como) }),
+    cambiarPropina: (propinaCentavos, como) => cuenta('PUT', '/cuenta/propina', { cuerpo: { propina_centavos: propinaCentavos }, cabeceras: deLaMesa(como) }),
+    yaPague: (como) => cuenta('POST', '/cuenta/ya-pague', { cabeceras: deLaMesa(como) }),
+    tomarCuenta: (miembroId, totalVistoCentavos, como) =>
+      cuenta('POST', `/miembros/${encodeURIComponent(miembroId)}/tomar-cuenta`, { cuerpo: { total_visto_centavos: totalVistoCentavos }, cabeceras: deLaMesa(como) }),
   };
 }
 

@@ -2,6 +2,7 @@ import { ErrorApi } from '../compartido/http';
 import type { FaseMesa } from '../comensal/canal/fase';
 import { erroresDePeticion, validador } from '../admin/gestion/utilesContrato';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
+import { comoCompara, type Salida } from './mesaQueSeVe';
 import type {
   DatosUnirse,
   DudaDeLaMesa,
@@ -76,6 +77,10 @@ export interface OpcionesEntradaSimulado {
    * (durante un despliegue o tras volver de versión): así corre `recargar-en-la-mesa.test.tsx`.
    */
   conRestaurante?: boolean;
+  /** Compara la mesa que se veía con la del pase, como el servidor desde T-4.146 (AC-34.7). `false`: una API de antes. */
+  comparaLaMesa?: boolean;
+  /** Con qué número empieza su sesión: dos mesas simuladas a la vez no pueden ser la misma. */
+  primeraSesion?: number;
 }
 
 /** La llave en curso del servidor simulado: sus cifras y su secreto (lo que lleva el QR tras el `#`). */
@@ -122,7 +127,7 @@ export function cuerpoDeError(e: ErrorApi) {
  */
 export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado = {}) {
   const codigo = opciones.codigo ?? CODIGO_SEMILLA;
-  let sesionN = 1;
+  let sesionN = opciones.primeraSesion ?? 1;
   let miembroN = 0;
   let miembros: MiembroDeSesion[] = [];
   let yo: string | null = null; // la «cookie»: id del miembro, o null si no hay
@@ -521,10 +526,18 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       return lineas.abrir('/api/v1/p/sesion/eventos');
     },
   };
+  const salidas: Salida[] = [];
+  const sesionDelPase = () => (opciones.comparaLaMesa === false ? null : pase === 'otra' ? SESION_DE_LA_OTRA : idSesion());
+  comoCompara(servicio, { agregar: 0, noLoConozco: 1, cambiarAlias: 1, salir: 0 }, sesionDelPase, salidas);
 
   return {
     servicio,
     llamadas,
+    /** Toda escritura de la mesa que salió del teléfono, también las que el servidor rechazó por ser de otra. */
+    salidas,
+    /** De qué sesión es el pase; `null` si este servidor no compara (una API de antes). */
+    sesionDelPase,
+    sesion: idSesion,
     /** La mesa se cierra (el personal la liberó o la marcó limpia): `estado` da 410. */
     cerrar() {
       cerrada = true;

@@ -277,7 +277,8 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
     soltar?.();
     // «Confirmarlos y cerrar» sube el consumo: una propina en porcentaje se recalcula sobre lo que quedó (el PUT vale con la cuenta cerrada).
     if (r.ok && pend === 'confirmar' && elegida?.tipo === 'porcentaje' && r.cuenta.consumo_centavos !== cuenta.consumo_centavos) {
-      await controlador.cambiarPropina(calcularPropina(r.cuenta.consumo_centavos, elegida) ?? 0);
+      // Sola, detrás de un cierre que sí se hizo: si el pase cambió entre los dos, no se dice que no se hizo lo que tocó.
+      await controlador.cambiarPropina(calcularPropina(r.cuenta.consumo_centavos, elegida) ?? 0, { sigueAOtra: true });
     }
     setCerrando(false);
     if (r.ok) return;

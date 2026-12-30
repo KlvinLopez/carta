@@ -10,6 +10,11 @@ export type ClaseError =
   | 'fuera_de_la_mesa'
   /** Escaneó otra mesa mientras sigue en una abierta (409 `YA_EN_OTRA_MESA`, AC-34.1). */
   | 'ya_en_otra_mesa'
+  /**
+   * El pase ya es de otra mesa que la que se veía al tocar (409 `SESION_NO_VIGENTE`, AC-34.7). No tiene aviso propio: lo reconoce
+   * `mesaQueSeVe.ts` y `useEntrada` lleva a la mesa de ahora; toda otra pantalla se calla.
+   */
+  | 'mesa_cambiada'
   /** La mesa está cerrando su cuenta y él no es miembro (409 `MESA_CERRANDO_CUENTA`, AC-29.5). */
   | 'mesa_cerrando'
   /** Acaba de salir de la mesa por su propio pie (`POST /p/mesa/salir`, AC-34.4): no es un fallo. */
@@ -48,6 +53,7 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 404) return 'no_disponible';
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
   if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
+  if (error.estado === 409 && error.codigo === 'SESION_NO_VIGENTE') return 'mesa_cambiada';
   if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
   if (error.estado === 409 && error.codigo === 'LLAVE_NECESARIA') return 'llave_necesaria';
   if (error.estado === 409 && error.codigo === 'CODIGO_INCORRECTO') return 'codigo_incorrecto';
@@ -83,6 +89,11 @@ export function esTransitorio(error: unknown): boolean {
  * deja la duda: sin red, un 5xx, y también un 200 o un 201 cuyo cuerpo no llegó entero.
  */
 export const dijoQueNo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && error.estado !== 401 && !esTransitorio(error);
+
+/** Un no que no cambia por insistir, también el 401: el servidor contestó y no hay a quién seguir preguntando. */
+export const esDefinitivo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && !esTransitorio(error);
+
+export const esLaMesaCambiada = (error: unknown): boolean => claseDeError(error) === 'mesa_cambiada';
 
 export const MAX_ALIAS = 24;
 

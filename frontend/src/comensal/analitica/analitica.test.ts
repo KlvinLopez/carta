@@ -256,6 +256,16 @@ describe('envío real a POST /api/v1/p/eventos', () => {
     expect(init.body).not.toContain('aviso');
   });
 
+  // @ac AC-34.7
+  it('y en otra, en qué mesa se vio', async () => {
+    const buscar = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal('fetch', buscar);
+    await enviarLoteReal([{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }], { keepalive: true, loteId: '00000000-0000-4000-8000-000000000007', sesion: 'sesion-3' });
+    const [, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Carta-Sesion': 'sesion-3' });
+    expect(init.body).not.toContain('sesion-3');
+  });
+
   it('sin red la cola no lanza: el rechazo lo traga el envío de la cola', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
     const { cola } = montar(enviarLoteReal as unknown as ReturnType<typeof falso>);
