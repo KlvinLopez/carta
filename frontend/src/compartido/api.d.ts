@@ -347,7 +347,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Agrega un platillo a mi orden; el precio lo pone el servidor
+         * Agrega un platillo a mi orden (`Idempotency-Key`); el precio lo pone el servidor
          * @description Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
          *     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
          *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2). 422
@@ -7393,7 +7393,10 @@ export interface operations {
     agregar_item_api_v1_p_orden_items_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por toque en «Agregar», por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla no agrega nada, aunque el cuerpo sea otro: devuelve mi orden como está ahora, con `Idempotent-Replay: true`. Si lo que agregó ya se descartó (se cerró la cuenta o se liberó la mesa) o ya no estoy en la mesa, es una petición nueva. Un rechazo no se guarda. Sin ella, cada petición agrega. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7403,7 +7406,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Mi orden con el platillo. Con una `Idempotency-Key` que ya agregó, mi orden como está ahora, sin agregar otro, y la cabecera `Idempotent-Replay: true`. */
             201: {
                 headers: {
                     [name: string]: unknown;

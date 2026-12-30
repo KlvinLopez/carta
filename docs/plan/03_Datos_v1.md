@@ -140,7 +140,7 @@ CREATE TABLE clave_idempotencia (
     ambito        VARCHAR(80)  NOT NULL,   -- 'orden_confirmar:{miembro_id}'
     clave         VARCHAR(80)  NOT NULL,   -- cabecera Idempotency-Key
     estado_http   SMALLINT     NOT NULL,
-    respuesta     JSONB        NOT NULL,
+    respuesta     JSONB        NOT NULL,   -- al agregar un platillo, sólo {"orden_id"} (T-4.140)
     creada_en     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     PRIMARY KEY (ambito, clave),
     CONSTRAINT ck_idempotencia_ambito CHECK (ambito <> '')
@@ -148,7 +148,9 @@ CREATE TABLE clave_idempotencia (
 CREATE INDEX idx_idempotencia_purga ON clave_idempotencia (creada_en);
 ```
 
-Una tarea periódica en proceso borra las filas de más de 24 h.
+Una tarea periódica en proceso borra las filas de más de 24 h. Quedan como mucho tres por ámbito, las más recientes.
+
+**Agregar un platillo** (`orden_agregar:{miembro_id}`, T-4.140) guarda sólo el id de la orden, no la respuesta. Si esa orden ya se cerró sin el platillo, la clave no cuenta como repetición y la siguiente orden que lo reciba sustituye la fila. La fila ocupa 208 bytes; con la orden entera serían 528 con un platillo y 1,480 con cinco (`pg_column_size`, PostgreSQL 16 local, 30 de diciembre de 2026).
 
 El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del teléfono: anota que ese miembro se cambió de mesa y cuál es su miembro nuevo, para que su pase de antes valga por el nuevo si la respuesta se perdió. Se escribe en la transacción del cambio y se **vacía** (`respuesta = {}`) en cuanto la persona usa el pase nuevo (su primer `GET /p/sesion`): desde ahí ya no dice quién es el miembro nuevo. La fila se queda hasta la purga de 24 h porque una petición con el pase de antes que estuviera esperando un candado la necesita para saber que esa persona se cambió y no está libre.
 
