@@ -69,6 +69,18 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
+**El nombre de una persona en una columna angosta** (T-4.147, `mesa/Gente.module.css`), medido en Chromium a 320 px con la letra al 200 %:
+
+- Un botón con `width: min-content` va en `display: flex; flex-direction: column`. En `grid`, con un hijo que recorta (`overflow: hidden`), se queda en su `min-width` y parte la palabra.
+- Un nombre no se recorta con `-webkit-line-clamp`: si la última palabra llena la caja, el «…» se pinta fuera de ella. Son 24 letras a lo más: se lee entero, en los renglones que ocupe.
+
+## Una página del comensal (T-4.147)
+
+- Es `comensal/mesa/Pagina.tsx`: su propio `<main>`, el encabezado con `data-salida` fuera de lo que se desliza, lo que se desliza y, si hay, el pie (`<PieDePagina>`). El menú de debajo se queda montado e inerte.
+- Es una dirección: la abre `usePaginas`, la cierran la flecha y «atrás», y recargar la vuelve a enseñar. La flecha **regresa** a lo que ya estaba en el historial; no lo apila otra vez.
+- Lo que llega solo y mueve la página llama a `useSeMueveSola(clave)`. El pie cuenta: al aparecer tapa lo que había ahí.
+- El teclado y el fondo que no se mueve son los de las hojas (`compartido/teclado.ts`, `compartido/componentes/detenerLaPagina.ts`): no se escriben otra vez.
+
 ## Detrás de una hoja, nada se mueve (T-4.107)
 
 - La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.

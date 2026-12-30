@@ -103,7 +103,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  abrirNavegador, abrirPerfil, campana, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
+  abrirNavegador, abrirPerfil, campana, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
   saltar, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
@@ -1028,19 +1028,19 @@ async function main() {
       let borrados = 0;
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
       await p.getByRole('button', { name: /^Ver mi orden/ }).click();
-      const hoja = p.getByRole('dialog');
-      const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
+      const miMesa = await paginaAbierta(p, MI_MESA);
+      const quitar = miMesa.getByRole('button', { name: 'Quitar', exact: true });
       const habia = await quitar.count();
       const termino = new Promise((listo) => {
         for (const fin of ['requestfinished', 'requestfailed']) p.on(fin, (x) => x.method() === 'DELETE' && listo(true));
         setTimeout(() => listo(false), 20_000).unref();
       });
       await quitar.first().click();
-      // La fila se va de la hoja al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
+      // La fila se va al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
       const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
-      const dice = (await hoja.getByRole('alert').allInnerTexts()).join(' ');
+      const dice = (await miMesa.getByRole('alert').allInnerTexts()).join(' ');
       // @ac AC-10.2
-      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en «Mi mesa», ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
