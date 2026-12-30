@@ -16,6 +16,14 @@ export function aparato(agente: string = navigator.userAgent): Aparato {
   return /Android/.test(agente) && /Mobile/.test(agente) ? 'android' : 'otro';
 }
 
+/** Cómo se llama el navegador en los ajustes de Android. Con duda, «tu navegador»: un nombre equivocado manda a otra app. */
+export function nombreDelNavegador(agente: string = navigator.userAgent): string {
+  if (/SamsungBrowser\//.test(agente)) return 'Samsung Internet';
+  if (/Firefox\//.test(agente)) return 'Firefox';
+  // Chrome termina ahí; los demás añaden lo suyo (Edge, Opera, el de Xiaomi…) o se anuncian como «Version/» (dentro de otra app).
+  return !/Version\//.test(agente) && /Chrome\/[\d.]+ (Mobile )?Safari\/[\d.]+$/.test(agente) ? 'Chrome' : 'tu navegador';
+}
+
 /** Abierta desde el ícono de la pantalla de inicio. */
 export function instalada(ventana: Window = window): boolean {
   return (ventana.navigator as Navigator & { standalone?: boolean }).standalone === true || ventana.matchMedia?.('(display-mode: standalone)').matches === true;
