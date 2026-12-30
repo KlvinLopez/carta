@@ -74,7 +74,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 125;
+const PASOS = 126;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -647,6 +647,13 @@ async function main() {
       dos.push(await tocar(0));
       // @ac AC-10.1
       comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1) && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
+
+      // Uno de más que llegue cuando el toque ya terminó entra en el «antes» del siguiente: sólo lo ve el total.
+      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      const esperados = (WEBKIT ? 0 : 2) + 1 + 1 + 0 + 2;
+      const total = enLaBase();
+      // @ac AC-10.1
+      comprobar('al final hay en la base los que tocaban, ni uno más', total === esperados, `${total} de ${esperados}`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
