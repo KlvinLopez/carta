@@ -19,6 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -48,8 +49,8 @@ describe('la lista de mesas', () => {
     o.ultimaAccion(3, 85);
   };
   const ACCIONES = [
-    ['atender la llamada', 'atenderLlamada', 'Atender la llamada de la mesa 2', 'Mesa 2: ', 2],
-    ['«Todo bien»', 'todoBien', 'Todo bien en la mesa 3', 'Mesa 3: ', 3],
+    ['atender la llamada', 'atenderLlamada', 'Atender la llamada de la mesa 2', 'Mesa 2: ', 2, 'No sabemos si quedó atendida la llamada. Si la sigues viendo, toca «Atender» otra vez.'],
+    ['«Todo bien»', 'todoBien', 'Todo bien en la mesa 3', 'Mesa 3: ', 3, 'No sabemos si quedó «Todo bien». Si la mesa sigue sin movimiento, tócalo otra vez.'],
   ] as const;
   /** El piso no se entera de nada: ni por la línea ni leyendo. */
   const aCiegas = (op: OpSimulado) => {
@@ -57,7 +58,7 @@ describe('la lista de mesas', () => {
     for (let i = 0; i < 20; i++) op.fallarSiguiente('mesas', con500());
   };
 
-  describe.each(ACCIONES)('%s', (_que, metodo, boton, mesa, numero) => {
+  describe.each(ACCIONES)('%s', (_que, metodo, boton, mesa, numero, duda) => {
     const elBoton = () => screen.queryByRole('button', { name: boton });
 
     // @ac AC-13.5
@@ -69,8 +70,24 @@ describe('la lista de mesas', () => {
       await u.click(elBoton()!);
       const texto = (await screen.findByText(new RegExp(`^${mesa}`, 'm'), { selector: '[role="alert"]' })).textContent!;
       esUnaDuda(texto, sinConexion);
-      expect(texto).toMatch(/otra vez\.$/);
-      expect(texto).not.toMatch(/Revisa la mesa/);
+      expect(texto).toBe(`${mesa}${sinConexion ? 'Sin conexión. ' : ''}${duda}`);
+    });
+
+    // @ac AC-13.5
+    it('con su mesa abierta antes de poder decirlo, lo dice ella; y se va cuando se ve que quedó', async () => {
+      const { op, u } = await montar({ preparar });
+      op.silenciarAvisos();
+      const soltar = op.retener('mesas');
+      op.perderRespuesta(metodo, con500());
+      const contesta = op.retener(metodo);
+      await u.click(elBoton()!);
+      await u.click(screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) }));
+      await screen.findByRole('heading', { name: `Mesa ${numero}` });
+      await act(async () => contesta());
+      await avanzar(2_000);
+      esUnaDuda(alerta()!.textContent!, false);
+      await act(async () => soltar());
+      await waitFor(() => expect(alerta()).toBeNull());
     });
 
     // @ac AC-13.5
@@ -153,6 +170,36 @@ describe('la lista de mesas', () => {
     });
   });
 
+  // @ac AC-13.7
+  it('al quitarse solo dentro de la mesa sube lo de abajo: un toque pegado no cuenta', async () => {
+    // jsdom no coloca nada: el mensaje mide 60 px y, mientras está, baja todos los bloques. La página cabe entera.
+    vi.stubGlobal('scrollBy', vi.fn());
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const suyo = this.getAttribute('role') === 'alert' ? 60 : 0;
+      const i = [...document.querySelectorAll('[data-ancla], [data-miembro]')].indexOf(this);
+      const top = i < 0 ? 0 : 200 + i * 100 + (alerta() ? 60 : 0);
+      const height = i < 0 ? suyo : 100;
+      return { top, bottom: top + height, height, left: 0, right: 390, width: 390, x: 0, y: top, toJSON: () => null } as DOMRect;
+    });
+    const { op, u } = await montar({ preparar });
+    op.silenciarAvisos();
+    const soltar = op.retener('mesas');
+    op.perderRespuesta('todoBien', con500());
+    await u.click(screen.getByRole('button', { name: 'Todo bien en la mesa 3' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    await avanzar(3_000);
+    expect(alerta()).not.toBeNull();
+    await act(async () => soltar());
+    await waitFor(() => expect(alerta()).toBeNull());
+    const cerrar = () => u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
+    await cerrar();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await pasarLaGuarda();
+    await cerrar();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   // @ac AC-13.5
   it('un «no» del servidor sigue siendo un no: dice de qué mesa', async () => {
     const { op, u } = await montar({ preparar });
@@ -172,6 +219,24 @@ describe('la lista de mesas', () => {
     await avanzar(1);
     expect(alerta()).toHaveTextContent('Demasiadas acciones');
     await act(async () => soltar());
+  });
+
+  // @ac AC-14.1
+  it('con dos llamadas de la misma mesa, atendida una no hay nada que decir', async () => {
+    const { op, u } = await montar({
+      preparar: (o) => {
+        preparar(o);
+        o.crearLlamada(2, false);
+      },
+    });
+    op.silenciarAvisos();
+    op.perderRespuesta('atenderLlamada', con500());
+    const botones = () => screen.queryAllByRole('button', { name: 'Atender la llamada de la mesa 2' });
+    expect(botones()).toHaveLength(2);
+    await u.click(botones()[0]!);
+    await waitFor(() => expect(botones()).toHaveLength(1));
+    await avanzar(3_000);
+    expect(alerta()).toBeNull();
   });
 
   // @ac AC-14.1
@@ -288,13 +353,56 @@ describe('«Agotado»', () => {
     await avanzar(500);
     expect(marcado(COCHINITA)).toBe('no se sabe');
     expect(alerta()!.textContent).toBe(`Sin conexión: no sabemos si «${COCHINITA}» quedó agotado. Revísalo cuando vuelva la red.`);
-    // Un toque en un interruptor que no dice nada no manda nada.
+    // Ni sí ni no, tampoco en lo que se pinta: con `aria-checked` se vería agotado y sin `data-sin-saber`, disponible.
+    const enDuda = screen.getByRole('button', { name: `${COCHINITA}: comprobando` });
+    expect(enDuda).not.toHaveAttribute('aria-checked');
+    expect(enDuda).toHaveAttribute('data-sin-saber', 'true');
+    expect(enDuda).toHaveAttribute('aria-disabled', 'true');
+    // Un toque en él no manda nada.
     await pasarLaGuarda();
-    await u.click(screen.getByRole('button', { name: `${COCHINITA}: comprobando` }));
+    await u.click(enDuda);
     expect(op.cuantas('marcarDisponible')).toBe(1);
     await avanzar(3_500); // la lectura se repite sola
     expect(marcado(COCHINITA)).toBe('true');
     expect(alerta()).toBeNull();
+  });
+
+  // @ac AC-27.1
+  it('dos que no quedaron se nombran juntos', async () => {
+    const { op, u } = await abierto();
+    for (const nombre of [COCHINITA, POZOLE]) {
+      op.fallarSiguiente('marcarDisponible', con500());
+      await u.click(interruptor(nombre)!);
+      await avanzar(500);
+      await pasarLaGuarda();
+    }
+    expect(alerta()!.textContent).toBe(`«${COCHINITA}» y «${POZOLE}» siguen como estaban. Si los querías cambiar, tócalos otra vez.`);
+  });
+
+  // @ac AC-27.1
+  it('quien quiso regresarlo lee que no se sabe si quedó disponible', async () => {
+    const { op, u } = await abierto();
+    await u.click(interruptor(COCHINITA)!);
+    await avanzar(50);
+    op.perderRespuesta('marcarDisponible', sinRed());
+    sinLeer(op, 1);
+    await u.click(interruptor(COCHINITA)!);
+    await avanzar(500);
+    expect(alerta()!.textContent).toBe(`Sin conexión: no sabemos si «${COCHINITA}» quedó disponible. Revísalo cuando vuelva la red.`);
+  });
+
+  // @ac AC-27.1
+  it('la duda de uno y el «no» de otro se dicen los dos', async () => {
+    const { op, u } = await abierto();
+    op.perderRespuesta('marcarDisponible', con500());
+    sinLeer(op);
+    await u.click(interruptor(COCHINITA)!);
+    await avanzar(500);
+    await pasarLaGuarda();
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    await u.click(interruptor(POZOLE)!);
+    await avanzar(50);
+    expect(alerta()!.textContent).toBe(`Demasiadas acciones seguidas. Espera un momento. No sabemos si «${COCHINITA}» quedó agotado. Búscalo otra vez para ver cómo está.`);
   });
 
   // @ac AC-27.1

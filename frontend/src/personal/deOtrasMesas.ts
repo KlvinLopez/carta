@@ -5,7 +5,7 @@ import type { MesaOp } from './servicio';
 /** Lo que contestó una acción cuando su mesa ya no estaba a la vista. De un pago sólo que hay que revisarlo: su texto es de `pagos`. */
 export type Dicho = { mesaId: string; numero: number } & (DichoConTexto | { tipo: 'pago' });
 
-interface DichoConTexto {
+export interface DichoConTexto {
   tipo: 'error' | 'aviso';
   texto: string;
   /** Con la mesa así, lo dicho sobra: ya no está lo que se quiso atender o revisar (T-4.142). */

@@ -7,7 +7,7 @@ import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import { apunta, useConservarVista, useRecienMovido } from './conservarVista';
-import { yaSobra, type DeOtrasMesas } from './deOtrasMesas';
+import { yaSobra, type DeOtrasMesas, type DichoConTexto } from './deOtrasMesas';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
 import { ESPERA_TRAS_MOVERSE_MS } from './Mesas';
@@ -184,7 +184,8 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
   const [enCamino, setEnCamino] = useState(enVuelo.current);
   /** Las claves en camino de la mesa que se ve: lo que se pinta ocupado. */
   const haciendo = useMemo<ReadonlySet<string>>(() => new Set([...enCamino].filter((c) => esDe(mesaId, c)).map((c) => c.slice(claveEn(mesaId, '').length))), [enCamino, mesaId]);
-  const [fallo, setFallo] = useState<string | null>(null);
+  /** `sobra`, sólo en lo que se dijo desde la lista: con la mesa así ya no hay nada que repetir (T-4.142). */
+  const [fallo, setFallo] = useState<Pick<DichoConTexto, 'texto' | 'sobra'> | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
    * Aparte de `fallo`, que la siguiente acción borra: cada pago que no consta sigue a la vista hasta que alguien toca algo de
@@ -239,7 +240,8 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
   useEffect(() => {
     for (const d of deLasDemas) {
       if (d.mesaId !== mesaId || d.tipo === 'pago' || (piso.mesas && yaSobra(d, piso.mesas.mesas))) continue;
-      (d.tipo === 'error' ? setFallo : setAviso)(d.texto);
+      if (d.tipo === 'error') setFallo(d);
+      else setAviso(d.texto);
     }
     quitarDeLasDemas((d) => d.mesaId === mesaId);
   }, [mesaId, deLasDemas, quitarDeLasDemas]);
@@ -312,8 +314,10 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
     /** En su mesa, como siempre. Si ya no se ve, con su mesa delante: escrito en la de ahora parecería de ésa. */
     const suNumero = detalleVigente?.mesa.numero ?? 0;
     const decir = (tipo: 'error' | 'aviso', texto: string) => {
-      if (mesaAbierta.current === mesaId) (tipo === 'error' ? setFallo : setAviso)(texto);
-      else deOtras.decir({ mesaId, numero: suNumero, tipo, texto });
+      if (mesaAbierta.current === mesaId) {
+        if (tipo === 'error') setFallo({ texto });
+        else setAviso(texto);
+      } else deOtras.decir({ mesaId, numero: suNumero, tipo, texto });
     };
     const decirFallo = (fallo: FalloDeAccion) => decir(fallo.tipo === 'error' ? 'error' : 'aviso', fallo.texto);
     // Tras recargar el piso: si ya no tiene el permiso que la acción exigía, se dice; si no, sigue «la mesa cambió».
@@ -500,6 +504,10 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
     if (leyendo.current === 0) void cargar();
   });
 
+  // Al pintar y con lo que dice la lista, como en ella: el detalle pudo leerse antes que lo que se quiso atender.
+  const enLaLista = piso.mesas?.mesas.find((m) => m.id === mesaId);
+  if (fallo?.sobra && enLaLista && fallo.sobra(enLaLista)) setFallo(null);
+
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
     <Boton variante="fantasma" compacto onClick={() => navegar(rutas.mesas)}>
@@ -670,8 +678,9 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
         </span>
       )}
       {fallo && (
-        <p className={estilos.error} role="alert">
-          {fallo}
+        // Lo que se puede ir solo sube lo de abajo: un toque pegado no cuenta (`conservarVista`).
+        <p className={estilos.error} role="alert" data-empuja={fallo.sobra ? '' : undefined}>
+          {fallo.texto}
         </p>
       )}
       {pagos.lista.map((p) => {
@@ -861,7 +870,7 @@ export function DetalleMesa({ servicio, piso, pagos, deOtras, ahora, alNoAutoriz
           enCurso={mesa.llave_en_curso ?? null}
           desfaseMs={piso.desfaseMs}
           cargando={haciendo.has('dar_entrada')}
-          fallo={fallo}
+          fallo={fallo?.texto ?? null}
           alDarOtra={(cupo) => darEntrada(llave.sesionId, cupo)}
           alVencer={() => setLlave((l) => (l ? { ...l, datos: null } : l))}
           alCerrar={() => {

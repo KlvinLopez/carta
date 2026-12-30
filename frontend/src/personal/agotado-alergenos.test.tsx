@@ -300,6 +300,21 @@ describe('AC-47.19: no se leen alérgenos de hace rato', () => {
   });
 
   // @ac AC-47.19
+  it('volver no calla un «no» del servidor que llegó con la página oculta', async () => {
+    const { op, u } = await conAgotado();
+    const soltar = op.retener('marcarDisponible');
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    await u.click(interruptor('Pozole rojo'));
+    ocultar(true);
+    soltar();
+    await avanzar(10);
+    ocultar(false);
+    await avanzar(400);
+    expect(screen.getByRole('alert')).toHaveTextContent('Demasiadas acciones seguidas. Espera un momento.');
+    expect(interruptor('Pozole rojo')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  // @ac AC-47.19
   it('volver no calla que algo no quedó; y con la hoja cerrada no pide nada', async () => {
     const { op, u } = await conAgotado();
     const soltar = op.retener('marcarDisponible');
