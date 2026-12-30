@@ -29,9 +29,9 @@ async function telefono() {
   /** Con cuántas escrituras en curso salió cada lectura. */
   const lecturas: boolean[] = [];
   const releer = vi.fn(async () => void lecturas.push(escrituras.enCurso()));
-  const { result } = renderHook(() => useOrden({ sesionId: 'S', estado, servicio: s.servicio, almacen, escrituras, releer }));
+  const { result, rerender } = renderHook((p: { mesaCerrada?: boolean }) => useOrden({ sesionId: 'S', estado, servicio: s.servicio, almacen, escrituras, releer, ...p }), { initialProps: {} });
   s.fijar(recalcular(orden, orden.items.slice(1)));
-  return { s, result, releer, lecturas, almacen, ids: orden.items.map((i) => i.id) };
+  return { s, result, rerender, releer, lecturas, almacen, ids: orden.items.map((i) => i.id) };
 }
 const nombres = (t: Awaited<ReturnType<typeof telefono>>) => t.result.current.orden?.items.map((i) => i.nombre);
 
@@ -63,6 +63,21 @@ describe('un 404 al quitar', () => {
     vistos.push(nombres(t));
     expect(vistos).toEqual([['Tostadas de atún'], ['Tostadas de atún']]);
     expect(t.result.current.orden!.subtotal).toBe(555);
+    expect(t.result.current.aviso).toBeNull();
+  });
+
+  // @ac AC-10.2
+  it('si mientras tanto la mesa se cerró, no pide nada ni vuelve a enseñar la orden', async () => {
+    const t = await telefono();
+    const soltar = t.s.retener('quitar');
+    let quitado!: Promise<boolean>;
+    await act(async () => void (quitado = t.result.current.quitar(t.ids[0]!)));
+    expect(t.s.llamadas.at(-1)?.metodo).toBe('quitar'); // ya va en camino
+    t.rerender({ mesaCerrada: true });
+    soltar();
+    await act(() => quitado);
+    expect(t.releer).not.toHaveBeenCalled();
+    expect(t.result.current.orden).toBeNull();
     expect(t.result.current.aviso).toBeNull();
   });
 
@@ -98,8 +113,8 @@ describe('en la pantalla, con dos pestañas', () => {
 
   // @ac AC-10.2
   it('quitar lo que ya se quitó en la otra no dice nada, y enseña lo que la otra dejó', async () => {
-    // Sin línea de avisos: lo de la otra pestaña sólo se sabe leyendo la mesa.
-    const { u, orden, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, entrada: { linea: { modo: 'no_existe' } }, orden: { alCambiar: () => undefined } });
+    // La línea no dice nada (a los 40 s se daría por caída): lo de la otra pestaña sólo se sabe leyendo la mesa.
+    const { u, orden, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, entrada: { linea: { modo: 'muda' } }, orden: { alCambiar: () => undefined } });
     await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
     await screen.findByText('Agregado a tu orden');
     const guacamole = orden.orden()!;
