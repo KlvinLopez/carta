@@ -3227,6 +3227,41 @@ Consecuencias:
 
 **Hecho cuando:** un rojo a propósito enseña el texto de la hoja; cada uno de los dos tiene su causa con la corrida que lo provocó, o el número de intentos que no lo consiguieron; y no queda nada temporal.
 
+### T-4.139 — Una vuelta de teléfonos simulados sobre lo que espera a la v0.3.0
+**Depende de:** T-4.61, T-4.71 y T-4.134, ya unidas en la rama de prueba (`68b66b54`) · **Carriles:** I, y sólo `pruebas/telefonos/` y su informe `docs/research/2026-12-26-pruebas-sin-telefono.md` · **Modelo:** Sonnet `high` · **Cuándo:** ahora, antes de que ese código llegue a `master`
+**Criterios:** ninguno nuevo; comprueba en un teléfono lo que las pruebas sólo ven en Chromium y en el WebKit de Playwright
+
+**Problema.** Desde la vuelta de la v0.3.0 (27 de diciembre) se unieron cambios que dependen del dedo, del teclado o del desplazamiento de un teléfono, y ninguno se ha visto en uno. Una vuelta corriente repite lo que ya había; estos cinco no tienen guion.
+
+**Entregable**
+1. **La vuelta entera** sobre la punta de la rama de prueba, comparada con la del 27 de diciembre (25 en verde y 10 en rojo de 35): qué rojos son los mismos, cuáles son nuevos y de quién es cada uno.
+2. **Cinco comprobaciones nuevas, cada una con su control** (`roto` y `cae` en `matriz.mjs`):
+
+| Qué | Dónde | Qué se comprueba | Control |
+|---|---|---|---|
+| El pedido que entra mientras el dedo desliza (T-4.128) | iPhone (26 y 18) y Android, `mesero.mjs` | Con la lista en movimiento por inercia llegan tres pedidos: lo que se leía no salta y la inercia no se corta de golpe. Con la lista quieta, el botón «Atender» no se mueve más de 2 px en total | Sin la compensación de `conservarVista.ts` |
+| El toque pegado en «Mi orden» (T-4.131) | iPhone y Android, `nota.mjs` o `mesa.mjs` | Lo pedido llega y la hoja crece bajo el dedo: un toque antes de 600 ms no hace nada y uno después sí. El botón no se queda muerto | Sin la guarda |
+| Un nombre en «Agotado» con el teclado abierto (T-4.83) | Android, `mesero.mjs` | Se busca, y con el teclado abierto se toca un nombre: la ficha se abre al primer toque. Si el teclado se cierra y la lista se corre, el toque no abre otro platillo | El mismo toque con el teclado cerrado |
+| La tarjeta de los avisos en «Mesas» (T-4.71) | iPhone y Android, `mesero.mjs` o `iphone-personal.mjs`, con `AVISOS_LLAVE` | Llega después de las mesas y encima de ellas: lo que se veía no se mueve (`compartido/useSinMoverLoDeAbajo.ts`), y un toque a una mesa justo en ese momento no cae en «Activar avisos» | Sin esa compensación |
+| La hoja para unirse con el teclado del iPhone (T-4.114) | iPhone (26 y 18), `teclado.mjs` | Con los textos **publicados** (el renglón legal ocupa sitio), las seis cifras y «Entrar a la mesa» quedan a la vista sobre el teclado | El renglón legal llega tarde y nadie vuelve a medir |
+
+3. **Los tres trabajos de letra** (`ios-letra`, `ios-letra-18`, `android-letra`): su resultado, comparado con [el informe del 29 de diciembre](../research/2026-12-29-letra-grande-en-telefonos.md).
+4. **El informe rehecho por `juntar.mjs`**, sin cifras a mano.
+
+**Trampas**
+- Cada push a una rama `agente/telefonos-…` corre otra vuelta entera; una línea `Teléfonos: …` elige cuáles. Hay cinco Macs a la vez para toda la cuenta.
+- **Primero el ensayo** (`ENSAYO=1`), que sólo dice que el guion no tiene errores tontos.
+- `scrollBy` durante la inercia puede cortarla en iOS: se anota desde la página cuadro por cuadro (`vigilarElMenu`, en `hoja.mjs`), no leyendo el final.
+- Un toque puede perderse en una máquina lenta: para saber si un toque **no** cuenta hace falta que el rastro diga que sí le llegó a la página.
+- Los textos publicados se encienden en el servidor de prueba como en `frontend/scripts/textos-publicados.mjs`; nunca con datos de una persona.
+- El sonido de un iPhone no se puede oír ahí: «Comanda en iPhone» es de T-4.135 y de un aparato.
+- La rama de prueba no está en `master`: la rama `agente/telefonos-…` sale de ella y no de `master`, como dice el LEEME.
+- **Si algo es de Carta, no se arregla aquí:** se dice con los pasos y la captura.
+
+**Verificar:** la corrida entera enlazada, con cada comprobación nueva en verde y su control en rojo por lo que se rompió.
+
+**Hecho cuando:** cada uno de los cinco tiene su resultado en al menos dos corridas, y cada rojo de la vuelta tiene dueño.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
