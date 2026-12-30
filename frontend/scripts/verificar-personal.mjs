@@ -727,7 +727,11 @@ async function pedidosJuntos(navegador, salon, platillo) {
 
   // Atender deja la tarjeta en su sitio, con «Servida»; servir la saca.
   await pagina.setViewportSize({ width: 390, height: 844 });
-  await pedido(primera).getByRole('button', { name: 'Atender', exact: true }).click();
+  // Al crecer la pantalla la página se acomoda y la franja se va: lo que se corre ignora los toques 600 ms (AC-14.2).
+  const atender = pedido(primera).getByRole('button', { name: 'Atender', exact: true });
+  await atender.scrollIntoViewIfNeeded();
+  await espera(700);
+  await atender.click();
   await pedido(primera).getByText('En cocina', { exact: true }).waitFor({ timeout: 8000 });
   await espera(700); // el botón que cambia y lo que se corre ignoran los toques 600 ms (AC-50.32)
   await pedido(primera).getByRole('button', { name: 'Servida', exact: true }).click();
