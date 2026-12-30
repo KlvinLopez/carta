@@ -39,6 +39,13 @@ const lecturasDeCuenta = (m: Mesa) => m.cuenta.llamadas.filter((l) => l.metodo =
 async function segundoASegundo(segundos: number) {
   for (let i = 0; i < segundos; i += 1) await avanzar(1_000);
 }
+/**
+ * Lo mismo hasta una hora: este reloj también corre con el de verdad, y en una máquina cargada 179 pasos de un segundo suman más de
+ * 180 (T-4.146: la prueba de abajo salía roja en la CI, y aquí 4 de 4 con carga).
+ */
+async function segundoASegundoHasta(hora: number) {
+  while (Date.now() < hora) await avanzar(Math.min(1_000, hora - Date.now()));
+}
 function ocultar(oculto: boolean) {
   // Como el navegador: cambian los dos (el canal mira cualquiera; el sondeo, `visibilityState`).
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => oculto });
@@ -807,13 +814,17 @@ describe('con la cuenta cerrada', () => {
     m.cuenta.cerrarPorPersonal('Marisol', 4800);
     await quien();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(await llamar());
+    const boton = await llamar();
+    const alLlamar = Date.now();
+    await m.u.click(boton);
     await screen.findByText(/no sabemos si/i);
-    await segundoASegundo(179);
+    const antes = Date.now();
+    await segundoASegundoHasta(alLlamar + 178_000);
     const duda = await screen.findByText(/no sabemos si/i);
     const yaPague = screen.getByRole('button', { name: 'Ya pagué' });
     const pagos = () => m.cuenta.llamadas.filter((l) => l.metodo === 'yaPague').length;
-    await avanzar(1_100);
+    // Se quita a los 3 minutos de la llamada, que salió entre esas dos horas.
+    await avanzar(antes + 180_100 - Date.now());
     // Sin buscar nada en medio: con la máquina cargada, buscar tarda más que la guarda.
     fireEvent.click(yaPague, { detail: 1 });
     expect(duda).not.toBeInTheDocument();
@@ -822,7 +833,7 @@ describe('con la cuenta cerrada', () => {
     fireEvent.click(yaPague, { detail: 1 });
     await avanzar(50);
     expect(pagos()).toBe(1);
-  });
+  }, 20_000);
 
   // @ac AC-12.3
   it('si la llamada no sale, la hoja lo dice; lo que falló antes en la orden no se le pega', async () => {
