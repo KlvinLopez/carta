@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { nuevaClave } from '../../comensal/entrada/claveDeIntento';
 import { nombreDeClave } from '../../comensal/menu/filtros';
-import { ErrorApi } from '../../compartido/http';
+import { ErrorApi, type UnaVez } from '../../compartido/http';
 import { dijoQueNo, mensajeDe as conSuEspera, sinSaber } from '../gestion/mensajes';
 import { conPlazo } from '../gestion/plazo';
 import { nombreGuardado } from './comoLoGuarda';
@@ -93,6 +94,14 @@ const yaEstaEnLaCarta = (nombre: string) =>
     `«${nombre}» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «${AGREGAR}» otra vez.`,
   );
 
+/** Se creó, y alguien lo dio de baja antes de que esta hoja supiera que había quedado (T-4.141). */
+const estaDadoDeBaja = (nombre: string) =>
+  new ErrorApi(
+    0,
+    YA_ESTA,
+    `«${nombre}» ya se había agregado y está dado de baja. Si lo quieres en tu carta, toca «Cancelar» y reactívalo desde «Dados de baja». Si es otro, toca «${AGREGAR}» otra vez.`,
+  );
+
 /** Si se acabó la pregunta, y qué decir. Si no, `enDuda` es lo que se mandó y no contestó. */
 type Contestada = { quedo: true; mensaje: string | null } | { quedo: false; mensaje: string; enDuda?: CambiosPlatillo };
 
@@ -108,6 +117,8 @@ const yaQuedoMarcado = ({ alergeno, choque }: Pregunta, hoy: Platillo) => {
 
 interface NuevoEnDuda {
   nombre: string;
+  /** Con la que se mandó: si llegó, aunque sea tarde, repetirla contesta ése y no crea otro (T-4.141). */
+  clave: string;
   /** Los platillos que esta página ya conocía al mandarlo: ninguno puede ser él. */
   conocidos: ReadonlySet<string>;
   /** Su hoja ya se cerró. */
@@ -326,6 +337,10 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
    * **«Agregar platillo» nunca edita uno que ya existe:** puede ser de otra persona (T-4.82). El servidor acepta dos con el mismo nombre,
    * así que antes de mandar otra vez uno que quizá ya se creó se mira si hay alguno que se llame así y esta página no conociera al
    * mandarlo. Si es tal cual lo que la hoja enseña ahora, ya está. Si no, se dice, y otro toque agrega el segundo.
+   *
+   * Mirar no basta: el navegador puede mandar dos veces el mismo toque, y lo que se creía perdido puede confirmar después de mirar. Por
+   * eso cada intento lleva su clave, y mientras esté en duda se repite con la misma (T-4.141). No sobrevive a recargar: ahí la lista ya
+   * enseña si quedó.
    */
   const crear = useCallback(
     async (completo: Completo): Promise<void> => {
@@ -352,14 +367,23 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       const viajan = respuestas.length > 0 && refPlatillos.current.every((p) => p.no_lo_lleva !== undefined);
       const nuevo: PlatilloNuevo = viajan ? { ...resto, no_lo_lleva: respuestas } : resto;
       const conocidos = new Set(refPlatillos.current.map((p) => p.id));
+      const clave = duda?.clave ?? nuevaClave();
+      let yaEstaba = false;
+      const unaVez: UnaVez = { clave, alRepetir: () => void (yaEstaba = true) };
+      let creado: Platillo;
       try {
-        anadir([await conPlazo((signal) => mandarConRespuestas(nuevo, (d) => servicio.crearPlatillo(rid, d, signal)))]);
+        creado = await conPlazo((signal) => mandarConRespuestas(nuevo, (d) => servicio.crearPlatillo(rid, d, signal, unaVez)));
+        anadir([creado]);
       } catch (error) {
         if (dijoQueNo(error)) throw error;
-        nuevoEnDuda.current = { nombre: nuevo.nombre, conocidos };
+        nuevoEnDuda.current = { nombre: nuevo.nombre, clave, conocidos };
         throw noSabemos(error, AGREGAR);
       }
       if (duda) olvidar(duda);
+      if (yaEstaba && creado.activo === false) throw estaDadoDeBaja(creado.nombre);
+      if (!duda) return;
+      // El de antes llegó después de mirar la lista: puede no ser lo que la hoja dice ahora.
+      if (yaEstaba && !quedoEntero(completo, normalizar(creado))) throw yaEstaEnLaCarta(creado.nombre);
     },
     [anadir, olvidar, rid, servicio],
   );

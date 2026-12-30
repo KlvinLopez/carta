@@ -69,8 +69,15 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
     <Pantalla llega>
       <header className={e.encabezado}>
         <div className={estilos.marca}>
-          <Logo nombre={restaurante.nombre} url={restaurante.logo_url} />
-          <span className={estilos.restaurante}>{restaurante.nombre}</span>
+          {restaurante.nombre ? (
+            <>
+              <Logo nombre={restaurante.nombre} url={restaurante.logo_url} />
+              <span className={estilos.restaurante}>{restaurante.nombre}</span>
+            </>
+          ) : (
+            // Aún sin nombre (lo trae el menú): se aparta el alto del logo para que al llegar no se muevan los botones.
+            <span className={estilos.logo} style={{ visibility: 'hidden' }} aria-hidden="true" />
+          )}
         </div>
         <p className={e.sobretitulo}>{regresa ? 'Qué bueno verte de nuevo' : 'Te damos la bienvenida'}</p>
         <h1 ref={titulo} tabIndex={-1} className={`${e.titulo} ${estilos.titulo}`}>

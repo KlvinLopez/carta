@@ -21,6 +21,10 @@
   salvo la que sólo cambia `no_lo_lleva`: el menú público no lo enseña (AC-47.7).
 - **`no_lo_lleva` se guarda tal como llega** (Spec 009): qué se pregunta y cuándo se olvida una respuesta lo decide el
   panel. Un cambio que no la trae no la toca, ni aquí ni al marcar agotado (AC-47.21).
+- **`dar_de_alta_categoria` y `dar_de_alta_platillo` son las que usa el panel** (T-4.141): con la clave de un intento,
+  repetirlo devuelve lo que ya creó, leído otra vez. Sin ella crean cada vez, como `crear_categoria` y
+  `crear_platillo`, que son de la semilla, la carga y las pruebas. Con ella toman la fila del restaurante, que
+  serializa a dos peticiones del mismo intento; sin ella no toman ninguna, como siempre.
 - `ilustracion_clave` (la imagen de respaldo, 02 §8) sale del nombre de la categoría
   (`app.services.ilustraciones`): se fija al crear el platillo, al cambiarlo de categoría y,
   para todos sus platillos, al renombrar la categoría. Sin categoría, `general`.
@@ -31,6 +35,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -39,6 +44,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core import idempotencia
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import CategoriaMenu, Platillo, Restaurante
 from app.services import operadores
@@ -46,6 +52,9 @@ from app.services.cache_menu import CacheMenu, cache_menu
 from app.services.ilustraciones import clave_para_categoria
 
 MENSAJE_CATEGORIA_INACTIVA = "Esa categoría está dada de baja; reactívala o elige otra."
+# Los ámbitos de sus claves: `crear_categoria:<restaurante_id>` y `crear_platillo:<restaurante_id>`.
+OPERACION_CATEGORIA = "crear_categoria"
+OPERACION_PLATILLO = "crear_platillo"
 
 
 def _no_encontrado() -> ErrorCarta:
@@ -73,6 +82,58 @@ async def confirmar(
     await sesion.commit()
     if slug is not None:
         (cache if cache is not None else cache_menu).invalidar(slug)
+
+
+# ---------------------------------------------------------------------------
+# Crear una sola vez (T-4.141)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Alta[F: (CategoriaMenu, Platillo)]:
+    creado: F
+    repetida: bool  # el intento ya lo había creado: ahora no se escribió nada
+
+
+async def _el_mismo[F: (CategoriaMenu, Platillo)](
+    sesion: AsyncSession, modelo: type[F], ambito: str, restaurante_id: UUID, clave: str
+) -> Alta[F] | None:
+    """Lo que ya creó ese intento en ese restaurante, como está ahora; `None` si no creó nada."""
+    guardada = await idempotencia.buscar(sesion, ambito, clave)
+    if guardada is None:
+        return None
+    fila = await sesion.scalar(
+        select(modelo).where(
+            modelo.id == UUID(guardada.respuesta["id"]), modelo.restaurante_id == restaurante_id
+        )
+    )
+    return None if fila is None else Alta(fila, repetida=True)
+
+
+async def _ya_creado[F: (CategoriaMenu, Platillo)](
+    sesion: AsyncSession, modelo: type[F], ambito: str, restaurante_id: UUID, clave: str
+) -> Alta[F] | None:
+    """Lo busca antes de esperar a nadie y **otra vez con el restaurante tomado**: dos peticiones a la vez no se ven
+    antes. Si no está, regresa con la fila tomada, y desde ahí todo rechazo dice la verdad: ese intento no creó nada."""
+    if hecho := await _el_mismo(sesion, modelo, ambito, restaurante_id, clave):
+        return hecho
+    activo = await sesion.scalar(
+        select(Restaurante.activo)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(key_share=True)
+    )
+    if hecho := await _el_mismo(sesion, modelo, ambito, restaurante_id, clave):
+        await sesion.commit()  # suelta el restaurante
+        return hecho
+    if not activo:  # se dio de baja mientras se esperaba su fila (T-4.47)
+        await sesion.rollback()
+        raise _no_encontrado()
+    return None
+
+
+async def _recordar(sesion: AsyncSession, ambito: str, clave: str, fila_id: UUID) -> None:
+    """Sólo el id (T-4.134): al repetir se vuelve a leer."""
+    await idempotencia.guardar(sesion, ambito, clave, 201, {"id": str(fila_id)})
 
 
 # ---------------------------------------------------------------------------
@@ -137,10 +198,26 @@ async def listar_categorias(
 async def crear_categoria(
     sesion: AsyncSession, restaurante_id: UUID, nombre: str, cache: CacheMenu | None = None
 ) -> CategoriaMenu:
-    """Al final de la lista (`orden = max + 1`).
+    """`dar_de_alta_categoria` sin la clave de un intento: la semilla, la carga y las pruebas."""
+    return (await dar_de_alta_categoria(sesion, restaurante_id, nombre, cache, clave=None)).creado
+
+
+async def dar_de_alta_categoria(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    nombre: str,
+    cache: CacheMenu | None = None,
+    *,
+    clave: str | None,
+) -> Alta[CategoriaMenu]:
+    """Al final de la lista (`orden = max + 1`). Con la `clave` de un intento que ya la creó, ésa: sin ella, el
+    nombre repetido daba un 409 que se leía como «no se hizo» cuando sí había quedado.
 
     `max + 1` sin candado: dos altas a la vez pueden repetir `orden` (B5, aceptado). No hay
     UNIQUE sobre `orden`, el listado desempata por nombre e id y reordenar renumera 1..n."""
+    ambito = idempotencia.ambito(OPERACION_CATEGORIA, restaurante_id)
+    if clave and (hecha := await _ya_creado(sesion, CategoriaMenu, ambito, restaurante_id, clave)):
+        return hecha
     ultimo = await sesion.scalar(
         select(func.coalesce(func.max(CategoriaMenu.orden), 0)).where(
             CategoriaMenu.restaurante_id == restaurante_id
@@ -148,9 +225,12 @@ async def crear_categoria(
     )
     categoria = CategoriaMenu(restaurante_id=restaurante_id, nombre=nombre, orden=(ultimo or 0) + 1)
     sesion.add(categoria)
+    if clave:
+        await sesion.flush()  # el id
+        await _recordar(sesion, ambito, clave, categoria.id)
     await confirmar(sesion, restaurante_id, cache)
     await sesion.refresh(categoria)
-    return categoria
+    return Alta(categoria, repetida=False)
 
 
 async def cambiar_categoria(
@@ -292,6 +372,24 @@ async def crear_platillo(
     datos: dict[str, Any],
     cache: CacheMenu | None = None,
 ) -> Platillo:
+    """`dar_de_alta_platillo` sin la clave de un intento: la semilla, la carga y las pruebas. Llamarla dos veces
+    crea dos."""
+    return (await dar_de_alta_platillo(sesion, restaurante_id, datos, cache, clave=None)).creado
+
+
+async def dar_de_alta_platillo(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    datos: dict[str, Any],
+    cache: CacheMenu | None = None,
+    *,
+    clave: str | None,
+) -> Alta[Platillo]:
+    """Al final de su categoría. Con la `clave` de un intento que ya lo creó, ése, aunque `datos` sean otros: el
+    nombre no es único y sin ella serían dos."""
+    ambito = idempotencia.ambito(OPERACION_PLATILLO, restaurante_id)
+    if clave and (hecho := await _ya_creado(sesion, Platillo, ambito, restaurante_id, clave)):
+        return hecho
     categoria_id: UUID | None = datos.get("categoria_id")
     nombre_categoria = None
     if categoria_id is not None:
@@ -306,9 +404,12 @@ async def crear_platillo(
     if not disponible:
         _disponibilidad(platillo, False)
     sesion.add(platillo)
+    if clave:
+        await sesion.flush()  # el id
+        await _recordar(sesion, ambito, clave, platillo.id)
     await confirmar(sesion, restaurante_id, cache)
     await sesion.refresh(platillo)
-    return platillo
+    return Alta(platillo, repetida=False)
 
 
 async def cambiar_platillo(

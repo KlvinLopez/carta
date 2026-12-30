@@ -141,11 +141,18 @@ describe('reanudar el asistente (A1)', () => {
     await u.click(await screen.findByRole('button', { name: 'Revisar mi carta' }));
     await screen.findByRole('heading', { name: 'Revisa tu carta' });
     expect(window.sessionStorage.getItem(CLAVE_ALTA)).not.toContain('Pastor');
-    // En lo que dura más que la pestaña sólo queda qué restaurante se mira (T-4.99) y el nombre que se pidió (T-4.134).
+    // En lo que dura más que la pestaña sólo queda qué restaurante se mira (T-4.99), el nombre que se pidió (T-4.134) y cómo reconocer
+    // el archivo que se subió, nunca su nombre (T-4.141).
     const perdura = () => Object.fromEntries(Object.entries(window.localStorage));
-    const soloElElegido = { [CLAVE_RESTAURANTE]: leerProgreso()!.restaurante.id, 'carta.panel.intento.restaurante': expect.any(String) as string };
+    const { id: rid } = leerProgreso()!.restaurante;
+    const soloElElegido = {
+      [CLAVE_RESTAURANTE]: rid,
+      'carta.panel.intento.restaurante': expect.any(String) as string,
+      [`carta.panel.intento.importacion/${rid}`]: expect.any(String) as string,
+    };
     expect(perdura()).toEqual(soloElElegido);
     expect(leerIntento('restaurante')).toEqual({ clave: expect.any(String), desde: expect.any(Number), datos: { nombre: leerProgreso()!.restaurante.nombre }, quedo: expect.any(Number), ids: [leerProgreso()!.restaurante.id] });
+    expect(leerIntento(`importacion/${rid}`)).toEqual({ clave: expect.any(String), desde: expect.any(Number), datos: { peso: expect.any(Number), fecha: expect.any(Number) }, quedo: expect.any(Number), ids: [expect.any(String)] });
     // Sigue hasta el personal: el PIN se envía y no queda en ningún almacén.
     const cecina = screen.getAllByLabelText('Platillo').find((el) => (el as HTMLInputElement).value === 'Cecina enchilada')!.closest('li') as HTMLElement;
     await u.type(within(cecina).getByLabelText('Precio'), '38');

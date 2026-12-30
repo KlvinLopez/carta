@@ -55,6 +55,7 @@ import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -146,6 +147,9 @@ SECRETOS_OBLIGATORIOS: dict[str, str] = {"SECRETO_DEL_BORDE": "api"}
 # la rotación quedó a medias. Igual que arriba: sólo se mira el nombre.
 SECRETOS_DE_ROTACION: dict[str, str] = {"SECRETO_DEL_BORDE_NUEVO": "api"}
 
+# Su `CMD` es lo que una *Custom Start Command* del panel sustituye entero (T-4.143).
+DOCKERFILE = Path(__file__).resolve().parents[1] / "Dockerfile"
+
 ESTADOS_DE_FALLO = frozenset({"FAILED", "CRASHED"})
 # Todo lo demás (también un estado que Railway invente mañana) cuenta como terminado: `esperar`
 # nunca se queda mirando un estado que no conoce.
@@ -171,6 +175,12 @@ query($environment: String!) {
       edges { node { serviceId branch checkSuites } }
     }
   }
+}
+"""
+# Aparte de `CONSULTA_SERVICIOS`: si Railway deja de conocer el campo, `estado` da lo demás.
+CONSULTA_ORDEN_DE_ARRANQUE = """
+query($environment: String!, $servicio: String!) {
+  serviceInstance(environmentId: $environment, serviceId: $servicio) { startCommand }
 }
 """
 CONSULTA_DESPLIEGUES = """
@@ -437,6 +447,27 @@ class Railway:
                 f"(sólo {' y '.join(SERVICIOS_OPERABLES)}): la base se opera en el panel"
             )
         return servicio
+
+    def orden_de_arranque(self, servicio: Servicio) -> str | None:
+        """La *Custom Start Command* del panel: `""` si no hay, `None` si no se pudo leer.
+
+        «No pude leerlo» nunca es «vacía» (T-4.143). Es texto libre y puede llevar un secreto
+        pegado: quien la reciba la compara, no la imprime, y tampoco el error de Railway.
+        """
+        contexto = self.contexto()
+        try:
+            orden = self._consultar(
+                CONSULTA_ORDEN_DE_ARRANQUE,
+                {"environment": contexto.environment_id, "servicio": servicio.id},
+            )["serviceInstance"]["startCommand"]
+        except Exception:  # noqa: BLE001
+            # Cualquier fallo de esta consulta es «no pude leerlo», también uno que no se prevé
+            # (un JSON demasiado hondo, un error del sistema): si saliera de aquí, `estado` se
+            # caería entero y se perderían los demás avisos.
+            return None
+        if orden is None:
+            return ""
+        return orden if isinstance(orden, str) else None
 
     def despliegues(self, servicio: Servicio, n: int) -> list[dict[str, Any]]:
         contexto = self.contexto()
@@ -802,6 +833,81 @@ def comprobar_escritura(nombre: str, valor: str, servicio: str | None = None) ->
     )
 
 
+# ── La orden de arranque (puras) ────────────────────────────────────────────
+
+
+def _palabras(orden: str) -> list[str]:
+    """Las palabras de una orden sin comillas; `--x=1` cuenta como `--x 1`."""
+    return [p for trozo in re.split(r"[\s=]+", orden) if (p := trozo.strip("\"';"))]
+
+
+def argumentos_de_arranque(dockerfile: str) -> list[tuple[str, str]]:
+    """Los `--argumento valor` con los que el `CMD` del `Dockerfile` arranca uvicorn (valor
+    vacío si el argumento va solo); lista vacía si no se entienden."""
+    lineas = re.sub(r"\\\n", " ", dockerfile).splitlines()
+    ordenes = [linea.removeprefix("CMD ") for linea in lineas if linea.startswith("CMD ")]
+    if not ordenes:
+        return []
+    try:
+        partes = json.loads(ordenes[-1])
+        _, separador, resto = " ".join(partes).rpartition("uvicorn ")
+    except (ValueError, TypeError):
+        return []
+    if not separador:
+        return []  # los argumentos de otro programa no son los de uvicorn
+    palabras = _palabras(resto)
+    return [
+        (nombre, "" if valor.startswith("--") else valor)
+        for nombre, valor in zip(palabras, [*palabras[1:], ""], strict=False)
+        if nombre.startswith("--")
+    ]
+
+
+def argumentos_que_faltan(orden: str, esperados: Sequence[tuple[str, str]]) -> list[str]:
+    """Cuáles de `esperados` no están en `orden`, o no con su valor.
+
+    De un argumento repetido vale el último, como en uvicorn. Un valor con `$` lo pone el
+    entorno: de ése sólo se mira que el argumento esté.
+    """
+    palabras = _palabras(orden)
+    puestos = dict(zip(palabras, [*palabras[1:], ""], strict=False))
+    faltan = []
+    for nombre, valor in esperados:
+        fijo = "" if "$" in valor else valor
+        if nombre not in puestos or (fijo and puestos[nombre] != fijo):
+            faltan.append(f"{nombre} {fijo}".rstrip())
+    return faltan
+
+
+def aviso_de_arranque(orden: str | None) -> str | None:
+    """El aviso de `estado` sobre la orden de arranque de `api`; `None` si está vacía.
+
+    Nunca repite `orden`: los argumentos que nombra salen del `Dockerfile`.
+    """
+    if orden == "":
+        return None
+    donde = "Settings → Deploy → Custom Start Command: va vacío, deploy/railway/README.md, paso C.3"
+    if orden is None:
+        return f"api: no pude leer la orden de arranque: mírala en el panel ({donde})"
+    try:
+        esperados = argumentos_de_arranque(DOCKERFILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        esperados = []
+    if not any(palabra.split("/")[-1] == "uvicorn" for palabra in _palabras(orden)):
+        # Un guion puede pasarlos por dentro: desde aquí no se ve.
+        detalle = "como no nombra uvicorn, no puedo saber qué argumentos conserva"
+    elif not esperados:
+        detalle = "no pude leer del Dockerfile qué argumentos le faltan"
+    elif faltan := argumentos_que_faltan(orden, esperados):
+        detalle = f"le faltan: {', '.join(faltan)}"
+    else:
+        detalle = "hoy los nombra todos, pero deja de seguir al Dockerfile cuando cambie"
+    return (
+        "api: hay una orden de arranque puesta, que sustituye el CMD del Dockerfile; "
+        f"{detalle} (quítala en {donde})"
+    )
+
+
 # ── Presentación ────────────────────────────────────────────────────────────
 
 _ESPACIOS_RAROS = dict.fromkeys(map(ord, "\t\n\r\x0b\x0c\x85  "), " ")
@@ -1085,6 +1191,8 @@ def orden_estado(railway: Railway, args: argparse.Namespace, salida: Callable[[s
     for servicio in servicios:
         if servicio.nombre != "api":
             continue
+        if aviso := aviso_de_arranque(railway.orden_de_arranque(servicio)):
+            lista.append(aviso)
         encendidos, sin_datos = railway.textos_legales(servicio)
         detalle = f" · no existe {', '.join(sin_datos)}" if sin_datos else ""
         salida(f"textos legales: {'encendidos' if encendidos else 'apagados'}{detalle}")

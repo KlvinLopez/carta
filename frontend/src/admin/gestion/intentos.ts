@@ -13,6 +13,8 @@ export interface Intento {
   clave: string;
   /** `Date.now()` de la primera vez que se mandó. */
   desde: number;
+  /** Lo mismo de la última vez que lo mandó un toque, si no fue la primera. */
+  enviado?: number;
   datos: unknown;
   /** Con esta clave se mandaron cosas distintas; `datos` es sólo la última. */
   varios?: true;
@@ -92,6 +94,7 @@ function interpretar(crudo: string | null): Guardado | null {
       desde: v.desde,
       datos: v.datos,
       de: String(v.de),
+      ...(typeof v.enviado === 'number' && { enviado: v.enviado }),
       ...(v.varios === true && { varios: true }),
       ...(typeof v.quedo === 'number' && { quedo: v.quedo }),
       ...(Array.isArray(v.ids) && { ids: v.ids.filter((id): id is string => typeof id === 'string') }),

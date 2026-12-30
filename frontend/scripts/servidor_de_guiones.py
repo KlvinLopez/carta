@@ -21,6 +21,10 @@ Con `CARTA_GUION_AVISO_ATRASADO_MS=700` los workers de **esta** API procesan cad
 llega (T-4.87): es «el otro worker», que todavía no se enteró, y a él mandan sus lecturas `verificar-eventos.mjs` y
 `verificar-personal.mjs` (`desviarLecturas`). La línea de esas páginas sigue en la API de siempre, sin atraso.
 
+Con `CARTA_GUION_LECTURA=1` subir la carta está disponible y leerla **nunca llama a la API de Claude** (T-4.141): el
+cliente contesta la respuesta grabada de `tests/fixtures/menus/`, y cada lectura que se habría pagado deja un archivo en
+`lecturas/`, junto a la copia del build. Sin ella, `ANTHROPIC_API_KEY` va vacía y subir contesta 503.
+
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
 copia `frontend/dist` de `frontend/`).
@@ -173,6 +177,39 @@ if importlib.util.find_spec("app.services.telefonos_dueno") is not None:
     _llave = base64.b64encode(hashlib.sha256(_TOKEN.encode()).digest()).decode()
     _mensajero = _MensajeroDeGuion(leer_llave(_llave), f"https://{settings.DOMINIO_PANEL}")
     carta.dependency_overrides[obtener_mensajero] = lambda: _mensajero
+
+
+if os.environ.get("CARTA_GUION_LECTURA") == "1":
+    import anthropic
+    import httpx2
+    from pydantic import SecretStr
+
+    from app.services import importacion_menu
+
+    _LLAVE_DE_GUION = "lectura-de-guion"
+
+    def _contestar(peticion: httpx2.Request) -> httpx2.Response:
+        """La carta grabada a quien manda un documento; a quien pide propuestas, un «no» (se termina sin ellas)."""
+        [mensaje] = json.loads(peticion.content)["messages"]
+        if all(bloque["type"] == "text" for bloque in mensaje["content"]):
+            return httpx2.Response(400, json={"type": "error", "error": {"type": "sin_propuestas"}})
+        carpeta = Path(settings.FRONTEND_DIST).parent / "lecturas"
+        carpeta.mkdir(exist_ok=True)
+        (carpeta / f"{time.time_ns()}.txt").touch()
+        return httpx2.Response(
+            200, json=json.loads((seed.MENUS / "la-ceiba.respuesta.json").read_text("utf-8"))
+        )
+
+    def _cliente_de_guion() -> anthropic.AsyncAnthropic:
+        transporte = httpx2.MockTransport(_contestar)
+        return anthropic.AsyncAnthropic(
+            api_key=_LLAVE_DE_GUION,
+            max_retries=0,
+            http_client=anthropic.DefaultAsyncHttpxClient(transport=transporte),
+        )
+
+    importacion_menu.crear_cliente = _cliente_de_guion
+    settings.ANTHROPIC_API_KEY = SecretStr(_LLAVE_DE_GUION)
 
 
 _ATRASO_S = int(os.environ.get("CARTA_GUION_AVISO_ATRASADO_MS") or 0) / 1000

@@ -209,13 +209,31 @@ export async function abrirFrente({ token, uid }) {
 
   /**
    * `alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
-   * (`'despues'`); también puede cambiarle las cabeceras (T-4.134).
+   * (`'despues'`); también puede cambiarle las cabeceras (T-4.134). Con una función, recibe la petición entera, corta, y le
+   * entrega cómo dejarla llegar a la API más tarde: es la que sigue su camino cuando el navegador ya la dio por perdida (T-4.141).
    */
   const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false, borde: false, alMandar: null };
   /** Cada petición a la carta o al panel: lo que hace falta para saber qué mandó el navegador. */
   const peticiones = [];
   /** Las que siguen abiertas hacia la app: la línea de avisos dura minutos. */
   const abiertas = new Set();
+
+  function retener(peticion, alTenerla) {
+    const trozos = [];
+    peticion.on('data', (trozo) => trozos.push(trozo));
+    peticion.on('end', () => {
+      const { method, url: path, headers } = peticion;
+      peticion.socket.destroy();
+      alTenerla(
+        () =>
+          new Promise((listo, mal) =>
+            request({ host: '127.0.0.1', port: estado.destino, method, path, headers: { ...headers, 'x-forwarded-proto': 'https' } }, (r) => r.resume().on('end', () => listo(r.statusCode)))
+              .on('error', mal)
+              .end(Buffer.concat(trozos)),
+          ),
+      );
+    });
+  }
 
   function reenviar(peticion, salida) {
     const nombre = peticion.headers.host.replace(/:\d+$/, '');
@@ -228,6 +246,7 @@ export async function abrirFrente({ token, uid }) {
     }
     const corte = estado.alMandar?.(peticion);
     if (corte === 'antes') return peticion.socket.destroy();
+    if (typeof corte === 'function') return retener(peticion, corte);
     const enviar = () =>
       pasarA(estado.destino, peticion, salida, abiertas, (codigo) => {
         anotada.estado = codigo;
