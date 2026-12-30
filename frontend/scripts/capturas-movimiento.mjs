@@ -251,7 +251,14 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('anillo', await correr(pagina, 'anillo', () => pagina.getByRole('button', { name: 'Llamar al mesero' }).click(), { animacion: /anillo/, infinita: true, cuadros: 6 }));
 
-    // 5. Rondas: «En preparación» (brillo indeterminado) y «Servida» (rebota y confeti).
+    // 5. «N de M listos» (rebota): otro comensal confirma. Antes de que salga la ronda: después no se enseña (AC-11.6).
+    await pagina.evaluate(() => window.__animaciones.clear());
+    revisar('listos', await correr(pagina, 'listos', () => pagina.evaluate(() => {
+      const m = window.__sim.entrada.sentarOtro();
+      window.__sim.entrada.fijarMiembro(m.id, { estado: 'listo', items: [] });
+    }), { animacion: /rebota/, cuadros: 6 }));
+
+    // 6. Rondas: «En preparación» (brillo indeterminado) y «Servida» (rebota y confeti).
     const fila = (estado) => ({ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado, creada_en: '2026-11-30T20:15:00Z' });
     await pagina.evaluate((f) => window.__sim.entrada.fijarComandas([f]), fila('abierta'));
     await pagina.waitForTimeout(800);
@@ -267,13 +274,6 @@ if (p === 'personal' || p === 'personal-pin') {
     // Un confeti nunca tapa un control: el contenedor no recibe toques.
     const eventos = await pagina.evaluate(() => getComputedStyle(document.body).pointerEvents);
     if (eventos === 'none') falla('el body quedó sin toques');
-
-    // 6. «N de M listos» (rebota): otro comensal confirma.
-    await pagina.evaluate(() => window.__animaciones.clear());
-    revisar('listos', await correr(pagina, 'listos', () => pagina.evaluate(() => {
-      const m = window.__sim.entrada.sentarOtro();
-      window.__sim.entrada.fijarMiembro(m.id, { estado: 'listo', items: [] });
-    }), { animacion: /rebota/, cuadros: 6 }));
 
     // 7. «validó tu pago»: palomita y confeti, una vez.
     await pagina.keyboard.press('Escape');
