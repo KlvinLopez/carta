@@ -15,8 +15,8 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 605 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.69 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.87 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
@@ -279,8 +279,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236620) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
 |  | Carta lo dice en vez de quedarse callada | Sí | — |
 |  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 529 intentos rechazados en un minuto |
-| [iPhone · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942832) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 258 ms sin efecto · 244 ms sin efecto · 194 ms sin efecto |
-|  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1627 ms cerró · 1606 ms cerró |
+| [iPhone · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952778) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 300 ms sin efecto · 190 ms sin efecto · 197 ms sin efecto |
+|  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1660 ms cerró · 1616 ms cerró |
 | [Android · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614138) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 180 ms sin efecto · 256 ms sin efecto · 144 ms sin efecto |
 |  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1463 ms cerró · 1489 ms cerró |
 | [iPhone · el teclado, con los renglones legales que llegan tarde](https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196133) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
@@ -528,12 +528,12 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244549) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.83 s · 3.70 s · 3.90 s · 3.92 s · 3.85 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
 | [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
-| [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942729) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 292 ms cerró · 137 ms cerró · 275 ms cerró |
+| [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 262 ms cerró · 155 ms cerró · 245 ms cerró |
 | [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
 | [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047055) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
 | [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236675) | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
 | [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 220.5 · 317.7 · 322.6 · 114.6 · 312.3 px; con ellos -224.7 px · -50.2 px · -29.3 px; entre medianas, 363 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 51 ms siguió 0 px de 313 · a los 54 ms siguió -48 px de 325 · a los 84 ms siguió -53 px de 315<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 326 · 326 · 327 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
-| [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008361679) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 363 ms atendió · 184 ms atendió |
+| [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952827) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 259 ms atendió · 493 ms atendió |
 | [Android · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614110) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 67 ms atendió · 203 ms atendió |
 | [Android · control: «Agotado», con la hoja corriéndose al soltar el campo](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614122) | con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya: 0 de 3 |
 | [iPhone · control: la tarjeta, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52695170151/job/163081665684) | la tarjeta de los avisos llega sin mover las mesas que se veían: 12 mesas a la vista; alguna dejó de verse<br>un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada: 398 ms abrió «Cómo ponerla» · 268 ms abrió «Cómo ponerla» |
@@ -721,8 +721,8 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: el mesero, sin avisos ni sonido | 10.0 | 2.7 | 3 |
 | iPhone · una mesa sin movimiento | 16.6 | 9.1 | 4 |
 | iPhone · Carta Avisos y su ícono | 14.4 | 5.1 | 8 |
-| iPhone · el toque pegado en «Mi orden» | 11.0 | 2.5 | 1 |
-| iPhone · control: el toque pegado, sin la guarda | 11.2 | 2.9 | 1 |
+| iPhone · el toque pegado en «Mi orden» | 11.0 | 3.3 | 2 |
+| iPhone · control: el toque pegado, sin la guarda | 11.7 | 3.4 | 2 |
 | Android · el toque pegado en «Mi orden» | 4.5 | 1.4 | 3 |
 | Android · control: el toque pegado, sin la guarda | 4.1 | 1.3 | 3 |
 | iPhone · el teclado, con los renglones legales que llegan tarde | 8.4 | 3.1 | 1 |
@@ -733,7 +733,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | iPhone · control: el desliz, sin compensar | 10.4 | 5.1 | 4 |
 | Android · el pedido que entra mientras el dedo desliza | 6.9 | 3.7 | 7 |
 | Android · control: el desliz, sin compensar | 6.1 | 2.8 | 4 |
-| iPhone · control: «Atender» recién movido, sin la guarda | 9.6 | 3.2 | 1 |
+| iPhone · control: «Atender» recién movido, sin la guarda | 12.5 | 5.0 | 2 |
 | Android · control: «Atender» recién movido, sin la guarda | 5.0 | 1.6 | 2 |
 | iPhone · recargar tras unirse con el QR del mesero | 10.7 | 4.2 | 3 |
 | Android · recargar tras unirse con el QR del mesero | 4.4 | 1.3 | 2 |
@@ -782,7 +782,7 @@ La primera versión sólo miraba dónde acababa la lista, y salió en verde en e
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **605** (416 de Mac y 189 de Linux) | | |
+| **Una vuelta de todo** | **608** (419 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -955,8 +955,8 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 605 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.69 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 88 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.87 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.59 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->

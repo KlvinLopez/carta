@@ -5721,6 +5721,28 @@
   ]
  },
  {
+  "id": "ios-pegado",
+  "que": "iPhone · el toque pegado en «Mi orden»",
+  "aparte": false,
+  "corta": true,
+  "sha": "296d32c9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952778",
+  "minutos": 11,
+  "guion_s": 198,
+  "comprobaciones": [
+   {
+    "nombre": "un toque pegado a lo que se pidió, que acaba de llegar, no hace nada",
+    "bien": true,
+    "detalle": "300 ms sin efecto · 190 ms sin efecto · 197 ms sin efecto"
+   },
+   {
+    "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
+    "bien": true,
+    "detalle": "1660 ms cerró · 1616 ms cerró"
+   }
+  ]
+ },
+ {
   "id": "ios-pegado-roto",
   "que": "iPhone · control: el toque pegado, sin la guarda",
   "cae": "un toque pegado a lo que se pidió",
@@ -5740,6 +5762,29 @@
     "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
     "bien": true,
     "detalle": "1658 ms cerró · 1663 ms cerró"
+   }
+  ]
+ },
+ {
+  "id": "ios-pegado-roto",
+  "que": "iPhone · control: el toque pegado, sin la guarda",
+  "cae": "un toque pegado a lo que se pidió",
+  "aparte": false,
+  "corta": false,
+  "sha": "296d32c9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952833",
+  "minutos": 11.7,
+  "guion_s": 206,
+  "comprobaciones": [
+   {
+    "nombre": "un toque pegado a lo que se pidió, que acaba de llegar, no hace nada",
+    "bien": false,
+    "detalle": "262 ms cerró · 155 ms cerró · 245 ms cerró"
+   },
+   {
+    "nombre": "y el botón no se queda muerto: pasados los 600 ms contesta",
+    "bien": true,
+    "detalle": "1600 ms cerró · 1674 ms cerró"
    }
   ]
  },
@@ -7254,6 +7299,39 @@
     "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
     "detalle": "5.38 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-atender-roto",
+  "que": "iPhone · control: «Atender» recién movido, sin la guarda",
+  "cae": "un toque donde estaba «Atender»",
+  "aparte": false,
+  "corta": false,
+  "sha": "296d32c9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52698359461/job/163091952827",
+  "minutos": 12.5,
+  "guion_s": 302,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada",
+    "bien": false,
+    "detalle": "«Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 259 ms atendió · 493 ms atendió"
+   },
+   {
+    "nombre": "y pasados los 600 ms, el mismo toque sí atiende",
+    "bien": true,
+    "detalle": "1895 ms atendió"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "1.64 s"
    }
   ]
  },
