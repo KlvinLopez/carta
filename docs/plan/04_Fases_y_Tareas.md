@@ -3461,13 +3461,15 @@ De la misma causa salen dos molestias: «Tu lugar en la mesa venció» con el lu
 **Problema**
 1. **El aviso «Entró Beto» tapa la flecha para regresar del platillo** hasta que alguien toca «Está bien». `.avisos` (`position: fixed`, arriba) y `.capa` del platillo tienen el mismo `z-index: 30`, y gana el que va después. Comprobado en Chromium a 390 × 844 sobre `master` el 30 de diciembre: el toque en «Volver al menú» cae en el aviso. `AvisoNoSubieron.tsx` usa la misma clase: sin probar.
 2. **Sin red, quien entró con el QR del mesero y recarga en `/m/mesa/menu` lee «Sin conexión»**; quien escaneó la mesa ve su mesa y la copia de su carta. Medido el 30 de diciembre en Android y en iPhone simulados, y no es nuevo. `slugGuardado` (`SesionMesa.tsx`) exige un código de mesa, y `/m/mesa` no lo tiene.
-3. **«Algo salió mal» al abrir `/m/mesa` con el servidor fallando no vuelve a intentarlo solo**: sólo lo hace al volver la red. El menú y el platillo sí lo hacen desde T-4.105.
+3. **Abrir el QR de una mesa que no existe borra lo guardado de la mesa buena.** En `useEntrada.olvidar`, un 404 de `/m/<codigo>` sin nada a la vista vacía el espejo, aunque sea de otra mesa. Hoy apenas se nota; con el punto 2, esa persona se quedaría sin la copia de su carta. Reproducido en vitest el 30 de diciembre (`dosMesas`, sobre `f815fa68`): en la mesa 3, se abre un código que no existe, sale «No encontramos esta mesa» y el espejo queda vacío.
+
+(«Algo salió mal» en `/m/mesa` con el servidor fallando ya se repite solo: lo trae T-4.106 y lo prueba `entrada-reintento.test.tsx`. No es de esta tarea.)
 
 **Entregable**
 1. **Primero, cada uno en rojo**: el 1 en el navegador (qué elemento recibe el toque en la flecha, no una captura), el 2 y el 3 por donde entra la persona.
 2. **Ningún aviso de la mesa tapa la salida de una pantalla.** Ni la flecha del platillo ni «Mi mesa», a 320 y 390 px, con uno y con dos avisos, con la letra grande y con el margen de la cámara del iPhone (`env(safe-area-inset-top)`). El aviso sigue a la vista y a la mano. Haz lo mismo con «No pudimos subir a tu orden» y con las notas perdidas, y dime si pasaba.
 3. **La copia de la carta en `/m/mesa` sin red**, con lo que ya existe para `/m/<codigo>`: el mismo aviso de «sin conexión», sin poder agregar, y vuelve a preguntar sola. La prueba de qué restaurante es, es **sólo lo guardado en el teléfono** (el espejo, con su `slug`), nunca el historial. Sin espejo, «Sin conexión», como hoy.
-4. **La entrada que falla por algo pasajero se repite sola**, con `useReintentoSolo` y sus mismos plazos (`esPasajero`): en silencio, sin quitar el botón, sin parpadear entre la pantalla de error y la de carga. Una respuesta definitiva la detiene. El tope de las reentradas tras un 401 no cambia.
+4. **Un código que no existe sólo olvida lo suyo**: el espejo se queda si su huella es de otra mesa, y se borra si es de ésa (un código regenerado) o si no dice de cuál es. Con la mesa buena guardada: se abre el QR malo, se vuelve a `/m/mesa` sin red y la copia de la carta sigue ahí. Las reglas de T-4.145 y T-4.146 de qué se olvida no cambian en lo demás.
 
 **Trampas**
 - **La regla de T-4.145 manda:** un rechazo (401, 403, 410) quita la copia; sin respuesta sólo se enseña la del restaurante que dice el espejo. Al contestar el servidor, si es otra mesa, se monta otra vez.
