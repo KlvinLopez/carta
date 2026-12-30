@@ -97,7 +97,9 @@ async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espej
   if (r.sinCambios) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   const e = r.estado;
   const yo = e.miembros.find((m) => m.id === e.yo);
-  const slug = pase.restaurante?.slug ?? espejo.leer()?.slug ?? '';
+  // El `slug` guardado sólo vale si es de la sesión de la cookie: una pestaña vieja de otro restaurante pudo reescribirlo.
+  const huella = espejo.leer();
+  const slug = pase.restaurante?.slug ?? (huella?.sesion === e.id ? huella.slug : undefined) ?? '';
   if (!yo || !slug) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   return {
     tipo: 'dentro',

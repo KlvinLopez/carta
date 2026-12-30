@@ -11,7 +11,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
-import { crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
+import { crearMenuSemilla, crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
 import { analiticaFalsa } from '../menu/utilesPrueba';
 import type { ServicioMenu } from '../menu/servicioMenu';
@@ -118,14 +118,49 @@ describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
   });
 
   // @ac AC-01.4
-  it('abrir la mesa en otra pestaña también: la bienvenida, con el nombre del restaurante', async () => {
+  it('abrir la mesa en otra pestaña también: la bienvenida, con el nombre y el logo del restaurante', async () => {
     const s = servidores();
     await verElMenu(await entrarConElQrDelMesero(s));
+    const conLogo = crearMenuSemilla();
+    conLogo.restaurante.logo_url = 'https://fotos.carta.example/la-ceiba/logo.png';
+    conectar(s, crearServicioMenuSimulado({ menu: conLogo }).servicio);
     await otraPestana();
     await bienvenida();
     await enLaMesa();
     await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba'));
+    expect(marca().querySelector('img')).toHaveAttribute('src', conLogo.restaurante.logo_url);
     expect(lugarVencido()).toBeNull();
+  });
+
+  // @ac AC-01.4
+  it('si una pestaña vieja de otro restaurante reescribió el espejo, no sale su carta bajo esta mesa', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    // La pestaña vieja: la entrada de otra sesión, de otro restaurante, sigue en su historial y al recargar se aplica.
+    const actual = await s.entrada.servicio.estado(null);
+    if (actual.sinCambios) throw new Error('el simulador no dio estado');
+    const vieja = {
+      sesion: {
+        id: '00000000-0000-4000-8000-00000000beef',
+        estado: 'activa',
+        mesa: actual.estado.mesa,
+        restaurante: { id: '', nombre: 'Otra casa', slug: 'otra-casa', logo_url: null, tema: 'vino' },
+      },
+      miembro: { id: '00000000-0000-4000-8000-00000000cafe', alias: 'Antes', color_avatar: '#4F1728', rol: 'comensal' },
+    };
+    cleanup();
+    window.history.replaceState({ usr: { entrada: vieja }, key: 'vieja', idx: 0 }, '', '/m/mesa');
+    abrirLaPagina();
+    await screen.findByRole('heading', { name: 'Tu lugar en la mesa venció' });
+    expect(window.localStorage.getItem('carta:invitado:v1')).toContain('otra-casa');
+    // La pestaña de su mesa, recargada en el menú.
+    const pedidas = vi.fn(s.menu.servicio.menu);
+    conectar(s, { menu: pedidas });
+    cleanup();
+    window.history.replaceState(null, '', '/m/mesa/menu');
+    abrirLaPagina();
+    await screen.findByRole('heading', { name: 'Tu lugar en la mesa venció' });
+    expect(pedidas).not.toHaveBeenCalled();
   });
 
   // @ac AC-01.4
