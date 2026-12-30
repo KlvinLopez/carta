@@ -356,7 +356,7 @@ export function escenariosDelComensal(servidor, textos) {
     const tocarEnLaDeAntes = async (direccion) => {
       enOtra = false;
       await pagina.goto(`${origen}/m/${direccion}/menu`);
-      await ver('Flan de cajeta').click();
+      await ver('Guacamole de la casa').click(); // el de arriba: bajar al pie de la carta recién abierta pierde toques en WebKit (`/pruebas`)
       await boton(/^Agregar a mi orden/).click();
       await pagina.getByText('Lo que acabas de tocar no se hizo.').waitFor();
     };
