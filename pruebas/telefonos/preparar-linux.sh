@@ -24,6 +24,7 @@ producto() {
   # La configuración pública de un proyecto de acceso que no existe: la dueña entra con el proveedor simulado.
   VITE_FIREBASE_API_KEY=clave-falsa-de-guion VITE_FIREBASE_AUTH_DOMAIN="$(node --input-type=module -e "import('$PWD/frontend/scripts/google.mjs').then((m) => console.log(m.DOMINIO_DE_ACCESO))")" \
     VITE_FIREBASE_PROJECT_ID=carta-guion VITE_FIREBASE_APP_ID=1:1:web:guion npm --prefix frontend run build
+  git rev-parse HEAD > frontend/dist/sha-construido.txt # lo comprueba `producto.mjs`
 }
 herramientas() {
   # Playwright sólo para que `comun.mjs` arranque: aquí nadie abre sus navegadores. Con el mismo candado que la Mac, que trae

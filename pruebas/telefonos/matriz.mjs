@@ -17,6 +17,13 @@ const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
 const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
 export const TRABAJOS = {
+  // T-4.159: el ícono con el código de su rama, antes de unirla. Van primero en la fila de máquinas.
+  'ios-personal-4159': { que: 'el ícono del personal, con T-4.159', aparte: '1', guion: 'iphone-personal', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_26 },
+  'ios-personal-4159-18': { que: 'iOS 18: el ícono del personal, con T-4.159', aparte: '1', guion: 'iphone-personal', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_18 },
+  'ios-icono-mesa-4159': { que: 'el ícono desde una mesa, en la primera visita, con T-4.159', aparte: '1', guion: 'iphone-personal', pasos: 'mesa', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_26 },
+  'ios-icono-mesa-4159-18': { que: 'iOS 18: el ícono desde una mesa, en la primera visita, con T-4.159', aparte: '1', guion: 'iphone-personal', pasos: 'mesa', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e', ...IOS_18 },
+  'android-icono-4159': { que: 'el ícono del personal en la pantalla de inicio, con T-4.159', aparte: '1', guion: 'android-icono', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e' },
+  'android-icono-4159-roto': { que: 'control: el ícono del personal con el manifiesto de la carta, con T-4.159', aparte: '1', guion: 'android-icono', roto: '1', cae: 'el ícono queda en la pantalla de inicio con el nombre «Personal»', rama: 'ecfe6c626f4207d72fc821a4586ad7628eccd28e' },
   'ios-teclado': { que: 'el teclado y las seis cifras', corta: '1', guion: 'teclado', ...IOS_26 },
   'ios-teclado-18': { que: 'el teclado y las seis cifras, en iOS 18', guion: 'teclado', ...IOS_18 },
   'ios-nota': { que: 'la nota', corta: '1', guion: 'nota', ...IOS_26 },
@@ -44,6 +51,7 @@ export const TRABAJOS = {
   'ios-cancela': { que: 'por qué se cancela un toque, cuatro páginas', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_26 },
   'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
+  'ios-personal-18': { que: 'iOS 18: el ícono del personal y «Usar este teléfono»', aparte: '1', guion: 'iphone-personal', ...IOS_18 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel', ...IOS_26 },
@@ -54,6 +62,44 @@ export const TRABAJOS = {
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
+  // T-4.139, para T-4.131: lo que se pidió llega con «Mi orden» abierta y la hoja crece bajo el dedo.
+  'ios-pegado': { que: 'el toque pegado en «Mi orden»', corta: '1', guion: 'pegado', ...IOS_26 },
+  'ios-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió', ...IOS_26 },
+  'android-pegado': { que: 'el toque pegado en «Mi orden»', guion: 'pegado' },
+  'android-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió' },
+  // T-4.139, para T-4.114: los textos legales llegan con el teclado abierto y empujan «Entrar a la mesa».
+  'ios-teclado-textos': { que: 'el teclado, con los renglones legales que llegan tarde', corta: '1', guion: 'teclado', pasos: 'textos', ...IOS_26 },
+  'ios-teclado-textos-18': { que: 'iOS 18: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18 },
+  // En una pantalla alta la hoja crece hacia arriba y el botón no se mueve: volver a medir sólo cuenta con la hoja ya llena.
+  'ios-teclado-textos-chico': { que: 'iPhone chico: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
+  'ios-teclado-textos-roto': { que: 'control: en el iPhone chico, los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_18, modelo: 'iPhone SE (3rd generation)' },
+  // T-4.139, para T-4.128: tres pedidos entran mientras la mesa se desliza.
+  'ios-deslice': { que: 'el pedido que entra mientras el dedo desliza', corta: '1', guion: 'mesero', pasos: 'deslice,atender', ...IOS_26 },
+  'ios-deslice-18': { que: 'iOS 18: el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice,atender', ...IOS_18 },
+  'ios-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta', ...IOS_26 },
+  'android-deslice': { que: 'el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice,atender' },
+  'android-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta' },
+  // T-4.139: el control del toque sobre «Atender» recién movido, que corre en los tres de arriba.
+  'ios-atender-roto': { que: 'control: «Atender» recién movido, sin la guarda', guion: 'mesero', pasos: 'atender', roto: '1', cae: 'un toque donde estaba «Atender»', ...IOS_26 },
+  'android-atender-roto': { que: 'control: «Atender» recién movido, sin la guarda', guion: 'mesero', pasos: 'atender', roto: '1', cae: 'un toque donde estaba «Atender»' },
+  // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
+  'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
+  'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
+  // T-4.139, para T-4.128: mediciones de la inercia con y sin la compensación. No juzgan a Carta.
+  'ios-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_26 },
+  'ios-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1', ...IOS_26 },
+  'ios-inercia-18': { que: 'iOS 18: medición de la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_18 },
+  'ios-inercia-18-sin': { que: 'iOS 18: medición, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1', ...IOS_18 },
+  'android-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia' },
+  'android-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1' },
+  // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
+  'android-agotado': { que: 'un nombre en «Agotado» con el teclado abierto', guion: 'mesero', pasos: 'agotado' },
+  'android-agotado-roto': { que: 'control: «Agotado», con la hoja corriéndose al soltar el campo', guion: 'mesero', pasos: 'agotado', roto: '1', cae: 'con el teclado abierto' },
+  // T-4.139, para T-4.71: la tarjeta de los avisos llega a «Mesas».
+  'ios-tarjeta': { que: 'la tarjeta de los avisos en «Mesas»', corta: '1', guion: 'mesero', pasos: 'tarjeta', ...IOS_26 },
+  'ios-tarjeta-roto': { que: 'control: la tarjeta, sin compensar', guion: 'mesero', pasos: 'tarjeta', roto: '1', cae: 'un toque en una mesa justo cuando llega', ...IOS_26 },
+  'android-tarjeta': { que: 'la tarjeta de los avisos en «Mesas»', guion: 'mesero', pasos: 'tarjeta' },
+  'android-tarjeta-roto': { que: 'control: la tarjeta, sin compensar', guion: 'mesero', pasos: 'tarjeta', roto: '1', cae: 'un toque en una mesa justo cuando llega' },
   // T-4.130, una medición: cuánto crece cada texto de Carta con la letra grande del teléfono y del navegador.
   'ios-letra': { que: 'la letra grande del iPhone', aparte: '1', guion: 'letra', minutos: 60, ...IOS_26 },
   'ios-letra-18': { que: 'la letra grande del iPhone, en iOS 18', aparte: '1', guion: 'letra', minutos: 60, ...IOS_18 },
@@ -79,6 +125,8 @@ export const TRABAJOS = {
   'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', aparte: '1', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
   'android-reposo-sin-limite': { que: 'los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones', aparte: '1', guion: 'android-avisos', pasos: 'sin-restricciones,reposo', minutos: 65 },
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
+  'android-icono': { que: 'el ícono del personal en la pantalla de inicio', guion: 'android-icono' },
+  'android-icono-roto': { que: 'control: el ícono del personal, con el manifiesto de la carta', guion: 'android-icono', roto: '1', cae: 'el ícono queda en la pantalla de inicio con el nombre «Personal»' },
   // T-4.111, una medición: qué pasa con lo que iba en camino cuando cambia la red. Unos 40 minutos cada uno.
   'android-red-avion': { que: 'la red cambia a media petición: modo avión', aparte: '1', guion: 'red', pasos: 'sin-cambio,avion-1,avion-5', minutos: 75 },
   'android-red-cambio': { que: 'la red cambia a media petición: WiFi y datos', aparte: '1', guion: 'red', pasos: 'wifi-a-datos,datos-a-wifi,wifi-apagado', minutos: 75 },
@@ -87,6 +135,10 @@ export const TRABAJOS = {
   'android-red-persona': { que: 'el menú con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
   'android-red-persona-248': { que: 'el menú con el reintento en camino, con el PR 248', aparte: '1', guion: 'red', pasos: 'persona,rama=d791621793309edd72e8372f3f8a41770588bfa0,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
 };
+
+// El sistema sale del principio del nombre: sin él, el trabajo no se elige nunca y la corrida sale en verde sin correr nada.
+const sinSistema = Object.keys(TRABAJOS).filter((id) => !/^(ios|android)-/.test(id));
+if (sinSistema.length) throw new Error(`Cada trabajo empieza por «ios-» o «android-»: ${sinSistema.join(', ')}.`);
 
 /** Cada código que se prueba, con su build. */
 const distDe = (rama) => (rama ? `dist-${rama.replace(/\W+/g, '-').slice(-24)}` : 'dist');

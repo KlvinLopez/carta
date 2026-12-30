@@ -272,6 +272,12 @@ async function sinTeclado() {
   comprobar('al volver de un platillo, el menú sigue donde estaba', deVuelta.every(igual), dicho(deVuelta));
 }
 
+/**
+ * La franja de abajo de la hoja. Desde T-4.92 el relleno de abajo va dentro de lo que se desplaza, que llega al borde: 14 px
+ * por debajo de él ya es la barra de Safari, y un dedo que sube desde ahí abre las pestañas (T-4.139).
+ */
+const abajoDeLaHoja = (m) => Math.min(m.contenido.bottom + 14, m.dialogo.bottom - 14);
+
 /** Dónde empieza el dedo, en «Mi orden» y en la cuenta. */
 async function losSitios(orden, cerrarla) {
   decir('▶ «Mi orden», con el dedo hacia arriba');
@@ -281,7 +287,7 @@ async function losSitios(orden, cerrarla) {
   await caso('el campo de la nota', { ...orden, baja: true, desde: (m) => medio(m.nota) });
   await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
   await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
-  await caso('el espacio de abajo de la hoja', { ...orden, desde: (m) => m.contenido.bottom + 14 });
+  await caso('el espacio de abajo de la hoja', { ...orden, desde: abajoDeLaHoja });
   await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   decir('▶ En los topes');
   await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
@@ -293,7 +299,7 @@ async function losSitios(orden, cerrarla) {
     desde: (m) => medio(m.contenido) - 40,
     antes: async () => {
       const m = await mide();
-      const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(m.contenido.bottom + 14);
+      const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(abajoDeLaHoja(m));
       await telefono.deslizar(y, y - 220);
       await telefono.mirar(() => {
         const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
@@ -330,7 +336,7 @@ async function losSitios(orden, cerrarla) {
   };
   await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
   await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
-  await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
+  await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: abajoDeLaHoja });
 }
 
 async function enCarta() {

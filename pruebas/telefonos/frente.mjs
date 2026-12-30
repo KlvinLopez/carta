@@ -13,6 +13,7 @@
  *   recibe en `opciones` a dónde ir y la huella del certificado, sin apagar la verificación.
  * - `estado.cortado` corta la red, `estado.callado` se traga todo sin cerrar nada (el módem que se quedó sin internet).
  * - `retener(cual)` deja en camino las peticiones que cumplan `cual` (la red lenta) hasta que se llame a lo que devuelve.
+ * - `estado.sinCache(anotada)` manda `no-store` en lo que cumpla: para que el teléfono lo vuelva a pedir la próxima vez.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -54,7 +55,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   process.on('exit', borrar);
   const { raiz, key, cert, huella } = autoridadDesechable(carpeta);
 
-  const estado = { destino: null, cortado: false, callado: false };
+  const estado = { destino: null, cortado: false, callado: false, sinCache: null };
   const peticiones = [];
   const abiertas = new Set();
   let retencion = null;
@@ -126,8 +127,10 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
             salida.writeHead(respuesta.statusCode, suyas).end(cuerpo);
           });
         }
-        salida.writeHead(respuesta.statusCode, respuesta.headers);
+        salida.writeHead(respuesta.statusCode, { ...respuesta.headers, ...(estado.sinCache?.(anotada) && { 'cache-control': 'no-store' }) });
         salida.flushHeaders();
+        // Cuándo salió cada mensaje de una línea en vivo: sirve para saber si tardó Carta o el teléfono.
+        if (anotada.ruta.endsWith('/eventos') && anotada.metodo === 'GET') respuesta.on('data', (trozo) => (anotada.lineas ??= []).push([Date.now(), String(trozo)]));
         respuesta.on('data', (trozo) => estado.callado || salida.write(trozo));
         respuesta.on('close', () => estado.callado || (respuesta.complete ? salida.end() : salida.destroy()));
       },
