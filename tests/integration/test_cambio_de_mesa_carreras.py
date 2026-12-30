@@ -1106,7 +1106,6 @@ async def test_una_mesa_ocupada_responde_503_y_no_cambia_nada(
     salon: Salon, cual: str, anterior_primero: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """El plazo de candado del comensal (T-4.4) vale también aquí, con cualquiera de las dos."""
-    monkeypatch.setattr("app.services.orden.PLAZO_CANDADO_COMENSAL_MS", 200)
     tres, ocho = await salon.dos_mesas(anterior_primero=anterior_primero)
     (ana,), (carla,) = await salon.sentar(tres), await salon.sentar(ocho)
     await salon.real.agregar(ana)
@@ -1121,6 +1120,8 @@ async def test_una_mesa_ocupada_responde_503_y_no_cambia_nada(
             .where(SesionGrupal.id == (ana if cual == "anterior" else carla).sesion_id)
             .with_for_update()
         )
+        # Sólo para la que espera: con el plazo corto, el `COMMIT` de quien prepara también falla (`/pruebas`).
+        monkeypatch.setattr("app.services.orden.PLAZO_CANDADO_COMENSAL_MS", 200)
         respuesta = await cliente.post(
             f"{P}/sesion/entrar",
             json={"llave": dada.token, "cambiarme": True},
