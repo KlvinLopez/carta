@@ -84,7 +84,7 @@ async def test_carrera_inv3(motor_pruebas: AsyncEngine) -> None:
                 ... DELETE ... WHERE id = ANY(:ids)
 ```
 
-Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52).
+Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52). **Y lo acorta sólo para la operación que debe rendirse** (`monkeypatch.context()`): el `COMMIT` de una transacción con `NOTIFY` también espera un candado, uno para todo PostgreSQL aunque sean bases distintas, y con 200 ms fallaban en la CI los pasos que preparan.
 
 **El orden en que una sola sentencia toma dos filas (T-4.70)** no lo ve una carrera que detiene a uno cuando ya tiene las dos: quitar el `ORDER BY` la deja en verde. Con un `testigo` que tiene la primera, lanza a quien debe esperarla y comprueba con `FOR UPDATE NOWAIT` que la segunda sigue libre (`test_las_dos_suscripciones_se_toman_por_id`).
 
@@ -177,7 +177,7 @@ httpx siempre manda el `Content-Length` real. Para probar un 413/401/404 **sin l
 
 S3 falso = `moto.server.ThreadedMotoServer(ip_address="127.0.0.1", port=0)` (dependencia de desarrollo). Crea los buckets con un cliente `region_name="us-east-1"`: moto rechaza `CreateBucket` con la región `auto` que usa la aplicación (para R2), aunque acepta `auto` en `PutObject`/`HeadBucket`. Un `Settings(ENTORNO="staging"|"produccion")` válido exige las seis `R2_*` desde T-1.4: pásalas (`R2_COMPLETO` en `tests/unit/test_config.py`) o, si la prueba no es de configuración, `Settings.model_construct(...)`.
 
-**`ThreadedMotoServer` no guarda conexiones** (T-4.138): contesta `Connection: close` a todo, así que cualquier prueba de reuso, *keep-alive* o conexión muerta sale verde con el producto roto. `tests/intermediario_pruebas.py` sirve el mismo moto con `uvicorn` (`s3_que_guarda_conexiones`) y pone delante un `Intermediario` que olvida una conexión callada sin cerrarla, con reloj de la prueba; no ve las sondas TCP (`SO_KEEPALIVE`): ésas se comprueban en las opciones del socket. Quitarle a `werkzeug` la cabecera no basta: se traga lo que llega 10 ms después de contestar.
+**`ThreadedMotoServer` no guarda conexiones** (T-4.138): contesta `Connection: close` a todo, así que cualquier prueba de reuso, *keep-alive* o conexión muerta sale verde con el producto roto. `tests/intermediario_pruebas.py` sirve el mismo moto con `uvicorn` (`s3_que_guarda_conexiones`) y pone delante un `Intermediario` que olvida una conexión callada sin cerrarla, con reloj de la prueba; no ve las sondas TCP (`SO_KEEPALIVE`): ésas se comprueban en las opciones del socket. Quitarle a `werkzeug` la cabecera no basta: se traga lo que llega 10 ms después de contestar. Mide el silencio entre dos peticiones, no dentro de una: `botocore` espera 1 s el «100 Continue» antes de mandar el cuerpo, y un silencio de 1 s de verdad ponía en rojo a la CI cargada sin que nada estuviera mal.
 
 ## 3c. API de Claude sin llave (importación, T-1.8)
 
