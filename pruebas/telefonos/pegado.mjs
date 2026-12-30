@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, pasosDe, puntoDe, tocarEnPunto, unirseConElQr } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, pasosDe, puntoDe, tocarEnPunto, tocarHasta, unirseConElQr } from './telefono.mjs';
 
 const ROTO = process.env.ROTO === '1';
 const PLATILLO = 'Guacamole de la casa';
@@ -54,11 +54,10 @@ async function recargar() {
     location.assign(ruta);
   }, `/m/${servidor.mesas()[0].codigo}/menu`);
   if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
+  // Recién cargada, Chrome todavía acomoda la ventana y la pantalla entra: un toque ahí no le llega a la página (run 52667504485).
+  await esperar(2000);
 }
-const abrirMiOrden = async () => {
-  await telefono.tocar({ empieza: 'Mi orden' });
-  await telefono.buscar(PEDIR);
-};
+const abrirMiOrden = () => tocarHasta(telefono, { empieza: 'Mi orden' }, () => telefono.hay(PEDIR));
 const loPedido = () => telefono.mirar((p) => Boolean(document.querySelector('[role="dialog"]')?.innerText.includes(p)), PLATILLO);
 
 try {
