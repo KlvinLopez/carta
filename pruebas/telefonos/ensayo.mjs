@@ -90,6 +90,7 @@ export class Ensayo extends Android {
   loQueTapa() {
     return { teclado: null };
   }
+  async ponerPin() {}
   async bloquear() {}
   async desbloquear() {}
   async medidas() {
