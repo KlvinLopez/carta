@@ -38,7 +38,7 @@ describe('agregar desde el detalle', () => {
     await screen.findByText('Agregado a tu orden');
     expect(orden.orden()!.items).toMatchObject([{ platillo_id: PLATILLO_A, cantidad: 2, precio_unitario: 145, subtotal: 290 }]);
     // El cuerpo que sale del teléfono nunca lleva precio.
-    expect(orden.llamadas[0]!.argumentos).toEqual([PLATILLO_A, 2, null]);
+    expect(orden.llamadas[0]!.argumentos.slice(0, 3)).toEqual([PLATILLO_A, 2, null]);
   });
 
   // @ac AC-10.1

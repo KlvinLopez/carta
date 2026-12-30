@@ -123,7 +123,7 @@ async def test_la_orden_vacia_de_no_voy_a_pedir_no_entra_y_termina_su_ronda(
     comanda_id = await ciclo.mandar_ronda(sesion, restaurante_id, ana.sesion_id, marisol)
     assert await _de_la_comanda(sesion, comanda_id) == {ana.miembro_id}
     assert await _orden_viva(sesion, carla.miembro_id) is None  # la vacía pasó a `enviada`
-    assert (await orden.agregar_y_leer(sesion, carla, pid)).estado == "armando"  # ronda 2
+    assert (await orden.agregar_y_leer(sesion, carla, pid)).orden.estado == "armando"  # ronda 2
 
 
 @pytest.mark.ac("AC-12.6")
