@@ -8,6 +8,8 @@
 
 Pediste que pedir en Carta se vea y se sienta como en el prototipo. Esto lo propone completo, con una maqueta que se toca. Ábrela en tu teléfono y pide un mole.
 
+En el teléfono, la franja oscura de arriba no es de Carta. Sirve para saltar de pantalla y para hacer lo que harían los demás: que Carla confirme o que Marisol toque «Atender». En la laptop, eso va a la izquierda, y a la derecha se ve la pantalla de hoy.
+
 **Lo que ya decidiste (30 de diciembre) y así quedó**
 
 | Tú dijiste | Cómo queda |
@@ -87,7 +89,7 @@ Ana pide desde el menú, sin salir de él. En «Mi mesa» ve quién está y qué
 - **AC-50.10** — CUANDO la persona toque a otra de la mesa, EL sistema DEBERÁ enseñar la orden de esa persona en el lugar de la suya, sólo para verla.
 - **AC-50.11** — CUANDO la persona confirme y falten otras, EL sistema DEBERÁ cambiar «Confirmar» por a quién se espera y ofrecer «Cambiar orden».
 - **AC-50.12** — CUANDO salga la orden de la mesa, EL sistema DEBERÁ quitar «Confirmar» y enseñar en su lugar que el mesero ya tiene el aviso, con un botón para ver en qué va. *(Si alguien llama sin que haya salido: [ACLARAR-4].)*
-- **AC-50.13** — EL sistema DEBERÁ ofrecer «Agregar a alguien» como un botón redondo al final de la fila de la gente.
+- **AC-50.13** — EL sistema DEBERÁ ofrecer «Agregar a alguien» como un botón redondo al final de la fila de la gente, a la vista aunque la fila no quepa.
 - **AC-50.14** — CUANDO la persona toque la campana, EL sistema DEBERÁ subir una hoja con lo que puede pedir, y sólo llamar al mesero cuando ahí toque «Llamar al mesero».
 - **AC-50.15** — MIENTRAS corra la espera de 3 minutos entre llamadas (AC-12.3), EL sistema DEBERÁ decir que el mesero ya está avisado y cuánto falta para poder llamar otra vez.
 
@@ -154,7 +156,7 @@ Es la lista completa de lo que hoy tienen las hojas y las barras. AC-50.24 la ha
 |---|---|
 | Título y «×» | Página «Mi mesa», con flecha al menú |
 | «N de M listos» (AC-11.6) | Debajo de la gente, con la barra. Se va cuando sale la orden, como decidiste en B59 |
-| Los círculos de la gente; tocar uno enseña su orden | Más grandes, con su palomita. Su orden sale en el lugar de la mía |
+| Los círculos de la gente; tocar uno enseña su orden | Más grandes, con su palomita, en una fila que se desliza. Su orden sale en el lugar de la mía |
 | «Ya confirmó su orden», «Todavía no agrega nada», «No va a pedir en esta ronda» | Debajo de su nombre, al tocarlo |
 | Abrir un platillo desde la orden de otra persona (AC-09.1) | Tocando su renglón |
 | Avisos de algo que no se pudo (sin red, agotado, cambió el precio, más de 40 piezas) | Arriba de «Mi orden»; en el menú, sobre la barra |
@@ -297,7 +299,9 @@ Son cosas que decidí para que todo cuadre. Cambia la que quieras.
 11. **«¡Buen provecho!» sale cuando el mesero valida el pago,** no cuando la persona dice que pagó.
 12. **La foto es la misma del menú:** la del restaurante, o su dibujo si no hay foto. Los círculos de la gente siguen con su inicial y su color.
 13. **M2 deja de servir como meta en el piloto.** Mide cuántas mesas abren tres platillos o más, con meta de 50 % ([01 §1](../../plan/01_Alcance_v1.md)). Con el «+» se pide sin abrir ninguno, así que va a bajar aunque todo vaya mejor. Propongo seguir viéndola sin meta y juzgar con M3, cuántas mesas confirman una orden. No se guarda nada nuevo de quien come.
-14. **Las fotos de la maqueta son dibujos** de la película de los planos, y sus datos son inventados.
+14. **Desde la segunda orden, «Esperando a…» nombra sólo a quien la detiene:** quien ya agregó algo y no ha confirmado. Es la regla de hoy (AC-29.2). El contador sigue contando a toda la mesa.
+15. **Un platillo con nota no se quita con «−» desde el menú.** Ahí no se ve la nota y se perdería. Se quita en «Mi mesa».
+16. **Las fotos de la maqueta son dibujos** de la película de los planos, y sus datos son inventados.
 
 ## Datos por conseguir
 
@@ -354,5 +358,6 @@ La carta pesa hoy 144.0 KB de los 250 permitidos (medido con `presupuesto.mjs` e
 - **Una página no es una hoja.** `HojaInferior` hoy sube el campo cuando sale el teclado (T-4.104) y detiene el menú de atrás (T-4.107). «Mi mesa» no la usa: lo del teclado hay que dárselo a la página, y se prueba en los teléfonos simulados, no sólo en vitest.
 - **«Mi mesa» va encima del menú,** como hoy el platillo, sin desmontarlo. Si no, se pierde el lugar del menú (T-2.6).
 - **La regla del doble toque** vale para todo lo que cambia de sitio solo: «Confirmar» por «Cambiar orden», y el aviso por la cocina.
+- **A quién se espera lo calcula el teléfono** con lo que ya recibe de cada persona (su estado y sus platillos). En la segunda orden no es «todas las que faltan»: es quien tiene algo sin confirmar.
 - **La dirección `/m/mesa` ya existe** (quien entra con el QR del mesero). La página nueva no puede llamarse igual.
 - **Entran juntas a `master`,** salvo T-4.150 y T-4.154: con la mitad, quien come vería dos formas de pedir.
