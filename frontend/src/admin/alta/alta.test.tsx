@@ -529,7 +529,7 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     await hastaMesas(u);
     sim.fallarUnaVez('crearMesas', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
     await u.click(screen.getByRole('button', { name: 'Crear mesas' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos conectar con Carta.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no sabemos si tus 8 mesas quedaron creadas');
     await u.click(screen.getByRole('button', { name: 'Crear mesas' }));
     await screen.findByText(/Creamos 8 mesas/);
     sim.fallarUnaVez('descargarQr', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos tus mesas.'));

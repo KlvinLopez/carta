@@ -46,6 +46,14 @@ export interface OpcionesCliente {
   fetch?: typeof fetch;
 }
 
+/** Una alta que se puede repetir sin crear dos veces (T-4.134, 04_API_Spec §1.3). */
+export interface UnaVez {
+  /** `Idempotency-Key`: la misma en cada repetición del intento. */
+  clave: string;
+  /** El servidor dijo que esa clave ya lo había creado (`Idempotent-Replay`). */
+  alRepetir: () => void;
+}
+
 export interface OpcionesSolicitud {
   /** JSON por defecto; un `FormData` (multipart) viaja tal cual y el navegador pone el `boundary`. */
   cuerpo?: unknown;
@@ -57,6 +65,7 @@ export interface OpcionesSolicitud {
   esperada?: string | null;
   /** Cabeceras propias de una ruta (`X-Carta-Acepto`, T-4.117). */
   cabeceras?: Record<string, string>;
+  unaVez?: UnaVez;
   /** `reload` pasa por encima de la copia del navegador. */
   cache?: RequestCache;
 }
@@ -124,9 +133,12 @@ function segundosDeEspera(respuesta: Response): number | null {
 /** El código de una respuesta sin la envoltura del contrato: no la escribió Carta. */
 const SIN_ENVOLTURA = 'ERROR_INTERNO';
 
+/** `false` si lo contestó un proxy o el borde: de lo que hizo Carta no dice nada. */
+export const loDijoCarta = (error: ErrorApi): boolean => error.codigo !== SIN_ENVOLTURA;
+
 /** Carta contestó que eso no está. El 404 de un proxy no lo dice: ahí no se sabe nada. */
 export const noEstaEnCarta = (error: unknown): boolean =>
-  error instanceof ErrorApi && error.estado === 404 && error.codigo !== SIN_ENVOLTURA;
+  error instanceof ErrorApi && error.estado === 404 && loDijoCarta(error);
 
 async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   let cuerpo: unknown = null;
@@ -188,7 +200,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
   async function enviar(
     metodo: string,
     ruta: string,
-    { cuerpo, consulta, signal, etag, esperada, cabeceras: propias, cache }: OpcionesSolicitud,
+    { cuerpo, consulta, signal, etag, esperada, cabeceras: propias, unaVez, cache }: OpcionesSolicitud,
     token: string | null,
     archivo = false,
   ): Promise<Response> {
@@ -203,6 +215,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     if (token) cabeceras.Authorization = `Bearer ${token}`;
     if (etag) cabeceras['If-None-Match'] = etag;
     if (esperada) cabeceras[CABECERA_VERSION] = esperada;
+    if (unaVez) cabeceras['Idempotency-Key'] = unaVez.clave;
     const esFormulario = typeof FormData !== 'undefined' && cuerpo instanceof FormData;
     if (cuerpo !== undefined && !esFormulario) cabeceras['Content-Type'] = 'application/json';
     try {
@@ -249,7 +262,9 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     const respuesta = await responder(metodo, ruta, op, false);
     if (respuesta.status === 204) return undefined as T;
     try {
-      return (await respuesta.json()) as T;
+      const datos = (await respuesta.json()) as T;
+      if (respuesta.headers.get('Idempotent-Replay') === 'true') op.unaVez?.alRepetir();
+      return datos;
     } catch {
       // 200 con HTML (el fallback de la SPA) o vacío (el borde): no es una respuesta de la API.
       throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO, {}, respuesta.headers.get('X-Request-ID'));

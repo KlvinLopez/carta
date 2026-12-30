@@ -26,6 +26,7 @@
  *        sustituir, tocar, quitar, otra cuenta, la marcha atrás, «Salir» y que nada sale de una caché. El servicio de
  *        push no se llama: la carga que Carta le mandaría se le entrega al worker con el protocolo del navegador.
  *   11.  los textos legales (T-4.117): el alta con ellos publicados, apagados y caídos, y la franja en dos pestañas.
+ *   12.  crear el restaurante y las mesas con la respuesta cortada (T-4.134, `una-vez.mjs`): uno solo, y nunca dice que no.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan. Entrar con Google (ventana emergente) no se simula:
  * es de la comprobación a mano (§6.3). Que un teléfono de verdad suene sólo lo dice la Spec 007 §6-C.
  * Va con el Chromium entero (`channel: 'chromium'`): el reducido de Playwright niega siempre las notificaciones.
@@ -40,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor, secreto, SLUG, soloChromium, TEXTOS_ENCENDIDOS } from './comun.mjs';
 import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 import { altaConTextos } from './textos-del-panel.mjs';
+import { crearUnaVez } from './una-vez.mjs';
 
 soloChromium('verificar-panel');
 
@@ -51,7 +53,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 114;
+const PASOS = 124;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -1218,12 +1220,15 @@ async function main() {
 
     console.log('11. Los textos legales');
     {
-      puertos.textos = (await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'textos', entorno: { ...TEXTOS_ENCENDIDOS, MAX_RESTAURANTES_POR_CUENTA: '10' } })).puerto;
+      puertos.textos = (await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'textos', entorno: { ...TEXTOS_ENCENDIDOS, MAX_RESTAURANTES_POR_CUENTA: '20' } })).puerto;
       publicar('hoy');
       const contexto = await nuevoContexto();
       const pagina = await contexto.newPage();
       await entrar(pagina, frente.panel);
       await altaConTextos({ contexto, pagina, panel: frente.panel, sql: servidor.sql, publicar, comprobar });
+
+      console.log('12. Crear una sola vez');
+      await crearUnaVez({ contexto, pagina, panel: frente.panel, frente, sql: servidor.sql, comprobar });
       await contexto.close();
     }
 

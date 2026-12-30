@@ -157,7 +157,7 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 
 | Método y ruta | Qué hace | Historia |
 |---|---|---|
-| `POST /restaurantes` | Alta: crea restaurante y al operador como propietario | US-15 |
+| `POST /restaurantes` | Alta: crea restaurante y al operador como propietario; `Idempotency-Key` (T-4.134) | US-15 |
 | `GET /restaurantes` · `GET /restaurantes/{rid}` · `PATCH /restaurantes/{rid}` | Mis restaurantes; nombre, logo, slug | US-15 |
 | `POST /restaurantes/{rid}/baja` `{nombre}` · `GET /bajas` · `POST /bajas/{id}/reabrir` | Dar de baja, ver las bajas vivas y volver a abrir (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)). Sólo el propietario; a otro, 404. Dado de baja, el restaurante es 404 en todas las demás rutas y no sale en `GET /restaurantes`. Contrato y errores en [04 §4.1](../mvp/04_API_Spec.md) | US-44 |
 | `POST /restaurantes/{rid}/aceptacion` | Aceptar los términos por mi restaurante (T-4.116, [ADR-027](../mvp/adr/ADR-027-los-textos-legales.md) §6). Al crear, viaja en la cabecera `X-Carta-Acepto` de `POST /restaurantes`. Sólo el propietario; a otro, y con los textos sin publicar, 404. Contrato en [04 §4.1](../mvp/04_API_Spec.md) | US-49 |
@@ -171,7 +171,7 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 | `GET/POST /restaurantes/{rid}/categorias` · `PATCH/DELETE /categorias/{id}` · `POST .../categorias/reordenar` | Categorías | US-16 |
 | `GET/POST /restaurantes/{rid}/platillos` · `PATCH/DELETE /platillos/{id}` · `POST .../platillos/reordenar` | Platillos (`DELETE` = desactivar) | US-16 |
 | `POST /platillos/{id}/foto` · `DELETE /platillos/{id}/foto` | Foto con variantes | US-17 |
-| `GET/POST /restaurantes/{rid}/mesas` · `POST /mesas/{id}/regenerar-codigo` · `GET /restaurantes/{rid}/mesas/qr.pdf` | Mesas y QR | US-21 |
+| `GET/POST /restaurantes/{rid}/mesas` · `POST /mesas/{id}/regenerar-codigo` · `GET /restaurantes/{rid}/mesas/qr.pdf` | Mesas y QR; crear acepta `Idempotency-Key` (T-4.134) | US-21 |
 | `GET/POST /restaurantes/{rid}/personal` · `PATCH /personal/{id}` · `POST /personal/{id}/pin` | Personal y PIN | US-26 |
 | `GET/PUT /restaurantes/{rid}/capitan-libera-con-cargos` `{activo}` | El único permiso que se edita (T-4.46): si los capitanes de este restaurante pueden liberar una mesa con consumo sin cobrar. Sólo el dueño (a otro operador, 404); el cuerpo es sólo el valor, sin permiso ni rol. Vale desde la siguiente acción del capitán, sin volver a pedirle el PIN, y avisa al piso. `ciclo.liberar` toma la fila del permiso `FOR SHARE` con la mesa ya tomada y **después**, en otra sentencia, lee el permiso, el rol y el alta de la persona, y su aparato: si algo de eso cambió mientras esperaba, 404 (403 por el aparato) y la mesa queda igual; si ya lo había leído, termina, y apagarlo vale desde la siguiente. El permiso es para consumo sin cobrar: si la mesa no debe nada, una ronda sin servir detiene también al capitán (409 `MESA_CON_PENDIENTES`), y no al dueño | US-36 |
 | `GET/POST /restaurantes/{rid}/aparatos` `{codigo, nombre}` · `PATCH .../aparatos/{id}` `{nombre}` · `POST .../aparatos/{id}/baja` · `POST .../aparatos/codigos/descartar` | Aparatos autorizados del personal: aprobar el código con nombre (409 `CODIGO_NO_VALIDO` vencido, usado o ajeno sin decir cuál; 409 `DEMASIADOS_APARATOS` con 20), listar los vigentes con cuántos códigos esperan (`pendientes`), renombrar, baja definitiva y descartar los códigos pendientes; un aparato aprobado que nadie recogió en 10 min se da de baja solo (`sin_recoger`). **Sólo el `propietario`**: para cualquier otro, el 404 de siempre (T-3.27) | US-41 |
@@ -312,7 +312,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Colas | Tabla `importacion_menu` + tarea en proceso; sin broker | > 500 trabajos/día o trabajos > 5 min → worker aparte (tabla con `SKIP LOCKED` ya diseñada) |
 | Escalar | Vertical primero (2 → 4 → 8 vCPU); horizontal después (§11) | p95 > 300 ms sostenido con CPU > 70 % |
 | Consistencia vs disponibilidad | Consistencia fuerte en órdenes y comandas (transacciones, `FOR UPDATE`); el menú tolera 60 s de desfase | — |
-| Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal | — |
+| Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal y en las altas del restaurante y de las mesas | — |
 | Replicación y sharding | Ninguno. Respaldo cifrado en R2 cada hora (05 §4) | SLA contractual → réplica administrada |
 | Límites de tasa | Cloudflare (por IP, en el borde: 300 por 10 s) + en proceso, ventana móvil en la memoria de cada worker (`app/api/publico/limites.py`, T-2.3; con N workers hasta N × el nominal): comensal por miembro o por IP; `/op` y `/admin` con la misma `VentanaMovil` en T-3.4 y T-4.1 | > 3 instancias de API → Redis |
 | Tiempo real | Avisos por SSE con `LISTEN/NOTIFY` y sondeo de respaldo (§6, ADR-018) | > ≈ 10,000 líneas abiertas por servicio → réplicas (tope de Railway [fuente externa, informe §6]); otros avisos con la pantalla bloqueada → spec aparte |
@@ -335,7 +335,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
 | Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
 | Estructuras probabilísticas | No aplica | — |
-| Idempotencia y reintentos | `Idempotency-Key` 24 h en PostgreSQL; comanda única por `(sesion_id, secuencia)`; el cliente reintenta `POST` sólo con la misma clave | — |
+| Idempotencia y reintentos | `Idempotency-Key` 24 h en PostgreSQL; comanda única por `(sesion_id, secuencia)`; el cliente reintenta `POST` sólo con la misma clave. **Chromium también reenvía solo** un `POST` cuya conexión se cae sin contestar (medido el 29 de diciembre de 2026: con la red cortada tras confirmar, un toque en el alta mandó 7 y sin clave quedaron 7 restaurantes; 04 §11, fila T-4.134): un `POST` que crea y no se protege por otro lado puede repetirse sin que nadie toque dos veces | — |
 | Kubernetes | No. Compose en una VM | Nunca en el piloto; Cloud Run/ECS antes que Kubernetes |
 | Docker | Imagen multi-etapa (build del frontend → imagen Python slim, usuario sin privilegios, `HEALTHCHECK`) | — |
 | Linux | Ubuntu LTS mínimo; SSH sólo con llave; `ufw` 22/80/443; actualizaciones automáticas de seguridad; `fail2ban` | — |

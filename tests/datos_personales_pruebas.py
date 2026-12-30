@@ -54,7 +54,7 @@ SE_BORRA = {
     "lote_analitica": "los lotes de su conteo, que duran 24 h",
     "evento_analitica": "sus eventos de antes de T-4.28",
     "solicitud_entrada": "el apodo con que pidió entrar, antes de la Spec 004",
-    "clave_idempotencia": "la copia de su orden, con las notas, que dura 24 h",
+    "clave_idempotencia": "la copia de su orden, con las notas, que dura 24 h; de las altas, ids",
     "suscripcion_aviso": "los teléfonos donde un dueño recibe sus avisos",
     "comprobacion_correo": "los correos que se le mandaron, menos un «No es para mí» (90 días)",
 }

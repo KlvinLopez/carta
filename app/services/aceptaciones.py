@@ -1,7 +1,7 @@
 """Quién aceptó los términos y a qué restaurante le falta (T-4.116, ADR-027 §6). Sin FastAPI.
 
 - **La aceptación es de una persona para un restaurante.** Al crear el restaurante la guarda
-  `operadores.crear_restaurante`, en su misma transacción; después, `aceptar`.
+  `operadores.dar_de_alta`, en su misma transacción; después, `aceptar`.
 - **Sólo se acepta la versión que vale en ese momento** (`exigir_la_vigente`): cualquier otra cosa es 409
   `TERMINOS_CAMBIADOS` y no se escribe nada (AC-49.20).
 - **Falta** cuando el restaurante no tiene ninguna aceptación, de quien sea, de una versión igual o mayor que
@@ -94,6 +94,15 @@ def exigir_la_vigente(acepto: str | None, terminos: Terminos) -> None:
         raise ErrorCarta(
             "TERMINOS_CAMBIADOS", MENSAJE_TERMINOS_CAMBIADOS, 409, {"vigente": terminos.version}
         )
+
+
+def los_que_acepta(acepto: str | None) -> Terminos | None:
+    """Los términos que acepta quien crea un restaurante con esa `X-Carta-Acepto`: `None` sin la cabecera o con
+    los textos sin publicar, y el 409 si ya no son los de hoy."""
+    terminos = terminos_de_hoy() if acepto is not None else None
+    if terminos is not None:
+        exigir_la_vigente(acepto, terminos)
+    return terminos
 
 
 async def aceptar(

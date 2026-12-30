@@ -238,10 +238,10 @@ async def test_sin_poder_crear_el_restaurante_no_queda_aceptacion(
 
 
 @pytest.mark.ac("AC-49.17")
-async def test_si_la_respuesta_no_llego_y_lo_repite_cada_restaurante_lleva_la_suya(
+async def test_sin_la_clave_de_un_intento_cada_restaurante_lleva_la_suya(
     escena: Escena, textos: TextosDePrueba
 ) -> None:
-    """Repetir el alta crea otro restaurante, como antes de esta tarea: el alta no lleva clave de intento.
+    """El panel de antes de T-4.134 no manda `Idempotency-Key`: repetir el alta crea otro restaurante.
     Lo que no puede pasar es que uno de los dos quede sin su aceptación o con la del otro."""
     textos.publicar()
     creados = [(await escena.crear()).json() for _ in range(2)]
@@ -722,6 +722,6 @@ def test_el_contrato_dice_la_cabecera_y_el_409() -> None:
     contrato = app.openapi()["paths"]
     for ruta in (RESTAURANTES, f"{RESTAURANTES}/{{rid}}/aceptacion"):
         operacion = contrato[ruta]["post"]
-        [cabecera] = [p for p in operacion["parameters"] if p["in"] == "header"]
-        assert (cabecera["name"], cabecera["required"]) == ("X-Carta-Acepto", False)
+        [cabecera] = [p for p in operacion["parameters"] if p["name"] == "X-Carta-Acepto"]
+        assert (cabecera["in"], cabecera["required"]) == ("header", False)
         assert "409" in operacion["responses"]
