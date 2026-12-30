@@ -476,13 +476,14 @@ async def test_con_la_mesa_retenida_se_rinde_al_vencer_el_plazo_y_no_mueve_nada(
 ) -> None:
     """Con una transacción colgada sobre la mesa: 55P03 al vencer el plazo del comensal, que
     `manejar_base` contesta 503 `SERVICIO_OCUPADO`. Al soltarse, el reintento pasa."""
-    monkeypatch.setattr(orden, "PLAZO_CANDADO_COMENSAL_MS", 200)
     async with salon.real.fabrica() as candado:
         await candado.execute(
             text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"), {"s": salon.sesion_id}
         )
         inicio = time.monotonic()
-        with pytest.raises(DBAPIError) as fallo:
+        with monkeypatch.context() as corto, pytest.raises(DBAPIError) as fallo:
+            # Sólo aquí: el `COMMIT` del reintento también lo tendría (`/pruebas`).
+            corto.setattr(orden, "PLAZO_CANDADO_COMENSAL_MS", 200)
             await asyncio.wait_for(salon.corre(salon.tomar(salon.beto)), 10)
         tardo = time.monotonic() - inicio
         await candado.rollback()

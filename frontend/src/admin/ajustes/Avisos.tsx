@@ -7,7 +7,7 @@ import { useLocation } from 'react-router-dom';
 import { huellaDeCuenta, leerMarca, ponerMarca, quitarEsteTelefono, quitarMarca } from '../../avisos/esteTelefono';
 import { aparato, datosDe, pedirPermiso, puedeAvisar, suscribirDeNuevo } from '../../avisos/navegador';
 import type { ServicioAvisos, Telefono } from '../../avisos/servicio';
-import { CAMBIALO_EN_LOS_AJUSTES, NO_SE_PUDO_ACTIVAR, NO_TE_VA_A_AVISAR, SIN_CONFIRMACION, YA_NO_RECIBE } from '../../avisos/textos';
+import { CAMBIALO_EN_LOS_AJUSTES, NO_SE_PUDO_ACTIVAR, NO_TE_VA_A_AVISAR, renglonesDeBateria, SIN_CONFIRMACION, YA_NO_RECIBE } from '../../avisos/textos';
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import { useEsteTelefono } from '../avisos/EsteTelefono';
 import c from '../gestion/Gestion.module.css';
@@ -146,9 +146,16 @@ function EsteAparato({ servicio, lista, restaurante, correo, cuenta }: Omit<Prop
   }
   if (como?.estado === 'te-avisa' || resultado?.tipo === 'activado') {
     return (
-      <p className={c.exito} role="status">
-        {resultado?.tipo === 'activado' ? 'Activado. Este teléfono ya recibe tus avisos.' : 'Este teléfono te avisa.'}
-      </p>
+      <>
+        <p className={c.exito} role="status">
+          {resultado?.tipo === 'activado' ? 'Activado. Este teléfono ya recibe tus avisos.' : 'Este teléfono te avisa.'}
+        </p>
+        {renglonesDeBateria().map((renglon) => (
+          <p key={renglon} className={c.ayuda}>
+            {renglon}
+          </p>
+        ))}
+      </>
     );
   }
   // Sin saber, y habiendo activado antes, no se ofrece: quizá sigue recibiendo (AC-45.24).

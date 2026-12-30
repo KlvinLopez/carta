@@ -215,6 +215,51 @@ def test_el_cmd_rechaza_workers_no_numerico_y_acepta_un_entero() -> None:
         assert r.returncode == 0 and "--port 8000 --workers 2" in r.stdout
 
 
+# Los plazos publicados de cada proxy que puede ir delante, en segundos, con su fuente (leídas el
+# 30 de diciembre de 2026). uvicorn tiene que cerrar después que todos: si cierra antes, una
+# petición que el proxy mande en ese instante es un 502 que la aplicación nunca recibe (T-4.136;
+# medido en docs/plan/perf/2026-12-30-conexion-callada.md). Los de Caddy y cloudflared son de la
+# conexión con la aplicación; el de Railway no.
+PLAZOS_DE_LOS_PROXIES_S = {
+    # La única cifra que publica Railway, y es de la conexión del cliente con su borde («Edge
+    # Traffic»); de la que tiene el borde con la aplicación no dice nada:
+    # https://docs.railway.com/networking/public-networking/specs-and-limits
+    "railway": 60,
+    # `keepalive` de fábrica de reverse_proxy, la VM (deploy/vps/):
+    # https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+    "caddy": 120,
+    # `keepAliveTimeout` de fábrica, la otra salida de la VM (docker-compose.yml):
+    # https://developers.cloudflare.com/tunnel/reference/origin-parameters/
+    "cloudflared": 90,
+}
+
+
+def test_uvicorn_guarda_la_conexion_callada_mas_que_cualquier_proxy() -> None:
+    instrucciones = instrucciones_dockerfile(DOCKERFILE.read_text(encoding="utf-8"))
+    (cmd,) = [arg for ins, arg in instrucciones if ins == "CMD"]
+    guion = json.loads(cmd)[2]
+    # Una sola vez: repetido (también con comillas o con una variable) valdría el último.
+    assert guion.count("--timeout-keep-alive") == 1, "sin el argumento, uvicorn cierra a los 5 s"
+    assert guion.count("exec uvicorn") == 1
+    # Y en la orden que de verdad arranca: no en una rama del `case` de antes, ni detrás de un `;`
+    # o de un comentario, donde uvicorn no lo recibe.
+    orden = guion[guion.index("exec uvicorn app.main:app") :]
+    assert ";" not in orden and "#" not in orden
+    plazo = re.search(r"--timeout-keep-alive[ =](\d+)(?!\S)", orden)
+    assert plazo, "el plazo va escrito en el CMD, como número"
+    assert int(plazo[1]) > max(PLAZOS_DE_LOS_PROXIES_S.values()), PLAZOS_DE_LOS_PROXIES_S
+    # En la VM, `api` arranca con el CMD de la imagen: otra orden en el compose lo perdería.
+    api = yaml.safe_load(COMPOSE_VPS.read_text(encoding="utf-8"))["services"]["api"]
+    assert not {"command", "entrypoint"} & api.keys()
+    # Con un `keepalive` propio en el Caddyfile, la cifra de Caddy de arriba ya no diría nada.
+    caddy = [
+        linea
+        for linea in CADDYFILE.read_text(encoding="utf-8").splitlines()
+        if not linea.lstrip().startswith("#")
+    ]
+    assert not [linea for linea in caddy if "keepalive" in linea]
+
+
 # De docs/ entran a la imagen sólo los textos legales que se publican (ADR-027, T-4.112).
 TEXTOS_EN_LA_IMAGEN = [f"docs/legal/{texto}.md" for texto in TEXTOS]
 

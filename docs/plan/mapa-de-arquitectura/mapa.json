@@ -823,7 +823,7 @@
         },
         {
           "ruta": "Dockerfile",
-          "d": "`uvicorn --workers ${WORKERS:-2} --timeout-graceful-shutdown 3`, sin `--limit-concurrency` (contaría cada línea abierta)."
+          "d": "`uvicorn --workers ${WORKERS:-2} --timeout-keep-alive 130 --timeout-graceful-shutdown 3`, sin `--limit-concurrency` (contaría cada línea abierta). Los 130 s son para que la conexión callada la cierre el proxy y no uvicorn (T-4.136)."
         }
       ],
       "stack": [
@@ -4226,7 +4226,7 @@
     {
       "ref": "vista",
       "archivo": "Dockerfile",
-      "contiene": "--workers \\\"${WORKERS:-2}\\\" --timeout-graceful-shutdown 3"
+      "contiene": "--workers \\\"${WORKERS:-2}\\\" --timeout-keep-alive 130 --timeout-graceful-shutdown 3"
     },
     {"ref": "vista", "archivo": "app/main.py", "contiene": "escucha = avisos.Escucha(settings.DATABASE_URL)"},
     {"ref": "recorridos", "archivo": "docs/piloto/ensayo.md", "contiene": "**2.31 s p75** con Slow 4G"},

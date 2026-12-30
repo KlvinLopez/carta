@@ -39,7 +39,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor, secreto, SLUG, soloChromium, TEXTOS_ENCENDIDOS } from './comun.mjs';
-import { entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
+import { AGENTE_ANDROID, entregador, enviosDe, estaSuscrito, notificaciones, pushSimulado, suscripcionDeGuion, tocar } from './avisos-de-guion.mjs';
 import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 import { altaConTextos } from './textos-del-panel.mjs';
 import { crearUnaVez } from './una-vez.mjs';
@@ -57,7 +57,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 124;
+const PASOS = 127;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -182,7 +182,6 @@ const abreLaCamara = () =>
 
 // ── Los avisos al teléfono ───────────────────────────────────────────────────────────────────────────────────────
 
-const AGENTE_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const AGENTE_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1';
 
 async function main() {
@@ -935,6 +934,7 @@ async function main() {
       await entregarAndroid(prueba);
       await panel.getByText('Activado. Este teléfono ya recibe tus avisos.').waitFor();
       comprobar('avisos: el worker la enseña, manda el acuse y el panel dice «Activado»', (await panel.evaluate(notificaciones, ALCANCE_DEL_PANEL)).length === 1);
+      comprobar('avisos: en el Android dice dónde poner Chrome sin restricciones de batería y qué pasa si no', (await panel.getByText(/Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones/).count()) === 1 && (await panel.getByText(/puede tardar un cuarto de hora/).count()) === 1);
 
       // ── El iPhone, con código y número ──
       const pagina = await iphone.newPage();
@@ -957,6 +957,9 @@ async function main() {
       await hoja.getByText('Activado. Ese iPhone ya recibe tus avisos.').waitFor();
       comprobar('avisos: con el código y el número, el iPhone queda conectado', true);
       await pagina.getByText('Conectado. Este iPhone recibe tus avisos.').waitFor();
+      const abrir = pagina.getByRole('link', { name: 'Abrir mi panel' });
+      comprobar('avisos: conectado y sin aviso guardado, el iPhone ofrece «Abrir mi panel»', (await abrir.count()) === 1 && (await abrir.getAttribute('href')) === '/admin');
+      comprobar('avisos: y no le habla de la batería', (await pagina.getByText(/Batería/).count()) === 0);
       comprobar(
         'avisos: el código no queda en la dirección ni en un almacén',
         !(await pagina.evaluate((c) => `${location.href}${JSON.stringify(localStorage)}${JSON.stringify(sessionStorage)}`.includes(c), codigo)),
