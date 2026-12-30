@@ -3397,7 +3397,7 @@ Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §
    - El aviso sobrevive a montar otra vez y se va con «Entendido» o al hacer otra cosa.
    - Los botones que confirman, cierran o pagan ignoran el toque durante 600 ms tras el cambio.
 5. **Una pestaña que ya debería saberlo pregunta.** Con `/p/sesion` en 503, una pestaña de A que sigue abierta conserva su carta (60 s medidos por la lente), aunque lo guardado en el teléfono ya diga B. Al volver a ella, y con el evento `storage` del espejo, si lo guardado es de otra sesión se pregunta; mientras nadie contesta no se enseña la carta de A.
-6. **La cookie que regresa.** Una lectura de A que iba en camino, con un pase de más de 5 minutos, puede devolver la cookie a A después de cambiarse a B (`seguridad.renovar_pase`). El resultado de reproducirlo está en la fila de T-4.145 en §11. Si es real, **para y propón el arreglo antes de escribirlo**: toca el pase.
+6. **La cookie que regresa no es de aquí:** es T-4.157, en el servidor. Pero cuenta con ella: mientras no esté, el pase puede volver solo al de la mesa de antes, y entonces la pantalla de B manda la sesión de B y recibe el 409. Es lo correcto (no se hace nada en A); lo que no puede pasar es que la persona vaya y venga entre las dos mesas: el tope de pasar de mesa de T-4.145 vale también para este camino, y al agotarse se dice y se deja de repetir.
 
 **Trampas**
 - **Lo que se repite solo no sabe si se hizo.** «Yo pago la de Ana» o un «Agregar» sin respuesta pudieron quedar en la mesa de antes. Si el 409 le llega a una **repetición**, el aviso es sólo «Ahora estás en la mesa 5 de La Ceiba.», sin la segunda frase: decir «no se hizo» sería falso (regla de T-4.31 y T-4.142).
