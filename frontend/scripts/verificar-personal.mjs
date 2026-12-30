@@ -698,7 +698,7 @@ async function pedidosJuntos(navegador, salon, platillo) {
   const vacia = await pagina.getByRole('button', { name: /^Pedidos\s·\s0$/ }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   await pestana.click();
   const lista = pagina.getByRole('region', { name: 'Pedidos', exact: true });
-  await lista.getByRole('heading', { name: 'Pedidos', exact: true }).waitFor();
+  await lista.getByRole('heading', { name: 'Pedidos, el que más espera primero', exact: true }).waitFor();
 
   for (const mesa of [primera, segunda]) {
     const quien = await ComensalHttp.sentar(servidor, salon, mesa);
@@ -716,8 +716,9 @@ async function pedidosJuntos(navegador, salon, platillo) {
   const calla = !(await nombraPedido());
 
   // Con la pantalla chica y arriba de todo, el último queda fuera de la vista: la franja lo nombra y «Ver» lo trae.
-  await pagina.setViewportSize({ width: 390, height: 640 });
+  // El alto sale de dónde cae ese pedido: cuántos caben depende de lo que midan las tarjetas.
   await pagina.evaluate(() => window.scrollTo(0, 0));
+  await pagina.setViewportSize({ width: 390, height: Math.floor(Math.max(await arriba(primera), await arriba(segunda))) });
   const nombra = await franja.filter({ hasText: 'mandó su pedido' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   await espera(700);
   await franja.click();
@@ -726,7 +727,11 @@ async function pedidosJuntos(navegador, salon, platillo) {
 
   // Atender deja la tarjeta en su sitio, con «Servida»; servir la saca.
   await pagina.setViewportSize({ width: 390, height: 844 });
-  await pedido(primera).getByRole('button', { name: 'Atender', exact: true }).click();
+  // Al crecer la pantalla la página se acomoda y la franja se va: lo que se corre ignora los toques 600 ms (AC-14.2).
+  const atender = pedido(primera).getByRole('button', { name: 'Atender', exact: true });
+  await atender.scrollIntoViewIfNeeded();
+  await espera(700);
+  await atender.click();
   await pedido(primera).getByText('En cocina', { exact: true }).waitFor({ timeout: 8000 });
   await espera(700); // el botón que cambia y lo que se corre ignoran los toques 600 ms (AC-50.32)
   await pedido(primera).getByRole('button', { name: 'Servida', exact: true }).click();

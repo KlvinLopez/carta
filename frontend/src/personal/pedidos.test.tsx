@@ -36,6 +36,9 @@ const tres = (o: OpSimulado) => {
 };
 const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
+/** El título de la lista, como en la maqueta. La pestaña y el nombre de la región siguen siendo «Pedidos». */
+const TITULO = 'Pedidos, el que más espera primero';
+const sinDuros = (t: string | null | undefined) => t?.replace(/\u00a0/g, ' ');
 const chip = (nombre: RegExp | string) => screen.getByRole('button', { name: nombre });
 const pestanas = () => within(screen.getByRole('group', { name: 'Secciones' })).getAllByRole('button').map((b) => b.textContent?.replace(/\u00a0/g, ' '));
 const lista = () => screen.getByRole('region', { name: 'Pedidos' });
@@ -44,7 +47,7 @@ const orden = () => within(lista()).queryAllByRole('region').map((r) => r.getAtt
 const pedido = (mesa: number, comanda = 1) => within(lista()).getByRole('region', { name: `Mesa ${mesa}, comanda ${comanda}` });
 const boton = (mesa: number, nombre: 'Atender' | 'Servida') => within(pedido(mesa)).getByRole('button', { name: nombre });
 const enPedidos = (opciones: Parameters<typeof montar>[0] = {}) => montar({ ruta: PEDIDOS, esperarMesas: false, preparar: tres, ...opciones }).then(async (r) => {
-  await screen.findByRole('heading', { name: 'Pedidos' });
+  await screen.findByRole('heading', { name: TITULO });
   return r;
 });
 /** Un toque de dedo, sin los retrasos de `userEvent`: la guarda se mide en milisegundos. */
@@ -92,11 +95,11 @@ describe('«Pedidos» junto a «Mesas»', () => {
     await screen.findByRole('heading', { name: 'Mesas' });
     for (let i = 0; i < 2; i++) {
       await u.click(chip(/^Pedidos/));
-      await screen.findByRole('heading', { name: 'Pedidos' });
+      await screen.findByRole('heading', { name: TITULO });
       await u.click(chip('Turno'));
       await screen.findByRole('heading', { name: 'Turno de hoy' });
       await u.click(chip(/^Pedidos/));
-      await screen.findByRole('heading', { name: 'Pedidos' });
+      await screen.findByRole('heading', { name: TITULO });
       await u.click(chip('Mesas'));
       await screen.findByRole('heading', { name: 'Mesas' });
     }
@@ -110,7 +113,7 @@ describe('«Pedidos» junto a «Mesas»', () => {
     await u.click(screen.getByRole('button', { name: 'Cambiar de persona' }));
     await entrarConPin(u, 'Luis Ortega');
     await screen.findByRole('heading', { name: 'Mesas' });
-    expect(screen.queryByRole('heading', { name: 'Pedidos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: TITULO })).not.toBeInTheDocument();
   });
 });
 
@@ -125,7 +128,7 @@ describe('la lista de lo que falta por servir', () => {
 
     expect(orden()).toEqual(['Mesa 2, comanda 1', 'Mesa 3, comanda 1']);
     const dos = pedido(2);
-    expect(dos).toHaveTextContent('Hace 12 min · atendió Luis Ortega');
+    expect(sinDuros(dos.textContent)).toContain('Hace 12 min · Comanda 1 · atendió Luis Ortega');
     expect(dos).toHaveTextContent('En cocina');
     expect(dos).toHaveTextContent('2 × Cochinita pibil');
     expect(boton(2, 'Servida')).toHaveAccessibleDescription(/Tócalo cuando la lleves a la mesa\./);
@@ -141,6 +144,45 @@ describe('la lista de lo que falta por servir', () => {
     expect(within(lista()).queryByRole('button', { name: /Cancelar/ })).not.toBeInTheDocument();
     expect(op.cuantas('comandas')).toBeGreaterThan(0);
     expect(nueva.id).toBeTruthy();
+  });
+
+  // @ac AC-50.31
+  it('para verlos juntos: la mesa y en qué está en un renglón, lo demás en una línea, sin «Total estimado»', async () => {
+    const { op } = await enPedidos();
+    op.crearComanda(3, [{ nombre: 'Pozole rojo', cantidad: 1 }], 4.5, true, { confirma_en_la_mesa: true, telefonos_en_la_mesa: 3 });
+    await avanzar(1000);
+    expect(within(lista()).getByRole('heading', { level: 2 })).toHaveTextContent(TITULO);
+    const tarjeta = pedido(3);
+    // La primera fila: «Mesa 3» y, en el mismo renglón, el chip con su estado (sin minutos).
+    const mesa = within(tarjeta).getByRole('button', { name: 'Mesa 3' });
+    expect(within(mesa.parentElement!).getByText('Nueva')).toBeInTheDocument();
+    // Debajo, todo junto; no hay renglón aparte de la comanda ni de los teléfonos.
+    expect(sinDuros(mesa.parentElement!.nextElementSibling?.textContent)).toBe('Hace 4 min · Comanda 1 · 3 teléfonos en la mesa');
+    // Partida en dos renglones, «3» no se queda lejos de «teléfonos».
+    expect(mesa.parentElement!.nextElementSibling?.textContent).toContain('3\u00a0teléfonos');
+    expect(within(tarjeta).queryByText('Comanda 1')).not.toBeInTheDocument();
+    expect(within(tarjeta).queryByText('3 teléfonos en la mesa')).not.toBeInTheDocument();
+    expect(tarjeta).not.toHaveTextContent('Total');
+    // El nombre de quien lo pidió se queda, sin su círculo: es a quien se le lleva.
+    expect(within(tarjeta).getByRole('heading', { name: 'Beto' })).toBeInTheDocument();
+    expect(within(tarjeta).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(tarjeta).getByText('Confirma en la mesa')).toBeInTheDocument();
+  });
+
+  // @ac AC-50.31
+  it('dentro de la mesa la tarjeta sigue como estaba: su renglón «Comanda 1», sus teléfonos aparte y el total', async () => {
+    const { op, u } = await enPedidos();
+    op.crearComanda(3, [{ nombre: 'Pozole rojo', cantidad: 1 }], 4.5, true, { telefonos_en_la_mesa: 3 });
+    await avanzar(1000);
+    await avanzar(ESPERA_TRAS_MOVERSE_MS);
+    await u.click(within(pedido(3)).getByRole('button', { name: 'Mesa 3' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    const tarjeta = await screen.findByRole('region', { name: 'Comanda 1' });
+    expect(within(tarjeta).getByText('Comanda 1').tagName).toBe('STRONG');
+    expect(within(tarjeta).getByText('Hace 4 min')).toBeInTheDocument();
+    expect(within(tarjeta).getByText('3 teléfonos en la mesa')).toBeInTheDocument();
+    expect(within(tarjeta).getByText('Total estimado $145.00')).toBeInTheDocument();
+    expect(within(tarjeta).getByRole('img', { name: 'Beto' })).toBeInTheDocument();
   });
 
   // @ac AC-50.31
@@ -418,7 +460,7 @@ describe('la franja en «Pedidos» (AC-14.2)', () => {
     tocar(franja()!);
     await avanzar(50);
     expect(document.activeElement).toBe(pedido(3));
-    expect(screen.getByRole('heading', { name: 'Pedidos' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: TITULO })).toBeInTheDocument();
   });
 });
 
