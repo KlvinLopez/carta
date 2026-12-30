@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db.models import Mesa, Platillo
-from app.services import orden
+from app.services import ciclo, orden
 from tests import carreras_pruebas
 from tests.carreras_pruebas import corre, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import (
@@ -34,6 +34,9 @@ from tests.comanda_pruebas import (
     mesa_confirmada,
 )
 from tests.invitado_pruebas import P, con_token
+from tests.op_mesa_pruebas import Ceiba, ceiba
+
+__all__ = ["ceiba"]
 
 CLAVE = "agregar-3f1d5a70-9b2e-4c8f-a6d1-7e0b4c2f9a85"
 
@@ -162,18 +165,81 @@ async def test_con_la_ronda_enviada_y_otra_abierta_la_clave_no_agrega(
 
 
 @pytest.mark.ac("AC-10.1")
-async def test_la_repeticion_vale_con_la_cuenta_cerrada(
+async def test_la_repeticion_vale_si_el_platillo_esta_en_la_cuenta(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
 ) -> None:
-    """Un 409 diría que no se agregó, y sí: está en su cuenta."""
+    """Cerrar la cuenta con «confirmar» lo manda a la cocina y se cobra: un 409 diría que no."""
     pid = platillo.id
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
     await con_clave(cliente, ana, pid)
-    yo = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()["yo"]
-    await _cerrar_cuenta(sesion, yo)
+    await _cerrar(cliente, ana, "confirmar")
     repetida = await con_clave(cliente, ana, pid)
     assert (repetida.status_code, len(repetida.json()["items"])) == (201, 1)
+    assert repetida.json()["estado"] == "enviada"
     assert codigo(await con_clave(cliente, ana, pid, "otro-toque")) == (409, "CUENTA_CERRADA")
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize("con_otra_abierta", [False, True], ids=["sin-orden", "con-otra-orden"])
+async def test_lo_que_se_descarto_no_es_una_repeticion(
+    ceiba: Ceiba, sesion: AsyncSession, con_otra_abierta: bool
+) -> None:
+    """Cerrar la cuenta con «descartar» borra el platillo: un 201 diría que está. Reabierta la cuenta,
+    la misma clave lo agrega, una vez, aunque ya haya otra orden abierta."""
+    pid = ceiba.platillo_id
+    ana = await ceiba.comensal()
+    primera = (await con_clave(ceiba.cliente, ana, pid)).json()["id"]
+    await _cerrar(ceiba.cliente, ana, "descartar")
+    assert codigo(await con_clave(ceiba.cliente, ana, pid)) == (409, "CUENTA_CERRADA")
+    assert await _items(sesion) == 0
+
+    assert (await ceiba.en_miembro("cuenta/reabrir", ana)).status_code == 200
+    antes = 0
+    if con_otra_abierta:
+        antes = len((await agregar(ceiba.cliente, ana, pid, 2)).json()["items"])
+    vuelve = await con_clave(ceiba.cliente, ana, pid)
+    assert vuelve.status_code == 201
+    assert "idempotent-replay" not in vuelve.headers
+    assert vuelve.json()["id"] != primera
+    assert await _items(sesion) == antes + 1
+    # Desde aquí la clave es de este platillo, no del que se descartó.
+    otra_vez = await con_clave(ceiba.cliente, ana, pid)
+    assert otra_vez.headers["idempotent-replay"] == "true"
+    assert otra_vez.json() == vuelve.json()
+    assert await _items(sesion) == antes + 1
+    assert await _guardadas(sesion) == [(201, {"orden_id": vuelve.json()["id"]})]
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_con_la_mesa_liberada_la_clave_recibe_el_410(
+    ceiba: Ceiba, sesion: AsyncSession
+) -> None:
+    ana = await ceiba.comensal()
+    await con_clave(ceiba.cliente, ana, ceiba.platillo_id)
+    assert (await ceiba.en_mesa("liberar", ana)).status_code == 200
+    assert await _items(sesion) == 0
+    repetida = await con_clave(ceiba.cliente, ana, ceiba.platillo_id)
+    assert codigo(repetida) == (410, "SESION_CERRADA")
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize("como", ["sale", "lo-quitan", "perdio-su-lugar"])
+async def test_quien_ya_no_esta_en_la_mesa_recibe_su_403(ceiba: Ceiba, como: str) -> None:
+    """«Agregado a tu orden» a quien ya no está en la mesa sería falso. Decide la persona, no la
+    orden: la de quien sale se queda abierta en la base, y la de quien perdió su lugar, enviada."""
+    ana = await ceiba.comensal()
+    await con_clave(ceiba.cliente, ana, ceiba.platillo_id)
+    if como == "sale":
+        fuera = await ceiba.cliente.post(f"{P}/mesa/salir", headers=con_token(ana))
+    elif como == "lo-quitan":
+        fuera = await ceiba.en_miembro("quitar", ana)
+    else:
+        await ceiba.confirma(ana)
+        await ceiba.cocina("servida")
+        fuera = await ceiba.en_miembro("flotante", ana)
+    assert fuera.status_code in (200, 204), fuera.text
+    repetida = await con_clave(ceiba.cliente, ana, ceiba.platillo_id)
+    assert codigo(repetida) == (403, "FUERA_DE_LA_MESA")
 
 
 @pytest.mark.ac("AC-10.1")
@@ -206,6 +272,24 @@ async def test_la_clave_de_agregar_no_es_la_de_confirmar(
     assert (await confirmar(cliente, ana, CLAVE)).headers["idempotent-replay"] == "true"
     # Y a él le quedan las tres últimas, como a toda operación.
     assert len(await _guardadas(sesion)) == 3
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_el_limite_solo_las_tres_ultimas_se_recuerdan(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """El precio del recorte, escrito en `idempotencia.py`: con cuatro respuestas perdidas, repetir el
+    primero agrega otro. Los tres últimos no."""
+    pid = platillo.id
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    for i in range(4):
+        await con_clave(cliente, ana, pid, f"toque-{i}")
+    for i in (1, 2, 3):
+        repetida = await con_clave(cliente, ana, pid, f"toque-{i}")
+        assert repetida.headers["idempotent-replay"] == "true"
+    assert await _items(sesion) == 4
+    assert "idempotent-replay" not in (await con_clave(cliente, ana, pid, "toque-0")).headers
+    assert await _items(sesion) == 5
 
 
 @pytest.mark.ac("AC-10.1")
@@ -310,18 +394,17 @@ async def test_dos_claves_a_la_vez_dejan_dos(
 
 
 @pytest.mark.ac("AC-10.1")
-async def test_si_la_cuenta_se_cierra_entre_las_dos_copias_no_dice_que_no(
-    escena: Escena, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("pendientes", ["confirmar", "descartar"])
+async def test_si_la_cuenta_se_cierra_entre_las_dos_copias_dice_lo_que_paso(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, pendientes: ciclo.Pendientes
 ) -> None:
-    """Agrega una copia, se cierra la cuenta y la otra consigue la mesa: el candado ya la rechaza,
-    pero el platillo está. Con otra clave, en el mismo sitio, sí es un rechazo."""
+    """Agrega una copia, se cierra la cuenta y la otra consigue la mesa: el candado ya la rechaza. Si
+    el platillo quedó en la cuenta, ese rechazo sería falso; si se descartó, es la verdad. Con otra
+    clave, en el mismo sitio, siempre es un rechazo."""
     ana = await escena.mesa.comensal()
 
     async def cierra(s: AsyncSession) -> None:
-        await s.execute(
-            text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"), {"s": ana.sesion_id}
-        )
-        await _cerrar_cuenta(s, ana.miembro_id)
+        await ciclo.cerrar_mi_cuenta(s, ana, pendientes=pendientes)
 
     async with (
         sin_confirmar(escena, monkeypatch, escena.agrega(ana)) as una,
@@ -336,9 +419,34 @@ async def test_si_la_cuenta_se_cierra_entre_las_dos_copias_no_dice_que_no(
             await espera_a(escena, otro.c, una.c, cierre.c, copia.c)
             una.seguir.set()
             _, _, repetida, rechazado = await terminan(una, cierre, copia, otro)
-    assert repetida.repetida is True
     assert isinstance(rechazado, ErrorCarta)
     assert rechazado.codigo == "CUENTA_CERRADA"
+    if pendientes == "confirmar":
+        assert repetida.repetida is True
+        assert await escena.items(ana) == 1
+    else:
+        assert isinstance(repetida, ErrorCarta)
+        assert repetida.codigo == "CUENTA_CERRADA"
+        assert await escena.items(ana) == 0
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_dos_copias_tras_reabrir_la_cuenta_dejan_un_platillo(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La clave apunta a la orden que se descartó: la primera copia la vuelve a guardar, y la segunda,
+    que esperaba la mesa, la encuentra."""
+    ana = await escena.mesa.comensal()
+    async with escena.mesa.fabrica() as s:
+        await escena.agrega(ana)(s)
+        await ciclo.cerrar_mi_cuenta(s, ana, pendientes="descartar")
+        await _reabrir(s, ana)
+    agrega = escena.agrega(ana)
+    async with sin_confirmar(escena, monkeypatch, agrega) as una, corre(escena, agrega) as otra:
+        await espera_a(escena, otra.c, una.c)
+        una.seguir.set()
+        primera, segunda = await terminan(una, otra)
+    assert (primera.repetida, segunda.repetida) == (False, True)
     assert await escena.items(ana) == 1
 
 
@@ -357,16 +465,24 @@ async def test_la_repeticion_no_espera_a_la_mesa(escena: Escena) -> None:
     assert repetida.repetida is True
 
 
-# ── Escrituras directas ──────────────────────────────────────────────────────────────────────────
+# ── Ayudantes ──────────────────────────────────────────────────────────────────────────
 
 
-async def _cerrar_cuenta(sesion: AsyncSession, miembro_id: UUID | str) -> None:
+async def _cerrar(cliente: AsyncClient, token: str, pendientes: str) -> None:
+    respuesta = await cliente.post(
+        f"{P}/cuenta/cerrar", json={"pendientes": pendientes}, headers=con_token(token)
+    )
+    assert respuesta.status_code == 200, respuesta.text
+
+
+async def _reabrir(sesion: AsyncSession, quien: Invitado) -> None:
+    """Lo que deja «Reabrir», sin una persona del personal en la escena (la ruta, en las de arriba)."""
     await sesion.execute(
-        text(
-            "UPDATE miembro_sesion SET estado = 'cuenta_cerrada', cuenta_cerrada_en = now() "
-            "WHERE id = :m"
-        ),
-        {"m": str(miembro_id)},
+        text("UPDATE miembro_sesion SET estado = 'activo', cuenta_cerrada_en = NULL WHERE id = :m"),
+        {"m": quien.miembro_id},
+    )
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET estado = 'activa' WHERE id = :s"), {"s": quien.sesion_id}
     )
     await sesion.commit()
 

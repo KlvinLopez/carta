@@ -737,6 +737,21 @@ class Agregado:
     repetida: bool
 
 
+async def _sigue_en_pie(sesion: AsyncSession, orden_id: UUID) -> bool:
+    """¿Lo que se agregó a esa orden sigue pedido, por alguien que sigue en la mesa? No, si la orden
+    está `cerrada`: cerrar la cuenta con «descartar» y liberar la mesa borran lo que se armaba. Tampoco
+    si su dueño ya salió, aunque su orden siga abierta en la base: le toca su 403. Lo que fue a la
+    cocina o está en la cuenta (`confirmada`, `enviada`) sigue en pie."""
+    orden, miembro = (
+        await sesion.execute(
+            select(OrdenPersonal.estado, MiembroSesion.estado)
+            .join(MiembroSesion, MiembroSesion.id == OrdenPersonal.miembro_id)
+            .where(OrdenPersonal.id == orden_id)
+        )
+    ).one()
+    return orden != "cerrada" and miembro not in ESTADOS_MIEMBRO_SIN_LUGAR
+
+
 async def agregar_y_leer(
     sesion: AsyncSession,
     invitado: Invitado,
@@ -754,7 +769,10 @@ async def agregar_y_leer(
     manda otra vez, solo, un `POST` cuya conexión se cae sin contestar. La repetición no agrega y
     devuelve la orden **como está ahora**, no como quedó entonces, porque el teléfono pinta lo que
     recibe: la que se arma o ya se confirmó y, si no hay, la que recibió el platillo. Por eso sólo se
-    guarda el id de esa orden. No purga: lo hace confirmar, que va siempre después."""
+    guarda el id de esa orden. No purga: lo hace confirmar, que va siempre después.
+
+    **Es una repetición sólo mientras decir «agregado» siga siendo verdad** (`_sigue_en_pie`): si no,
+    sigue el camino de siempre, que da su rechazo o, reabierta la cuenta, lo agrega."""
     cantidad = _validar_cantidad(cantidad)
     notas = _validar_notas(notas)
     ambito = idempotencia.ambito(OPERACION_AGREGAR, invitado.miembro_id)
@@ -765,9 +783,11 @@ async def agregar_y_leer(
         guardada = await idempotencia.buscar(sesion, ambito, clave)
         if guardada is None:
             return None
+        la_que_lo_recibio = UUID(guardada.respuesta["orden_id"])
+        if not await _sigue_en_pie(sesion, la_que_lo_recibio):
+            return None
         viva = await mi_orden(sesion, invitado)
-        orden = viva or await leer_orden(sesion, UUID(guardada.respuesta["orden_id"]))
-        return Agregado(orden, repetida=True)
+        return Agregado(viva or await leer_orden(sesion, la_que_lo_recibio), repetida=True)
 
     async def cuerpo() -> Agregado:
         contexto = await bloquear_para_pedir(sesion, invitado)
@@ -777,7 +797,8 @@ async def agregar_y_leer(
         item = await insertar_item(sesion, contexto, platillo_id, cantidad, notas)
         if clave is not None:
             guardado = {"orden_id": str(item.orden_id)}
-            await idempotencia.guardar(sesion, ambito, clave, 201, guardado)
+            # Puede haber una de antes, de una orden que ya no está en pie: ésta la sustituye.
+            await idempotencia.guardar(sesion, ambito, clave, 201, guardado, sustituye=True)
         return Agregado(await leer_orden(sesion, item.orden_id), repetida=False)
 
     repetida = await ya_agregado()  # antes de todo candado: no espera a la mesa
@@ -786,8 +807,8 @@ async def agregar_y_leer(
     try:
         return await _una_transaccion(sesion, invitado, cuerpo)
     except ErrorCarta:
-        # Entre que la otra copia agregó y ésta tuvo el candado, alguien pudo cerrar la cuenta o la
-        # mesa. El rechazo diría que no se agregó, y sí.
+        # Entre que la otra copia agregó y ésta tuvo el candado, la cuenta pudo cerrarse con el
+        # platillo dentro. El rechazo diría que no se agregó, y sí.
         repetida = await ya_agregado()
         if repetida is not None:
             return repetida

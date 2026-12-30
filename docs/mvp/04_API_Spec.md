@@ -54,7 +54,7 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 
 Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/orden/no-voy-a-pedir`, `/p/llamar-mesero`), unirse a una mesa (`/p/sesion/entrar`) y agregar un platillo (`/p/orden/items`) aceptan la cabecera `Idempotency-Key`. La clave se guarda 24 h junto a la respuesta en la tabla `clave_idempotencia` (sin Redis, [02 §5](../plan/02_Arquitectura_v1.md); sólo su SHA-256, por comensal); una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
 
-**Agregar un platillo es distinto (T-4.140):** con la clave se guarda sólo el id de la orden, y la repetición no agrega nada y devuelve la orden **como está ahora**, porque el teléfono la pinta. Una petición puede llegar dos veces sin que nadie toque dos veces: Chromium manda otra vez, solo, un `POST` cuya conexión se cae sin contestar.
+**Agregar un platillo es distinto (T-4.140):** con la clave se guarda sólo el id de la orden, y la repetición no agrega nada y devuelve la orden **como está ahora**, porque el teléfono la pinta. No es una repetición si lo agregado se descartó (cerrar la cuenta con «descartar», liberar la mesa) o si la persona ya no está en la mesa: recibe el 409, el 410 o el 403 de siempre y, reabierta la cuenta, el platillo se agrega. Sólo se recuerdan las tres últimas claves: con cuatro respuestas perdidas, repetir la primera agrega otro. Una petición puede llegar dos veces sin que nadie toque dos veces: Chromium manda otra vez, solo, un `POST` cuya conexión se cae sin contestar.
 
 ### 1.4 Caché, avisos y sondeo de respaldo
 

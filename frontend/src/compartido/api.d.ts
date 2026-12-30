@@ -7394,7 +7394,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Una clave por toque en «Agregar», por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla no agrega nada, aunque el cuerpo sea otro: devuelve mi orden como está ahora, con `Idempotent-Replay: true`. Un rechazo no se guarda. Sin ella, cada petición agrega. */
+                /** @description Una clave por toque en «Agregar», por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla no agrega nada, aunque el cuerpo sea otro: devuelve mi orden como está ahora, con `Idempotent-Replay: true`. Si lo que agregó ya se descartó (se cerró la cuenta o se liberó la mesa) o ya no estoy en la mesa, es una petición nueva. Un rechazo no se guarda. Sin ella, cada petición agrega. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
