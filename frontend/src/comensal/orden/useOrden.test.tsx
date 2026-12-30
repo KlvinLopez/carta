@@ -371,11 +371,13 @@ describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
   // @ac AC-11.4
   it.each(casos)('%s sin respuesta: el aviso se quita en cuanto el servidor enseña que sí quedó', async (_n, metodo, antes, tocar, quedo, noQuedo) => {
     const { result, rerender } = await fallar(metodo, antes, tocar);
-    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    // Confirmar y «No voy a pedir» dicen que no se sabe (T-4.142).
+    const dice = metodo === 'confirmar' || metodo === 'noVoyAPedir' ? 'sin_saber' : 'sin_conexion';
+    expect(result.current.aviso?.tipo).toBe(dice);
     // Una lectura sin el cambio no lo quita: sigue siendo verdad.
     rerender({ estado: estadoCon({ ...noQuedo }), sesionId: 'S' });
     await asentar();
-    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    expect(result.current.aviso?.tipo).toBe(dice);
     rerender({ estado: estadoCon(quedo), sesionId: 'S' });
     await asentar();
     expect(result.current.aviso).toBeNull();

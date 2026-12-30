@@ -80,7 +80,7 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
     orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'Sin red.'));
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/No pudimos avisar/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión: no sabemos si tu mesero recibió el aviso.');
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
     expect(await screen.findByText(/Avisamos al personal de la mesa 7/)).toBeInTheDocument();
     const llamadas = orden.llamadas.filter((l) => l.metodo === 'llamarMesero');
@@ -127,8 +127,39 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Vamos rápido.', 30));
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
     const aviso = await screen.findByRole('alert');
-    expect(aviso).toHaveTextContent('No pudimos avisar');
+    expect(aviso).toHaveTextContent('Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.');
     expect(aviso.textContent).not.toMatch(/Ya avisamos|\d:\d\d/);
+  });
+
+  // @ac AC-12.3
+  it.each([
+    ['sin red', () => errorSimulado(0, 'SIN_RED', 'x'), true],
+    ['con un 500', () => errorSimulado(500, 'ERROR_INTERNO', 'x'), false],
+    ['con un 200 cortado', () => new ErrorApi(200, 'RESPUESTA_INVALIDA', 'x'), false],
+  ])('la llamada le llegó y la respuesta se perdió (%s): dice que no se sabe, y otro toque no le llega dos veces (T-4.142)', async (_como, error, sinRed) => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.perderRespuesta('llamarMesero', error());
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent(/no sabemos si tu mesero recibió el aviso/i);
+    expect(aviso).not.toHaveTextContent(/no pudimos/i);
+    expect(/^Sin conexión/.test(aviso.textContent!)).toBe(sinRed);
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByText(/va para allá/);
+    expect(orden.avisosAlMesero()).toBe(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('pasados los 3 minutos otro toque ya es otra llamada: el «no le llega dos veces» se quita antes', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.perderRespuesta('llamarMesero');
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByRole('alert');
+    await avanzar(170_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('no le llega dos veces');
+    await avanzar(12_000);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   // @ac AC-12.3

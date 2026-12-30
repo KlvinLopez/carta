@@ -813,10 +813,28 @@ describe('con la cuenta cerrada', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED'));
     await m.u.click(await llamar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. No pudimos avisar al mesero; inténtalo cuando vuelva la red.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión: no sabemos si tu mesero recibió el aviso.');
     await m.u.click(await llamar());
     await enfriando();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it.each([
+    ['sin red', () => errorSimulado(0, 'SIN_RED')],
+    ['con un 500', () => errorSimulado(500, 'ERROR_INTERNO')],
+    ['con un 200 cortado', () => errorSimulado(200, 'RESPUESTA_INVALIDA')],
+  ])('la llamada le llegó y la respuesta se perdió (%s): no dice que no, y a los 3 minutos se calla (T-4.142)', async (_como, error) => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    m.orden.perderRespuesta('llamarMesero', error());
+    await m.u.click(await llamar());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no sabemos si tu mesero recibió el aviso.*no le llega dos veces/i);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/no pudimos/i);
+    await avanzar(182_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(m.orden.avisosAlMesero()).toBe(1);
   });
 
   // @ac AC-12.3

@@ -84,11 +84,12 @@ export function HojaOrden({
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
   const mias = partidas?.filter((p) => p.pidio === estado?.yo) ?? [];
-  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones y el contador. `undefined` es
+  // Lo que cambia el alto de la hoja sin que la persona toque nada: las rondas, sus renglones, el contador y una duda que se
+  // quita sola (sube lo de abajo, y «Deshacer» ocupa el lugar de «No voy a pedir»). `undefined` es
   // «cerrada» o «la mesa aún sin leer»: ni lo que ya traiga al abrirse ni lo primero que llega de la mesa cuenta.
   const alto =
     abierta && estado
-      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado])])
+      ? JSON.stringify([hayQueContar(estado), comandas.map((c) => [c.id, c.estado]), mias.filter((p) => p.ronda != null).map((p) => [p.item_id, p.estado]), controlador.dudasResueltas])
       : undefined;
   // Sin clave la espera es de 0: cerrar la hoja la quita, y al reabrirla no queda ninguna.
   const recienCrecida = useEnfriamientoTrasCambio(alto, alto === undefined ? 0 : ESPERA_TRAS_CRECER_MS);

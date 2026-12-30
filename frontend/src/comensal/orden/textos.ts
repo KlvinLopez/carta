@@ -1,6 +1,25 @@
 import type { ComandaDeSesion } from "./servicioOrden";
 import type { AvisoOrden, FalloDeLlamada } from "./useOrden";
 
+/**
+ * La respuesta no llegó y la acción pudo quedar hecha: se dice que no se sabe, y que repetirla no la manda dos veces. Cierto
+ * por su `Idempotency-Key`, comprobado contra la base (`test_confirmar_una_vez_carreras.py`, `test_llamar_mesero.py`).
+ */
+const SIN_SABER: Record<"confirmar" | "no_voy" | "llamar", { sinRed: string; conRed: string }> = {
+  confirmar: {
+    sinRed: "Sin conexión: no sabemos si tu orden quedó confirmada. Confírmala otra vez cuando vuelva la red; no se manda dos veces.",
+    conRed: "No sabemos si tu orden quedó confirmada. Confírmala otra vez; no se manda dos veces.",
+  },
+  no_voy: {
+    sinRed: "Sin conexión: no sabemos si quedó que no vas a pedir. Toca otra vez «No voy a pedir» cuando vuelva la red; cuenta una sola vez.",
+    conRed: "No sabemos si quedó que no vas a pedir. Toca otra vez «No voy a pedir»; cuenta una sola vez.",
+  },
+  llamar: {
+    sinRed: "Sin conexión: no sabemos si tu mesero recibió el aviso. Llámalo otra vez cuando vuelva la red; no le llega dos veces.",
+    conRed: "No sabemos si tu mesero recibió el aviso. Llámalo otra vez; no le llega dos veces.",
+  },
+};
+
 /** La última ronda de la mesa y cómo se le dice al comensal (AC-29.2): enviada → en preparación → servida. */
 export function etiquetaDeComanda(estado: ComandaDeSesion["estado"]): string {
   return {
@@ -65,6 +84,10 @@ export function textoDeAviso(a: AvisoOrden): string {
       return "Tu orden ya tiene platillos: confírmala o quita lo que agregaste.";
     case "vacia":
       return "Agrega al menos un platillo antes de confirmar tu orden.";
+    case "sin_saber":
+      return SIN_SABER[a.que][a.sinRed ? "sinRed" : "conRed"];
+    case "ya_no_esta":
+      return a.conNota ? `«${a.nombre}» ya no está en tu orden, y la nota que escribiste no se guardó.` : `«${a.nombre}» ya no está en tu orden.`;
     case "precio":
       return (
         a.cambios
@@ -83,11 +106,13 @@ export function textoDeAviso(a: AvisoOrden): string {
 }
 
 
-/** La llamada que no salió, dicha donde no hay orden de por medio (la hoja de la cuenta). */
+/** La llamada que no salió, o que no se sabe si salió, dicha donde no hay orden de por medio (la hoja de la cuenta). */
 export function textoDeFalloDeLlamada(f: FalloDeLlamada): string {
   switch (f) {
-    case "sin_conexion":
-      return "Sin conexión. No pudimos avisar al mesero; inténtalo cuando vuelva la red.";
+    case "sin_red":
+      return SIN_SABER.llamar.sinRed;
+    case "sin_saber":
+      return SIN_SABER.llamar.conRed;
     case "limite":
       return "Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.";
     case "credencial":

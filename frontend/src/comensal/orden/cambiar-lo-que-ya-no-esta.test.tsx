@@ -1,0 +1,134 @@
+/**
+ * Cambiar la cantidad o la nota de un platillo que ya no está en mi orden (T-4.142): el servidor da el mismo 404 que por uno
+ * que salió del menú. Cuál de los dos fue lo dice la mesa, leída otra vez; el teléfono no lo adivina.
+ */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+
+const NO_ESTA = '«Guacamole de la casa» ya no está en tu orden.';
+const NO_ESTA_NI_SU_NOTA = '«Guacamole de la casa» ya no está en tu orden, y la nota que escribiste no se guardó.';
+const NO_DISPONIBLE = 'Ese platillo ya no está disponible hoy.';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => vi.useRealTimers());
+
+/** Dos platillos en «Mi orden» abierta, y una línea que no dice nada: lo de otra pestaña sólo se sabe leyendo la mesa. */
+async function conDosPlatillos(opciones: Parameters<typeof montarMesa>[1] = {}) {
+  const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, {
+    entrada: { linea: { modo: 'muda' } },
+    orden: { alCambiar: () => undefined },
+    ...opciones,
+    preparar: ({ entrada, orden }) => {
+      void orden.servicio.agregar(PLATILLO_A, 1, null).then(() => orden.servicio.agregar(PLATILLO_B, 1, null)).then(() => entrada.fijarMiOrden(orden.orden()));
+    },
+  });
+  const hoja = await abrirMiOrden(m.u);
+  await within(hoja).findByText('Guacamole de la casa');
+  const [guacamole, tostadas] = m.orden.orden()!.items.map((i) => i.id) as [string, string];
+  return { ...m, hoja, guacamole, tostadas };
+}
+type Mesa = Awaited<ReturnType<typeof conDosPlatillos>>;
+
+/** La otra pestaña quitó el guacamole y este teléfono no se enteró. */
+async function quitadoEnOtraPestana(m: Mesa) {
+  await m.orden.servicio.quitar(m.guacamole);
+  m.entrada.fijarMiOrden(m.orden.orden());
+}
+const nota = (m: Mesa) => within(m.hoja).getAllByRole<HTMLInputElement>('textbox', { name: 'Nota para la cocina' })[0]!;
+const alerta = (m: Mesa) => within(m.hoja).findByRole('alert');
+const uno = (m: Mesa) => within(m.hoja).getByRole('button', { name: 'Agregar uno de Guacamole de la casa' });
+
+describe('un 404 al cambiar un platillo', () => {
+  // @ac AC-10.2
+  it('la cantidad de uno que se quitó en otra pestaña: ya no está en tu orden, y se deja de ver', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    await m.u.click(uno(m));
+    expect((await alerta(m)).textContent).toBe(NO_ESTA);
+    expect(within(m.hoja).queryByRole('group', { name: 'Cantidad de Guacamole de la casa' })).toBeNull();
+    expect(screen.queryByText(NO_DISPONIBLE)).toBeNull();
+  });
+
+  // @ac AC-10.6
+  it('su nota: se dice que no se guardó', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
+    fireEvent.blur(nota(m));
+    expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA);
+  });
+
+  // @ac AC-10.6
+  it('su nota y luego su cantidad, seguidas: lo de la nota no se calla', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    const soltar = m.orden.retener('cambiar');
+    fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
+    fireEvent.blur(nota(m));
+    fireEvent.click(uno(m));
+    soltar();
+    expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA);
+    await avanzar(300);
+    expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA);
+  });
+
+  // @ac AC-10.6
+  it('borrar su nota no pierde nada escrito', async () => {
+    const m = await conDosPlatillos();
+    fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
+    fireEvent.blur(nota(m));
+    await waitFor(() => expect(m.orden.orden()!.items[0]!.notas).toBe('sin cebolla'));
+    await quitadoEnOtraPestana(m);
+    fireEvent.change(nota(m), { target: { value: '' } });
+    fireEvent.blur(nota(m));
+    expect((await alerta(m)).textContent).toBe(NO_ESTA);
+  });
+
+  // @ac AC-10.6
+  it('al confirmar con una nota suya escrita: no confirma y dice por qué', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
+    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await waitFor(async () => expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA));
+    expect(m.orden.clavesConfirmar()).toHaveLength(0);
+    await waitFor(() => expect(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' })).toBeEnabled());
+  });
+
+  // @ac AC-10.2
+  it('uno que salió del menú y sigue en la orden: ya no está disponible', async () => {
+    const m = await conDosPlatillos();
+    m.orden.darDeBaja(PLATILLO_A);
+    await m.u.click(uno(m));
+    expect((await alerta(m)).textContent).toBe(NO_DISPONIBLE);
+    expect(within(m.hoja).getByRole('group', { name: 'Cantidad de Guacamole de la casa' })).toHaveTextContent('1');
+  });
+
+  // @ac AC-11.1
+  it('con la ronda ya en la cocina: enseña la ronda y no habla del platillo', async () => {
+    const m = await conDosPlatillos();
+    m.orden.cerrarRonda();
+    m.entrada.fijarMiOrden(null);
+    m.entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-12-30T20:15:00Z' }]);
+    await m.u.click(uno(m));
+    expect(await within(m.hoja).findByText('Tu ronda ya salió. ¿Quieres algo más?')).toBeInTheDocument();
+    expect(within(m.hoja).queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-10.2
+  it('si la mesa no se puede leer, no inventa cuál de las dos fue', async () => {
+    const m = await conDosPlatillos();
+    await quitadoEnOtraPestana(m);
+    m.entrada.fallarUnaVez('estado', errorSimulado(0, 'SIN_RED', 'x'));
+    await m.u.click(uno(m));
+    expect((await alerta(m)).textContent).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+  });
+});

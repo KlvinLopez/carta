@@ -41,7 +41,7 @@ describe('sin saber si quedó, volver a tocar es el mismo intento', () => {
   // @ac AC-10.1
   it('quedó y la respuesta se perdió: el segundo toque no agrega otro, y la pantalla enseña uno', async () => {
     const t = await telefono();
-    t.s.perderAgregar();
+    t.s.perderRespuesta('agregar');
     expect(await t.agregar()).toBe(false);
     expect(t.piezas()).toEqual([1]);
     expect(await t.agregar()).toBe(true);
@@ -117,7 +117,7 @@ describe('dos iguales a propósito son dos', () => {
   // @ac AC-10.1
   it('dos toques después de uno en duda: el primero lo repite y el segundo es otro', async () => {
     const t = await telefono();
-    t.s.perderAgregar();
+    t.s.perderRespuesta('agregar');
     await t.agregar();
     await act(() => Promise.all([t.result.current.agregar(PLATILLO_A), t.result.current.agregar(PLATILLO_A)]));
     expect(t.piezas()).toEqual([1, 1]);
@@ -126,7 +126,7 @@ describe('dos iguales a propósito son dos', () => {
   // @ac AC-10.1
   it('dos en duda del mismo platillo: cada toque repite uno', async () => {
     const t = await telefono();
-    t.s.perderAgregar();
+    t.s.perderRespuesta('agregar');
     await t.agregar();
     t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x')); // la repetición tampoco llega
     await act(() => Promise.all([t.result.current.agregar(PLATILLO_A), t.result.current.agregar(PLATILLO_A)]));
@@ -143,7 +143,7 @@ describe('dos iguales a propósito son dos', () => {
     ['el segundo', 'fallar', 'perder'],
   ])('dos en duda y sólo quedó %s: en cuanto la orden enseña uno, tocar es pedir otro', async (_cual, primero, segundo) => {
     const t = await telefono();
-    const queFalle = (como: string) => (como === 'perder' ? t.s.perderAgregar() : t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x')));
+    const queFalle = (como: string) => (como === 'perder' ? t.s.perderRespuesta('agregar') : t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x')));
     const soltar = t.s.retener('agregar');
     let toques!: Promise<boolean>[];
     await act(async () => void (toques = [t.result.current.agregar(PLATILLO_A), t.result.current.agregar(PLATILLO_A)]));
@@ -172,7 +172,7 @@ describe('dos iguales a propósito son dos', () => {
     ],
   ])('si %s ya lo enseñó en la orden, tocar otra vez es pedir otro', async (_quien, enterarse) => {
     const t = await telefono();
-    t.s.perderAgregar();
+    t.s.perderRespuesta('agregar');
     await t.agregar();
     await enterarse(t);
     await t.agregar();
@@ -184,7 +184,7 @@ describe('dos iguales a propósito son dos', () => {
     const t = await telefono();
     await t.agregar(PLATILLO_B);
     await t.lee(t.s.orden());
-    t.s.perderAgregar();
+    t.s.perderRespuesta('agregar');
     await t.agregar(PLATILLO_A);
     t.s.cerrarRonda();
     await t.lee(null);
@@ -210,7 +210,7 @@ describe('en la pantalla', () => {
   // @ac AC-10.1
   it('un toque sin respuesta y otro dejan un guacamole en la orden', async () => {
     const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, orden: { alCambiar: () => undefined } });
-    orden.perderAgregar();
+    orden.perderRespuesta('agregar');
     const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
     await u.click(boton);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
