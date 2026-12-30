@@ -84,7 +84,7 @@ async def test_carrera_inv3(motor_pruebas: AsyncEngine) -> None:
                 ... DELETE ... WHERE id = ANY(:ids)
 ```
 
-Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52).
+Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52). **Y lo acorta sólo para la operación que debe rendirse** (`monkeypatch.context()`): el `COMMIT` de una transacción con `NOTIFY` también espera un candado, uno para todo PostgreSQL aunque sean bases distintas, y con 200 ms fallaban en la CI los pasos que preparan.
 
 **El orden en que una sola sentencia toma dos filas (T-4.70)** no lo ve una carrera que detiene a uno cuando ya tiene las dos: quitar el `ORDER BY` la deja en verde. Con un `testigo` que tiene la primera, lanza a quien debe esperarla y comprueba con `FOR UPDATE NOWAIT` que la segunda sigue libre (`test_las_dos_suscripciones_se_toman_por_id`).
 
