@@ -61,6 +61,18 @@ async function enLaMesa(...linea: Parameters<typeof guion>) {
   await waitFor(() => expect(g.lecturas).toHaveLength(1));
   return { ...g, h };
 }
+/** Lo mismo en `/m/mesa`, donde la mesa es la de la cookie (T-4.145); `pasar` recibe la otra mesa. */
+async function enLaMesaDelPase() {
+  const g = guion('normal', () => '"1"');
+  const pasar = vi.fn();
+  const paso = { cuenta: { horas: [] }, pasar };
+  const pase = { entrada: { sesion: SESION, miembro: YO } };
+  const h = renderHook(() => useEntrada(null, g.servicio, undefined, pase, paso));
+  await waitFor(() => expect(g.lecturas).toHaveLength(1));
+  await act(async () => g.lecturas[0]!.traer(estadoCon('Del canal')));
+  return { ...g, h, pasar };
+}
+const enLaOtra = (): SesionEstado => ({ ...estadoCon('En la otra', 's-2'), restaurante: { ...SESION.restaurante, nombre: 'Otra casa', slug: 'otra-casa' } });
 type Hook = Awaited<ReturnType<typeof enLaMesa>>['h'];
 const aliasPintado = (h: Hook) => (h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado?.miembros[0]?.alias : undefined);
 const pintado = (h: Hook) => {
@@ -256,6 +268,32 @@ describe('useEntrada.releer', () => {
     expect(aliasPintado(h)).toBe('Luz');
     await act(async () => lecturas.at(-1)!.traer(estadoCon('Luz')));
     expect((await releida).estado?.miembros[0]?.alias).toBe('Luz');
+  });
+
+  // @ac AC-01.4
+  it('con el pase, si trae otra mesa se pasa a ella: ni se pinta en ésta ni se devuelve como de ésta', async () => {
+    const { h, lecturas, pasar } = await enLaMesaDelPase();
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.traer(enLaOtra()));
+    expect(await releida).toEqual({ estado: null, reintentarEnS: null });
+    expect(pasar).toHaveBeenCalledTimes(1);
+    expect(pasar.mock.calls[0]![0]).toMatchObject({ sesion: { id: 's-2', restaurante: { slug: 'otra-casa' } }, miembro: { id: YO.id } });
+    expect(aliasPintado(h)).toBe('Del canal');
+  });
+
+  // Quien se cambió y volvió: la respuesta de cuando estaba en la otra llega al final.
+  // @ac AC-01.4
+  it('pero no con una que el canal ya dejó vieja: se pregunta otra vez', async () => {
+    const { h, lecturas, lineas, pasar } = await enLaMesaDelPase();
+    const releida = pedir(h);
+    act(() => lineas.avisar('"2"'));
+    await act(async () => lecturas[2]!.traer(estadoCon('De vuelta'), '"2"'));
+    await act(async () => lecturas[1]!.traer(enLaOtra(), '"de la otra"'));
+    expect(pasar).not.toHaveBeenCalled();
+    expect(lecturas).toHaveLength(4);
+    await act(async () => lecturas[3]!.traer(estadoCon('Recién'), '"3"'));
+    expect((await releida).estado?.miembros[0]?.alias).toBe('Recién');
+    expect(pasar).not.toHaveBeenCalled();
   });
 
   // @ac AC-31.14

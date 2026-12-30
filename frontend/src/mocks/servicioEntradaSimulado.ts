@@ -71,6 +71,11 @@ export interface OpcionesEntradaSimulado {
   abierto?: boolean;
   /** Llena `unido_en` de cada comensal (AC-42.15): sólo lo hace el servidor de T-4.23; el modo `llave` lo trae. */
   conUnidoEn?: boolean;
+  /**
+   * `estado` dice de qué restaurante es la mesa, como el servidor desde T-4.145. Con `false` responde como una API de antes
+   * (durante un despliegue o tras volver de versión): así corre `recargar-en-la-mesa.test.tsx`.
+   */
+  conRestaurante?: boolean;
 }
 
 /** La llave en curso del servidor simulado: sus cifras y su secreto (lo que lleva el QR tras el `#`). */
@@ -259,6 +264,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
           { id: MIEMBRO_EN_LA_OTRA, alias: 'Ana', color_avatar: COLORES[1]!, rol: 'host', estado: 'listo' },
           { id: '00000000-0000-4000-8000-000000770002', alias: 'Beto', color_avatar: COLORES[2]!, rol: 'miembro', estado: 'armando' },
         ],
+        ...(opciones.conRestaurante !== false ? { restaurante: { id: '00000000-0000-4000-8000-0000000a0077', logo_url: null, tema: 'vino', ...otra!.restaurante } } : {}),
         comandas: [],
         mi_orden: { id: '00000000-0000-4000-8000-0000000d0077', estado: 'confirmada', items, subtotal: 90 },
       },
@@ -433,6 +439,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         id: idSesion(),
         estado: 'activa',
         mesa: { numero: opciones.numeroMesa ?? 7, capacidad: 4 },
+        ...(opciones.conRestaurante !== false ? { restaurante: { ...restaurante } } : {}),
         yo,
         total_miembros: enLaMesa.length,
         listos: enLaMesa.filter((m) => (datosDeMiembro.get(m.id)?.estado ?? m.estado) === 'listo').length,
@@ -564,6 +571,12 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       for (const c of cuentasEnLaMesa) if (!quedan.has(c.miembro_id)) yaRetirados.add(c.miembro_id);
       for (const c of cuentas) yaRetirados.delete(c.miembro_id);
       cuentasEnLaMesa = structuredClone(cuentas);
+      version += 1;
+      avisar();
+    },
+    /** El dueño cambió el nombre, el logo o la dirección con la mesa abierta: la base avisa a cada mesa viva. */
+    cambiarRestaurante(cambios: Partial<Pick<typeof restaurante, 'nombre' | 'slug' | 'logo_url'>>) {
+      Object.assign(restaurante, cambios);
       version += 1;
       avisar();
     },

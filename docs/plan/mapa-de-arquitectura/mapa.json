@@ -3312,9 +3312,8 @@
           "fuente": "app/core/peticion.py (`LONGITUD_MAXIMA`)"
         },
         {
-          "t": "El criterio es enterarse de una caída en 3 min como mucho; con la configuración escrita serían ≈ 2 min en el monitor de Sentry, sin medir.",
-          "fuente": "docs/plan/05_Operacion.md §5; deploy/railway/README.md §L",
-          "supuesto": "DC-32"
+          "t": "El criterio es enterarse de una caída en 3 min como mucho. Medido en staging el 30 de diciembre de 2026: HetrixTools avisó por Telegram en 1 min de la caída y en 1 min de la vuelta. El monitor de Sentry, que mira producción, no se ha medido.",
+          "fuente": "docs/plan/05_Operacion.md §5; deploy/railway/README.md §L"
         },
         {
           "t": "`GET /metrics` cuenta los últimos 5 min de **un** worker; con dos workers, dos lecturas pueden diferir.",
@@ -4144,12 +4143,6 @@
       "que": "Cuántos correos de comandas sin atender manda un restaurante real al día, y si los topes (24 y 80) sirven.",
       "como": "Resend → **Emails** durante el piloto, por restaurante y día.",
       "donde": "T-4.7; registro B21"
-    },
-    {
-      "id": "DC-32",
-      "que": "Cuántos minutos tarda en llegar el aviso de que `/health` no contesta.",
-      "como": "La prueba de la caída en staging (`deploy/railway/README.md` §L, punto 4, paso 3).",
-      "donde": "Calvin, al crear las cuentas"
     }
   ],
   "fuentes_externas": [

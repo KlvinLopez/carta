@@ -306,10 +306,16 @@ export function useOrden({
   const alSalirDeLaMesaRef = useRef(alSalirDeLaMesa);
   alSalirDeLaMesaRef.current = alSalirDeLaMesa;
 
-  // Otra sesión: lo guardado de la anterior no se carga y se borra.
+  // Lo guardado de otras mesas se borra cuando el servidor ya contestó por ésta: una pestaña vieja se pinta con la suya antes de
+  // saberlo, y se llevaría la orden y las notas sin mandar de la mesa buena (T-4.145).
+  const yaContesto = estado !== null && estado.id === sesionId;
+  useEffect(() => {
+    if (yaContesto && sesionId) almacen.purgarOtras(sesionId);
+  }, [yaContesto, sesionId, almacen]);
+
+  // Otra sesión: lo guardado de la anterior no se carga.
   useEffect(() => {
     if (!sesionId) return;
-    almacen.purgarOtras(sesionId);
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
     clavesDeAgregar.current = crearClavesDeAgregar();
@@ -330,6 +336,15 @@ export function useOrden({
     decirPorConfirmar(null);
     claveLlamada.current = null;
   }, [sesionId, almacen, anotarPorPedir, dejarNotas, decirPorConfirmar]);
+
+  // La pantalla se fue (T-4.145: `/m/mesa` se monta otra vez al pasar de mesa): lo que quedó en la cola era de su orden y la
+  // cookie puede ser ya de otra. El efecto de arriba la enciende de nuevo si React la vuelve a montar (StrictMode).
+  useEffect(
+    () => () => {
+      terminada.current = true;
+    },
+    [],
+  );
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
@@ -793,7 +808,7 @@ export function useOrden({
       const sesion = ultimaSesion.current;
       const sinHacerse = (e: SesionEstado) => sigueSinHacerse({ que, ordenId }, e.mi_orden ?? null, enPrimeraRonda(e));
       const leida = await leerMiOrden(sinHacerse);
-      if (sesion !== ultimaSesion.current) return false;
+      if (terminada.current || sesion !== ultimaSesion.current) return false;
       if (leida === null) {
         // Sigue la duda, y otro toque es el mismo intento. El servidor contestó: «Sin conexión» ya no es cierto.
         if (porConfirmarRef.current?.tipo === "sin_saber") decirPorConfirmar({ ...porConfirmarRef.current, sinRed: false });

@@ -515,8 +515,11 @@ describe('lo que dice la mesa leída después de la acción (T-4.142)', () => {
   async function enLaMesa(mia: MiOrden | null) {
     const m = servicioManual();
     const almacen = crearAlmacenOrden();
-    const mesa = { ahora: estadoCon(mia) as SesionEstado | null };
-    const releer = async (): Promise<Relectura> => ({ estado: mesa.ahora, reintentarEnS: null });
+    const mesa = { ahora: estadoCon(mia) as SesionEstado | null, tarda: Promise.resolve() };
+    const releer = async (): Promise<Relectura> => {
+      await mesa.tarda;
+      return { estado: mesa.ahora, reintentarEnS: null };
+    };
     const h = renderHook((p: { estado: SesionEstado }) => useOrden({ ...p, sesionId: 'S', servicio: m.servicio, almacen, releer }), { initialProps: { estado: estadoCon(mia) } });
     await asentar();
     const responder = async (metodo: string, como: MiOrden | ErrorApi) => {
@@ -659,6 +662,24 @@ describe('lo que dice la mesa leída después de la acción (T-4.142)', () => {
       expect(e.m.de(metodo)[1]!.argumentos[0]).toBe(e.m.de(metodo)[0]!.argumentos[0]);
     },
   );
+
+  // @ac AC-11.1
+  it('si mientras se lee la mesa la orden cambió, la duda ya no vuelve aunque no se haya podido leer', async () => {
+    const e = await enLaMesa(con([GUACAMOLE]));
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', SIN_RED);
+    let soltar!: () => void;
+    e.mesa.tarda = new Promise((r) => (soltar = r));
+    e.mesa.ahora = null;
+    await e.tocar((c) => c.confirmar());
+    await e.responder('confirmar', con([GUACAMOLE], { estado: 'confirmada' }));
+    await e.tocar((c) => c.agregar(P));
+    await e.responder('agregar', con([GUACAMOLE, FLAN]));
+    expect(e.aviso()).toBeNull();
+    await act(async () => soltar());
+    await asentar();
+    expect(e.aviso()).toBeNull();
+  });
 
   // @ac AC-10.6
   it('ni que se tocara el otro, que no tenía nota', async () => {

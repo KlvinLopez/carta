@@ -49,6 +49,8 @@ async function llegarDeLaLlave(estado: { noSubieron?: string[]; notaLarga?: stri
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const pase = await entrada.servicio.unirse({ llave: SECRETO, minutosMenu: 0, orden: [] }, 'clave-1');
   simulados.props = { servicio: entrada.servicio, servicioMenu: crearServicioMenuSimulado().servicio, servicioOrden: crearServicioOrdenSimulado().servicio };
+  // Al llegar de verdad, la mesa ya quedó guardada en el teléfono: sin eso, el historial solo no vale (T-4.145).
+  window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: pase.miembro.id, sesion: pase.sesion.id, slug: pase.sesion.restaurante.slug }));
   // La forma en que el enrutador guarda el estado de una entrada del historial.
   window.history.replaceState({ usr: { entrada: pase, ...estado }, key: 'llegada', idx: 0 }, '', '/m/mesa');
   pintar();
