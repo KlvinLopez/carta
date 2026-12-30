@@ -71,6 +71,8 @@ async function sinRed(si) {
   if (si) frente.cortarLoAbierto();
   if (!EN_IPHONE && telefono.orden && !process.env.ENSAYO) await telefono.orden(`cmd connectivity airplane-mode ${si ? 'enable' : 'disable'}`);
 }
+/** Por qué el caso del QR no se juzga. */
+const NUNCA_ESTUVO = 'Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026';
 /** El nombre del restaurante y cuántos precios hay a la vista: con eso se sabe si está la carta. */
 const laCarta = () =>
   telefono.mirar(() => ({ nombre: document.body.textContent.includes('La Ceiba'), precios: (document.body.textContent.match(/\$\s?\d/g) ?? []).length }));
@@ -133,7 +135,7 @@ try {
   // Sin red con el QR del mesero: se apunta lo que se ve. La copia sin red se busca por el código de la mesa, que
   // `/m/mesa` no tiene; antes de T-4.145 tampoco se veía.
   const conQr = await recargarSinRed('sin-red-qr');
-  resultados.push({ nombre: 'sin red, con el QR del mesero: lo que enseña al recargar el menú', bien: null, sinJuzgar: true, detalle: deLaCopia(conQr) });
+  resultados.push({ nombre: 'sin red, con el QR del mesero: lo que enseña al recargar el menú', bien: null, sinJuzgar: true, detalle: `${deLaCopia(conQr)}. ${NUNCA_ESTUVO}` });
   decir(`  ≈ sin red con el QR, medido sin juzgar: ${deLaCopia(conQr)}`);
 
   await paso('cargar /m/mesa de nuevo', () => recargar('/m/mesa'));
