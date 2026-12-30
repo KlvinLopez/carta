@@ -174,10 +174,11 @@ def test_los_plazos_de_la_lista_son_los_del_codigo() -> None:
         ),
         "scripts/derechos.py": (herramienta.CONEXION_TIMEOUT_S, derechos.PLAZO_SENTENCIA_MS / 1000),
     }
-    assert dice.keys() >= otros.keys()
-    todos = abren | otros
+    assert dice.keys() >= otros.keys() and dice.keys() <= abren.keys() | otros.keys()
     for ruta, plazos in dice.items():
-        assert [p for p in plazos if f"{p:g} s" not in todos[ruta]] == [], ruta
+        # La vigilancia de G1 está en las dos: la conexión de su candado y sus consultas.
+        for tabla in (t for t in (abren, otros) if ruta in t):
+            assert [p for p in plazos if f"{p:g} s" not in tabla[ruta]] == [], ruta
     assert f"{alertas.CANDADO_QUIETO_S / 60:g} min" in abren["app/services/alertas.py"]
     mirada = predespliegue.PLAZO_DE_LA_MIRADA_SEGUNDOS
     assert f"{mirada:g} s para todo" in abren["scripts/predespliegue.py"]

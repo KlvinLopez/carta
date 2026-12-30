@@ -284,11 +284,24 @@ class MesaOp(Esquema):
 
 
 class MesasOp(Esquema):
-    """`GET /op/mesas` (y `GET /admin/restaurantes/{rid}/mesas-vivo`), con `ETag`."""
+    """`GET /op/mesas`, con `ETag`."""
 
     yo: SesionPersonal
     ajustes: AjustesEstatus
     mesas: list[MesaOp]
+
+
+class MesasDueno(MesasOp):
+    """`GET /admin/restaurantes/{rid}/mesas-vivo`, con `ETag`: lo del personal y lo que sólo ve el dueño."""
+
+    personal_recibe: bool = Field(
+        description=(
+            "Si Carta le mandaría ahora a algún aparato del personal el aviso de una comanda sin atender "
+            "(AC-45.30): autorizado, con los avisos activados y con alguien en turno. Sin decir cuál ni de "
+            "quién. Con esto y sus propios teléfonos, Pedidos sabe si nadie va a recibir avisos. Que el "
+            "servicio de avisos se lo rechace (un 403) no se ve aquí."
+        ),
+    )
 
 
 class ItemComandaOp(Esquema):

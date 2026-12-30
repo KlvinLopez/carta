@@ -11,6 +11,10 @@ Los percentiles salen de un histograma de cajones que crecen 10 % (de 0.1 ms a u
 valor que se informa es el borde alto del cajón, así que el error es de hasta +10 % y nunca
 subestima. La memoria es acotada: como mucho `MAX_CLAVES` combinaciones de método, ruta y estado
 por rebanada; las demás cuentan como `otras`.
+
+Los avisos de comandas sin atender (T-4.61) se cuentan **desde que el worker nació**, sin ventana: son unos
+cuantos por hora. Cuentan envíos, no personas, y nunca dicen de quién. Los envía el worker que revisa y los
+confirma el que recibe el acuse, así que se suman los de todos.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ import math
 import os
 import time
 from collections import deque
-from typing import Any
+from typing import Any, Literal
 
 VENTANA_SEGUNDOS = 300.0
 REBANADA_SEGUNDOS = 30.0
@@ -61,6 +65,10 @@ class _Rebanada:
 class Metricas:
     def __init__(self, reloj: Any = time.monotonic) -> None:
         self._reloj = reloj
+        self._avisos: dict[str, dict[str, int]] = {
+            "personal": {"enviadas": 0, "confirmadas": 0},
+            "dueno": {"enviadas": 0, "confirmadas": 0, "por_correo": 0},
+        }
         self._rebanadas: deque[_Rebanada] = deque()
         self._nacio = reloj()
 
@@ -98,6 +106,16 @@ class Metricas:
         except Exception:  # pragma: no cover - defensivo
             return
 
+    def contar_avisos(
+        self,
+        de: Literal["personal", "dueno"],
+        que: Literal["enviadas", "confirmadas", "por_correo"],
+        n: int = 1,
+    ) -> None:
+        """`enviadas`: las que aceptó el servicio, que no quiere decir que alguien las vio. `confirmadas`: las
+        que un teléfono enseñó. `por_correo`: correos que aceptó Resend."""
+        self._avisos[de][que] += n
+
     def instantanea(self) -> dict[str, Any]:
         ahora = self._reloj()
         self._rebanada(ahora)  # vence las rebanadas que ya salieron de la ventana
@@ -114,6 +132,7 @@ class Metricas:
             "ventana_s": int(VENTANA_SEGUNDOS),
             "vivo_s": int(min(ahora - self._nacio, VENTANA_SEGUNDOS)),
             "worker": os.getpid(),
+            "avisos": {de: dict(cuentas) for de, cuentas in self._avisos.items()},
             "peticiones": [
                 {"metodo": m, "ruta": r, "estado": e, "n": n}
                 for (m, r, e), n in sorted(cuentas.items())

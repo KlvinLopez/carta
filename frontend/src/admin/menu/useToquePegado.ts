@@ -1,10 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 
-/**
- * Cuánto tarda en responder un botón que acaba de aparecer, de moverse o de cambiar de efecto (AC-47.20): el segundo toque
- * de un doble toque guardaría algo que nadie leyó. El mismo [supuesto] de 600 ms que al validar un pago (T-4.31).
- */
-export const ESPERA_TRAS_CAMBIO_MS = 600;
+import { ESPERA_TRAS_CAMBIO_MS } from '../../compartido/useSinMoverLoDeAbajo';
+
+export { ESPERA_TRAS_CAMBIO_MS };
 
 /**
  * Devuelve una función que dice si este toque viene pegado a un cambio de `clave`; quien toca seguido vuelve a contar desde

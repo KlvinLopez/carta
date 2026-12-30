@@ -935,8 +935,8 @@ async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Co
     """El teléfono enseñó un aviso. `None` si el acuse no vale: inventado, vencido, de un teléfono quitado,
     que ya no recibe porque cambió la llave, o de quien ya no es dueño de ese restaurante. Quien contesta al
     teléfono dice lo mismo en los dos casos.
-    Con una de prueba conecta al Android que la esperaba. **No marca comandas:** T-4.61 lo hará con lo que
-    devuelve, si es de `Tipo.COMANDAS`."""
+    Con una de prueba conecta al Android que la esperaba. **No marca comandas:** lo hace quien la llama con
+    `alertas.anotar_confirmadas`, si el acuse es de `Tipo.COMANDAS`."""
     acuse = leer_acuse(texto)
     if acuse is None:
         return None
@@ -1122,11 +1122,12 @@ async def avisar_del_correo(
 
 async def en_segundo_plano(que: str, hacer: Callable[[], Awaitable[None]]) -> None:
     """Un aviso sobre la cuenta, después de contestar. Lo que lo pidió ya quedó hecho: si falla, se
-    registra y ya."""
+    registra y ya. `que` es un texto fijo y va en la plantilla: como argumento no llega a Sentry (T-4.102);
+    de qué restaurante es, si es de uno, lo dice la etiqueta de la petición."""
     try:
         await hacer()
     except Exception:
-        log.exception("avisos: falló %s", que)
+        log.exception(f"avisos: falló {que}")
 
 
 # ---------------------------------------------------------------------------

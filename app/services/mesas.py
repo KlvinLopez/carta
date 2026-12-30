@@ -11,6 +11,9 @@
   no espera (`FOR UPDATE` chocaría con su llave foránea hacia `restaurante`, T-4.49).
 - El número continúa tras el mayor que haya tenido el restaurante, activa o no: un QR
   impreso de una mesa dada de baja nunca se confunde con el de una mesa nueva.
+- `dar_de_alta` es la que usa el panel (T-4.134): con la clave de un intento, repetirlo devuelve las
+  mesas que ya creó, leídas otra vez (el código que vale ahora, y de baja la que se dio de baja). De
+  ellas sólo se guardan los ids, nunca un código.
 - Regenerar guarda el código nuevo y `codigo_revocado_en`; el anterior deja de resolver en el
   mismo `commit()` (`mesa_por_codigo` sólo conoce el vigente). Las sesiones ya abiertas en la
   mesa no se tocan aquí: eso es de la Fase 2.
@@ -23,18 +26,21 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import idempotencia
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import Mesa, Restaurante
 from app.schemas.mesa import MAX_MESAS_ACTIVAS
 from app.services import operadores, qr_pdf
 
 INTENTOS_DE_CODIGO = 3
+OPERACION_CREAR = "crear_mesas"  # el ámbito de sus claves: `crear_mesas:<restaurante_id>`
 
 
 def _no_encontrado() -> ErrorCarta:
@@ -100,10 +106,42 @@ async def mesas_activas(sesion: AsyncSession, restaurante_id: UUID) -> Sequence[
     return await listar_mesas(sesion, restaurante_id, True)
 
 
-async def crear_mesas(
-    sesion: AsyncSession, restaurante_id: UUID, cantidad: int, capacidad: int
-) -> list[Mesa]:
-    """Crea `cantidad` mesas numeradas a continuación, todas o ninguna (AC-21.1)."""
+@dataclass(frozen=True)
+class Alta:
+    mesas: list[Mesa]
+    repetida: bool  # el intento ya las había creado: ahora no se escribió nada
+
+
+async def _las_mismas(sesion: AsyncSession, restaurante_id: UUID, clave: str) -> Alta | None:
+    """Las mesas que ya creó ese intento en ese restaurante, como están ahora; `None` si no creó ninguna."""
+    ambito = idempotencia.ambito(OPERACION_CREAR, restaurante_id)
+    guardada = await idempotencia.buscar(sesion, ambito, clave)
+    if guardada is None:
+        return None
+    ids = [UUID(i) for i in guardada.respuesta["mesas"]]
+    filas = await sesion.scalars(
+        select(Mesa)
+        .where(Mesa.restaurante_id == restaurante_id, Mesa.id.in_(ids))
+        .order_by(Mesa.numero)
+    )
+    return Alta(list(filas), repetida=True)
+
+
+async def dar_de_alta(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    cantidad: int,
+    capacidad: int,
+    *,
+    clave: str | None,
+) -> Alta:
+    """Crea `cantidad` mesas numeradas a continuación, todas o ninguna (AC-21.1).
+
+    Con la `clave` de un intento (T-4.134), repetirlo devuelve las que ya creó, aunque ahora se pida otra
+    cantidad. Se busca antes de esperar a nadie y **otra vez con el restaurante tomado**, antes del tope: dos
+    peticiones a la vez no se ven antes, y quien recibe el 422 del tope sabe que su intento no creó nada."""
+    if clave and (hechas := await _las_mismas(sesion, restaurante_id, clave)):
+        return hechas
     # Serializa las altas del restaurante: el número y el tope se calculan sobre lo ya visto.
     bloqueado = await sesion.scalar(
         select(Restaurante.id)
@@ -112,6 +150,9 @@ async def crear_mesas(
     )
     if bloqueado is None:
         raise _no_encontrado()
+    if clave and (hechas := await _las_mismas(sesion, restaurante_id, clave)):
+        await sesion.commit()  # suelta el restaurante
+        return hechas
     activas = await sesion.scalar(
         select(func.count())
         .select_from(Mesa)
@@ -137,8 +178,25 @@ async def crear_mesas(
         for n, codigo in enumerate(codigos, start=1)
     ]
     sesion.add_all(mesas)
+    if clave:
+        await sesion.flush()  # los ids
+        await idempotencia.guardar(
+            sesion,
+            idempotencia.ambito(OPERACION_CREAR, restaurante_id),
+            clave,
+            201,
+            {"mesas": [str(m.id) for m in mesas]},
+        )
     await sesion.commit()
-    return mesas
+    return Alta(mesas, repetida=False)
+
+
+async def crear_mesas(
+    sesion: AsyncSession, restaurante_id: UUID, cantidad: int, capacidad: int
+) -> list[Mesa]:
+    """`dar_de_alta` sin la clave de un intento: la semilla, la carga y las pruebas. Llamarla dos veces crea
+    el doble."""
+    return (await dar_de_alta(sesion, restaurante_id, cantidad, capacidad, clave=None)).mesas
 
 
 async def regenerar_codigo(sesion: AsyncSession, mesa_id: UUID, restaurante_id: UUID) -> Mesa:

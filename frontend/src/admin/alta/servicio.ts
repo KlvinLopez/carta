@@ -1,5 +1,6 @@
-import { ErrorApi, type ClienteHttp } from '../../compartido/http';
+import { ErrorApi, type ClienteHttp, type UnaVez } from '../../compartido/http';
 import { cabeceraAcepto } from '../textos/servicioAvisos';
+import { lasDe } from '../mesas/pedido';
 import { empiezaConPdf } from './archivo';
 import type { Importacion, Mesa, Personal, Resultado, Restaurante, RolPersonal } from './tipos';
 
@@ -14,12 +15,17 @@ export interface ServicioAlta {
     signal?: AbortSignal,
     /** La versión de los términos que estaba en pantalla al tocar «Acepto y sigo»; sin ella no se acepta nada. */
     acepta?: number,
+    /** Con la clave de un intento que ya lo creó, llega ése y no se crea otro (T-4.134). */
+    unaVez?: UnaVez,
   ): Promise<Restaurante>;
+  consultarRestaurante(rid: string, signal?: AbortSignal): Promise<Restaurante>;
   subirCarta(rid: string, archivo: File, signal?: AbortSignal): Promise<Importacion>;
   consultarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
   reintentarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
   confirmarImportacion(rid: string, id: string, resultado: Resultado, signal?: AbortSignal): Promise<Importacion>;
-  crearMesas(rid: string, datos: { cantidad: number; capacidad: number }, signal?: AbortSignal): Promise<Mesa[]>;
+  crearMesas(rid: string, datos: { cantidad: number; capacidad: number }, signal?: AbortSignal, unaVez?: UnaVez): Promise<Mesa[]>;
+  /** Ésas, como están ahora; `null` si no vienen todas. */
+  consultarMesas(rid: string, ids: string[], signal?: AbortSignal): Promise<Mesa[] | null>;
   descargarQr(rid: string, signal?: AbortSignal): Promise<Blob>;
   crearPersonal(
     rid: string,
@@ -32,12 +38,13 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
   const base = (rid: string) => `/admin/restaurantes/${encodeURIComponent(rid)}`;
   const importacion = (rid: string, id: string) => `${base(rid)}/importaciones/${encodeURIComponent(id)}`;
   return {
-    async crearRestaurante({ logo_url, ...datos }, signal, acepta) {
+    async crearRestaurante({ logo_url, ...datos }, signal, acepta, unaVez) {
       // Lo que no se escribió no viaja (`JSON.stringify` quita lo `undefined`).
       const cuerpo = datos;
       const creado = await api.solicitar<Restaurante>('POST', '/admin/restaurantes', {
         cuerpo,
         signal,
+        unaVez,
         ...(acepta !== undefined && { cabeceras: cabeceraAcepto(acepta) }),
       });
       if (!logo_url) return creado;
@@ -49,6 +56,7 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
         return creado;
       }
     },
+    consultarRestaurante: (rid, signal) => api.obtener<Restaurante>(base(rid), { signal }),
     subirCarta(rid, archivo, signal) {
       const formulario = new FormData();
       formulario.append('archivo', archivo, archivo.name);
@@ -59,7 +67,9 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
       api.solicitar<Importacion>('POST', `${importacion(rid, id)}/reintentar`, { signal }),
     confirmarImportacion: (rid, id, resultado, signal) =>
       api.solicitar<Importacion>('POST', `${importacion(rid, id)}/confirmar`, { cuerpo: resultado, signal }),
-    crearMesas: (rid, datos, signal) => api.solicitar<Mesa[]>('POST', `${base(rid)}/mesas`, { cuerpo: datos, signal }),
+    crearMesas: (rid, datos, signal, unaVez) =>
+      api.solicitar<Mesa[]>('POST', `${base(rid)}/mesas`, { cuerpo: datos, signal, unaVez }),
+    consultarMesas: async (rid, ids, signal) => lasDe(await api.obtener<Mesa[]>(`${base(rid)}/mesas`, { signal }), ids),
     async descargarQr(rid, signal) {
       const pdf = await api.descargar(`${base(rid)}/mesas/qr.pdf`, { signal });
       if (pdf.type.includes('octet-stream') && (await empiezaConPdf(pdf))) {

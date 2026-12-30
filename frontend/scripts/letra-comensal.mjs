@@ -402,6 +402,7 @@ export function escenariosDelComensal(servidor, textos) {
     // vez, como una persona. Sólo en «Mi orden»: la hoja de la cuenta tiene otro botón con ese nombre, que sí la cierra.
     const desglose = g.hoja.getByRole('region', { name: 'Desglose' });
     const cerrar = g.pagina.getByRole('dialog', { name: 'Mi orden' }).getByRole('button', { name: 'Cerrar mi cuenta' });
+    const laCuentaAbierta = g.pagina.getByRole('dialog', { name: 'Cerrar mi cuenta' });
     // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la hoja lo ignoró o si no abrió nada (T-4.137).
     const toques = new Map();
     // Del registro de Playwright, lo que dice por qué no llegó a tocar: sin las líneas de «reintento» y sin repetir.
@@ -411,26 +412,50 @@ export function escenariosDelComensal(servidor, textos) {
       return [...new Set(dicen)].slice(-3).join(', ');
     };
     const empezo = Date.now();
+    let primerDado = null;
+    // Un toque que Playwright no llega a dar es del guion o de la máquina: se insiste lo que espera el resto. Uno dado que no
+    // abre nada le pasaría igual a una persona: se tolera lo que la hoja ignora al crecer y, a los 2 s del primero, es rojo.
     await esperarA(
       async () => {
-        if ((await desglose.count()) > 0) return true;
+        if ((await laCuentaAbierta.count()) > 0) return true;
+        if (primerDado !== null && Date.now() - primerDado > 2_000) return true;
         const antes = Date.now() - empezo;
-        const como = await cerrar.click({ timeout: 1000 }).then(
+        const como = await cerrar.click({ timeout: 3000 }).then(
           () => 'dado',
           (e) => `no dado: ${porQue(e)}`,
         );
+        if (como === 'dado') primerDado ??= Date.now();
         const previo = toques.get(como);
         toques.set(como, { veces: (previo?.veces ?? 0) + 1, primero: previo?.primero ?? antes, ultimo: Date.now() - empezo });
         return false;
       },
-      { plazo: 5_000 },
+      { plazo: 20_000 },
     );
-    await desglose.waitFor().catch((e) => {
-      const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
-      e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'}`;
-      throw e;
-    });
+    await laCuentaAbierta
+      .waitFor({ timeout: 100 })
+      .then(() => desglose.waitFor())
+      .catch(async (e) => {
+        const dichos = [...toques].map(([como, t]) => `${t.veces} × ${como} (de ${t.primero} a ${t.ultimo} ms)`);
+        e.message += `\nToques a «Cerrar mi cuenta»: ${dichos.join('; ') || 'ninguno'} · ${await cuadrosPorSegundo(g.pagina)} cuadros por segundo`;
+        throw e;
+      });
   };
+
+  /** Playwright no toca hasta ver el botón quieto en dos cuadros seguidos: cuántos pinta esta página. */
+  const cuadrosPorSegundo = (pagina) =>
+    pagina.evaluate(
+      () =>
+        new Promise((decir) => {
+          let cuadros = 0;
+          const contar = () => {
+            cuadros += 1;
+            requestAnimationFrame(contar);
+          };
+          requestAnimationFrame(contar);
+          // Con un reloj, no con los cuadros: si no llega ninguno, también contesta.
+          setTimeout(() => decir(cuadros * 2), 500);
+        }),
+    );
 
   // ── La cuenta ya cerrada ────────────────────────────────────────────────────────────────────────────────────
   const laCaja = async (g) => {

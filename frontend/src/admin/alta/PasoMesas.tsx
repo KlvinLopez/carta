@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
+import { AvisoEnDuda } from '../gestion/AvisoEnDuda';
+import { useCrearUnaVez } from '../gestion/useCrearUnaVez';
+import { aclaraLasMesas, lugarDeMesas, mismoPedido, recuperarPedido, sinLaDuda, textoDeDuda, yaEstaban, type PedidoDeMesas } from '../mesas/pedido';
 import c from './Alta.module.css';
 import { guardarComoArchivo } from './descarga';
 import type { ServicioAlta } from './servicio';
@@ -76,7 +79,10 @@ function Contador({
   );
 }
 
-/** Paso 5 · Mesas: cuántas son y el PDF con los QR (descargado con el token, no con un enlace). */
+/**
+ * Paso 5 · Mesas: cuántas son y el PDF con los QR (descargado con el token, no con un enlace). Si se pierde la respuesta,
+ * se repite el mismo pedido sin crear el doble (T-4.134).
+ */
 export default function PasoMesas({
   servicio,
   restaurante,
@@ -90,24 +96,47 @@ export default function PasoMesas({
   alCrear: (mesas: Mesa[]) => void;
   alContinuar: () => void;
 }) {
-  const [cantidad, setCantidad] = useState(8);
-  const [capacidad, setCapacidad] = useState(4);
-  const [creando, setCreando] = useState(false);
+  const alta = useCrearUnaVez<PedidoDeMesas, Mesa[]>({
+    lugar: lugarDeMesas(restaurante.id),
+    async mandar(pedido, unaVez, signal) {
+      const nuevas = await servicio.crearMesas(restaurante.id, pedido, signal, unaVez);
+      if (!Array.isArray(nuevas)) throw new ErrorApi(200, 'RESPUESTA_INVALIDA', 'La respuesta llegó incompleta.');
+      return nuevas;
+    },
+    recordar: (pedido) => pedido,
+    recuperar: recuperarPedido,
+    aclara: aclaraLasMesas,
+    ids: (nuevas) => nuevas.map((m) => m.id),
+    releer: (ids, signal) => servicio.consultarMesas(restaurante.id, ids, signal),
+    alCrear(nuevas, { repetida, otro, cambio }) {
+      setAviso(cambio || (repetida && otro) ? yaEstaban(nuevas) : null);
+      alCrear(nuevas);
+    },
+    alNegar: (e) => setError(e.message),
+    alQuitarLaDuda(porque, datos) {
+      setError(sinLaDuda(porque, datos));
+      return true;
+    },
+  });
+  const { duda } = alta;
+  const [cantidad, setCantidad] = useState(duda?.pedido?.cantidad ?? 8);
+  const [capacidad, setCapacidad] = useState(duda?.pedido?.capacidad ?? 4);
   const [descargando, setDescargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const creadas = mesas.length > 0;
+  const elMismo = mismoPedido(duda?.pedido, { cantidad, capacidad });
 
-  async function crear() {
-    setCreando(true);
+  function crear() {
     setError(null);
-    try {
-      alCrear(await servicio.crearMesas(restaurante.id, { cantidad, capacidad }));
-    } catch (e) {
-      setError(e instanceof ErrorApi ? e.message : 'No pudimos crear tus mesas. Inténtalo de nuevo.');
-    } finally {
-      setCreando(false);
-    }
+    void alta.crear({ cantidad, capacidad });
   }
+
+  /** Quien cambia los números ya no quiere que salga solo lo de antes. */
+  const alCambiar = (poner: (n: number) => void) => (n: number) => {
+    poner(n);
+    if (n !== (poner === setCantidad ? cantidad : capacidad)) alta.pausar();
+  };
 
   async function descargar() {
     setDescargando(true);
@@ -140,20 +169,30 @@ export default function PasoMesas({
         </div>
       ) : (
         <div className={c.contadores}>
-          <Contador etiqueta="Mesas" valor={cantidad} minimo={1} maximo={TOPES.mesas} alCambiar={setCantidad} />
+          <Contador etiqueta="Mesas" valor={cantidad} minimo={1} maximo={TOPES.mesas} alCambiar={alCambiar(setCantidad)} />
           <Contador
             etiqueta="Lugares por mesa"
             valor={capacidad}
             minimo={1}
             maximo={TOPES.capacidad}
-            alCambiar={setCapacidad}
+            alCambiar={alCambiar(setCapacidad)}
           />
         </div>
+      )}
+      {aviso && (
+        <p className={c.aviso} role="status">
+          {aviso}
+        </p>
       )}
       {error && (
         <p className={c.mensajeError} role="alert">
           {error}
         </p>
+      )}
+      {duda && !creadas && (
+        <AvisoEnDuda enCamino={alta.enCamino} alComprobar={elMismo ? alta.comprobar : undefined}>
+          {textoDeDuda(duda, elMismo ? undefined : 'Crear mesas')}
+        </AvisoEnDuda>
       )}
       <div className={c.acciones}>
         {creadas ? (
@@ -167,7 +206,7 @@ export default function PasoMesas({
           </>
         ) : (
           <>
-            <Boton ancho cargando={creando} onClick={() => void crear()}>
+            <Boton ancho cargando={alta.enviando} onClick={crear}>
               Crear mesas
             </Boton>
             <Boton ancho variante="fantasma" onClick={alContinuar}>
