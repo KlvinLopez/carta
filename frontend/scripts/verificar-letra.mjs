@@ -676,19 +676,58 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   // El alta avisa antes de salir de ella; aquí se sale.
   pagina.on('dialog', (d) => void d.accept());
 
-  /** Para entender un rojo que sólo sale en la CI: qué había en la pantalla que no abrió. */
-  const loQueSeVeia = () =>
-    pagina
+  /** Lo último que la API le contestó a esta página, para el rojo: método, ruta y estado; nunca cuerpos ni cabeceras. */
+  const respuestas = [];
+  const sinContestar = new Map();
+  const deLaApi = (peticion) => {
+    const { pathname } = new URL(peticion.url());
+    return pathname.startsWith('/api/') ? `${peticion.method()} ${pathname}` : null;
+  };
+  const anotar = (peticion, estado) => {
+    const que = deLaApi(peticion);
+    sinContestar.delete(peticion);
+    if (que && respuestas.push({ que, estado, en: Date.now() }) > 12) respuestas.shift();
+  };
+  pagina.on('request', (p) => {
+    const que = deLaApi(p);
+    if (que) sinContestar.set(p, { que, en: Date.now() });
+    // Con la página nueva, lo que pidió la de antes ya no va a contestar; y se apunta, porque parte la lista en dos.
+    else if (p.isNavigationRequest() && p.frame() === pagina.mainFrame()) {
+      sinContestar.clear();
+      if (respuestas.push({ que: 'se cargó la página', estado: '', en: Date.now() }) > 12) respuestas.shift();
+    }
+  });
+  pagina.on('response', (r) => anotar(r.request(), r.status()));
+  pagina.on('requestfailed', (p) => anotar(p, 'falló'));
+
+  /**
+   * Para entender un rojo que sólo sale en la CI: primero lo que dice cada hoja abierta (van al final del `body`: en el
+   * texto de la página no se llega a ellas), después la página y las respuestas, con los segundos que hace de cada una.
+   */
+  const loQueSeVeia = async () => {
+    const enPantalla = await pagina
       .evaluate(() => {
+        const dicho = (el) => (el?.innerText ?? '').replace(/\s+/g, ' ').trim();
         const foco = document.activeElement;
-        return JSON.stringify({
-          texto: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+        return {
+          hojas: [...document.querySelectorAll('[role="dialog"]')].map((hoja) => {
+            const nombre = hoja.getAttribute('aria-label') ?? dicho(document.getElementById(hoja.getAttribute('aria-labelledby')));
+            const texto = dicho(hoja);
+            return { nombre, texto: texto.length > 900 ? `${texto.slice(0, 600)} … ${texto.slice(-300)}` : texto };
+          }),
+          texto: dicho(document.getElementById('app') ?? document.body).slice(0, 300),
           buscador: document.querySelector('input[type="search"]')?.value ?? null,
           foco: foco && `${foco.tagName.toLowerCase()} ${foco.getAttribute('aria-label') ?? ''}`.trim(),
           filtros: localStorage.getItem('carta:filtros:v1'),
-        });
+        };
       })
+      .then(JSON.stringify)
       .catch((e) => `no se pudo leer (${String(e.message).split('\n')[0]})`);
+    const hace = (en) => `${((Date.now() - en) / 1000).toFixed(1)} s`;
+    const lista = respuestas.map(({ que, estado, en }) => `${`${que} ${estado}`.trim()} (hace ${hace(en)})`).join(' · ') || 'ninguna';
+    const pendientes = [...sinContestar.values()].map(({ que, en }) => `${que} (hace ${hace(en)})`).join(' · ') || 'ninguna';
+    return `${enPantalla} · Respuestas de la API: ${lista} · Sin contestar: ${pendientes}`;
+  };
 
   /**
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
@@ -701,7 +740,14 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     const alAbrir = Date.now();
     const abrio = await abrir().then(
       () => true,
-      (e) => ((error = String(e.message).split('\n')[0]), false),
+      (e) => {
+        // La primera línea no dice qué se esperaba: eso va en el registro de la llamada.
+        const [primera, ...resto] = String(e.message).replace(/\x1b\[[\d;]*m/g, '').split('\n');
+        const registro = resto.map((linea) => linea.trim().replace(/^- /, '')).filter((linea) => linea && linea !== 'Call log:');
+        const esperaba = registro.find((linea) => linea.startsWith('waiting for'));
+        error = [primera, ...new Set([esperaba, registro.at(-1)].filter(Boolean))].join(' | ');
+        return false;
+      },
     );
     tiempos.abrir += Date.now() - alAbrir;
     comprobar(`${nombre}: se abre`, abrio, abrio ? '' : `${error} · Se veía: ${await loQueSeVeia()}`);
