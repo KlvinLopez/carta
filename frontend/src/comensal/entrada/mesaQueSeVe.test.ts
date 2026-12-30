@@ -1,11 +1,14 @@
 /** AC-34.7: qué sale de verdad por la red en cada escritura, con los clientes de siempre sobre un `fetch` que sólo mira. */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioCuenta } from '../cuenta/servicioCuenta';
 import { crearServicioOrden } from '../orden/servicioOrden';
-import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ENTRADA, DE_LA_ORDEN, type MesaCambiada } from './mesaQueSeVe';
+import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ENTRADA, DE_LA_ORDEN, type EnDuda, type MesaCambiada } from './mesaQueSeVe';
+import { PLAZO_DE_REPETIR_MS } from './repetirCambio';
 import { crearServicioEntrada } from './servicio';
+
+afterEach(() => vi.useRealTimers());
 
 const SESION = '00000000-0000-4000-8000-000000000300';
 const contesta = (estado: number, codigo: string) => new Response(JSON.stringify({ error: { codigo, mensaje: 'x', detalles: null }, request_id: 'r' }), { status: estado, headers: { 'Content-Type': 'application/json' } });
@@ -34,7 +37,7 @@ function conRed(responde: () => Response | Error = () => contesta(422, 'PAYLOAD_
     return r;
   }) as unknown as typeof fetch;
   const cambios: MesaCambiada[] = [];
-  const enDuda = new Set<string>();
+  const enDuda: EnDuda = new Map();
   const de = (sesion: string | null) => ({
     orden: conLaMesaQueSeVe(crearServicioOrden(buscar), DE_LA_ORDEN, sesion, enDuda, (c) => cambios.push(c)),
     cuenta: conLaMesaQueSeVe(crearServicioCuenta(buscar), DE_LA_CUENTA, sesion, enDuda, (c) => cambios.push(c)),
@@ -89,6 +92,7 @@ describe('si se sabe que no se hizo (AC-34.7)', () => {
     ['con un 500', () => contesta(500, 'ERROR_INTERNO'), false],
     ['con un 503', () => contesta(503, 'SERVICIO_OCUPADO'), false],
     ['con una respuesta a medias', () => new Response('{', { status: 200 }), false],
+    ['con un «no» que no es de Carta', () => new Response('<h1>Forbidden</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } }), false],
     ['con un «no»', () => contesta(409, 'ORDEN_BLOQUEADA'), true],
     ['con el límite', () => contesta(429, 'DEMASIADAS_PETICIONES'), true],
     ['sin pase', () => contesta(401, 'TOKEN_EXPIRADO'), true],
@@ -99,5 +103,41 @@ describe('si se sabe que no se hizo (AC-34.7)', () => {
   // @ac AC-34.7
   it('la duda de un platillo no es la de otro', async () => {
     expect(await despuesDe(() => new TypeError('Failed to fetch'), true)).toEqual([{ sesion: SESION, noSeHizo: true }]);
+  });
+
+  /** «Llamar al mesero» sin respuesta y, `ms` después, otro toque con el pase ya de otra mesa. */
+  async function llamarOtraVez(ms: number, clave: string) {
+    let responde: () => Response | Error = () => new TypeError('Failed to fetch');
+    const { cambios, de } = conRed(() => responde());
+    const { orden } = de(SESION);
+    await orden.llamarMesero('clave-1').catch(() => undefined);
+    vi.setSystemTime(Date.now() + ms);
+    responde = NO_VIGENTE;
+    await orden.llamarMesero(clave).catch(() => undefined);
+    return cambios.map((c) => c.noSeHizo);
+  }
+
+  // @ac AC-34.7
+  it('con clave, la duda es de ese intento: dura lo que dure la clave, y otra clave ya es otro toque', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    expect(await llamarOtraVez(600_000, 'clave-1')).toEqual([false]);
+    expect(await llamarOtraVez(1_000, 'clave-2')).toEqual([true]);
+  });
+
+  // @ac AC-34.7
+  it.each([
+    [PLAZO_DE_REPETIR_MS - 1, false],
+    [PLAZO_DE_REPETIR_MS, true],
+    [-PLAZO_DE_REPETIR_MS, true], // el reloj del teléfono se movió hacia atrás
+  ])('sin clave, dura lo que una repetición: a los %i ms «no se hizo» es %s', async (ms, noSeHizo) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let responde: () => Response | Error = () => new TypeError('Failed to fetch');
+    const { cambios, de } = conRed(() => responde());
+    const { orden } = de(SESION);
+    await orden.cambiar('i1', { cantidad: 2 }).catch(() => undefined);
+    vi.setSystemTime(Date.now() + ms);
+    responde = NO_VIGENTE;
+    await orden.cambiar('i1', { cantidad: 2 }).catch(() => undefined);
+    expect(cambios).toEqual([{ sesion: SESION, noSeHizo }]);
   });
 });

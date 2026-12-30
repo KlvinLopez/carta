@@ -10,7 +10,8 @@ import { PantallaError } from './PantallaError';
 import { PantallaOtraMesa } from './PantallaOtraMesa';
 import type { DondeEstoy } from './dondeEstoy';
 import type { Analitica } from '../analitica/cola';
-import type { ServicioOrden } from '../orden/servicioOrden';
+import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
+import { conLaMesaQueSeVe, DE_LA_ORDEN } from './mesaQueSeVe';
 import { crearServicioEntrada, type ServicioEntrada } from './servicio';
 import { useEntrada } from './useEntrada';
 
@@ -57,6 +58,8 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
     };
     return (
       <PantallaOtraMesa
+        // Otra mesa es otra pantalla: «Avisamos al personal de la mesa 3» no se lee en la que dice la 5.
+        key={vista.detalles?.sesion}
         restaurante={vista.restaurante}
         detalles={vista.detalles}
         {...(otraMesa.cambio ?? entrada.cambio)}
@@ -64,7 +67,7 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
         onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(suya) : undefined}
         onVerMiMesa={verMiMesa}
         onVolverAEntrar={() => void entrada.reintentar()}
-        servicioOrden={otraMesa.servicioOrden}
+        servicioOrden={conLaMesaQueSeVe(otraMesa.servicioOrden ?? servicioOrdenReal, DE_LA_ORDEN, entrada.seVe, entrada.enDuda, entrada.mesaCambio)}
         noSeHizo={otraMesa.noSeHizo}
         callarNoSeHizo={otraMesa.callarNoSeHizo}
         analitica={otraMesa.analitica}

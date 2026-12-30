@@ -1,7 +1,8 @@
 import { ErrorApi } from '../../compartido/http';
 import type { ServicioCuenta } from '../cuenta/servicioCuenta';
 import type { ServicioOrden } from '../orden/servicioOrden';
-import { dijoQueNo, esLaMesaCambiada } from './errores';
+import { dijoQueNo, esLaMesaCambiada, sinEnvoltura } from './errores';
+import { PLAZO_DE_REPETIR_MS } from './repetirCambio';
 import type { ComoSale, ServicioEntrada } from './servicio';
 
 /**
@@ -10,22 +11,23 @@ import type { ComoSale, ServicioEntrada } from './servicio';
  * reconoce que el servidor contestó que ya no es ésa: cada pantalla sólo se calla.
  */
 
-/** En qué lugar recibe `ComoSale` y sobre qué es (el primer argumento), para reconocer que se repite. */
+/** En qué lugar recibe `ComoSale` y, para reconocer que se repite, sobre qué es (el primer argumento) y dónde va su clave. */
 interface Escritura {
   como: number;
   sobreAlgo?: true;
+  clave?: number;
 }
 /** `null`: no escribe en la mesa que se ve. Un método nuevo no compila hasta que se dice cuál de los dos es. */
 type Escrituras<S> = { [M in keyof S]: Escritura | null };
 
 export const DE_LA_ORDEN: Escrituras<ServicioOrden> = {
-  agregar: { como: 4, sobreAlgo: true },
+  agregar: { como: 4, sobreAlgo: true, clave: 3 },
   cambiar: { como: 2, sobreAlgo: true },
   quitar: { como: 1, sobreAlgo: true },
-  confirmar: { como: 1 },
+  confirmar: { como: 1, clave: 0 },
   deshacer: { como: 0 },
-  noVoyAPedir: { como: 1 },
-  llamarMesero: { como: 1 },
+  noVoyAPedir: { como: 1, clave: 0 },
+  llamarMesero: { como: 1, clave: 0 },
 };
 export const DE_LA_CUENTA: Escrituras<ServicioCuenta> = {
   obtener: null,
@@ -35,7 +37,7 @@ export const DE_LA_CUENTA: Escrituras<ServicioCuenta> = {
   tomarCuenta: { como: 2, sobreAlgo: true },
 };
 export const DE_LA_ENTRADA: Escrituras<ServicioEntrada> = {
-  // Ver una mesa, entrar a ella, unirse y cambiarse no son de la que se ve: dicen a cuál van.
+  // Ver una mesa, entrar a ella y unirse no son de la que se ve: dicen a cuál van. Al cambiarse, la que se deja la dice `cambio.ts`.
   ver: null,
   entrar: null,
   unirse: null,
@@ -58,8 +60,29 @@ export interface MesaCambiada {
   noSeHizo: boolean;
 }
 
-/** Lo que salió de esta pantalla y no se sabe si quedó. Vive con ella, sólo en memoria. */
-export type EnDuda = Set<string>;
+/** Lo que salió de esta pantalla y no se sabe si quedó, con la hora en que se supo. Vive con ella, sólo en memoria. */
+export type EnDuda = Map<string, number>;
+
+const huellaDe = ({ sobreAlgo, clave }: Escritura, sesion: string, metodo: string, argumentos: readonly unknown[]): string =>
+  [sesion, metodo, sobreAlgo ? argumentos[0] : '', clave === undefined ? '' : argumentos[clave]].join(':');
+
+/**
+ * Lo que se intenta ahora pudo hacerse antes: es el mismo intento que se quedó sin respuesta. La clave dice cuál es; sin clave lo
+ * es mientras se está repitiendo, y pasado ese plazo es otro toque.
+ */
+function pudoQuedarAntes(enDuda: EnDuda, huella: string, { clave }: Escritura): boolean {
+  const desde = enDuda.get(huella);
+  return desde !== undefined && (clave !== undefined || Math.abs(Date.now() - desde) < PLAZO_DE_REPETIR_MS);
+}
+
+/** Lo que se tocó y espera turno para salir: el método y con qué argumentos saldría. */
+export type EnEspera = readonly [metodo: keyof typeof DE_LA_ORDEN | Exclude<keyof typeof DE_LA_CUENTA, 'obtener'>, ...argumentos: unknown[]];
+
+/** La pantalla se fue a otra mesa y eso ya no sale. */
+export function loQueNoSalio(sesion: string, enDuda: EnDuda, [metodo, ...argumentos]: EnEspera): MesaCambiada {
+  const escritura = { ...DE_LA_ORDEN, ...DE_LA_CUENTA }[metodo] as Escritura;
+  return { sesion, noSeHizo: !pudoQuedarAntes(enDuda, huellaDe(escritura, sesion, metodo, argumentos), escritura) };
+}
 
 /**
  * El mismo servicio, con la mesa que se ve en cada escritura. Quien lo llame desde un manejador lleva la de ese toque aunque la
@@ -71,21 +94,21 @@ export function conLaMesaQueSeVe<S extends object>(servicio: S, escrituras: Escr
   const con = Object.create(servicio) as S;
   for (const [metodo, escritura] of Object.entries(escrituras) as [keyof S & string, Escritura | null][]) {
     if (!escritura) continue;
-    const { como, sobreAlgo } = escritura;
+    const { como } = escritura;
     const escribir = async (...argumentos: unknown[]) => {
       const propio = argumentos[como] as ComoSale | undefined;
       const completos = Array.from({ length: como + 1 }, (_, i) => argumentos[i]);
       completos[como] = { ...propio, sesion };
-      const huella = `${sesion}:${metodo}:${sobreAlgo ? String(argumentos[0]) : ''}`;
+      const huella = huellaDe(escritura, sesion, metodo, argumentos);
       try {
         const r = await (servicio[metodo] as (...a: unknown[]) => Promise<unknown>)(...completos);
         enDuda.delete(huella);
         return r;
       } catch (error) {
-        if (esLaMesaCambiada(error)) alCambiar({ sesion, noSeHizo: !enDuda.has(huella) && !propio?.sigueAOtra });
-        else if (dijoQueNo(error)) enDuda.delete(huella);
+        if (esLaMesaCambiada(error)) alCambiar({ sesion, noSeHizo: !pudoQuedarAntes(enDuda, huella, escritura) && !propio?.sigueAOtra });
+        else if (dijoQueNo(error) && !sinEnvoltura(error)) enDuda.delete(huella);
         // Un 401 y un 429 no la hicieron, pero tampoco dicen nada de la de antes.
-        else if (!(error instanceof ErrorApi) || (error.estado !== 401 && error.estado !== 429)) enDuda.add(huella);
+        else if (!(error instanceof ErrorApi) || (error.estado !== 401 && error.estado !== 429)) enDuda.set(huella, Date.now());
         throw error;
       }
     };

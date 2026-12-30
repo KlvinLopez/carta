@@ -93,6 +93,12 @@ export const dijoQueNo = (error: unknown): boolean => error instanceof ErrorApi 
 /** Un no que no cambia por insistir, también el 401: el servidor contestó y no hay a quién seguir preguntando. */
 export const esDefinitivo = (error: unknown): boolean => error instanceof ErrorApi && error.estado >= 400 && !esTransitorio(error);
 
+/**
+ * Un 4xx sin la envoltura de Carta (`aErrorApi` lo llama `ERROR_INTERNO`): lo contestó algo del camino, y no dice nada de lo que
+ * se pidió. El 408 es de la red.
+ */
+export const sinEnvoltura = (error: unknown): boolean => error instanceof ErrorApi && error.codigo === 'ERROR_INTERNO' && error.estado >= 400 && error.estado < 500 && error.estado !== 408;
+
 export const esLaMesaCambiada = (error: unknown): boolean => claseDeError(error) === 'mesa_cambiada';
 
 export const MAX_ALIAS = 24;
@@ -104,6 +110,11 @@ export interface DetallesRechazo {
   restauranteNombre: string | null;
   restauranteSlug: string | null;
   mesaNumero: number | null;
+  /**
+   * De qué sesión habla el servidor (AC-34.7): en `YA_EN_OTRA_MESA`, la de la mesa en la que está; en el 403 y el 410 de su mesa, la
+   * que ya no tiene. `null` si no lo dijo (una API de antes, o un rechazo que no habla de la suya).
+   */
+  sesion: string | null;
   /**
    * Sólo en `YA_EN_OTRA_MESA` (AC-34.1, T-4.16): `salir` no se negaría hoy por cargos, así que se ofrece «Cambiarme a esta mesa».
    * `null` si el servidor no lo dijo (se trata como «no»: lo prudente es llamar al mesero).
@@ -125,6 +136,7 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     restauranteNombre: typeof r.nombre === 'string' ? r.nombre : null,
     restauranteSlug: typeof r.slug === 'string' ? r.slug : null,
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
+    sesion: typeof d.sesion_id === 'string' ? d.sesion_id : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
     puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
     sigueEnMesa: typeof d.sigue_en_mesa === 'number' ? d.sigue_en_mesa : null,

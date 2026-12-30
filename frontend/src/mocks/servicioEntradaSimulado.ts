@@ -77,7 +77,10 @@ export interface OpcionesEntradaSimulado {
    * (durante un despliegue o tras volver de versión): así corre `recargar-en-la-mesa.test.tsx`.
    */
   conRestaurante?: boolean;
-  /** Compara la mesa que se veía con la del pase, como el servidor desde T-4.146 (AC-34.7). `false`: una API de antes. */
+  /**
+   * Compara la mesa que se veía con la del pase y dice de qué sesión hablan «Ya estás en otra mesa» y el «ya no estás» de
+   * `estado`, como el servidor desde T-4.146 (AC-34.7). `false`: una API de antes.
+   */
   comparaLaMesa?: boolean;
   /** Con qué número empieza su sesión: dos mesas simuladas a la vez no pueden ser la misma. */
   primeraSesion?: number;
@@ -247,12 +250,18 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     if (!(error instanceof ErrorApi) || sigue === null || error.estado < 400 || error.estado >= 500 || error.estado === 408 || error.estado === 429 || error.codigo === 'PAYLOAD_INVALIDO') return error;
     return new ErrorApi(error.estado, error.codigo, error.message, { ...error.detalles, sigue_en_mesa: sigue }, error.requestId, error.reintentarEn);
   };
+  /** De qué sesión habla un rechazo; una API de antes no lo dice. */
+  const deLaSesion = (id: string) => (opciones.comparaLaMesa === false ? {} : { sesion_id: id });
+  /** El 410 y el 403 de `GET /p/sesion`. */
+  const yaNoEsta = (porque: 'cerrada' | 'fuera', id: string) =>
+    porque === 'cerrada'
+      ? new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.', deLaSesion(id), 'req-simulado', null)
+      : new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.', deLaSesion(id), 'req-simulado', null);
   const yaEnOtraMesa = () =>
-    new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${otra!.numero} de ${otra!.restaurante.nombre}.`, { mesa_numero: otra!.numero, restaurante: otra!.restaurante, puede_cambiarse: cargosPorPagar === null, puede_llamar: true }, 'req-simulado', null);
+    new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${otra!.numero} de ${otra!.restaurante.nombre}.`, { mesa_numero: otra!.numero, restaurante: otra!.restaurante, puede_cambiarse: cargosPorPagar === null, puede_llamar: true, ...deLaSesion(SESION_DE_LA_OTRA) }, 'req-simulado', null);
   /** `GET /p/sesion` con el pase de la otra mesa: su lugar y su orden confirmada, o que ya no está ahí. */
   function estadoDeLaOtra(etag: string | null): RespuestaEstado {
-    if (otra!.estado === 'cerrada') throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
-    if (otra!.estado === 'fuera') throw errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.');
+    if (otra!.estado !== 'dentro') throw yaNoEsta(otra!.estado, SESION_DE_LA_OTRA);
     if (etag === etagDe()) return { sinCambios: true };
     const items = [{ id: '00000000-0000-4000-8000-0000000e0077', platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Tacos de canasta', cantidad: 2, notas: null, precio_unitario: 45, subtotal: 90 }];
     return {
@@ -286,7 +295,10 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     return structuredClone(respuesta);
   }
 
-  const unirse: ServicioEntrada['unirse'] = async (datos, clave, signal) => {
+  /** Toda escritura que salió del teléfono, con la mesa que se veía. */
+  const salidas: Salida[] = [];
+  const unirse: ServicioEntrada['unirse'] = async (datos, clave, signal, como) => {
+    salidas.push({ metodo: 'unirse', sesion: como?.sesion });
     await registrar('unirse', datos, clave);
     if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
     // Lo que el teléfono manda cumple el contrato (`EntrarCuerpo`), también aquí.
@@ -297,7 +309,9 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     if (previa) return entregar(previa); // ya se había hecho: la misma entrada, sin gastar otro lugar
     if (datos.llave === undefined && datos.codigo !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
     const seCambia = sigueEnLaOtra();
-    if (seCambia && !datos.cambiarme) throw yaEnOtraMesa(); // antes de mirar la llave, como el servidor
+    // Antes de mirar la llave, como el servidor: no pidió cambiarse, o la que veía no es la que dejaría (AC-34.7).
+    const viaOtra = opciones.comparaLaMesa !== false && como?.sesion !== undefined && como.sesion !== SESION_DE_LA_OTRA;
+    if (seCambia && (!datos.cambiarme || viaOtra)) throw yaEnOtraMesa();
     let actual = pase === 'otra' ? undefined : miembros.find((m) => m.id === yo);
     if (!actual) {
       if (datos.llave !== undefined) {
@@ -354,9 +368,9 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       };
       return vista;
     },
-    async unirse(datos, clave, signal) {
+    async unirse(datos, clave, signal, como) {
       try {
-        return await unirse(datos, clave, signal);
+        return await unirse(datos, clave, signal, como);
       } catch (error) {
         throw datos.cambiarme ? conDondeSigue(error) : error;
       }
@@ -433,8 +447,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     async estado(etag): Promise<RespuestaEstado> {
       await registrar('estado', etag);
       if (pase === 'otra') return estadoDeLaOtra(etag);
-      if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
-      if (retirado) throw errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.');
+      if (cerrada || retirado) throw yaNoEsta(cerrada ? 'cerrada' : 'fuera', idSesion());
       if (!yo || !miembros.some((m) => m.id === yo)) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
       const actual = etagDe();
       if (etag === actual) return { sinCambios: true };
@@ -526,7 +539,6 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       return lineas.abrir('/api/v1/p/sesion/eventos');
     },
   };
-  const salidas: Salida[] = [];
   const sesionDelPase = () => (opciones.comparaLaMesa === false ? null : pase === 'otra' ? SESION_DE_LA_OTRA : idSesion());
   comoCompara(servicio, { agregar: 0, noLoConozco: 1, cambiarAlias: 1, salir: 0 }, sesionDelPase, salidas);
 

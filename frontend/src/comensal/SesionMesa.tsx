@@ -10,7 +10,7 @@ import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import { AvisoCambioDeMesa, frasesDelCambio, usePorDecir, useSinToquesTrasCambiar } from './entrada/CambioDeMesa';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
-import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ORDEN } from './entrada/mesaQueSeVe';
+import { conLaMesaQueSeVe, DE_LA_CUENTA, DE_LA_ORDEN, loQueNoSalio } from './entrada/mesaQueSeVe';
 import { PantallaError } from './entrada/PantallaError';
 import { CLASES_CON_MENU, pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
 import type { EntrarRespuesta, ServicioEntrada } from './entrada/servicio';
@@ -143,10 +143,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
       setAvisoAbierto(false);
       menu.quitarLoDeEncima();
     },
-    alOlvidar: ({ sesion, mesa }) => {
-      almacenOrden.borrar(sesion);
-      if (mesa) almacenArmado.olvidarMesa(mesa);
-    },
+    alOlvidarOrden: (sesion) => almacenOrden.borrar(sesion),
+    alOlvidarMesa: (mesa) => almacenArmado.olvidarMesa(mesa),
   });
   const navigate = useNavigate();
   const { vista } = entrada;
@@ -184,18 +182,12 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
-  const mesaCerrada = vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
-  // Lo guardado de una mesa que se cerró con la app cerrada (notas libres): lo vencido se va al abrir, y la copia de esta
-  // misma mesa en cuanto el servidor dice que aquí sólo se está mirando. La de otra mesa espera a vencer.
+  const mesaCerrada = vista.fase === 'error' && !vista.eraOtra && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
+  // Lo guardado de una mesa que se cerró con la app cerrada (notas libres): lo vencido se va al abrir; lo de esta misma mesa,
+  // cuando el servidor dice que ya no está en ella (`useEntrada`). La de otra mesa espera a vencer.
   useEffect(() => {
     almacenOrden.purgarVencidas();
   }, [almacenOrden]);
-  const soloMira = vista.fase === 'viendo';
-  useEffect(() => {
-    if (!soloMira || codigo === null) return;
-    const huella = espejo.leer();
-    if (huella?.mesa === marcaDeMesa(codigo)) almacenOrden.borrar(huella.sesion);
-  }, [soloMira, codigo, espejo, almacenOrden]);
   // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
   const sesionId = vista.fase === 'lista' ? vista.sesion.id : null;
   // Toda escritura dice la mesa que se ve, y la del toque es la que viaja (AC-34.7).
@@ -212,8 +204,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     mesaCerrada,
     escrituras: entrada.escrituras,
     releer: entrada.releer,
-    // Si algo de esta pantalla quedó sin respuesta, lo que no salió puede ser su repetición.
-    alQuedarSinSalir: () => sesionId !== null && mesaCambio({ sesion: sesionId, noSeHizo: enDuda.size === 0 }),
+    alQuedarSinSalir: (espera) => sesionId !== null && mesaCambio(loQueNoSalio(sesionId, enDuda, espera)),
   });
   // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
@@ -314,14 +305,16 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   // entrada lo reescriba) si es de esta misma sesión. Si no se sabe cuál es, no se borra nada: otra pestaña puede acabar de
   // escanear otra mesa.
   const rechazo = vista.fase === 'error' ? vista.clase : null;
+  const eraOtra = vista.fase === 'error' && vista.eraOtra === true;
   const [alLlegar] = useState(() => (codigo === null ? espejo.leer() : null));
   const sesionVista = useRef<string | null>(null);
   if (vista.fase === 'lista') sesionVista.current = vista.sesion.id;
   useEffect(() => {
+    if (eraOtra) return;
     if (rechazo !== 'mesa_invalida' && rechazo !== 'cerrada' && rechazo !== 'fuera_de_la_mesa' && rechazo !== 'salio') return;
     const propia = codigo !== null ? marcaDeMesa(codigo) : alLlegar?.sesion === sesionVista.current ? alLlegar?.mesa : undefined;
     if (propia) almacenArmado.olvidarMesa(propia);
-  }, [rechazo, codigo, alLlegar, almacenArmado]);
+  }, [rechazo, eraOtra, codigo, alLlegar, almacenArmado]);
   const servicioArmado = useMemo(() => crearServicioArmado({ slug: slugViendo ?? '', menu: () => menuRef.current, almacen: almacenArmado }), [slugViendo, almacenArmado]);
   const armado = useOrden({ sesionId: slugViendo, estado: null, servicio: servicioArmado, almacen: almacenArmado });
   const controladorActivo = vista.fase === 'lista' ? orden : armado;
@@ -432,11 +425,13 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   // AC-34.7: lo que se tocó en la mesa de antes, dicho en la de ahora. Lo que el servidor ya dio por acabado lo cuenta su pantalla.
   const frases = frasesDelCambio(cambio.porDecir, vista);
   const hayCambioQueDecir = frases.length > 0;
-  const { callar } = cambio;
+  const { callar, porDecir } = cambio;
+  // Con la mesa ya a la vista y sin nada que decir se olvida: quedándose, callaría lo del siguiente cambio.
+  const nadaQueDecir = conMesa ? !hayCambioQueDecir : rechazo === 'ya_en_otra_mesa' && porDecir?.noSeHizo === false;
   const seAcabo = rechazo === 'mesa_invalida' || rechazo === 'cerrada' || rechazo === 'fuera_de_la_mesa' || rechazo === 'salio' || rechazo === 'sin_pase';
   useEffect(() => {
-    if (seAcabo) callar();
-  }, [seAcabo, callar]);
+    if (porDecir !== null && (seAcabo || nadaQueDecir)) callar();
+  }, [porDecir, seAcabo, nadaQueDecir, callar]);
   useSinToquesTrasCambiar(trasPasar || entrada.contestadas > 0 || cambio.leidos > 0 ? `${entrada.contestadas}:${cambio.leidos}` : null);
 
   // Otra carta empieza por arriba, no a la altura a la que se había quedado la de la otra mesa.
@@ -536,7 +531,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   }, [ordenAbierta, tomar.pasadas.length]);
   /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar», y la nota que no cabe se corrige en «Mi orden». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
-    const { lista, notaLarga: larga } = await orden.prepararConfirmacion();
+    const { lista, notaLarga: larga } = await orden.prepararConfirmacion(['cerrar']);
     if (larga !== undefined) {
       cerrarHojaCuenta();
       irALaNota(larga);

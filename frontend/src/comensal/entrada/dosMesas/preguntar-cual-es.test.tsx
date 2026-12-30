@@ -31,6 +31,7 @@ afterEach(() => {
 });
 
 const SIN_RED = () => errorSimulado(0, 'SIN_CONEXION');
+const MAS = 'Agregar uno de Guacamole de la casa';
 const CAIDO = () => errorSimulado(503, 'SERVICIO_OCUPADO');
 const EN_LA_3 = `/m/${CODIGO_DE_LA_3}/menu`;
 const YA_ESTAS_EN_LA_5 = 'Ya estás en la mesa 5 de La Ceiba';
@@ -80,7 +81,7 @@ describe('lo que pudo hacerse en la mesa de antes no se da por no hecho (AC-34.7
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
     d.la3.orden.fallarUnaVez('cambiar', SIN_RED());
-    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await tocar(u, MAS)();
     await avanzar(1_000);
     d.pasarA(d.la5);
     await tocar(u, 'Llamar al mesero')();
@@ -143,8 +144,8 @@ describe('lo que se tocó y todavía no salía (AC-34.7)', () => {
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
     const contestar = d.la3.orden.retener('cambiar');
-    await tocar(u, 'Agregar uno de Guacamole de la casa')();
-    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await tocar(u, MAS)();
+    await tocar(u, MAS)();
     d.pasarA(d.la5);
     await avisarDelEspejo();
     await enLaMesa(5);
@@ -187,6 +188,93 @@ it('ese «no» tardío no vuelve a preguntar: ya se sabe cuál es', async () => 
   await avanzar(1_000);
   expect(preguntas(d)).toBe(hasta);
   expect(screen.getByText(NO_SE_HIZO)).toBeInTheDocument();
+});
+
+describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
+  /** Hace diez minutos se quedó sin respuesta «Llamar al mesero». */
+  async function llamadaPerdidaHaceRato() {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    d.la3.orden.fallarUnaVez('llamarMesero', SIN_RED());
+    await tocar(u, 'Llamar al mesero')();
+    await avanzar(600_000);
+    await avanzar(1_000);
+    await avanzar(1_000);
+    return { d, u };
+  }
+
+  // @ac AC-34.7
+  it('otra llamada, ya con el pase de la otra, no se hizo en ninguna y se dice', async () => {
+    const { d, u } = await llamadaPerdidaHaceRato();
+    d.pasarA(d.la5);
+    await tocar(u, 'Llamar al mesero')();
+    await enLaMesa(5);
+    expect([d.la3.orden.avisosAlMesero(), d.la5.orden.avisosAlMesero()]).toEqual([0, 0]);
+    expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
+  });
+
+  // @ac AC-34.7
+  it('y la de la llamada no calla un «+» que esperaba turno y nunca salió', async () => {
+    const { d, u } = await llamadaPerdidaHaceRato();
+    const contestar = d.la3.orden.retener('cambiar');
+    await tocar(u, MAS)();
+    await tocar(u, MAS)();
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    await act(async () => contestar());
+    await avanzar(100);
+    expect(d.la3.orden.salidas.filter((s) => s.metodo === 'cambiar')).toHaveLength(1);
+    expect(aviso()).toContain(NO_SE_HIZO);
+  });
+
+  // @ac AC-34.7
+  it('el que esperaba detrás de uno sin respuesta quizá lo repite: eso no se niega', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    d.la3.orden.fallarUnaVez('cambiar', SIN_RED());
+    const contestar = d.la3.orden.retener('cambiar');
+    await tocar(u, MAS)();
+    await tocar(u, MAS)();
+    d.pasarA(d.la5);
+    await avisarDelEspejo();
+    await enLaMesa(5);
+    await act(async () => contestar());
+    await avanzar(100);
+    expect(d.la3.orden.salidas.filter((s) => s.metodo === 'cambiar')).toHaveLength(1);
+    expect(aviso()).toContain(AHORA_EN_LA_5);
+    expect(aviso()).not.toContain(NO_SE_HIZO);
+  });
+
+  // @ac AC-34.7
+  it('si resultó ser la misma mesa y no había nada que decir, el siguiente cambio sí se dice entero', async () => {
+    const d = await dosMesas();
+    await conPlatillo(d);
+    const u = await pestanaEnLa3(d);
+    await abrirOrden(u);
+    d.la3.orden.fallarUnaVez('cambiar', SIN_RED());
+    await tocar(u, MAS)();
+    await avanzar(1_000);
+    d.cookieDe(d.la5);
+    const contestar = d.retenerRespuesta('cambiar');
+    const decirCual = d.retenerRespuesta('estado');
+    await tocar(u, MAS)(); // repite el de antes: el «no» de la 5 no deja saber si aquél quedó
+    d.cookieDe(d.la3); // y la cookie regresa a la suya (T-4.157)
+    await act(async () => contestar());
+    await act(async () => decirCual());
+    await enLaMesa(3);
+    expect(aviso()).toBe('');
+    await avanzar(5_000);
+    await abrirOrden(u);
+    d.pasarA(d.la5);
+    await tocar(u, /^Confirmar mi orden/)();
+    await enLaMesa(5);
+    expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
+  });
 });
 
 describe('preguntar cuál es su mesa y no poder (AC-34.7)', () => {
@@ -544,7 +632,7 @@ describe('contra la API de antes, que no compara (AC-34.7)', () => {
     await conPlatillo(d);
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
-    await tocar(u, 'Agregar uno de Guacamole de la casa')();
+    await tocar(u, MAS)();
     await avanzar(100);
     expect(d.la3.orden.orden()?.items[0]?.cantidad).toBe(2);
     await tocar(u, 'Confirmar mi orden')();

@@ -69,7 +69,8 @@ export interface ServicioEntrada {
    * Unirse con una llave (Spec 004). `clave` es el `Idempotency-Key` del **intento**: el mismo valor mientras se repite el
    * mismo intento tras un fallo transitorio, uno nuevo con otras cifras u otra llave.
    */
-  unirse(datos: DatosUnirse, clave: string, signal?: AbortSignal): Promise<EntrarRespuesta>;
+  /** Al cambiarse, `como` dice de qué mesa creía salir: sólo se compara si de verdad va a dejar una (AC-34.7). */
+  unirse(datos: DatosUnirse, clave: string, signal?: AbortSignal, como?: ComoSale): Promise<EntrarRespuesta>;
   /** «Agregar a alguien» (AC-42.5): una llave para una persona, 2 min. Las cifras y el enlace sólo salen aquí, una vez. */
   agregar(como?: ComoSale): Promise<LlaveDada>;
   /** «No lo conozco» sobre otro comensal, o confirmar sacarlo (AC-42.16, AC-42.17). */
@@ -285,7 +286,7 @@ export function crearServicioEntrada(
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo: { codigo_mesa: codigo }, signal });
       return r!.datos;
     },
-    async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal) {
+    async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal, como) {
       // Con el QR de la llave no se manda el código de la mesa: la llave vale sin importar el QR escaneado (AC-42.6).
       const cuerpo: Record<string, unknown> = { minutos_menu: minutosQueSalen(minutosMenu), orden };
       if (llave !== undefined) cuerpo.llave = llave;
@@ -294,7 +295,7 @@ export function crearServicioEntrada(
         if (cifras !== undefined) cuerpo.cifras = cifras;
       }
       if (cambiarme) cuerpo.cambiarme = true;
-      const cabeceras: Record<string, string> = { 'Idempotency-Key': clave };
+      const cabeceras: Record<string, string> = { 'Idempotency-Key': clave, ...deLaMesa(como) };
       const conteo = conteoQueSale();
       if (conteo !== undefined) cabeceras['X-Carta-Conteo'] = conteo;
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras, signal });
