@@ -5,13 +5,15 @@
  * perder la autorización con la sesión abierta. El comensal y la dueña van por la API: aquí se mide el teléfono.
  *
  * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
- * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno.
+ * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno. Además, `deslice`, `agotado` y `tarjeta`
+ * (T-4.139, en `mesero-avisa.mjs`): cada uno trae su propia Carta rota.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { escucharAudio } from './audio-chrome.mjs';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
+import { pasoAgotado, pasoDeslice, pasoTarjeta, ROTURAS } from './mesero-avisa.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
@@ -22,7 +24,15 @@ const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
 const PERSONA = 'Marisol';
 
-const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });
+const propias = PASOS.flatMap((p) => ROTURAS[p] ?? []);
+const { frente, servidor, duena, apagar } = await levantar({
+  duena: true,
+  // La tarjeta de los avisos sólo sale si el servidor tiene con qué firmarlos: otra API, con una llave desechable.
+  avisos: PASOS.includes('tarjeta'),
+  dist: ROTO ? distRoto(propias.length ? propias : ['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined,
+});
+/** Lo medido por `deslice`, `agotado` y `tarjeta`. */
+const medidas = {};
 let telefono;
 let vigia;
 let oido = null;
@@ -263,6 +273,11 @@ try {
     await foto('sin-movimiento-tras-bloqueo');
   }
 
+  const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, foto, VUELTAS, medidas };
+  if (PASOS.includes('agotado')) await pasoAgotado(avisa);
+  if (PASOS.includes('deslice')) await pasoDeslice(avisa);
+  if (PASOS.includes('tarjeta')) await pasoTarjeta(avisa);
+
   if (PASOS.includes('baja')) {
     decir('▶ Perder la autorización con la sesión abierta');
     const saca = [];
@@ -283,7 +298,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, medidas, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
   if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
   audio?.cerrar();

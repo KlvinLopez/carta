@@ -63,6 +63,20 @@ export const TRABAJOS = {
   'ios-teclado-textos': { que: 'el teclado, con los renglones legales que llegan tarde', corta: '1', guion: 'teclado', pasos: 'textos', ...IOS_26 },
   'ios18-teclado-textos': { que: 'iOS 18: el teclado, con los renglones legales', guion: 'teclado', pasos: 'textos', ...IOS_18 },
   'ios-teclado-textos-roto': { que: 'control: los renglones llegan y nadie vuelve a medir', guion: 'teclado', pasos: 'textos', roto: '1', cae: 'y «Entrar a la mesa»', ...IOS_26 },
+  // T-4.139, para T-4.128: tres pedidos entran mientras la mesa se desliza.
+  'ios-deslice': { que: 'el pedido que entra mientras el dedo desliza', corta: '1', guion: 'mesero', pasos: 'deslice', ...IOS_26 },
+  'ios18-deslice': { que: 'iOS 18: el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice', ...IOS_18 },
+  'ios-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta', ...IOS_26 },
+  'android-deslice': { que: 'el pedido que entra mientras el dedo desliza', guion: 'mesero', pasos: 'deslice' },
+  'android-deslice-roto': { que: 'control: el desliz, sin compensar', guion: 'mesero', pasos: 'deslice', roto: '1', cae: 'con la lista quieta' },
+  // T-4.139, para T-4.83: un nombre en «Agotado» con el teclado abierto.
+  'android-agotado': { que: 'un nombre en «Agotado» con el teclado abierto', guion: 'mesero', pasos: 'agotado' },
+  'android-agotado-roto': { que: 'control: «Agotado», con la hoja corriéndose al soltar el campo', guion: 'mesero', pasos: 'agotado', roto: '1', cae: 'con el teclado abierto' },
+  // T-4.139, para T-4.71: la tarjeta de los avisos llega a «Mesas».
+  'ios-tarjeta': { que: 'la tarjeta de los avisos en «Mesas»', corta: '1', guion: 'mesero', pasos: 'tarjeta', ...IOS_26 },
+  'ios-tarjeta-roto': { que: 'control: la tarjeta, sin compensar', guion: 'mesero', pasos: 'tarjeta', roto: '1', cae: 'un toque en una mesa justo cuando llega', ...IOS_26 },
+  'android-tarjeta': { que: 'la tarjeta de los avisos en «Mesas»', guion: 'mesero', pasos: 'tarjeta' },
+  'android-tarjeta-roto': { que: 'control: la tarjeta, sin compensar', guion: 'mesero', pasos: 'tarjeta', roto: '1', cae: 'un toque en una mesa justo cuando llega' },
   // T-4.130, una medición: cuánto crece cada texto de Carta con la letra grande del teléfono y del navegador.
   'ios-letra': { que: 'la letra grande del iPhone', aparte: '1', guion: 'letra', minutos: 60, ...IOS_26 },
   'ios-letra-18': { que: 'la letra grande del iPhone, en iOS 18', aparte: '1', guion: 'letra', minutos: 60, ...IOS_18 },

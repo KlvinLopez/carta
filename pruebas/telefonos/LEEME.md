@@ -54,7 +54,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `sistema.mjs` | Del registro de Android: instalaciones, qué procesos murieron y por qué, y memoria. Lo dejan cámara y avisos en `registro-sistema.txt`, también en verde. En avisos, `main` y `system` sólo desde la última ronda: el guion los vacía |
 | `roto.mjs` | Carta rota a propósito, para los controles |
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo. `hoja.mjs` también vale ahí: desliza con un dedo de verdad |
-| `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs`, `pegado.mjs` | Los guiones que corren en los dos teléfonos |
+| `nota.mjs`, `teclado.mjs`, `mesero.mjs` (con `mesero-avisa.mjs`), `mesa.mjs`, `cambio.mjs`, `panel.mjs`, `pegado.mjs` | Los guiones que corren en los dos teléfonos |
 | `hoja.mjs`, `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
 | `red.mjs` | Qué pasa con una petición en camino cuando cambia la red. Es una medición: llega a Carta por la red del emulador y no por `adb reverse` |
 | `red-reglas.mjs`, `red-informe.mjs` | Cuándo una vuelta de `red.mjs` no vale, y las tablas de su informe |

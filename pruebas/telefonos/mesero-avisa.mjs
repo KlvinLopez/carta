@@ -1,0 +1,410 @@
+/**
+ * Tres comprobaciones del teléfono del mesero (T-4.139), que `mesero.mjs` corre con `PASOS`:
+ *
+ * - `deslice` (para T-4.128, AC-14.2): entran tres pedidos mientras la mesa se desliza con inercia. Lo que se leía no salta ni
+ *   la inercia se corta; con la lista quieta, «Atender» no se mueve.
+ * - `agotado` (para T-4.83): con el teclado abierto en «Agotado», un toque en un nombre abre su ficha y sólo la suya.
+ * - `tarjeta` (para T-4.71): la tarjeta de los avisos llega a «Mesas» sin mover lo que se veía, y un toque justo cuando llega no
+ *   cae en «Activar avisos» ni en una mesa.
+ *
+ * Cada una mide desde dentro de la página (cuadro por cuadro, o anotando la hora de lo que aparece y del clic) y toca con el
+ * dedo del teléfono. `ROTURAS` es lo que se le rompe a Carta en su control.
+ */
+import { comun, decir, esperar, esperarA } from './entorno.mjs';
+import { prepararRastro, rastroDelUltimoToque } from './rastro.mjs';
+import { puntoDe, tocarEnPunto, tocarHasta } from './telefono.mjs';
+
+export const ROTURAS = {
+  // Sin compensar (`conservarVista.ts`) y sin el anclaje que Chrome hace por su cuenta, para que también ahí se note.
+  // Dos veces: el personal y «Pedidos» del panel llevan cada uno su copia.
+  deslice: [[/(Math\.round\([\w$]+\(\)\+[\w$]+\.current\):0;)([\w$]+)!==0&&window\.scrollBy\(0,\2\)/g, '$1(document.documentElement.style.overflowAnchor="none")', 2]],
+  // La hoja que se corre al soltar el campo: el clic ya no cae donde bajó el dedo.
+  agotado: [['placeholder:`Buscar platillo`', 'placeholder:`Buscar platillo`,ref:e=>{e&&!e.dataset.corre&&(e.dataset.corre="1",e.addEventListener("focusout",()=>{e.parentElement.style.paddingTop="160px"}),e.addEventListener("focusin",()=>{e.parentElement.style.paddingTop=""}))}', 1]],
+  // Sin `useSinMoverLoDeAbajo`: ni desplaza lo que se corrió ni deja de atender el toque.
+  // También dos copias de cada cosa: la del personal y la del panel.
+  tarjeta: [
+    [/[\w$]+<0&&window\.scrollBy\(0,Math\.round\([\w$]+\(\)\)\),/g, '', 2],
+    [/([\w$]+)\.current\.(franja|abajo)=performance\.now\(\)\+600/g, '$1.current.$2=0', 4],
+  ],
+};
+
+const nombreDeFicha = () => [...document.querySelectorAll('[role="dialog"] [data-platillo] button[aria-expanded="true"]')].map((b) => b.getAttribute('aria-label'));
+const redondear = (n) => Math.round(n * 10) / 10;
+const mediana = (l) => (l.length ? [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)] : 0);
+
+/** La página otra vez desde «Mesas», con la sesión que el teléfono ya tiene. */
+async function recargar(telefono) {
+  await telefono.mirar((ruta) => {
+    window.__antes = true;
+    location.assign(ruta);
+  }, `/staff/${comun.SLUG}`);
+  if (!(await esperarA(() => telefono.mirar(() => !window.__antes && document.readyState === 'complete').catch(() => false), { plazo: 30_000 }))) throw new Error('La página no se volvió a cargar.');
+  await telefono.buscar({ empieza: 'Mesa 1, ' });
+  // Recién cargada, el navegador todavía acomoda la ventana: un toque ahí puede no llegarle a la página.
+  await esperar(2000);
+}
+
+// ── Agotado ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function pasoAgotado({ telefono, comprobar, foto, VUELTAS, medidas }) {
+  decir('▶ «Agotado»: un nombre con el teclado abierto');
+  const CAMPO = { campo: 'Buscar platillo' };
+  await tocarHasta(telefono, { boton: 'Agotado' }, () => telefono.hay(CAMPO));
+  await tocarHasta(telefono, CAMPO, () => telefono.tecladoALaVista());
+  await telefono.teclear('de');
+  await esperar(2500);
+  /** Los nombres que se ven enteros entre el campo y el borde de lo que no tapa el teclado. */
+  const aLaVista = () =>
+    telefono.mirar(() => {
+      const campo = document.querySelector('[role="dialog"] input');
+      const hasta = window.visualViewport.offsetTop + window.visualViewport.height;
+      return [...document.querySelectorAll('[role="dialog"] [data-platillo] button[aria-expanded]')]
+        .map((b) => ({ nombre: b.getAttribute('aria-label'), r: b.getBoundingClientRect() }))
+        .filter(({ r }) => r.top >= campo.getBoundingClientRect().bottom && r.bottom <= hasta - 8)
+        .map(({ nombre }) => nombre);
+    });
+  const arribaDe = (nombre) => telefono.mirar((n) => Math.round(document.querySelector(`[role="dialog"] button[aria-label="${n}"]`).getBoundingClientRect().top), nombre);
+  const tocarNombre = async (nombre) => {
+    const que = { boton: nombre };
+    await prepararRastro(telefono, que);
+    const antes = await arribaDe(nombre);
+    await tocarEnPunto(telefono, await puntoDe(telefono, que));
+    await esperar(1500);
+    const r = await rastroDelUltimoToque(telefono);
+    return { abiertas: await telefono.mirar(nombreDeFicha), conTeclado: await telefono.tecladoALaVista(), corrida: (await arribaDe(nombre)) - antes, llego: Boolean(r?.suClick), sucesos: r?.sucesos };
+  };
+  const vueltas = [];
+  for (let vez = 0; vez < Math.min(VUELTAS, 3); vez += 1) {
+    const nombres = await aLaVista();
+    if (!nombres.length) throw new Error('Con el teclado abierto no se ve entero ningún nombre.');
+    const nombre = nombres[vez % nombres.length];
+    const abierto = await tocarNombre(nombre);
+    if (vez === 0) await foto('agotado-con-teclado');
+    // El mismo toque con el teclado ya guardado: cierra la ficha y la vuelve a abrir.
+    await telefono.mirar(() => document.activeElement?.blur());
+    await esperarA(async () => !(await telefono.tecladoALaVista()), { plazo: 10_000 });
+    await esperar(1200);
+    if ((await telefono.mirar(nombreDeFicha)).length) await tocarNombre(nombre);
+    const sinTeclado = await tocarNombre(nombre);
+    await tocarNombre(nombre); // se cierra para la siguiente
+    vueltas.push({ nombre, abierto, sinTeclado });
+    decir(`    «${nombre}»: con teclado ${JSON.stringify(abierto)} · sin teclado ${JSON.stringify(sinTeclado)}`);
+    await tocarHasta(telefono, CAMPO, () => telefono.tecladoALaVista());
+    await esperar(1500);
+  }
+  medidas.agotado = vueltas;
+  const solaLaSuya = (v, cual) => v[cual].abiertas.length === 1 && v[cual].abiertas[0] === v.nombre;
+  const cuenta = (f) => [vueltas.every(f), `${vueltas.filter(f).length} de ${vueltas.length}`];
+  comprobar('con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya', ...cuenta((v) => solaLaSuya(v, 'abierto') && v.abierto.llego));
+  comprobar('y con el teclado cerrado, el mismo toque abre la misma ficha', ...cuenta((v) => solaLaSuya(v, 'sinTeclado') && v.sinTeclado.llego));
+  await telefono.tocar({ boton: 'Cerrar' });
+}
+
+// ── La tarjeta de los avisos ──────────────────────────────────────────────────────────────────────────────────
+
+const TARJETA = '[aria-label="Avisos en este aparato"]';
+const esDeLosAvisos = (p) => p.metodo === 'POST' && p.ruta.endsWith('/op/avisos/este');
+
+/** Corre en la página: cuándo apareció la tarjeta, qué clics llegaron y si el toque pidió el permiso de avisos. */
+const vigilarLaTarjeta = (selector) => {
+  const v = (window.__tarjeta = { aparecio: null, clics: [], pidio: false });
+  const mira = () => {
+    if (v.aparecio === null && document.querySelector(selector)) v.aparecio = Date.now();
+  };
+  new MutationObserver(mira).observe(document.body, { subtree: true, childList: true });
+  window.addEventListener('click', () => v.clics.push(Date.now()), true);
+  // Sin la ventana del sistema, que taparía lo que sigue: basta con saber que se pidió.
+  if (window.Notification) window.Notification.requestPermission = () => ((v.pidio = true), Promise.resolve('default'));
+  mira();
+};
+const loDeLaTarjeta = (selector) => ({
+  ...window.__tarjeta,
+  mesaAbierta: [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '← Mesas'),
+  abierta: Boolean(document.querySelector(`${selector} details[open]`)),
+});
+const lasMesas = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll('button[aria-label^="Mesa "]')]
+      .map((b) => [/^Mesa \d+/.exec(b.getAttribute('aria-label'))[0], b.getBoundingClientRect()])
+      .filter(([, r]) => r.bottom > 0 && r.top < window.innerHeight)
+      .map(([mesa, r]) => [mesa, r.top]),
+  );
+
+export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar, foto, medidas }) {
+  decir('▶ La tarjeta de los avisos llega a «Mesas»');
+  // Sólo en el ensayo: el Chromium sin cabeza da los avisos por bloqueados, y un teléfono de verdad empieza sin que se le haya preguntado.
+  await telefono.pagina?.addInitScript(() => Object.defineProperty(window.Notification, 'permission', { get: () => 'default' }));
+  // Con veinte mesas más, la página se puede desplazar hasta dejar arriba, sin verse, el sitio de la tarjeta.
+  const rid = servidor.sql(`select id from restaurante where slug = '${comun.SLUG}'`);
+  const creadas = await duena('POST', `/restaurantes/${rid}/mesas`, { cantidad: 20 });
+  if (creadas.estado !== 201) throw new Error(`No se crearon las mesas: HTTP ${creadas.estado}`);
+  const llegaLaTarjeta = async (soltar) => {
+    soltar();
+    if (!(await esperarA(() => telefono.mirar((s) => Boolean(document.querySelector(s)), TARJETA), { plazo: 70_000 }))) throw new Error('La tarjeta de los avisos no llegó.');
+  };
+
+  // a) Lo que se veía no se mueve.
+  let soltar = frente.retener(esDeLosAvisos);
+  await recargar(telefono);
+  await telefono.mirar(() => window.scrollTo(0, 600));
+  await esperar(1000);
+  const sinTarjeta = !(await telefono.mirar((s) => Boolean(document.querySelector(s)), TARJETA));
+  const antes = await telefono.mirar(lasMesas);
+  await llegaLaTarjeta(soltar);
+  await esperar(1500);
+  const despues = await telefono.mirar(lasMesas);
+  const arriba = await telefono.mirar((s) => document.querySelector(s).getBoundingClientRect().bottom <= 0, TARJETA);
+  const corridas = Object.keys(antes).map((mesa) => (mesa in despues ? Math.abs(despues[mesa] - antes[mesa]) : Infinity));
+  const peor = Math.max(...corridas);
+  await foto('tarjeta-arriba');
+  comprobar('la tarjeta de los avisos llega sin mover las mesas que se veían', sinTarjeta && arriba && corridas.length > 0 && peor <= 2, `${corridas.length} mesas a la vista; ${Number.isFinite(peor) ? `la que más se movió, ${redondear(peor)} px` : 'alguna dejó de verse'}`);
+
+  // b) Un toque justo cuando llega. Primero se mira dónde queda el botón de la tarjeta, y ahí habrá antes una mesa.
+  await recargar(telefono);
+  await telefono.mirar(() => window.scrollTo(0, 0));
+  if (!(await esperarA(() => telefono.mirar((s) => Boolean(document.querySelector(`${s} button, ${s} summary`)), TARJETA), { plazo: 30_000 }))) {
+    await foto('tarjeta-sin-nada');
+    throw new Error(`La tarjeta no tiene nada que tocar: ${await telefono.mirar((s) => `${window.Notification?.permission} · ${document.querySelector(s)?.textContent}`, TARJETA)}`);
+  }
+  await esperar(1000);
+  const enLaPagina = await telefono.mirar((s) => {
+    const control = document.querySelector(`${s} button, ${s} summary`);
+    const [r, mesa] = [control.getBoundingClientRect(), document.querySelector('button[aria-label^="Mesa 1,"]').getBoundingClientRect()];
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, mesa: mesa.top, control: control.textContent.trim() };
+  }, TARJETA);
+  let punto;
+  if (telefono.sesion) {
+    const aPantalla = await telefono.aPantalla({ empieza: 'Mesa 1, ' }, enLaPagina.mesa);
+    punto = { x: enLaPagina.x, y: aPantalla(enLaPagina.y) };
+  } else {
+    const r = await telefono.buscar({ empieza: 'Mesa 1, ' });
+    const inicio = await telefono.inicioDeLaPagina(r.interior);
+    punto = { x: inicio.x + enLaPagina.x * r.escala, y: inicio.y + enLaPagina.y * r.escala };
+  }
+  await foto('tarjeta-a-la-vista');
+
+  /** Cuánto se espera para soltar tras empezar el toque; negativo, se suelta antes. Se ajusta solo. */
+  let adelanto = 150;
+  const vueltas = [];
+  const pegados = () => vueltas.filter((v) => v.tras !== null && v.tras >= 0 && v.tras < 500);
+  for (let vez = 1; vez <= 8 && pegados().length < 2; vez += 1) {
+    soltar = frente.retener(esDeLosAvisos);
+    await recargar(telefono);
+    await telefono.mirar(() => window.scrollTo(0, 0));
+    await esperar(500);
+    const debajo = await telefono.mirar(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, enLaPagina);
+    await telefono.mirar(vigilarLaTarjeta, TARJETA);
+    if (adelanto >= 0) {
+      const toque = tocarEnPunto(telefono, punto);
+      await esperar(adelanto);
+      soltar();
+      await toque;
+    } else {
+      soltar();
+      await esperar(-adelanto);
+      await tocarEnPunto(telefono, punto);
+    }
+    await esperar(1500);
+    const v = await telefono.mirar(loDeLaTarjeta, TARJETA);
+    const tras = v.clics.length && v.aparecio !== null ? v.clics[0] - v.aparecio : null;
+    vueltas.push({ vez, debajo, tras, pidio: v.pidio, mesaAbierta: v.mesaAbierta, abierta: v.abierta });
+    decir(`    vuelta ${vez}: en ese punto estaba «${debajo}»; el toque llegó ${tras === null ? 'no se sabe cuándo' : `${tras} ms tras aparecer la tarjeta`}${v.pidio ? '; pidió el permiso de avisos' : ''}${v.abierta ? '; abrió «Cómo ponerla»' : ''}${v.mesaAbierta ? '; abrió una mesa' : ''}`);
+    // Que la siguiente caiga a unos 200 ms de llegada la tarjeta.
+    if (tras !== null) adelanto = Math.max(-300, Math.min(3000, adelanto + (tras - 200)));
+    else if (v.aparecio === null) adelanto = Math.max(-300, adelanto - 300);
+  }
+  medidas.tarjeta = { corridas, control: enLaPagina.control, vueltas };
+  const quietos = pegados().filter((v) => !v.pidio && !v.abierta && !v.mesaAbierta);
+  comprobar(
+    'un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada',
+    pegados().length >= 2 && quietos.length === pegados().length && pegados().every((v) => v.debajo?.startsWith('Mesa ')),
+    pegados().map((v) => `${v.tras} ms ${v.pidio ? 'pidió el permiso' : v.abierta ? `abrió «${enLaPagina.control}»` : v.mesaAbierta ? 'abrió una mesa' : 'sin efecto'}`).join(' · ') || 'ningún toque llegó pegado',
+  );
+  await recargar(telefono);
+}
+
+// ── El pedido que entra mientras el dedo desliza ───────────────────────────────────────────────────────────────
+
+/**
+ * Corre en la página: cuadro por cuadro, cuánto se movió en la pantalla **lo que se estaba leyendo** en el cuadro de antes (la
+ * hoja de texto que había a dos quintos de la pantalla), cuánto va desplazado y cuánto mide la página.
+ */
+const grabar = () => {
+  const v = (window.__traza = []);
+  const loLeido = () => {
+    const [x, y] = [window.innerWidth / 2, window.innerHeight * 0.4];
+    for (const [dx, dy] of [[0, 0], [0, 20], [0, -20], [-100, 0], [-100, 20], [-100, -20], [0, 40], [0, -40]]) {
+      const e = document.elementFromPoint(x + dx, y + dy);
+      if (e && !e.childElementCount && !e.closest('[data-fijo], [data-franja]')) return e;
+    }
+    return document.elementFromPoint(x, y);
+  };
+  let antes = null;
+  const ver = () => {
+    if (window.__traza !== v || v.length >= 900) return;
+    const movido = antes?.nodo.isConnected ? antes.nodo.getBoundingClientRect().top - antes.arriba : null;
+    v.push([performance.now(), window.scrollY, movido, document.documentElement.scrollHeight - window.innerHeight]);
+    const nodo = loLeido();
+    antes = nodo && { nodo, arriba: nodo.getBoundingClientRect().top };
+    requestAnimationFrame(ver);
+  };
+  ver();
+};
+const loGrabado = () => [window.__traza, (window.__traza = null)][0];
+
+/**
+ * De la traza: a qué velocidad iba cuando llegó lo nuevo, cuánto saltó lo que se leía y a qué velocidad siguió. «Llegar» es
+ * que la página cambie de alto; el salto, lo que lo leído se movió de más o de menos de lo que la inercia traía.
+ */
+function analizar(cuadros) {
+  const llegadas = cuadros.map((c, i) => (i > 1 && Math.abs(c[3] - cuadros[i - 1][3]) >= 2 ? i : null)).filter((i) => i !== null);
+  if (!llegadas.length) return { llego: false };
+  const dura = (i) => Math.max(1, cuadros[i][0] - cuadros[i - 1][0]);
+  const velocidad = (i) => (cuadros[i][2] ?? 0) / dura(i);
+  const entre = (desde, hasta) => cuadros.map((c, i) => (i > 1 && c[0] >= desde && c[0] <= hasta && c[2] !== null && !llegadas.includes(i) ? velocidad(i) : null)).filter((x) => x !== null);
+  const [primera, ultima] = [cuadros[llegadas[0]][0], cuadros[llegadas.at(-1)][0]];
+  const antes = mediana(entre(primera - 120, primera));
+  const saltos = llegadas.map((i) => Math.abs((cuadros[i][2] ?? Infinity) - mediana(entre(cuadros[i][0] - 120, cuadros[i][0])) * dura(i)));
+  const despues = mediana(entre(ultima + 1, ultima + 150));
+  const alLlegar = cuadros[llegadas.at(-1)];
+  return { llego: true, antes: redondear(antes), salto: redondear(Math.max(...saltos)), despues: redondear(despues), alFondo: alLlegar[3] - alLlegar[1] < 40, cambios: llegadas.length };
+}
+
+/** Un dedo que se va rápido hacia arriba y se levanta sin frenar: la lista sigue sola. */
+async function lanzar(telefono) {
+  if (telefono.sesion) {
+    const { width, height } = await telefono.ventana();
+    await telefono.sesion.gesto([
+      { type: 'pointerMove', duration: 0, x: Math.round(width / 2), y: Math.round(height * 0.72) },
+      { type: 'pointerDown', button: 0 },
+      { type: 'pointerMove', duration: 120, x: Math.round(width / 2), y: Math.round(height * 0.32) },
+      { type: 'pointerUp', button: 0 },
+    ]);
+  } else if (telefono.deslizar) {
+    await telefono.deslizar(600, 350); // el ensayo: casi sin inercia
+  } else {
+    const r = await telefono.buscar({ boton: '← Mesas' });
+    const inicio = await telefono.inicioDeLaPagina(r.interior);
+    const [x, y] = [(px) => Math.round(inicio.x + px * r.escala), (px) => Math.round(inicio.y + px * r.escala)];
+    await telefono.orden(`input swipe ${x(r.ancho / 2)} ${y(r.alto * 0.72)} ${x(r.ancho / 2)} ${y(r.alto * 0.32)} 120`);
+  }
+}
+
+export async function pasoDeslice({ telefono, frente, servidor, otro, mesas, comensal, comprobar, foto, VUELTAS, medidas }) {
+  decir('▶ Tres pedidos entran mientras la mesa se desliza');
+  const platillos = servidor
+    .sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.disponible and p.activo order by p.nombre limit 5`)
+    .split('\n')
+    .filter(Boolean);
+  const enLaUno = [comensal, await comun.ComensalHttp.sentar(servidor, otro, mesas[0]), await comun.ComensalHttp.sentar(servidor, otro, mesas[0])];
+  const enOtras = [await comun.ComensalHttp.sentar(servidor, otro, mesas[1]), await comun.ComensalHttp.sentar(servidor, otro, mesas[2])];
+  /** Un pedido largo en la mesa 1: los tres piden cinco platillos y sale cuando confirma el último. */
+  const pedidoLargo = async () => {
+    for (const c of enLaUno) for (const id of platillos) await c.agregar(id);
+    for (const c of enLaUno) await c.confirmar();
+  };
+  const unPedido = async (c) => {
+    await c.agregar(platillos[0]);
+    await c.confirmar();
+  };
+  /** Tres cosas que entran a la vez: otro pedido de la mesa 1 y uno de cada una de las otras dos. */
+  const tresPedidos = async () => {
+    for (const c of [enLaUno[0], ...enOtras]) await unPedido(c);
+  };
+  const servirTodo = async () => {
+    for (const { id } of (await otro.http.pedir('GET', '/comandas')).datos.comandas) {
+      await otro.http.pedir('POST', `/comandas/${id}/atender`);
+      await otro.http.pedir('POST', `/comandas/${id}/servir`);
+    }
+    await esperar(2500);
+  };
+  const delPiso = (p) => p.metodo === 'GET' && /\/op\/(mesas|comandas)/.test(p.ruta);
+  const alto = () => telefono.mirar(() => document.documentElement.scrollHeight);
+  const creceConTres = async (pedir) => {
+    const antes = await alto();
+    await pedir();
+    await esperarA(async () => (await alto()) !== antes, { plazo: 15_000 });
+    await esperar(2000);
+    return (await alto()) - antes;
+  };
+  await pedidoLargo();
+  await tocarHasta(telefono, { empieza: 'Mesa 1, ' }, () => telefono.hay({ boton: 'Atender' }));
+  await esperar(2000);
+
+  const vueltas = [];
+  for (let vez = 1; vez <= Math.min(VUELTAS, 3); vez += 1) {
+    // Desde las personas de la mesa: lo que entra se pinta arriba de ellas.
+    await telefono.mirar(() => window.scrollTo(0, 0));
+    await esperar(500);
+    await telefono.mirar(() => window.scrollBy(0, document.querySelector('[data-miembro]').getBoundingClientRect().top - window.innerHeight * 0.3));
+    await esperar(1500);
+    const soltar = frente.retener(delPiso);
+    await tresPedidos();
+    await esperar(1500); // el teléfono ya pidió el piso, y la respuesta espera en el camino
+    await telefono.mirar(grabar);
+    await lanzar(telefono);
+    const sueltas = soltar();
+    await esperar(3000);
+    const v = { vez, sueltas, ...analizar(await telefono.mirar(loGrabado)) };
+    vueltas.push(v);
+    decir(`    ${JSON.stringify(v)}`);
+    if (vez === 1) await foto('tras-deslizar');
+    await servirTodo();
+    await pedidoLargo();
+    await esperar(2500);
+  }
+
+  // Con la lista quieta, leyendo a media comanda: «Atender» va pegado abajo y entran otros tres.
+  await telefono.mirar(() => window.scrollTo(0, 0));
+  await esperar(500);
+  await telefono.mirar(() => window.scrollBy(0, window.innerHeight * 0.3));
+  await esperar(1500);
+  /** Se apuntan los dos nodos, no lo que dicen: el pedido nuevo trae otro «Atender». */
+  const apuntar = () =>
+    telefono.mirar(() => {
+      const atender = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Atender');
+      let leido = null;
+      for (let dy = 0; !leido || leido.childElementCount; dy += 12) {
+        leido = document.elementFromPoint(window.innerWidth / 3, window.innerHeight * 0.4 + dy);
+        if (dy > 120) break;
+      }
+      window.__quieto = [atender, leido].map((n) => ({ n, arriba: n.getBoundingClientRect().top }));
+      return { atender: atender.getBoundingClientRect().top, leido: leido.textContent.trim().slice(0, 40) };
+    });
+  const cuanto = () => telefono.mirar(() => window.__quieto.map(({ n, arriba }) => (n.isConnected ? Math.round(Math.abs(n.getBoundingClientRect().top - arriba) * 10) / 10 : null)));
+  const apuntado = await apuntar();
+  const crecio = await creceConTres(tresPedidos);
+  const [atender, leido] = await cuanto();
+  await foto('quieta');
+
+  // Lo otro que puede pasar, que se mide y no se juzga aquí: «Atender» sin pegar, con las acciones de la mesa a la vista.
+  await servirTodo();
+  await pedidoLargo();
+  await esperar(2500);
+  await telefono.mirar(() => window.scrollTo(0, 0));
+  await esperar(500);
+  await telefono.mirar(() => window.scrollBy(0, document.querySelector('[data-ancla$=":pendiente"]').getBoundingClientRect().bottom - window.innerHeight * 0.6));
+  await esperar(1500);
+  await apuntar();
+  await foto('con-acciones-antes');
+  const crecioConAcciones = await creceConTres(() => unPedido(enLaUno[1]));
+  const [atenderConAcciones] = await cuanto();
+  await foto('con-acciones-despues');
+  decir(`    con las acciones a la vista, un segundo pedido de la mesa movió «Atender» ${atenderConAcciones} px (la página creció ${crecioConAcciones} px)`);
+  medidas.deslice = { vueltas, quieta: { ...apuntado, atenderMovido: atender, leidoMovido: leido, crecio }, conAcciones: { atenderMovido: atenderConAcciones, crecio: crecioConAcciones } };
+
+  const conInercia = vueltas.filter((v) => v.llego && Math.abs(v.antes) >= 0.15 && !v.alFondo);
+  const lista = (f) => vueltas.map(f).join(' · ');
+  comprobar('los pedidos llegan con la lista todavía moviéndose', conInercia.length === vueltas.length, lista((v) => (v.llego ? `${Math.abs(v.antes)} px/ms${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar')));
+  comprobar('lo que se estaba leyendo no salta', conInercia.length > 0 && conInercia.every((v) => v.salto <= 24), lista((v) => (v.llego ? `${v.salto} px` : '–')));
+  comprobar('y la inercia no se corta de golpe', conInercia.length > 0 && conInercia.every((v) => Math.abs(v.despues) >= 0.25 * Math.abs(v.antes)), lista((v) => (v.llego ? `${Math.abs(v.antes)} → ${Math.abs(v.despues)} px/ms` : '–')));
+  comprobar(
+    'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
+    crecio > 0 && atender !== null && leido !== null && atender <= 2 && leido <= 2,
+    `«Atender» ${atender} px y lo leído ${leido} px; la página creció ${crecio} px`,
+  );
+  await servirTodo();
+  await telefono.mirar(() => window.scrollTo(0, 0));
+  await telefono.tocar({ boton: '← Mesas' });
+  await telefono.buscar({ empieza: 'Mesa 1, ' });
+}
