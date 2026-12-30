@@ -13,10 +13,12 @@ export interface CambiosItem {
 
 /** Lo que la orden del comensal necesita de `/api/v1/p` (la cookie viaja sola; el precio nunca sale del teléfono). */
 export interface ServicioOrden {
+  /** `clave` es el `Idempotency-Key` de este toque: repetirla no agrega otro y devuelve la orden como está ahora (T-4.140). */
   agregar(
     platilloId: string,
     cantidad: number,
     notas: string | null,
+    clave: string,
     signal?: AbortSignal,
   ): Promise<MiOrden>;
   cambiar(
@@ -79,8 +81,9 @@ export function crearServicioOrden(
     opciones: Parameters<typeof pedir>[3],
   ) => (await pedir(metodo, ruta, esMiOrden, opciones))!.datos;
   return {
-    agregar: (platilloId, cantidad, notas, signal) =>
+    agregar: (platilloId, cantidad, notas, clave, signal) =>
       orden("POST", "/orden/items", {
+        cabeceras: { "Idempotency-Key": clave },
         cuerpo: notas
           ? { platillo_id: platilloId, cantidad, notas }
           : { platillo_id: platilloId, cantidad },

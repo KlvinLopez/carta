@@ -1,5 +1,5 @@
 """Idempotencia de las escrituras que ve el personal y de las altas del panel (`Idempotency-Key`,
-04_API_Spec §1.3; T-3.2 y T-4.134).
+04_API_Spec §1.3; T-3.2, T-4.134 y T-4.141).
 
 La tabla `clave_idempotencia` (03 §2.3) sustituye a Redis: cada respuesta 2xx de una escritura
 con `Idempotency-Key` se guarda 24 h en `(ambito, clave)`; repetir la petición con la misma clave
@@ -21,6 +21,12 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   recorte o venció) se trata como una petición nueva. Es la semántica estándar (misma clave,
   misma respuesta): el teléfono usa una clave nueva por intento y la anula tras deshacer, tras
   cualquier edición y tras un 4xx definitivo (T-3.5).
+- **Agregar un platillo (`orden_agregar:<miembro_id>`, T-4.140) no guarda la respuesta**, sólo el
+  id de la orden: la repetición no agrega y devuelve la orden como está ahora, porque el teléfono
+  la pinta. Si lo agregado ya no sigue en pie (`orden._sigue_en_pie`), no es una repetición, y la
+  clave se vuelve a guardar con `sustituye`. **Límite: también aquí son tres.** Con las respuestas
+  de cuatro platillos perdidas, repetir el primero agrega otro. Basta con que llegue la respuesta de
+  uno posterior para que no pase: enseña lo que ya quedó, y el teléfono deja de repetirlo.
 - **Quien guarda ya serializa al dueño del ámbito** (confirmar toma `FOR UPDATE` de la sesión):
   busca la clave antes del candado (la repetición no espera ni comprueba nada) y **otra vez con el
   candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
@@ -31,12 +37,15 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
 no queda un código de mesa, un domicilio, un teléfono ni un correo, y un código regenerado entre los dos
 intentos nunca vuelve a salir. Las serializan la fila de la cuenta y la del restaurante
 (`operadores.dar_de_alta`, `mesas.dar_de_alta`), y **todo rechazo de la operación va después de la segunda
-búsqueda**: así, quien recibe un 409 sabe que su intento no creó nada.
+búsqueda**: así, quien recibe un 409 sabe que su intento no creó nada. Lo mismo, con la fila del restaurante
+(T-4.141): `crear_categoria:<restaurante_id>` y `crear_platillo:<restaurante_id>`, `{"id": …}`
+(`menu.dar_de_alta_*`), y `subir_carta:<restaurante_id>`, `{"importacion_id": …}` (`importaciones.dar_de_alta`,
+donde además la ruta la busca otra vez antes de contestar cualquier rechazo: el archivo se lee sin candado).
 
 **Quién podría abusar.** La clave la elige quien pide, pero el ámbito sale de su token: con la clave de otra
 cuenta o de otro restaurante no se encuentra nada, y la respuesta es la de una clave nueva. Una fila sólo nace
 junto con algo creado, así que una cuenta deja como mucho `MAX_CLAVES_POR_AMBITO` de restaurantes, más otras
-tantas por cada restaurante suyo (`MAX_RESTAURANTES_POR_CUENTA`), con 100 ids la más grande
+tantas por cada restaurante suyo y cosa que se crea en él (`MAX_RESTAURANTES_POR_CUENTA`), con 100 ids la más grande
 (`MAX_MESAS_POR_LLAMADA`). Duran 24 h.
 
 **Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
@@ -77,9 +86,10 @@ INTERVALO_PURGA_SEGUNDOS = 3600.0  # 03 §7: purga horaria
 LOTE_PURGA = 1000
 # Tope de claves vivas por ámbito (revisión A1 de T-3.2). Una clave sólo se guarda cuando la
 # petición cambió algo (confirmar: la orden pasó de `armando` a `confirmada`), así que cada fila es
-# una ronda distinta del miembro; el teléfono sólo reintenta la última (o la penúltima, si se
-# cruzó un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien
-# confirme y deshaga en bucle: como mucho 3 filas por comensal.
+# una ronda distinta del miembro; el teléfono sólo reintenta la última (o la penúltima, si se cruzó
+# un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien confirme y
+# deshaga en bucle: como mucho 3 filas por comensal y operación. Al agregar, cada fila es un
+# platillo, y tres no alcanzan si se pierden cuatro respuestas seguidas (el límite, arriba).
 MAX_CLAVES_POR_AMBITO = 3
 # La purga vacía lo vencido en lotes hasta este plazo total; lo que quede, en la siguiente hora.
 PLAZO_PURGA_SEGUNDOS = 2.0
@@ -137,11 +147,13 @@ async def guardar(
     estado_http: int,
     respuesta: dict[str, Any],
     *,
+    sustituye: bool = False,
     ahora: datetime | None = None,
 ) -> None:
     """Guarda la respuesta en la transacción de quien llama (se confirma con su `commit()`). Una
     fila vencida con la misma clave se sobrescribe; una vigente no (quien llama ya la buscó con
-    el candado, así que no debería haberla)."""
+    el candado, así que no debería haberla), salvo con `sustituye`: quien llama la vio con el
+    candado y decidió que ya no vale."""
     momento = ahora or _ahora()
     sentencia = insert(ClaveIdempotencia).values(
         ambito=ambito_,
@@ -158,7 +170,7 @@ async def guardar(
                 "respuesta": sentencia.excluded.respuesta,
                 "creada_en": sentencia.excluded.creada_en,
             },
-            where=ClaveIdempotencia.creada_en <= momento - VIGENCIA,
+            where=None if sustituye else ClaveIdempotencia.creada_en <= momento - VIGENCIA,
         )
     )
     # Recorte del ámbito a las `MAX_CLAVES_POR_AMBITO` más recientes (revisión A1).

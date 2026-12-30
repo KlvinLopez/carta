@@ -108,12 +108,16 @@ async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espej
   if (r.sinCambios) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   const e = r.estado;
   const yo = e.miembros.find((m) => m.id === e.yo);
-  const slug = pase.restaurante?.slug ?? espejo.leer()?.slug ?? '';
+  // Manda el `slug` guardado, si es de la sesión de la cookie. El del historial (`pase`) queda para cuando no hay espejo de
+  // esta sesión: esa pestaña puede ser vieja y de otro restaurante, y lo de aquí se vuelve a guardar.
+  const huella = espejo.leer();
+  const slug = (huella?.sesion === e.id ? huella.slug : undefined) ?? pase.restaurante?.slug ?? '';
+  const nombre = pase.restaurante?.slug === slug ? pase.restaurante.nombre : '';
   if (!yo || !slug) throw new ErrorApi(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
   return {
     tipo: 'dentro',
     respuesta: {
-      sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante: { id: '', nombre: pase.restaurante?.nombre ?? '', slug, logo_url: null, tema: 'vino' } },
+      sesion: { id: e.id, estado: e.estado, mesa: e.mesa, restaurante: { id: '', nombre, slug, logo_url: null, tema: 'vino' } },
       miembro: { id: yo.id, alias: yo.alias, color_avatar: yo.color_avatar, rol: yo.rol },
     },
   };
@@ -581,17 +585,24 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
 
   /**
    * Una lectura suelta de la mesa, fuera del canal, cuando una acción supo que lo pintado ya es viejo (404 de «Yo pago la de
-   * Ana»: la cuenta ya no está). No programa nada: devuelve el `Retry-After` del fallo para quien tenga que insistir.
+   * Ana»: la cuenta ya no está; 404 de «Quitar»: el platillo ya no está). No programa nada: devuelve el `Retry-After` del
+   * fallo para quien tenga que insistir.
    */
   const releer = useCallback(async (): Promise<number | null> => {
     try {
       const versionAlias = cambiosAlias.current;
+      const escritas = escrituras.terminadas();
       const antes = lecturas.current;
       // Que no sea más vieja que lo pintado: la contesta cualquier worker, también uno atrasado (T-4.87).
       const r = await servicio.estado(null, new AbortController().signal, versionPintada.current);
       // Si el canal pintó algo mientras tanto, lo suyo puede ser más nuevo y no volvería a leerlo: ésta se tira.
       if (!vivo.current || r.sinCambios || cambiosAlias.current !== versionAlias || lecturas.current !== antes) return null;
       if (canalVivo.current?.sesion !== r.estado.id) return null; // de otra sesión, o ya sin mesa a la vista
+      // Como en el canal: salió antes de que terminara una escritura de la orden, y puede no traerla (T-4.69).
+      if (escrituras.enCurso() || escrituras.terminadas() !== escritas) {
+        await escrituras.quietas();
+        return await releer();
+      }
       setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, estado: r.estado } : v));
       // El canal compara con lo que se ve: si ésta es de antes de lo último que anunció, la repite (T-4.87).
       versionPintada.current = r.etag;
@@ -601,7 +612,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.
       return error instanceof ErrorApi ? error.reintentarEn : null;
     }
-  }, [servicio]);
+  }, [servicio, escrituras]);
 
   return { vista, escrituras, releer, reintentar: entrar, ponerCopiaALaVista, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

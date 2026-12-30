@@ -77,7 +77,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    | **Source → Wait for CI** | Activado | no despliega un commit cuyo CI falló |
    | **Source → Root Directory** | vacío (o `/`) | el `Dockerfile` está en la raíz |
    | **Build** | debe decir que usa el **Dockerfile** (en los logs: `Using detected Dockerfile!`) | no hay que elegir nada |
-   | **Deploy → Custom Start Command** | vacío | la imagen ya sabe arrancar |
+   | **Deploy → Custom Start Command** | vacío | la imagen ya sabe arrancar; una orden aquí sustituye el `CMD` del `Dockerfile` entero (`scripts/railway.py estado` lo avisa) |
    | **Deploy → Pre-deploy Command** | `uv run python scripts/predespliegue.py` | aplica las migraciones antes de recibir tráfico; si fallan, no se despliega. En un rollback a una versión más vieja que la base, avisa y no toca nada |
    | **Deploy → Pre-deploy Timeout** (aparece después de escribir el comando) | `300` | que una migración colgada falle en 5 min en vez de quedarse esperando |
    | **Deploy → Healthcheck Path** | `/health` | Railway sólo manda tráfico a la versión nueva cuando responde |

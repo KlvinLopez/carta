@@ -17,7 +17,8 @@ export interface HuellaInvitado {
   sesion: string;
   /**
    * `slug` del restaurante de la última visita (T-2.7): no es un dato personal (es público, va en la URL del
-   * menú) y permite mostrar la última copia del menú si la entrada falla por falta de red.
+   * menú) y permite mostrar la última copia del menú si la entrada falla por falta de red. Solo, sin `mesa`, sirve
+   * para que `/m/mesa` pida el menú de su restaurante tras recargar (quien entró con el QR del mesero, T-4.144).
    */
   slug?: string;
   /**
@@ -70,9 +71,14 @@ export const espejoLocal: Espejo = {
       if (typeof miembro !== 'string' || typeof sesion !== 'string') return null;
       // Lo guardado puede estar manipulado o venir de otra versión: sólo ids con forma de id.
       if (!FORMA_ID.test(miembro) || !FORMA_ID.test(sesion)) return null;
+      // Cada uno por su cuenta (T-4.144): quien entró con el QR del mesero tiene `slug` y no tiene `mesa`.
       const { slug, mesa } = v as Record<string, unknown>;
-      const conCopia = typeof slug === 'string' && slug.length <= 80 && FORMA_SLUG.test(slug) && typeof mesa === 'string' && FORMA_MARCA.test(mesa);
-      return conCopia ? { miembro, sesion, slug, mesa } : { miembro, sesion };
+      return {
+        miembro,
+        sesion,
+        ...(typeof slug === 'string' && slug.length <= 80 && FORMA_SLUG.test(slug) ? { slug } : {}),
+        ...(typeof mesa === 'string' && FORMA_MARCA.test(mesa) ? { mesa } : {}),
+      };
     } catch {
       return null;
     }

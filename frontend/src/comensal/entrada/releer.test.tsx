@@ -182,6 +182,25 @@ describe('useEntrada.releer', () => {
     expect(aliasPintado(h)).toBe('Del canal');
   });
 
+  // @ac AC-10.2
+  it('si mientras tanto termina o sale una escritura de mi orden, puede no traerla: no se pinta y se pide otra', async () => {
+    const { h, lecturas } = await enLaMesa();
+    await act(async () => lecturas[0]!.responder('v1'));
+    const releida = pedir(h);
+    const terminar = h.result.current.escrituras.empezar(); // quita un platillo
+    await act(async () => lecturas.at(-1)!.responder('de antes'));
+    expect(pintado(h)).toEqual({ mesa: 'v1', orden: 'v1' });
+    const pedidas = lecturas.length;
+    await act(async () => terminar());
+    expect(lecturas).toHaveLength(pedidas + 1); // cuando ya no queda ninguna en camino
+    act(() => h.result.current.escrituras.empezar()()); // otra, que empieza y termina mientras ésta vuela
+    await act(async () => lecturas.at(-1)!.responder('de antes'));
+    expect(pintado(h)).toEqual({ mesa: 'v1', orden: 'v1' });
+    await act(async () => lecturas.at(-1)!.responder('v2'));
+    expect(await releida).toBeNull();
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v2' });
+  });
+
   // @ac AC-31.14
   it('pedida antes de un cambio de nombre, no lo pisa', async () => {
     const { h, lecturas } = await enLaMesa();

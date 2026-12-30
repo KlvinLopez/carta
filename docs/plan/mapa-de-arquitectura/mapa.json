@@ -823,7 +823,7 @@
         },
         {
           "ruta": "Dockerfile",
-          "d": "`uvicorn --workers ${WORKERS:-2} --timeout-graceful-shutdown 3`, sin `--limit-concurrency` (contaría cada línea abierta)."
+          "d": "`uvicorn --workers ${WORKERS:-2} --timeout-keep-alive 130 --timeout-graceful-shutdown 3`, sin `--limit-concurrency` (contaría cada línea abierta). Los 130 s son para que la conexión callada la cierre el proxy y no uvicorn (T-4.136)."
         }
       ],
       "stack": [
@@ -2443,8 +2443,12 @@
           "fuente": "app/services/assets.py (docstring)"
         },
         {
-          "t": "R2: 3 s para conectar, 10 s para leer y 2 intentos; 25 s para las tres subidas juntas; 8 hilos propios.",
+          "t": "R2: 3 s para conectar, 10 s para leer y hasta 3 intentos (el primero y 2 reintentos); 25 s para las tres subidas juntas; 8 hilos propios.",
           "fuente": "app/services/assets.py"
+        },
+        {
+          "t": "Las conexiones guardadas con R2 se sueltan cada 60 s: la red de Railway olvida una callada sin avisar (contestaba tras 4 min de calma y ya no tras 6 min, medido en staging el 29 y 30 de diciembre de 2026) y la siguiente petición esperaba su plazo entero (T-4.138).",
+          "fuente": "app/services/assets.py (`VIDA_CONEXIONES_SEGUNDOS`); docs/plan/02_Arquitectura_v1.md §9"
         },
         {
           "t": "La sonda de `/ready` hace un `HEAD` real a R2 cada 20 s con plazo de 3 s. Un fallo suelto se dice como `degradado` sin dar 503; dos seguidos, o un worker que nunca vio responder a R2, dan 503.",
@@ -3845,7 +3849,7 @@
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§9, fila «Resiliencia»",
       "dice": "Tiempos de espera: Claude 120 s, R2 10 s, Firebase 5 s.",
-      "encontre": "Claude 120 s por intento y 170 s en total (`PLAZO_TOTAL_S`), 180 s por corrida; R2 3 s de conexión y 10 s de lectura con 2 intentos, 25 s para las tres subidas y 3 s para la sonda; Firebase 3 s para toda la descarga de llaves (`TIEMPO_ESPERA_LLAVES`)."
+      "encontre": "Claude 120 s por intento y 170 s en total (`PLAZO_TOTAL_S`), 180 s por corrida; R2 3 s de conexión y 10 s de lectura con hasta 3 intentos, 25 s para las tres subidas y 3 s para la sonda; Firebase 3 s para toda la descarga de llaves (`TIEMPO_ESPERA_LLAVES`)."
     },
     {
       "id": "DF-06",
@@ -4222,7 +4226,7 @@
     {
       "ref": "vista",
       "archivo": "Dockerfile",
-      "contiene": "--workers \\\"${WORKERS:-2}\\\" --timeout-graceful-shutdown 3"
+      "contiene": "--workers \\\"${WORKERS:-2}\\\" --timeout-keep-alive 130 --timeout-graceful-shutdown 3"
     },
     {"ref": "vista", "archivo": "app/main.py", "contiene": "escucha = avisos.Escucha(settings.DATABASE_URL)"},
     {"ref": "recorridos", "archivo": "docs/piloto/ensayo.md", "contiene": "**2.31 s p75** con Slow 4G"},
@@ -4725,6 +4729,7 @@
     {"ref": "fotos", "archivo": "app/services/assets.py", "contiene": "PLAZO_SONDA_SEGUNDOS = 3.0"},
     {"ref": "fotos", "archivo": "app/services/assets.py", "contiene": "PLAZO_COLA_SEGUNDOS = 15.0"},
     {"ref": "fotos", "archivo": "app/services/assets.py", "contiene": "PLAZO_ALMACEN_SEGUNDOS = 25.0"},
+    {"ref": "fotos", "archivo": "app/services/assets.py", "contiene": "VIDA_CONEXIONES_SEGUNDOS = 60.0"},
     {"ref": "fotos", "archivo": "app/services/assets.py", "contiene": "HILOS_ALMACEN = 8"},
     {
       "ref": "fotos",

@@ -612,7 +612,6 @@ async def test_una_escritura_del_comensal_no_espera_la_mesa_mas_que_el_plazo(
     """La nota del code-review del PR 61: con una transacción colgada sobre la sesión, la
     llamada al mesero respondía al soltarse el candado (14 s). Ahora, 503 `SERVICIO_OCUPADO`
     con `Retry-After` al vencer el plazo; la mesa sigue igual."""
-    monkeypatch.setattr(orden, "PLAZO_CANDADO_COMENSAL_MS", 300)
     async with await cliente_confirmado() as http:
         token = await entrar(http, mesa_confirmada.codigo)
         estado = await http.get("/api/v1/p/sesion", headers=con_cookie(token))
@@ -637,10 +636,13 @@ async def test_una_escritura_del_comensal_no_espera_la_mesa_mas_que_el_plazo(
         conexion = await _retener_la_sesion(url_bd, sesion_id)
         try:
             inicio = time.monotonic()
-            # Con un tope: si el plazo se pierde, la prueba es un rojo y no una CI colgada.
-            respuesta = await asyncio.wait_for(
-                http.request(metodo, ruta, headers=cabeceras, json=cuerpo), 10
-            )
+            # Con un tope: si el plazo se pierde, la prueba es un rojo y no una CI colgada. Y el plazo corto sólo para
+            # ésta: el `COMMIT` de las demás también lo tendría (`/pruebas`).
+            with monkeypatch.context() as corto:
+                corto.setattr(orden, "PLAZO_CANDADO_COMENSAL_MS", 300)
+                respuesta = await asyncio.wait_for(
+                    http.request(metodo, ruta, headers=cabeceras, json=cuerpo), 10
+                )
             tardo = time.monotonic() - inicio
         finally:
             await conexion.execute("ROLLBACK")

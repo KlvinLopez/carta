@@ -261,9 +261,17 @@ export function PaginaAvisos({ servicio, almacen, ahora = () => new Date() }: { 
         </section>
       )}
       {vista.a === 'conectado' && (
-        <p className={estilos.asunto} role="status">
-          Conectado. Este iPhone recibe tus avisos.
-        </p>
+        <>
+          <p className={estilos.asunto} role="status">
+            Conectado. Este iPhone recibe tus avisos.
+          </p>
+          {/* Con un aviso guardado, el botón ya está en su tarjeta: tocar una de prueba no deja ninguno. */}
+          {!aviso && (
+            <a className={estilos.enlace} href="/admin">
+              Abrir mi panel
+            </a>
+          )}
+        </>
       )}
       {error && (
         <p className={e.texto} role="alert">

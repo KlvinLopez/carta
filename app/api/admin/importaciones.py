@@ -3,7 +3,9 @@
 - `POST /restaurantes/{rid}/importaciones` (multipart, un campo `archivo`): 202 con la
   importación `pendiente`. 401 y 404 **antes de leer el cuerpo**; sin llave de la API, 503
   `IMPORTACION_NO_DISPONIBLE` sin crear nada; la sesión se suelta antes de leer el cuerpo
-  (`app.api.admin.subidas`). El trabajo lo hace `app.services.importaciones`.
+  (`app.api.admin.subidas`). El trabajo lo hace `app.services.importaciones`. Con `Idempotency-Key`
+  (T-4.141) la clave se busca antes de todo eso: quien repite no manda 20 MB para enterarse de que ya quedó, y
+  quien sólo quiere saberlo manda la clave sin el archivo.
 - `GET …/importaciones/{importacion_id}`: el estado, para el sondeo cada 3 s del asistente.
 - `POST …/confirmar` con el borrador revisado: crea el menú (AC-25.3, INV-9); 409 si ya se
   confirmó o no está `listo`.
@@ -24,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin import limites, subidas
 from app.api.admin.dependencias import operador_actual, restaurante_del_operador
+from app.api.admin.una_vez import ClaveDelIntento, anotar, creado
 from app.core.errores import ErrorCarta
 from app.db import ImportacionMenu, Restaurante, Usuario, get_db_session
 from app.schemas.comun import error_503, errores
@@ -90,6 +93,7 @@ async def importacion_del_operador(
     status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(limite_por_cabecera)],
     responses={
+        **creado("La importación `pendiente`", 202),
         **errores(400, 408, 409, 413, 415, 429),
         **error_503(
             "`IMPORTACION_NO_DISPONIBLE`: hoy no se pueden leer cartas. `ALMACEN_NO_DISPONIBLE`: "
@@ -103,23 +107,46 @@ async def importacion_del_operador(
 )
 async def crear_importacion(
     request: Request,
+    response: Response,
+    clave: ClaveDelIntento = None,
     usuario: Usuario = Depends(operador_actual),
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
     almacen: Almacen = Depends(obtener_almacen),
 ) -> ImportacionMenu:
     """Valida el archivo por su contenido, lo guarda en el bucket privado y crea la
-    importación `pendiente` (AC-25.1). La lectura corre en segundo plano."""
-    _exigir_disponible()
+    importación `pendiente` (AC-25.1). La lectura corre en segundo plano.
+
+    Con la `Idempotency-Key` de un intento que ya la creó, devuelve ésa sin leer el archivo y no paga otra
+    lectura (T-4.141); sin haberla creado y sin el archivo, el 422 `archivo_requerido` de siempre."""
     usuario_id, restaurante_id = usuario.id, restaurante.id
-    await importaciones.exigir_cupo(sesion, restaurante_id)  # 409 antes de leer el cuerpo
-    await sesion.close()  # la conexión vuelve al pool mientras llega el cuerpo
-    datos = await subidas.leer_archivo(request, LIMITES, PLAZO_SUBIDA_SEGUNDOS)
-    importacion = await importaciones.crear_importacion(
-        sesion, usuario_id, restaurante_id, datos, almacen
-    )
+
+    async def la_que_ya_creo() -> ImportacionMenu | None:
+        if clave is None:
+            return None
+        hecha = await importaciones.la_de_ese_intento(sesion, restaurante_id, clave)
+        anotar(response, hecha is not None)
+        return hecha
+
+    if hecha := await la_que_ya_creo():
+        return hecha
+    try:
+        _exigir_disponible()
+        await importaciones.exigir_cupo(sesion, restaurante_id)  # 409 antes de leer el cuerpo
+        await sesion.close()  # la conexión vuelve al pool mientras llega el cuerpo
+        datos = await subidas.leer_archivo(request, LIMITES, PLAZO_SUBIDA_SEGUNDOS)
+        alta = await importaciones.dar_de_alta(
+            sesion, usuario_id, restaurante_id, datos, almacen, clave=clave
+        )
+    except ErrorCarta as error:
+        # Otra petición del mismo intento pudo crearla mientras tanto, y hasta ser la que llenó el cupo: decirle
+        # que no a ésta sería decir que no se hizo. Con un 404 el restaurante ya no es suyo y no se enseña nada.
+        if error.http != 404 and (hecha := await la_que_ya_creo()):
+            return hecha
+        raise
+    anotar(response, alta.repetida)
     procesador.despertar()
-    return importacion
+    return alta.importacion
 
 
 @router.get(

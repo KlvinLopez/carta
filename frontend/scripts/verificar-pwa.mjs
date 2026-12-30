@@ -7,7 +7,7 @@
  * en falla también lo pone el frente, y el paso h va sin *service worker* para que `page.route` vea el JS de entrada.
  *
  *   npm --prefix frontend run build
- *   node frontend/scripts/verificar-pwa.mjs [--solo-f]
+ *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n]
  *
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
  * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
@@ -25,6 +25,9 @@
  *      la API que no sea el menú, ni ninguna ruta /m/…;
  *   k. (T-4.34) quien entra con el QR de la llave (`/m/llave#…`) queda como comensal; el secreto sale de la barra antes
  *      de pintar, ni él ni las cifras van en la URL de ninguna petición y sus cachés tampoco los guardan, ni el código;
+ *   r. (T-4.144, AC-01.4) ese mismo teléfono, con su pase de verdad: recargar en /m/mesa/menu y abrir /m/mesa en otra
+ *      pestaña lo dejan en su mesa, con el nombre del restaurante. El control: sin el pase sí dice que su lugar venció. Y
+ *      liberada la mesa dice que se cerró;
  *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, ese 404 no queda en la caché, y
  *      `/wp-admin`, `/index` y `/health` llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
@@ -57,6 +60,11 @@
  *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
  *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
+ *   n. (T-4.140, AC-10.1) un toque en «Agregar a mi orden» deja un platillo en la base aunque la conexión se corte después
+ *      de que la API contestó: Chromium manda otra vez, solo, ese `POST`. El control le quita la clave y deja dos. Sin
+ *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
+ *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
+ *      WebKit no reenvía un `POST` (ahí el control se salta), pero un `DELETE` sí.
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -90,11 +98,12 @@ import { medirMenuViejo, sumar } from './medir-menu-viejo.mjs';
 let ORIGEN = '';
 let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
+const SOLO_N = process.argv.includes('--solo-n');
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 198;
+const PASOS = 210;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -122,6 +131,18 @@ const hayServiceWorkerActivo = (pagina) =>
   });
 
 const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
+/**
+ * `estado.alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
+ * (`'despues'`), como en `frente.mjs`; también puede cambiarle las cabeceras. `page.route` no sirve: contesta por el
+ * navegador, que entonces no reenvía nada.
+ */
+function cortar(corte, req, res) {
+  if (corte === 'antes') return void req.socket.destroy();
+  const headers = WEBKIT ? { ...req.headers, 'x-forwarded-proto': 'https' } : req.headers;
+  const saliente = peticionHttp({ host: '127.0.0.1', port: servidor.puerto, path: req.url, method: req.method, headers }, () => res.destroy());
+  saliente.on('error', () => res.destroy());
+  req.pipe(saliente);
+}
 const contestar503 = (res) => {
   res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '7', 'cache-control': 'no-store' });
   res.end('{"error":{"codigo":"SERVICIO_NO_DISPONIBLE","mensaje":"x","detalles":{},"request_id":"proxy"}}');
@@ -129,8 +150,13 @@ const contestar503 = (res) => {
 
 /** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
 function proxyEnElFrente() {
-  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
+    const corte = estado.alMandar?.(req);
+    if (corte) {
+      cortar(corte, req, res);
+      return true;
+    }
     if (!esElMenu(req.url)) return false;
     if (estado.delMenu) estado.delMenu(res, seguir);
     else if (estado.menu503) contestar503(res);
@@ -145,8 +171,10 @@ function proxyEnElFrente() {
 function levantarProxy() {
   if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null };
   const frente = createServer((req, res) => {
+    const corte = estado.alMandar?.(req);
+    if (corte) return cortar(corte, req, res);
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
       return;
@@ -166,6 +194,8 @@ function levantarProxy() {
     else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
     else reenviar();
   });
+  // Chromium sólo reenvía por una conexión que ya usó: que las del paso n no caduquen mientras nadie las usa.
+  frente.keepAliveTimeout = 60_000;
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
 }
 
@@ -868,8 +898,104 @@ async function main() {
     await ctx2.close();
   };
 
-    if (SOLO_F) {
-      await pasoF();
+  // ── n. un toque agrega un platillo, no dos (T-4.140) ─────────────────────
+  const pasoN = async () => {
+    decir('n. un toque en «Agregar a mi orden» agrega uno, aunque se pierda la respuesta');
+    const esAgregar = (p) => p.method === 'POST' && p.url === '/api/v1/p/orden/items';
+    const mesa = servidor.mesas()[3];
+    const enLaBase = () =>
+      Number(servidor.sql(`select count(*) from item_orden i join orden_personal o on o.id = i.orden_id join sesion_grupal s on s.id = o.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero}`));
+    const contexto = await contextoNuevo(navegador);
+    try {
+      const p = await contexto.newPage();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click();
+      const boton = p.getByRole('button', { name: /^Agregar a mi orden/ });
+      const agregado = p.getByText('Agregado a tu orden', { exact: true });
+      const aviso = p.getByRole('alert').first();
+      /** Un toque: cuántos platillos más quedaron, con qué claves salieron sus peticiones y si la pantalla dice que se agregó. */
+      const tocar = async (cortes, { sinMesa = false, sinClave = false } = {}) => {
+        const claves = [];
+        proxy.estado.alMandar = (r) => {
+          if (sinMesa && r.url.startsWith('/api/v1/p/sesion')) return 'antes';
+          if (!esAgregar(r)) return undefined;
+          if (sinClave) delete r.headers['idempotency-key'];
+          claves.push(r.headers['idempotency-key']);
+          return claves.length <= cortes ? 'despues' : undefined;
+        };
+        const antes = enLaBase();
+        await boton.click();
+        // Terminó cuando el botón se vuelve a dejar tocar. Lo dice en ese mismo pintado; la mesa puede quitar el aviso enseguida.
+        const termino = await esperarA(async () => claves.length > 0 && (await boton.isEnabled()), { plazo: 20_000 });
+        const dijo = !termino ? 'nada' : (await agregado.isVisible()) ? 'agregado' : 'fallo';
+        return { nuevos: enLaBase() - antes, claves, dijo };
+      };
+      const deUna = ({ claves }) => new Set(claves).size === 1 && Boolean(claves[0]);
+      const detalle = (r) => `${r.nuevos} en la base, ${r.claves.length} peticiones con ${new Set(r.claves).size} clave(s), «${r.dijo}»`;
+
+      const control = 'control: sin la clave, un toque y un corte dejan dos: el navegador reenvía el que se cortó';
+      if (WEBKIT) saltar(`n. ${control}`, 'este motor no reenvía un POST cuya conexión se cae');
+      else {
+        const r = await tocar(1, { sinClave: true });
+        comprobar(control, r.nuevos === 2 && r.claves.length === 2, detalle(r));
+        await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      }
+
+      let r = await tocar(1);
+      const reenvio = WEBKIT ? r.claves.length === 1 && r.dijo === 'fallo' : r.claves.length === 2 && r.dijo === 'agregado';
+      // @ac AC-10.1
+      comprobar('un toque y un corte después de que la API contestó dejan un guacamole en la base', r.nuevos === 1 && deUna(r) && reenvio, detalle(r));
+      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      await aviso.waitFor({ state: 'hidden', timeout: 10_000 }); // la mesa ya enseñó el que quedó sin respuesta
+
+      // Sin una sola respuesta y sin noticias de la mesa: el teléfono dice que no pudo, y la persona vuelve a tocar.
+      const perdido = await tocar(Infinity, { sinMesa: true });
+      const seVe = await aviso.isVisible();
+      comprobar('con todas las respuestas cortadas, un toque deja uno, y la pantalla dice que no pudo', perdido.nuevos === 1 && deUna(perdido) && perdido.dijo === 'fallo' && seVe, detalle(perdido));
+      r = await tocar(0, { sinMesa: true });
+      // @ac AC-10.1
+      comprobar('volver a tocar no agrega otro: sale con la misma clave', r.nuevos === 0 && r.claves[0] === perdido.claves[0] && r.dijo === 'agregado', detalle(r));
+      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+
+      const dos = [await tocar(0)];
+      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      dos.push(await tocar(0));
+      // @ac AC-10.1
+      comprobar('dos toques con la red sana son dos', dos.every((d) => d.nuevos === 1 && d.claves.length === 1) && dos[0].claves[0] !== dos[1].claves[0], dos.map(detalle).join('; '));
+
+      // Uno de más que llegue cuando el toque ya terminó entra en el «antes» del siguiente: sólo lo ve el total.
+      await agregado.waitFor({ state: 'hidden', timeout: 10_000 });
+      const esperados = (WEBKIT ? 0 : 2) + 1 + 1 + 0 + 2;
+      const total = enLaBase();
+      // @ac AC-10.1
+      comprobar('al final hay en la base los que tocaban, ni uno más', total === esperados, `${total} de ${esperados}`);
+
+      // «Quitar» también se manda dos veces, en los dos motores: la segunda copia recibe un 404, y el platillo sí se quitó.
+      let borrados = 0;
+      proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
+      await p.getByRole('button', { name: 'Ver mi orden' }).click();
+      const hoja = p.getByRole('dialog');
+      const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
+      const habia = await quitar.count();
+      const termino = new Promise((listo) => {
+        for (const fin of ['requestfinished', 'requestfailed']) p.on(fin, (x) => x.method() === 'DELETE' && listo(true));
+        setTimeout(() => listo(false), 20_000).unref();
+      });
+      await quitar.first().click();
+      // La fila se va de la hoja al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
+      const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
+      const dice = (await hoja.getByRole('alert').allInnerTexts()).join(' ');
+      // @ac AC-10.2
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
+    } finally {
+      proxy.estado.alMandar = null;
+      await contexto.close();
+    }
+  };
+
+    if (SOLO_F || SOLO_N) {
+      await (SOLO_F ? pasoF : pasoN)();
       return;
     }
 
@@ -1099,6 +1225,38 @@ async function main() {
       comprobar('con la llave hay cachés y copia del menú', hayCopia && suyas.length > 10, `copia ${hayCopia}, ${suyas.length} entradas`);
       comprobar('ninguna clave contiene el secreto de la llave ni el código de mesa', llevaAlguna(suyas, [llave.clave, mesaDos.codigo, llave.cifras]) === 0, `${suyas.length} entradas`);
       comprobar('con la llave, ninguna petición lleva en la URL las cifras ni el secreto', pedidas.length > 0 && llevaAlguna(pedidas, [llave.cifras, llave.clave]) === 0, `${llevaAlguna(pedidas, [llave.cifras, llave.clave])} de ${pedidas.length}`);
+
+      // ── r. recargar no le quita su lugar a quien entró con el QR (T-4.144) ──
+      decir('r. recargar y otra pestaña, con el pase de la llave');
+      const seVe = (l) => l.first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      const vencio = (pagina) => pagina.getByRole('heading', { name: 'Tu lugar en la mesa venció' });
+      // Se espera lo que toque o la pantalla del lugar vencido: en rojo no se agota el plazo, y se dice cuál salió.
+      const sigue = async (pagina, ...esperados) => {
+        await seVe(esperados[0].or(vencio(pagina)));
+        if (await vencio(pagina).count()) return false;
+        for (const l of esperados) if (!(await seVe(l))) return false;
+        return true;
+      };
+      const enSuMenu = async () => {
+        await p.reload({ waitUntil: 'load' });
+        return (await sigue(p, p.getByRole('button', { name: /^Mi orden/ }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
+      };
+      comprobar('recargar en /m/mesa/menu lo deja en su mesa', await enSuMenu());
+      const otra = await conQr.newPage();
+      await otra.goto(`${ORIGEN}/m/mesa`, { waitUntil: 'load' });
+      const suMesa = otra.getByRole('heading', { name: `Estás en la mesa ${mesaDos.numero}`, exact: true });
+      comprobar('abrir /m/mesa en otra pestaña también, con el nombre del restaurante', await sigue(otra, suMesa, otra.getByText('La Ceiba', { exact: true })));
+      // Control: lo mismo sin el pase sí dice que venció; sin esto, los pasos de arriba no probarían que se puede ver.
+      const pase = await conQr.cookies();
+      await conQr.clearCookies();
+      await p.reload({ waitUntil: 'load' });
+      comprobar('sin el pase, sí dice que su lugar venció', await seVe(vencio(p)));
+      await conQr.addCookies(pase);
+      comprobar('con su pase de vuelta, sigue en su mesa', await enSuMenu());
+      await personal.liberar(mesaDos.numero);
+      await p.reload({ waitUntil: 'load' });
+      const seCerro = await seVe(p.getByRole('heading', { name: 'La mesa se cerró' }));
+      comprobar('liberada la mesa dice que se cerró, no que venció', seCerro && (await vencio(p).count()) === 0);
       await conQr.close();
     }
 
@@ -1466,6 +1624,7 @@ async function main() {
 
     await menuConMalaRed(navegador, proxy, codigo);
 
+    await pasoN();
     await pasoF();
 
     await textosLegalesSinCopia(navegador, codigo);
@@ -1491,8 +1650,8 @@ try {
 } finally {
   await servidor?.detener();
 }
-// `--solo-f` es para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F ? corridos : PASOS);
+// `--solo-f` y `--solo-n` son para depurar un paso: ahí no se cuenta.
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N ? corridos : PASOS);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);
