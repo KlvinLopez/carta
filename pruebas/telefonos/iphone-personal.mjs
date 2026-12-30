@@ -4,7 +4,7 @@
  * pasa al abrir Carta desde ahí (si entra directo o pide otro código), la baja con la sesión abierta y «Usar este teléfono»
  * desde el panel en el mismo iPhone. Lo que iOS decide (si el ícono comparte la sesión de Safari) se anota, no se supone.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
@@ -59,16 +59,6 @@ async function entrarConPin() {
   for (const d of comun.PIN_DESARROLLO) await telefono.tocar({ boton: d });
   await telefono.tocar({ boton: 'Entrar' });
   await telefono.buscar({ empieza: 'Mesa 1, ' });
-}
-
-// TEMPORAL (T-4.139): el control en verde de las dos comprobaciones del ícono: el arreglo de T-4.159, simulado en el frente.
-if (process.env.PASOS === 'con-el-arreglo') {
-  const html = readFileSync(join(servidor.dist, 'index.html'), 'utf8').replace('<link rel="manifest" href="/manifest.webmanifest" />', '');
-  for (const [ruta, modulo, manifiesto, nombre] of [[STAFF, '/t4139-personal.js', `${STAFF}/app.webmanifest`, 'Personal'], [`/m/${servidor.mesas()[0].codigo}`, '/t4139-carta.js', '/manifest.webmanifest', 'Carta']]) {
-    const pone = `const l = document.createElement('link'); l.rel = 'manifest'; l.href = '${manifiesto}'; document.head.appendChild(l); document.querySelector('meta[name="apple-mobile-web-app-title"]').content = '${nombre}';`;
-    frente.paginas.set(modulo, (peticion, salida) => salida.writeHead(200, { 'content-type': 'text/javascript' }).end(pone));
-    frente.paginas.set(ruta, (peticion, salida) => salida.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html.replace('<script type="module"', `<script type="module" src="${modulo}"></script><script type="module"`)));
-  }
 }
 
 try {

@@ -45,7 +45,6 @@ export const TRABAJOS = {
   'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-personal-18': { que: 'iOS 18: el ícono del personal y «Usar este teléfono»', aparte: '1', guion: 'iphone-personal', ...IOS_18 },
-  'ios-personal-control': { que: 'temporal: el ícono del personal, con el arreglo simulado', aparte: '1', guion: 'iphone-personal', pasos: 'con-el-arreglo', ...IOS_26 },
   'ios-mesa-prueba-1': { que: 'una mesa, con la rama de prueba 440df260 (1 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
   'ios-mesa-prueba-2': { que: 'una mesa, con la rama de prueba 440df260 (2 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
   'ios-mesa-prueba-3': { que: 'una mesa, con la rama de prueba 440df260 (3 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
