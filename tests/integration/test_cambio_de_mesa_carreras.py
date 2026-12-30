@@ -101,11 +101,11 @@ class Salon:
             return await entrada.entrar(s, None, pase, llave=dada.token, **k)
 
     async def cambiar(
-        self, pase: Invitado, dada: llaves.LlaveDada, clave: str | None = None
+        self, pase: Invitado, dada: llaves.LlaveDada, clave: str | None = None, **k: Any
     ) -> Entrada:
         if clave is not None:
             self.claves.append(clave)
-        return await self.entrar(pase, dada, cambiarme=True, clave=clave)
+        return await self.entrar(pase, dada, cambiarme=True, clave=clave, **k)
 
     async def en_lugar(self, *mesas: Mesa) -> dict[UUID, UUID]:
         """miembro → mesa de quienes están en lugar en una sesión viva."""
@@ -332,6 +332,57 @@ async def test_el_mismo_cambio_dos_veces_a_la_vez_es_uno(salon: Salon, misma_cla
             MarcaCiclo.paso == "comensal_retirado",
         )
         assert salidas == 1  # no se la saca dos veces
+
+
+def _veia(pase: Invitado) -> Callable[[Invitado], bool]:
+    """Lo que la ruta le pasa a `entrar` con `X-Carta-Sesion`: la pantalla decía la mesa de `pase`."""
+    return lambda suya: suya.sesion_id == pase.sesion_id
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+@pytest.mark.parametrize("misma_clave", [True, False])
+@pytest.mark.parametrize("anterior_primero", [True, False])
+async def test_el_mismo_cambio_dos_veces_a_la_vez_diciendo_la_mesa_que_se_veia(
+    salon: Salon, misma_clave: bool, anterior_primero: bool
+) -> None:
+    """La segunda ya no la encuentra en la mesa que veía porque la primera la cambió: es la misma
+    entrada, no un «ya estás en otra mesa»."""
+    for _ in range(VUELTAS):
+        tres, ocho = await salon.dos_mesas(anterior_primero=anterior_primero)
+        (ana,) = await salon.sentar(tres)
+        dada = await salon.llave(ocho, cupo=1)
+        una = str(uuid4())
+        resultados = await a_la_vez(
+            salon.cambiar(ana, dada, una, es_la_vista=_veia(ana)),
+            salon.cambiar(ana, dada, una if misma_clave else str(uuid4()), es_la_vista=_veia(ana)),
+        )
+        assert all(isinstance(r, Entrada) for r in resultados), resultados
+        assert len({r.miembro.id for r in resultados}) == 1
+        assert sorted(r.repetida for r in resultados) == [False, True]
+        assert await salon.en_lugar(tres, ocho) == {resultados[0].miembro.id: ocho.id}
+        assert await salon.gastados(dada) == 1
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.7")
+async def test_dos_pestanas_a_mesas_distintas_y_solo_se_hace_la_que_veia_la_suya(
+    salon: Salon,
+) -> None:
+    """Las dos decían «Ya estás en la mesa 3» y se tocan a la vez hacia mesas distintas: la que llega
+    segunda ya la encuentra en otra mesa y no la saca de ahí."""
+    for _ in range(VUELTAS):
+        tres, ocho, nueve = await salon.mesa(), await salon.mesa(), await salon.mesa()
+        (ana,) = await salon.sentar(tres)
+        a_la_ocho, a_la_nueve = await salon.llave(ocho), await salon.llave(nueve)
+        resultados = await a_la_vez(
+            salon.cambiar(ana, a_la_ocho, salon.clave(), es_la_vista=_veia(ana)),
+            salon.cambiar(ana, a_la_nueve, salon.clave(), es_la_vista=_veia(ana)),
+        )
+        (hecha,) = [r for r in resultados if isinstance(r, Entrada)]
+        (rechazada,) = [r for r in resultados if isinstance(r, ErrorCarta)]
+        assert rechazada.codigo == "YA_EN_OTRA_MESA"
+        assert rechazada.detalles["sesion_id"] == str(hecha.sesion.id)
+        assert await salon.en_lugar(tres, ocho, nueve) == {hecha.miembro.id: hecha.mesa.id}
+        assert await salon.gastados(a_la_ocho) + await salon.gastados(a_la_nueve) == 1
 
 
 def _en_medio(

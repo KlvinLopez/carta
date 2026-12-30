@@ -271,7 +271,8 @@ COMPARAN: dict[tuple[str, str], Preparar] = {
 # Escriben (o van por `POST`) y no contestan 409, cada una con su motivo.
 NO_COMPARAN: dict[tuple[str, str], str] = {
     ("POST", "/mesa/ver"): "lee una mesa por el código de su QR; no escribe nada",
-    ("POST", "/sesion/entrar"): "es la que cambia de mesa: el código o la llave dicen a cuál",
+    # `test_cambio_de_mesa.py`: con `cambiarme` y otra mesa a la vista, 409 `YA_EN_OTRA_MESA`.
+    ("POST", "/sesion/entrar"): "compara sólo al dejar una mesa, y dice en cuál está de verdad",
     ("POST", "/eventos"): "descarta el lote con su 202: la analítica nunca se ve en la app",
 }
 CASOS = pytest.mark.parametrize("clave", list(COMPARAN), ids=[f"{m} {r}" for m, r in COMPARAN])
@@ -568,3 +569,38 @@ async def test_salir_y_volver_a_la_misma_mesa_no_es_otra(dos: DosMesas) -> None:
     assert dos.c.sesion_id(otra_vez) == dos.suya
     r = await dos.pedir("PATCH", "/miembro", {"alias": "Anita"}, ve=[dos.suya], token=otra_vez)
     assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------------------
+# GET /p/sesion · el «ya no estás» dice de qué mesa habla
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-34.7")
+@pytest.mark.parametrize("memoria", ["recién leída", "guardada"])
+@pytest.mark.parametrize("como", ["la quitaron", "se cerró"])
+async def test_el_ya_no_estas_dice_de_que_mesa(dos: DosMesas, como: str, memoria: str) -> None:
+    """El teléfono preguntó con la cookie que tuviera puesta: lo guardado de otra mesa no se borra por
+    esto. Es la del propio pase, que él ya conoce."""
+    if como == "la quitaron":
+        r = await dos.pedir("POST", "/mesa/salir", ve=[dos.suya])
+        assert r.status_code == 204, r.text
+        esperado = (403, "FUERA_DE_LA_MESA")
+    else:
+        await dos.c.sesion.execute(
+            text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
+            {"s": UUID(dos.suya)},
+        )
+        await dos.c.sesion.commit()
+        esperado = (410, "SESION_CERRADA")
+    servicio_sesion.cache_estados.vaciar()
+    for _ in range(2 if memoria == "guardada" else 1):
+        r = await dos.c.cliente.get(f"{P}/sesion", headers=con_token(dos.ana))
+    assert (r.status_code, r.json()["error"]["codigo"]) == esperado
+    assert r.json()["error"]["detalles"] == {"sesion_id": dos.suya}
+
+
+@pytest.mark.ac("AC-34.7")
+async def test_sin_pase_que_valga_no_se_dice_ninguna_mesa(dos: DosMesas) -> None:
+    r = await dos.c.cliente.get(f"{P}/sesion")
+    assert (r.status_code, r.json()["error"]["detalles"]) == (401, {})
