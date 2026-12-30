@@ -171,5 +171,5 @@ jobs:
       - name: Medir
         env:
           QUE: ${{ matrix.que }}
-          MINUTOS: "18"
+          MINUTOS: "12"
         run: node frontend/scripts/_temporal-min.mjs $QUE
