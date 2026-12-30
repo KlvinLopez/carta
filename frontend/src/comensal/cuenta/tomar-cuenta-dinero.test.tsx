@@ -638,7 +638,8 @@ describe('lo que se dejó de pagar y sí pasó', () => {
     expect(llamadasDeTomar(m)).toHaveLength(antes);
     await avanzar(700);
     await pagar(m, 'Beto');
-    expect(await screen.findByText(/^Listo: la cuenta de Beto/)).toBeInTheDocument();
+    const listo = await screen.findByText(/^Listo: la cuenta de Beto/);
+    await waitFor(() => expect(listo).toHaveFocus());
     expect(screen.getByText(SI_PASO)).toBeInTheDocument();
     await m.u.click(within(hoja).getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(SI_PASO)).toBeNull();

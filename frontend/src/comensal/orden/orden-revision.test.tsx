@@ -304,7 +304,7 @@ describe('avisos y estados', () => {
     orden.cerrarRonda();
     entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
     expect(await screen.findByText('Enviada al mesero')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Deshacer confirmación' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer confirmación' })).toBeNull());
   });
 
   // @ac AC-12.3
