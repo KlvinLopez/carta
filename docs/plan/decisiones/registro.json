@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-30",
-  "actualizado_texto": "30 de diciembre de 2026: hay una pregunta, sin prisa: qué pasa si alguien toca un botón en una pestaña que se quedó en su mesa de antes (B64). En tu iPhone sonaron las cuatro formas de la prueba, también la de la app: la causa está en otra parte de la app y la sigo buscando; cuando esté en staging la vuelves a oír (P1). La v0.3.0 lo espera. Preparo la maqueta de las pantallas del prototipo para tu teléfono (B65). Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
-  "edicion": "2026-12-29-3",
+  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas pendientes. Dijiste que sí a B64 y se construye después de la v0.3.0. La app del personal ya suena en tu iPhone; preparo un sonido más fuerte para que lo elijas, y va en la v0.3.0. Para la vibración falta una prueba tuya de 3 minutos (P27). También preparo la maqueta de las pantallas del prototipo para tu teléfono (B65). Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
+  "edicion": "2026-12-30-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -23,7 +23,7 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Con tu iPhone en la mano, 8 minutos, cuando esté el arreglo",
+    "telefono": "Con tu iPhone en la mano, 3 minutos",
     "navegador": "Cortos y sólo con el navegador",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
@@ -3291,10 +3291,10 @@
       "fecha": "2026-12-26"
     },
     {
-      "id": "B64", "seccion": "decidir", "grupo": "mesa",
+      "id": "B64", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Una pantalla que se quedó en la mesa de antes",
-      "titulo": "Alguien se cambia de mesa y toca un botón en una pestaña vieja. ¿Que no se haga nada y se le diga?",
-      "cuando": "Sin prisa: después de la v0.3.0",
+      "titulo": "Lo que alguien toca en una pestaña de la mesa de antes no se hace, y se le dice",
+      "cuando": "Después de la v0.3.0",
       "escena": {
         "titulo": "Ana se cambió de la mesa 3 a la 5",
         "pasos": [
@@ -3316,51 +3316,15 @@
           }
         ]
       },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Lo que vería Ana con el cambio",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "La Ceiba · Mesa 5",
-              "nota": "La pestaña vieja pasa sola a su mesa de ahora",
-              "tarjetas": [
-                {
-                  "t": "Ahora estás en la mesa 5 de La Ceiba.",
-                  "d": "Lo que acabas de tocar no se hizo.",
-                  "color": "amarillo"
-                }
-              ],
-              "botones": []
-            }
-          ]
-        }
-      ],
       "problema": [
         "Es poco probable. Con buena señal, la pestaña vieja se entera casi al instante de que ya no es esa mesa. Queda el primer momento al volver a ella, o una falla de la señal o del servidor.",
         "Vale para todo lo que cambia algo: agregar, quitar, confirmar, la cuenta y llamar al mesero.",
         "Los botones que confirman o pagan no responden durante poco más de medio segundo tras el cambio, para que un segundo toque no caiga en la mesa nueva."
       ],
-      "opciones": [
-        {
-          "t": "Sí, así, después de la v0.3.0",
-          "rec": true,
-          "efectos": [
-            "Nada que toque en una mesa donde ya no está se hace en la otra.",
-            "Es una tarea mediana y no cambia nada para quien tiene una sola pestaña."
-          ]
-        },
-        {
-          "t": "Dejarlo como está",
-          "efectos": [
-            "Si pasa, Ana ve su orden confirmada en la mesa 5. Puede deshacerla mientras falte alguien por confirmar; si ya se mandó, sólo el mesero puede cancelarla.",
-            "Se vuelve a ver si en el piloto alguien lo cuenta."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "La revisión de T-4.145 lo reprodujo el 30 de diciembre de 2026; propuesta de la Maestra B: AC-34.7 en la Spec 001 y tarea T-4.146"
+      "fuente": "Respuesta de Calvin del 30 de diciembre de 2026; la revisión de T-4.145 lo reprodujo ese día",
+      "tu_respuesta": "Sí, así, después de la v0.3.0",
+      "decision": "Si Ana ya se cambió de mesa, nada de lo que toque en la pestaña vieja se hace en la nueva: la pantalla pasa a su mesa de ahora y dice «Ahora estás en la mesa 5 de La Ceiba. Lo que acabas de tocar no se hizo.»",
+      "quien": "La segunda sesión maestra, en T-4.146 (AC-34.7)"
     },
     {
       "id": "B65", "seccion": "por_hacer", "grupo": "mesa",
@@ -3380,21 +3344,21 @@
   ],
   "pasos": [
     {
-      "id": "P1",
+      "id": "P27",
       "tanda": "telefono",
-      "corto": "oír la comanda en tu iPhone",
-      "titulo": "Oír la comanda en tu iPhone, en staging",
-      "tiempo": "8 min",
-      "con": "Tu iPhone y tu computadora",
-      "por_que": "El sonido es lo único de tu iPhone que falló. En tus dos pruebas del 30 de diciembre sí sonó, también con la forma exacta de la app: falla algo de la app que esas pruebas no imitan, y lo sigo buscando. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
-      "sirve": "Va antes de {P5}.",
+      "corto": "ver si tu iPhone vibra con un aviso",
+      "titulo": "Ver si tu iPhone vibra con un aviso, en staging",
+      "tiempo": "3 min",
+      "con": "Tu iPhone, sin el Apple Watch puesto, y tu computadora",
+      "por_que": "Pediste vibración. Una página no puede hacer vibrar un iPhone: Apple no lo permite. Una notificación quizá sí, y ninguna máquina mía puede sentirlo.",
+      "sirve": "Con esto te digo si cada comanda nueva puede hacer vibrar el iPhone del mesero, y lo decides.",
       "pasos": [
-        "Espera a que te escriba «sonido listo».",
-        "En el iPhone abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. Elige un nombre y escribe su PIN.",
-        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → la última mesa → **Regenerar código**, y abre su dirección nueva en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras.",
-        "Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
-        "Pon el iPhone en silencio, toca **Mesas** en él y pide otra cosa desde la computadora. Apunta si suena.",
-        "Escribe «iPhone listo», con si se oiría con ruido y si suena en silencio. Si no sonó: «iPhone sigue callado»."
+        "Quítate el Apple Watch: con el iPhone bloqueado, el aviso puede llegar sólo al reloj.",
+        "Pon el iPhone en silencio y déjalo encendido, con cualquier app abierta.",
+        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Mandar una de prueba**. Apunta si vibra.",
+        "Bloquea el iPhone, guárdalo en la bolsa y toca **Mandar una de prueba** otra vez. Apunta si lo sientes.",
+        "Quita el silencio y repite el paso anterior. Apunta si suena y si vibra.",
+        "Escribe «vibración probada», con lo que pasó en cada una: encendido en silencio, bloqueado en silencio y bloqueado con sonido."
       ]
     },
     {
@@ -3573,7 +3537,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P1", "P6"],
+      "antes": ["P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
