@@ -144,6 +144,10 @@ export const TRABAJOS = {
   'android-red-persona-248': { que: 'el menú con el reintento en camino, con el PR 248', aparte: '1', guion: 'red', pasos: 'persona,rama=d791621793309edd72e8372f3f8a41770588bfa0,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
 };
 
+// El sistema sale del principio del nombre: sin él, el trabajo no se elige nunca y la corrida sale en verde sin correr nada.
+const sinSistema = Object.keys(TRABAJOS).filter((id) => !/^(ios|android)-/.test(id));
+if (sinSistema.length) throw new Error(`Cada trabajo empieza por «ios-» o «android-»: ${sinSistema.join(', ')}.`);
+
 /** Cada código que se prueba, con su build. */
 const distDe = (rama) => (rama ? `dist-${rama.replace(/\W+/g, '-').slice(-24)}` : 'dist');
 
