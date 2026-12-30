@@ -1008,6 +1008,43 @@
   }
  },
  {
+  "id": "ios-nota-18",
+  "que": "iPhone · la nota, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "5ccadb06",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52707868802/job/163122936068",
+  "minutos": 14.4,
+  "guion_s": 472,
+  "comprobaciones": [
+   {
+    "nombre": "al salir la ronda, «Pedir otra vez» queda a la vista",
+    "bien": true,
+    "detalle": "10 de 10"
+   },
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": []
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
+ },
+ {
   "id": "ios-hoja",
   "que": "iPhone · deslizar una hoja abierta",
   "aparte": false,
@@ -1467,6 +1504,78 @@
     "nombre": "con una hoja abierta se puede ampliar con dos dedos",
     "bien": true,
     "detalle": "de 1 a 3.07"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja",
+  "que": "iPhone · deslizar una hoja abierta",
+  "aparte": false,
+  "corta": true,
+  "sha": "5ccadb06",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52707868802/job/163122935946",
+  "minutos": 10.8,
+  "guion_s": 377,
+  "comprobaciones": [
+   {
+    "nombre": "al unirse con el QR, cuenta el primer toque",
+    "bien": true,
+    "detalle": "1 toque"
+   },
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type == \"XCUIElementTypeButton\" AND label == \"Cerrar mi orden\""
    }
   ]
  },
@@ -3318,6 +3427,78 @@
     "nombre": "con una hoja abierta se puede ampliar con dos dedos",
     "bien": true,
     "detalle": "de 1 a 2.43"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-18",
+  "que": "iPhone · deslizar una hoja abierta, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "5ccadb06",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52707868802/job/163122935988",
+  "minutos": 12.8,
+  "guion_s": 394,
+  "comprobaciones": [
+   {
+    "nombre": "al unirse con el QR, cuenta el primer toque",
+    "bien": true,
+    "detalle": "1 toque"
+   },
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type == \"XCUIElementTypeButton\" AND label == \"Cerrar mi orden\""
    }
   ]
  },
