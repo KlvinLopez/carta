@@ -3167,6 +3167,65 @@ Consecuencias:
 
 **Hecho cuando:** los nueve mandan `Retry-After` por la misma función, con una prueba por cada uno que mira la cabecera en la respuesta HTTP; la prueba del punto 3 cae con el error lanzado a mano en cualquiera de ellos; el contrato no dice «sin `Retry-After`» en ningún sitio, y «Descargar» se apaga y vuelve solo con la espera de verdad.
 
+### T-4.136 — Un pedido no se pierde porque el servidor cerraba la conexión
+**Depende de:** nada · **Carriles:** I, y sólo: `Dockerfile`, `deploy/vps/` si hace falta, `pruebas/carga/` (un guion nuevo), `docs/plan/perf/` (su informe), `tests/unit/test_despliegue.py`, 02 §12 y `deploy/README.md` · **Modelo:** Sonnet `high` · **Cuándo:** después de la v0.3.0, antes del piloto
+**Criterios:** ninguno nuevo; sostiene la regla dura 8 (ninguna comanda se pierde) y la `Idempotency-Key` de 04_API_Spec
+
+**Problema.** uvicorn cierra a los 5 s la conexión que nadie usa (`timeout_keep_alive`, valor de fábrica de la 0.58.0, y el `Dockerfile` no pone otro). El proxy que va delante guarda las suyas más tiempo: Railway, 60 s ([Specs and limits](https://docs.railway.com/networking/public-networking/specs-and-limits); no dice si reutiliza las que tiene con la aplicación), y Caddy, 2 minutos de fábrica ([reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), que avisa de este mismo fallo: «Caddy will respond with status code 502»). Las dos páginas, leídas el 30 de diciembre. Si el proxy manda una petición por una conexión justo cuando uvicorn la está cerrando, la aplicación no la recibe y quien pide ve un 502. Un `GET` lo suele repetir el proxy; un `POST` (confirmar un pedido, llamar al mesero, «Atender»), no.
+
+**Lo que ya se sabe**
+- La carrera existe: con un uvicorn de juguete de dos workers y un cliente de Node que reutiliza la conexión a los 5 s ± 20 ms, fallaron 16 de 2,400 `POST` (`ECONNRESET`). A los 3 s, 0 de 800. Con `--timeout-keep-alive 75`, 0 de 800. Medido por la maestra el 30 de diciembre; **falta con la aplicación de verdad y con un proxy en medio**.
+- `frontend/scripts/comun.mjs` ya lo esquiva en los guiones: una conexión nueva por petición, por esto mismo.
+- **No está visto en Railway.** En los registros HTTP de 49 despliegues de staging (25 a 29 de diciembre) hay 0 respuestas 502, pero sólo 83 `POST`: no dice nada en ningún sentido.
+
+**Entregable**
+1. **La medición, con la aplicación real** (dos workers y la semilla) y un proxy chico que reutiliza conexiones: cuántos `POST` de cada mil fallan a los 5 s con lo de hoy y con el valor nuevo. Con su control: a los 3 s no falla ninguno con lo de hoy. Si con lo de hoy no falla ninguno a los 5 s, no hay hallazgo: dilo y no cambies nada. El guion va en `pruebas/carga/` y escribe el informe en `docs/plan/perf/`: ninguna cifra a mano. El informe dice también cada cuánto pasaría de verdad (sólo falla lo que cae en el instante del cierre), con la cuenta y sus supuestos.
+2. **El valor nuevo.** Tiene que ser mayor que lo que guarda su conexión **todo** proxy que vaya delante: Railway (60 s) y el Caddy de `deploy/vps/` (2 minutos: el `Caddyfile` no pone otro). Un solo número en el `Dockerfile` que pase de los dos evita tocar el `Caddyfile`, que aquí no se puede validar. Su comentario dice por qué ese número.
+3. **La prueba que ata las cifras** en `tests/unit/test_despliegue.py`: lee el valor del `CMD` y lo compara con los plazos de los proxies, escritos una vez con su fuente. Cae sin el argumento, con 5, con 60 y con 120.
+4. **Los documentos:** 02 §12 (la fila de estrategias de despliegue, donde ya se habla del apagado) y `deploy/README.md`, una línea cada uno.
+
+**Lo que no cambia, y hay que comprobarlo**
+- **El apagado tarda lo mismo.** Con 50 conexiones calladas abiertas y una línea de avisos, de `SIGTERM` a que termina el proceso: antes y después, tres veces cada una. Railway da 5 s (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`).
+- **Un pedido con 502 no se pierde ni se duplica.** Di qué ve hoy quien confirma y el borde contesta 502 (HTML, sin la envoltura), en los dos casos: el servidor no recibió nada y el servidor sí lo hizo. Debería quedar en duda y repetirse con la misma `Idempotency-Key`. Lo mismo, sólo dicho: agregar un platillo, llamar al mesero y «Atender». Si alguno dice «no se pudo» de algo que quizá sí quedó, no lo arregles aquí: anótalo en tu RESULTADO.
+
+**Trampas**
+- Un cliente que abre una conexión por petición no ve nada: comprueba que la conexión se reutilizó (`reusedSocket` en Node) y cuéntalo.
+- El `Agent` de Node puede quitar él mismo la conexión callada si lee la cabecera `Keep-Alive` del servidor: uvicorn no la manda; compruébalo.
+- La API en local contesta sólo a `localhost` o `panel.localhost`, nunca a `127.0.0.1` (ADR-023): el proxy conserva el `Host`.
+- `HEALTHCHECK` abre su propia conexión: no le afecta, pero el job `imagen` de la CI tiene que seguir verde con el `CMD` nuevo.
+
+**Verificar:** `uv run pytest -q tests/unit/test_despliegue.py` y el guion de la medición, que termina en verde sólo si con el valor nuevo no falla ninguno y con el de antes sí.
+
+**Hecho cuando:** el informe trae los cuatro números (antes y después, a los 3 y a los 5 s) sacados por el guion, la prueba cae con cada valor malo, y el apagado tarda lo mismo.
+
+### T-4.137 — Los rojos sueltos de `verificar-letra` en WebKit tienen causa
+**Depende de:** nada · **Carriles:** H, y sólo: `frontend/scripts/{verificar-letra,letra-comensal}.mjs`; `frontend/src/comensal/` únicamente si la causa es de la aplicación, y avisando antes · **Modelo:** Sonnet `high` · **Cuándo:** antes de la v0.3.0 si sale; un rojo así detiene «Publicar versión»
+**Criterios:** ninguno nuevo; el segundo toca AC-31.13 («Yo pago la de Ana»)
+
+**Problema.** Dos pantallas no abren a veces en WebKit, siempre con `locator.waitFor: Timeout 20000ms exceeded` y sin que nadie sepa por qué. Leídas las 156 corridas de WebKit que terminaron entre el 28 y el 29 de diciembre:
+
+| Pantalla | Rojos | Estado |
+|---|---|---|
+| «el menú sin resultados» | `15c70e5d` (T-4.129) y `6f50b281` (T-4.125); y uno antes, en T-4.124 | Ninguno desde `fc196db6`, que cambió el paso: 20 corridas verdes lo llevan |
+| «la cuenta que quedó en la mesa, en mi cuenta» | `26137d30` (T-4.134, 29 de diciembre, 23:25 UTC) | Abierto. Ya llevaba el arreglo de `0be27a31`, que toca otra vez «Cerrar mi cuenta» |
+
+**Entregable**
+1. **Que el rojo se explique solo.** `loQueSeVeia` corta a 300 letras el texto de la página, y una hoja va al final: en el rojo del 29 se lee el menú y no la hoja, que era lo que importaba. Primero lo que dice la hoja abierta (su nombre y su texto), después la página; y las últimas respuestas de la API que recibió esa pantalla (método, ruta y estado, **sin** códigos de mesa, cookies ni cuerpos).
+2. **«La cuenta que quedó en la mesa, en mi cuenta»: la causa.** ¿Se quedó en «Mi orden», se abrió sin el botón «Yo pago la de Ana», o llegó una cuenta de antes? Provócalo: repite sólo esa pantalla muchas veces en WebKit, y en Chromium con el procesador y las respuestas frenados. Si es del guion, se arregla ahí. **Si es de la aplicación, no la toques todavía:** dímelo con los pasos exactos, porque es dinero y T-4.134 y los avisos al día están en vuelo.
+3. **«El menú sin resultados»: confirmar o descartar la hipótesis.** El paso de antes hacía `localStorage.clear()` y volvía a abrir la página para quitar los filtros de la pantalla anterior. Si en WebKit ese borrado se pierde al recargar, quedaba «Lácteos» puesto y la pantalla decía «No hay platillos con esa búsqueda y esos filtros.», que no es el texto que se esperaba. Pero la misma limpieza iba dos pantallas antes y ahí no falló nunca: la explicación tiene que dar cuenta de eso. Repite la forma de antes en WebKit, leyendo `carta:filtros:v1` después de recargar, y con la de ahora como control.
+
+**Cómo se provoca.** WebKit sólo corre en la CI: en tu rama puedes añadir un trabajo y un guion **temporales** que repitan un solo paso, y quitarlos antes de tu última punta. Nada temporal se integra.
+
+**Trampas**
+- **Una espera más larga o un reintento que tapa el fallo no es un arreglo.** El paso vuelve a tocar algo sólo si una persona lo haría y se sabe por qué el primer toque no contó.
+- El número de pasos esperado es `PASOS`, en `verificar-letra.mjs`: si no agregas ninguno, no cambia.
+- Sin la causa a la vista, di «no se pudo provocar en N intentos» y deja sólo el punto 1: es un resultado válido.
+- `verificar-letra.mjs` lo comparten varias ramas: cambia lo mínimo.
+
+**Verificar:** `node frontend/scripts/verificar-letra.mjs` en verde en Chromium y «Guiones de WebKit» en verde en la CI de tu punta.
+
+**Hecho cuando:** un rojo a propósito enseña el texto de la hoja; cada uno de los dos tiene su causa con la corrida que lo provocó, o el número de intentos que no lo consiguieron; y no queda nada temporal.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
