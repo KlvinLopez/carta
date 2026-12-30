@@ -122,7 +122,7 @@ const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : u
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 249;
+const PASOS = 251;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -1422,6 +1422,37 @@ async function main() {
       await flecha.tap({ timeout: 5000 }).catch(() => {});
       // @ac AC-42.15
       comprobar('w. un toque de verdad en la flecha regresa al menú con el aviso a la vista', await miMesa.waitFor({ timeout: 5000 }).then(() => true, () => false));
+      // Con tres avisos la pila es alta: ni baja por una salida que no se ve, ni llega al botón de abajo del platillo.
+      await acompanante('Dani');
+      const libreConTres = async (boton, preparar) => {
+        const malos = [];
+        await p.getByText('Entró Dani').waitFor({ timeout: 30_000 });
+        for (const [width, height] of [[320, 568], [360, 640]]) {
+          await p.setViewportSize({ width, height });
+          await preparar?.();
+          await hasta(async () => (await seLoQueda(boton)) === '');
+          const quien = await seLoQueda(boton);
+          if (quien) malos.push(`${width}×${height}: ${quien}`);
+        }
+        return malos;
+      };
+      await p.setViewportSize({ width: 320, height: 568 });
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}/platillo/00000000-0000-4000-8000-000000000000`, { waitUntil: 'load' });
+      await p.getByRole('heading', { name: 'Este platillo ya no está en el menú' }).waitFor({ timeout: 20_000 });
+      const sinPlatillo = await libreConTres(flecha);
+      // @ac AC-42.15
+      comprobar('w. con tres avisos, el «Volver al menú» de un platillo que ya no existe recibe su toque', sinPlatillo.length === 0, sinPlatillo.join('; '));
+      await p.setViewportSize({ width: 320, height: 568 });
+      await alPlatillo();
+      const agregar = p.getByRole('button', { name: /^Agregar a mi orden/ });
+      const alFondo = await libreConTres(agregar, () =>
+        agregar.evaluate((boton) => {
+          for (let e = boton; e; e = e.parentElement) e.scrollTop = e.scrollHeight;
+        }),
+      );
+      // @ac AC-42.15
+      comprobar('w. con tres avisos y el platillo recorrido hasta abajo, «Agregar a mi orden» recibe su toque', alFondo.length === 0, alFondo.join('; '));
+      await p.setViewportSize({ width: 390, height: 844 });
       // «No pudimos subir a tu orden» (y las notas perdidas) van en la misma pila: llegan en el historial de `/m/mesa`.
       await p.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
       await miMesa.waitFor({ timeout: 20_000 }).catch(async (e) => {

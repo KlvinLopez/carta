@@ -16,21 +16,22 @@ function arriba(elemento: HTMLElement): number {
 }
 
 /**
- * Lo que mide la salida desde el borde de arriba de su pantalla. La salida (`data-salida`: la flecha del platillo, «Mi mesa»)
- * es la última del documento: el detalle va encima del menú. `''` si esta pantalla no tiene.
+ * Lo que mide la salida (`data-salida`: la flecha del platillo, «Mi mesa») desde el borde de arriba de su pantalla. Se busca sólo
+ * en la pantalla de encima, el último `<main>` del documento (el detalle va sobre el menú): la del menú que quedó debajo de un
+ * detalle sin salida no se ve, y bajar por ella tapaba su «Volver al menú». `''` si la de encima no tiene.
  */
 function hastaDondeLlegaLaSalida(): string {
-  const salidas = document.querySelectorAll<HTMLElement>('[data-salida]');
-  const salida = salidas[salidas.length - 1];
-  const pantalla = salida?.closest('main');
-  if (!salida || !pantalla) return '';
+  const pantallas = document.querySelectorAll<HTMLElement>('main');
+  const pantalla = pantallas[pantallas.length - 1];
+  const salida = pantalla?.querySelector<HTMLElement>('[data-salida]');
+  if (!pantalla || !salida) return '';
   return `${Math.ceil(arriba(salida) + salida.offsetHeight - arriba(pantalla))}px`;
 }
 
 /**
  * Los avisos de la mesa: arriba, pero **debajo de la salida** de la pantalla, que nunca tapan (T-4.156). Se mide y no se fija
- * en el CSS porque el encabezado del menú se parte en dos renglones con la letra grande. Una tarjeta que aparece, o la pila que
- * cambia de sitio, no recibe toques durante un momento; con el teclado o un lector sí.
+ * en el CSS porque el encabezado del menú se parte en dos renglones con la letra grande. Una tarjeta que aparece o que sube al quitar
+ * otra, o la pila que cambia de sitio, no recibe toques durante un momento; con el teclado o un lector sí.
  */
 export function PilaDeAvisos({ children, ...resto }: HTMLAttributes<HTMLDivElement>) {
   const caja = useRef<HTMLDivElement>(null);
@@ -55,7 +56,7 @@ export function PilaDeAvisos({ children, ...resto }: HTMLAttributes<HTMLDivEleme
     const medir = () => colocar.current();
     frenar();
     const tarjetas = new MutationObserver((cambios) => {
-      if (cambios.some((c) => c.addedNodes.length > 0)) frenar();
+      if (cambios.some((c) => c.addedNodes.length > 0 || c.removedNodes.length > 0)) frenar();
     });
     tarjetas.observe(caja.current!, { childList: true });
     const pantalla = new MutationObserver(medir);

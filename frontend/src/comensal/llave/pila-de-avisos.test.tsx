@@ -104,6 +104,21 @@ describe('dónde van los avisos de la mesa (AC-42.15)', () => {
   });
 
   // @ac AC-42.15
+  it('la salida del menú que quedó debajo no cuenta: manda la pantalla de encima, tenga salida o no', () => {
+    render(
+      <>
+        <Pantalla y={6} />
+        {/* «Este platillo ya no está en el menú»: su pantalla no tiene salida arriba. */}
+        <main data-y="0">
+          <button type="button">Volver al menú</button>
+        </main>
+        <Avisos alTocar={() => undefined} />
+      </>,
+    );
+    expect(debajoDe()).toBe('');
+  });
+
+  // @ac AC-42.15
   it('se recoloca cuando cambia la pantalla sin que el aviso se vuelva a pintar', async () => {
     let poner!: (y: number) => void;
     function Sola() {
@@ -159,6 +174,38 @@ describe('un aviso recién puesto no recibe toques (AC-42.15)', () => {
     await pasan(ESPERA_DEL_AVISO_MS);
     tocar('Está bien 0');
     expect(tocado).toHaveBeenCalledWith(0);
+  });
+
+  // @ac AC-42.15
+  it('la que sube al quitar la de encima tampoco: un doble toque no se lleva dos', async () => {
+    const tocado = vi.fn();
+    function Dos() {
+      const [quitadas, setQuitadas] = useState<number[]>([]);
+      const quitar = (n: number) => {
+        tocado(n);
+        setQuitadas((q) => [...q, n]);
+      };
+      return (
+        <PilaDeAvisos>
+          {[0, 1]
+            .filter((n) => !quitadas.includes(n))
+            .map((n) => (
+              <div key={n}>
+                <button type="button" onClick={() => quitar(n)}>{`Está bien ${n}`}</button>
+              </div>
+            ))}
+        </PilaDeAvisos>
+      );
+    }
+    render(<Dos />);
+    await pasan(ESPERA_DEL_AVISO_MS);
+    tocar('Está bien 0');
+    await pasan(0);
+    tocar('Está bien 1');
+    expect(tocado.mock.calls).toEqual([[0]]);
+    await pasan(ESPERA_DEL_AVISO_MS);
+    tocar('Está bien 1');
+    expect(tocado.mock.calls).toEqual([[0], [1]]);
   });
 
   // @ac AC-42.15

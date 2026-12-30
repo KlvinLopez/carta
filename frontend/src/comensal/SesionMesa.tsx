@@ -648,7 +648,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     {hayCambioQueDecir && <AvisoCambioDeMesa frases={frases} onEntendido={cambio.entendido} onSeguir={callar} />}
     {vista.fase === 'lista' && !hayCambioQueDecir && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
-        {/* En el detalle de un platillo taparía «Volver al menú». */}
+        {/* En el detalle de un platillo no se interrumpe a quien está eligiendo. */}
         {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && !enDetalle && !ordenAbierta && !cuentaAbierta && (
           <TarjetaAvisoTardio textos={publicados} onLeer={() => setAvisoAbierto(true)} onAhoraNo={() => cerrarElAviso(false)} />
         )}

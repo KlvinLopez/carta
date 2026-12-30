@@ -171,8 +171,8 @@
    tapan: la flecha del platillo o «Mi mesa» (`--bajo-la-salida`, la mide `PilaDeAvisos`; T-4.156). */
 /* Con la letra grande dos avisos pasaban de tres cuartos de la pantalla y un tercero sacaba sus botones de ella: la caja
    tiene tope y se recorre (T-4.92). El relleno deja las tarjetas donde estaban; abajo mide lo que baja la sombra de la
-   última (`--sombra-flotante`: 12 + 32 px), o la caja la corta en raya. Al bajar por la salida no llega hasta la barra de
-   «Mi orden» (`5rem`), sin quedar más baja de lo que deja ver una tarjeta. */
+   última (`--sombra-flotante`: 12 + 32 px), o la caja la corta en raya. El tope cuenta lo que bajó por la salida: su borde de
+   abajo no pasa del 70 % de la ventana, sin quedar más baja de lo que deja ver una tarjeta (40 %). */
 .avisos {
   position: fixed;
   top: max(env(safe-area-inset-top, 0px), var(--bajo-la-salida, 0px));
@@ -182,8 +182,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
-  max-height: max(40vh, min(70vh, calc(100vh - var(--bajo-la-salida, 0px) - 5rem)));
-  max-height: max(40dvh, min(70dvh, calc(100dvh - var(--bajo-la-salida, 0px) - 5rem)));
+  max-height: max(40vh, calc(70vh - var(--bajo-la-salida, 0px)));
+  max-height: max(40dvh, calc(70dvh - var(--bajo-la-salida, 0px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--esp-3) var(--esp-4) 44px;
