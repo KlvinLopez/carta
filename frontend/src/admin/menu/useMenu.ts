@@ -94,6 +94,14 @@ const yaEstaEnLaCarta = (nombre: string) =>
     `«${nombre}» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «${AGREGAR}» otra vez.`,
   );
 
+/** Se creó, y alguien lo dio de baja antes de que esta hoja supiera que había quedado (T-4.141). */
+const estaDadoDeBaja = (nombre: string) =>
+  new ErrorApi(
+    0,
+    YA_ESTA,
+    `«${nombre}» ya se había agregado y está dado de baja. Si lo quieres en tu carta, toca «Cancelar» y reactívalo desde «Dados de baja». Si es otro, toca «${AGREGAR}» otra vez.`,
+  );
+
 /** Si se acabó la pregunta, y qué decir. Si no, `enDuda` es lo que se mandó y no contestó. */
 type Contestada = { quedo: true; mensaje: string | null } | { quedo: false; mensaje: string; enDuda?: CambiosPlatillo };
 
@@ -371,8 +379,9 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         nuevoEnDuda.current = { nombre: nuevo.nombre, clave, conocidos };
         throw noSabemos(error, AGREGAR);
       }
+      if (duda) olvidar(duda);
+      if (yaEstaba && creado.activo === false) throw estaDadoDeBaja(creado.nombre);
       if (!duda) return;
-      olvidar(duda);
       // El de antes llegó después de mirar la lista: puede no ser lo que la hoja dice ahora.
       if (yaEstaba && !quedoEntero(completo, normalizar(creado))) throw yaEstaEnLaCarta(creado.nombre);
     },

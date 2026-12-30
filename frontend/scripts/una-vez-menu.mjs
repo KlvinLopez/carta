@@ -132,14 +132,47 @@ export async function crearUnaVezEnElMenu({ pagina, panel, frente, sql, comproba
   // @ac AC-25.1
   comprobar('una vez: al recargar aparece la que quedó; el nombre del archivo no se guardó', (await yaLlego()) && unaSola('Carta Recargada') && !guardado.includes('la-ceiba.pdf'), cuantas('Carta Recargada'));
 
+  // La conexión se corta y el servidor la termina después de que el panel ya preguntó dos veces.
+  const conArchivo = (p) => es('importaciones')(p) && Number(p.headers['content-length']) > 1_000;
+  let terminarla = null;
+  let tomada = false;
+  await subirLaCarta('Carta En Camino', () => {
+    frente.estado.alMandar = (p) => {
+      if (!conArchivo(p)) return undefined;
+      if (tomada) return 'antes'; // el reenvío del navegador
+      tomada = true;
+      return (como) => void (terminarla = como);
+    };
+  });
+  const alPreguntar = frente.peticiones.length;
+  const noHabiaLlegado = () => frente.peticiones.slice(alPreguntar).filter((p) => p.estado === 422 && p.url.endsWith('/importaciones')).length;
+  await esperarA(() => noHabiaLlegado() >= 2, { plazo: 25_000 });
+  await pagina.waitForTimeout(300);
+  const sigueSinSaber = await aviso('no sabemos si tu carta quedó subida');
+  const loNego = (await pagina.getByText(NO_SE_SUBIO).count()) > 0 || cartas('Carta En Camino') !== 0;
+  const llegoTarde = await terminarla?.();
+  // @ac AC-25.1
+  comprobar(
+    'una vez: con la conexión cortada y el servidor todavía en ello no dice que no se subió, y aparece sola cuando queda',
+    sigueSinSaber && !loNego && llegoTarde === 202 && (await yaLlego()) && unaSola('Carta En Camino'),
+    `${sigueSinSaber}, ${loNego}, ${llegoTarde}; ${cuantas('Carta En Camino')}`,
+  );
+
   await subirLaCarta('Carta Que No Llegó', () => void (frente.estado.alMandar = (p) => (es('importaciones')(p) ? 'antes' : undefined)));
   await aviso('no sabemos si tu carta quedó subida');
+  // Como si la hubiera mandado hace dos minutos, más de lo que el servidor puede tardar.
+  await pagina.evaluate((lugar) => {
+    const intento = JSON.parse(localStorage.getItem(lugar));
+    localStorage.setItem(lugar, JSON.stringify({ ...intento, desde: intento.desde - 120_000 }));
+  }, `carta.panel.intento.importacion/${deEse('Carta Que No Llegó')}`);
   frente.estado.alMandar = null;
+  await pagina.reload();
   const dijoQueNo = await aviso(NO_SE_SUBIO);
   const ninguna = cartas('Carta Que No Llegó') === 0;
+  await pagina.locator('#archivo-carta').setInputFiles(CARTA);
   await subir.click();
   // @ac AC-25.1
-  comprobar('una vez: si no había llegado lo dice, no la manda sola, y otro toque la sube', dijoQueNo && ninguna && (await yaLlego()) && unaSola('Carta Que No Llegó'), `${dijoQueNo}, ${ninguna}; ${cuantas('Carta Que No Llegó')}`);
+  comprobar('una vez: si ya no puede llegar lo dice, no la manda sola, y otro toque la sube', dijoQueNo && ninguna && (await yaLlego()) && unaSola('Carta Que No Llegó'), `${dijoQueNo}, ${ninguna}; ${cuantas('Carta Que No Llegó')}`);
   await esperarA(() => numero(`select count(*) from importacion_menu where estado in ('pendiente', 'procesando')`) === 0, { plazo: 20_000 });
   pagina.off('dialog', salir);
 }

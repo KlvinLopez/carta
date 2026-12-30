@@ -22,7 +22,9 @@ carta se quedaría guardada para siempre (T-4.72).
 y no paga otra lectura. La ruta la busca **antes de leer el archivo**, y aquí se busca otra vez con la fila del
 restaurante tomada. Si la primera petición todavía está subiendo cuando llega la segunda, las dos suben y las dos
 guardan **su** archivo (el nombre lleva el id de cada una); crea la fila la que llega antes a la del restaurante, sea
-cual sea, y la otra borra sólo el suyo y devuelve ésa. `crear_importacion` es lo mismo sin clave.
+cual sea, y la otra borra sólo el suyo y devuelve ésa. **Límite aceptado:** si el almacén no deja borrarlo queda,
+como en cualquier rechazo, un archivo que ninguna fila nombra; la línea del registro lleva su clave.
+`crear_importacion` es lo mismo sin clave de intento.
 
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
@@ -469,8 +471,13 @@ async def _borrar_huerfano(almacen: Almacen, clave: str) -> None:
         async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
             await almacen.borrar_privado(clave)
     except (ErrorAlmacen, TimeoutError) as error:
-        # Se queda en el bucket y ninguna fila lo nombra: la purga de T-4.72 no lo alcanza (03 §7).
-        log.warning("importacion: no se pudo borrar un archivo huérfano: %s", type(error).__name__)
+        # Se queda en el bucket y ninguna fila lo nombra: la purga de T-4.72 no lo alcanza (03 §7). Su clave, que
+        # son dos ids, es lo único con que se le encuentra.
+        log.warning(
+            "importacion: no se pudo borrar un archivo huérfano: %s (%s)",
+            clave,
+            type(error).__name__,
+        )
 
 
 def clave_del_archivo(restaurante_id: UUID, importacion_id: UUID, extension: str) -> str:

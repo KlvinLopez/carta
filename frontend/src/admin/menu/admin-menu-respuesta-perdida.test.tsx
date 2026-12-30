@@ -728,9 +728,9 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     /** La respuesta de la próxima alta no llega. `cuando`: hasta entonces sigue en camino. */
     function perderElAlta(m: M, seAplica = true, cuando: Promise<void> = Promise.resolve()) {
       const real = m.sim.servicio.crearPlatillo.bind(m.sim.servicio);
-      m.sim.servicio.crearPlatillo = async (rid, datos) => {
+      m.sim.servicio.crearPlatillo = async (...a) => {
         m.sim.servicio.crearPlatillo = real;
-        if (seAplica) await real(rid, datos);
+        if (seAplica) await real(...a);
         await cuando;
         throw SIN_RED();
       };
@@ -764,6 +764,8 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     const precios = (m: M) => m.sim.platillos.map((p) => Number(p.precio));
     const YA_ESTA =
       '«Gringa» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «Agregar platillo» otra vez.';
+    const DADO_DE_BAJA =
+      '«Gringa» ya se había agregado y está dado de baja. Si lo quieres en tu carta, toca «Cancelar» y reactívalo desde «Dados de baja». Si es otro, toca «Agregar platillo» otra vez.';
     const descartar = async (m: M) => {
       await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
       expect(hoja()).toHaveTextContent('No sabemos si se guardó lo que ya mandaste.');
@@ -859,6 +861,22 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       await agregar(m);
       await cerrada();
       expect(precios(m)).toEqual([21, 60, 65]);
+      expect(new Set(claves(m)).size).toBe(2);
+    });
+
+    // @ac AC-16.1
+    it('que sí se creó y otra pantalla dio de baja no se cierra como si estuviera en la carta', async () => {
+      const m = await crearSinSaber();
+      m.sim.platillos.at(-1)!.activo = false;
+      await agregar(m);
+      await loDice(DADO_DE_BAJA);
+      expect(m.sim.platillos.filter((p) => p.nombre === 'Gringa')).toHaveLength(1);
+      expect(screen.queryByRole('button', EDITAR)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Dados de baja (1)' })).toBeInTheDocument(); // ahí está, como dice el aviso
+      pasaUnRato();
+      await agregar(m); // es otro: otro intento
+      await cerrada();
+      expect(m.sim.platillos.filter((p) => p.nombre === 'Gringa').map((p) => p.activo)).toEqual([false, true]);
       expect(new Set(claves(m)).size).toBe(2);
     });
 

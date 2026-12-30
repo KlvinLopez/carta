@@ -41,8 +41,8 @@ function useMensajeRotativo(activo: boolean): string {
  * el borrador al paso de revisión. Nada se crea en el menú hasta confirmar (AC-25.3).
  *
  * Cada lectura se paga y cuenta en la cuota del día, así que una carta se lee una sola vez aunque se pierda la respuesta (T-4.141). El
- * archivo pesa hasta 20 MB: **lo que se repite solo pregunta con la clave y no lo manda**. Si no llegó, se dice, y el toque siguiente lo manda
- * con la misma clave. Tras recargar, o al volver a este paso, también se pregunta: preguntar no sube nada, así que no espera un toque.
+ * archivo pesa hasta 20 MB: **lo que se repite solo pregunta con la clave y no lo manda**. Mientras la que se cortó todavía pueda quedar se
+ * sigue preguntando (`cartaEnDuda.todaviaNo`); pasado eso, se dice que no se subió, y el toque siguiente la manda con la misma clave. Tras recargar, o al volver a este paso, también se pregunta: preguntar no sube nada, así que no espera un toque.
  */
 export default function PasoCarta({
   servicio,
@@ -70,10 +70,10 @@ export default function PasoCarta({
   const [arrastrando, setArrastrando] = useState(false);
   const [subida, setSubida] = useState<Importacion | null>(importacionInicial);
   const entrada = useRef<HTMLInputElement>(null);
-  /** Se preguntó y no ha llegado: ya se dijo, y no hace falta decir además que no se sabe. */
+  /** Se preguntó y ya no puede llegar: se dijo, y no hace falta decir además que no se sabe. */
   const [noHaLlegado, setNoHaLlegado] = useState(false);
-  /** Lo que se lee es lo que se mandó antes, y puede no ser el último archivo que se eligió. */
-  const [esLaDeAntes, setEsLaDeAntes] = useState(false);
+  /** Lo que se lee puede no ser el último archivo que se eligió. */
+  const [puedeSerOtra, setPuedeSerOtra] = useState(false);
   const subidaEnCurso = useRef<AbortController | null>(null);
   // Si el paso se desmonta con la subida en vuelo, se cancela y queda en duda: si alcanzó a llegar, al volver aparece.
   useEffect(() => () => subidaEnCurso.current?.abort(), []);
@@ -91,12 +91,14 @@ export default function PasoCarta({
     },
     recordar: laCarta.recordar,
     recuperar: laCarta.recuperar,
+    esElMismo: laCarta.esElMismo,
     tambienEsNo: laCarta.tambienEsNo,
+    todaviaNo: laCarta.todaviaNo,
     aclara: laCarta.aclaraLaCarta,
     ids: ({ id }) => [id],
     releer: async ([id], signal) => (id ? servicio.consultarImportacion(restaurante.id, id, signal) : null),
     alCrear(nueva, { repetida, otro, cambio }) {
-      setEsLaDeAntes(cambio || (repetida && otro));
+      setPuedeSerOtra(cambio || (repetida && otro));
       setSubida(nueva);
       alCambiarImportacion(nueva);
     },
@@ -187,13 +189,13 @@ export default function PasoCarta({
     setArchivo(null);
     setErrorSubida(null);
     setErrorReintento(null);
-    setEsLaDeAntes(false);
+    setPuedeSerOtra(false);
     alCambiarImportacion(null);
   }
 
-  const laDeAntes = esLaDeAntes && (
+  const quizaEsOtra = puedeSerOtra && (
     <div className={c.aviso}>
-      <p role="status">{laCarta.LEEMOS_LA_DE_ANTES}</p>
+      <p role="status">{laCarta.YA_NOS_HABIA_LLEGADO}</p>
       <Boton variante="secundario" compacto onClick={empezarDeNuevo}>
         Subir otro archivo
       </Boton>
@@ -216,7 +218,7 @@ export default function PasoCarta({
             corrígelo antes de confirmar.
           </p>
         </header>
-        {laDeAntes}
+        {quizaEsOtra}
         <div className={c.acciones}>
           <Boton ancho onClick={() => alTenerBorrador(borrador, sondeo.importacion!)}>
             Revisar mi carta
@@ -251,6 +253,11 @@ export default function PasoCarta({
             {causa}
           </p>
         </header>
+        {puedeSerOtra && (
+          <p className={c.aviso} role="status">
+            {laCarta.LA_QUE_FALLO_YA_ESTABA}
+          </p>
+        )}
         {errorReintento && (
           <p className={c.mensajeError} role="alert">
             {errorReintento}
@@ -290,7 +297,7 @@ export default function PasoCarta({
             {mensaje}
           </p>
         </div>
-        {laDeAntes}
+        {quizaEsOtra}
         {sondeo.sinRed && (
           <p className={c.aviso} role="status">
             Perdimos la conexión un momento. Seguimos intentando; tu carta no se pierde.

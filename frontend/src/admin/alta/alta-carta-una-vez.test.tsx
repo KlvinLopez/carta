@@ -9,7 +9,7 @@ import { crearServicioSimulado, type OpcionesSimulado } from '../../mocks/servic
 import { SIN_RESPUESTA } from '../../mocks/unaVez';
 import { leerIntento, VIGENCIA_INTENTO_MS } from '../gestion/intentos';
 import { PLAZO_MS } from '../gestion/plazo';
-import { LEEMOS_LA_DE_ANTES, PLAZO_SUBIR_MS } from './cartaEnDuda';
+import { PLAZO_SUBIR_MS } from './cartaEnDuda';
 import PasoCarta from './PasoCarta';
 import type { Restaurante } from './tipos';
 
@@ -17,6 +17,12 @@ const RID = '00000000-0000-4000-8000-0000000000a1';
 const LUGAR = `importacion/${RID}`;
 const NO_SE_SUBIO = 'No pudimos subir tu carta. Inténtalo de nuevo.';
 const LO_COMPROBAMOS = 'No nos llegó la respuesta y no sabemos si tu carta quedó subida. Lo seguimos comprobando; no se lee dos veces.';
+const YA_NOS_HABIA_LLEGADO =
+  'Esta carta ya nos había llegado: puede ser la última que elegiste o una que subiste antes. Revísala, y si no es la que querías, toca «Subir otro archivo».';
+const LA_QUE_FALLO_YA_ESTABA =
+  'La que no pudimos leer ya nos había llegado: puede ser la última que elegiste o una que subiste antes. Para leer la que quieres, toca «Subir otro archivo» y elígela otra vez.';
+/** Lo que tarda el servidor como mucho, y la pregunta que sigue (cada 10 s, ±20 %). */
+const YA_NO_PUEDE_LLEGAR = PLAZO_SUBIR_MS + 15_000;
 const TOCA_COMPROBAR = 'No sabemos si tu carta quedó subida. Revisa tu conexión y toca «Comprobar»: si ya está, no se lee otra vez.';
 
 const carta = (nombre = 'carta de Lupe Pérez.pdf', texto = '%PDF-1.4') => new File([texto], nombre, { type: 'application/pdf', lastModified: 1 });
@@ -53,6 +59,7 @@ const nuevo = (opciones: OpcionesSimulado = { sinTerminar: true }) => montar(cre
 type M = ReturnType<typeof montar>;
 
 const elegir = (m: M, archivo = carta()) => m.u.upload(screen.getByLabelText(/^(Elegir|Cambiar) archivo$/), archivo);
+const subirOtro = () => screen.getByRole('button', { name: 'Subir otro archivo' });
 const boton = () => screen.getByRole('button', { name: 'Subir y leer mi carta' });
 const subir = async (m: M, archivo = carta()) => {
   await elegir(m, archivo);
@@ -64,6 +71,16 @@ const comprobar = () => screen.queryByRole('button', { name: 'Comprobar' });
 /** Lo que se mandó cada vez: el nombre del archivo, o `null` si sólo se preguntó. */
 const mandados = ({ sim }: M) => sim.llamadas.filter((l) => l.metodo === 'subirCarta').map((l) => l.argumentos[0]);
 const claves = ({ sim }: M) => new Set(sim.llamadas.filter((l) => l.metodo === 'subirCarta').map((l) => l.argumentos[3]));
+/** El próximo envío con archivo se corta y el servidor lo sigue haciendo. Devuelve cómo dejarlo terminar. */
+function cortarYSeguir({ sim }: M) {
+  const deVerdad = sim.servicio.subirCarta;
+  let terminar = async () => {};
+  vi.spyOn(sim.servicio, 'subirCarta').mockImplementationOnce(async (...a) => {
+    terminar = async () => void (await deVerdad(...a));
+    throw SIN_RESPUESTA;
+  });
+  return () => terminar();
+}
 /** Recargar: otra página con el mismo navegador y el mismo servidor. */
 function recargar(m: M) {
   m.vista.unmount();
@@ -93,7 +110,7 @@ describe('la carta, si se pierde la respuesta', () => {
     expect(mandados(m)).toEqual(['carta de Lupe Pérez.pdf', null]);
     expect(claves(m).size).toBe(1);
     expect(m.sim.lecturas()).toBe(1);
-    expect(screen.queryByText(LEEMOS_LA_DE_ANTES)).toBeNull(); // es la que mandó: no hay nada que contarle
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull(); // es la que mandó: no hay nada que contarle
   });
 
   // @ac AC-25.1
@@ -107,7 +124,7 @@ describe('la carta, si se pierde la respuesta', () => {
     await subir(m);
     await leyendo();
     expect(m.sim.lecturas()).toBe(1);
-    expect(screen.queryByText(LEEMOS_LA_DE_ANTES)).toBeNull();
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -117,11 +134,13 @@ describe('la carta, si se pierde la respuesta', () => {
     m.sim.fallarUnaVez('subirCarta', SIN_RESPUESTA);
     await subir(m);
     await screen.findByText(LO_COMPROBAMOS);
-    await avanzar(5_000);
+    await avanzar(YA_NO_PUEDE_LLEGAR);
     expect(screen.getByRole('alert')).toHaveTextContent(NO_SE_SUBIO);
     expect(comprobar()).toBeNull();
+    const van = mandados(m);
+    expect(van.filter((x) => x !== null)).toHaveLength(1);
     await avanzar(200_000);
-    expect(mandados(m)).toEqual(['carta de Lupe Pérez.pdf', null]);
+    expect(mandados(m)).toEqual(van); // ya se supo: no pregunta más
     await m.u.click(boton());
     await leyendo();
     expect(claves(m).size).toBe(1);
@@ -129,19 +148,55 @@ describe('la carta, si se pierde la respuesta', () => {
   });
 
   // @ac AC-25.1
-  it('la que se creía perdida confirma después de preguntar: el toque siguiente la encuentra', async () => {
+  it('mientras el servidor pueda terminarla, «no ha llegado» no es un no: lo sigue preguntando, y aparece sola', async () => {
     const m = nuevo();
-    const deVerdad = m.sim.servicio.subirCarta;
-    let llega: () => Promise<unknown> = async () => undefined;
-    vi.spyOn(m.sim.servicio, 'subirCarta').mockImplementationOnce(async (...a) => {
-      llega = () => deVerdad(...a);
-      throw SIN_RESPUESTA;
-    });
+    const termina = cortarYSeguir(m);
     await subir(m);
-    await avanzar(5_000);
+    await avanzar(PLAZO_SUBIR_MS - 20_000);
+    expect(screen.getByRole('alert')).toHaveTextContent(LO_COMPROBAMOS);
+    expect(document.body).not.toHaveTextContent(NO_SE_SUBIO);
+    expect(mandados(m).length).toBeGreaterThan(3); // ya preguntó varias veces y no estaba
+    await termina();
+    await avanzar(13_000);
+    await leyendo();
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
+    expect(mandados(m).filter((x) => x === null).length + 1).toBe(mandados(m).length); // el archivo no vuelve a salir
+    expect(m.sim.lecturas()).toBe(1);
+  });
+
+  // @ac AC-25.1
+  it('y al recargar, igual: cuenta desde que se mandó, no desde que se recargó', async () => {
+    const m = nuevo();
+    const termina = cortarYSeguir(m);
+    await subir(m);
+    await avanzar(60_000);
+    const otra = recargar(m);
+    await avanzar(PLAZO_SUBIR_MS - 80_000);
+    expect(screen.getByRole('alert')).toHaveTextContent(LO_COMPROBAMOS);
+    expect(document.body).not.toHaveTextContent(NO_SE_SUBIO);
+    await termina();
+    await avanzar(13_000);
+    await leyendo();
+    expect(otra.sim.lecturas()).toBe(1);
+  });
+
+  // @ac AC-25.1
+  it('cuenta desde el último envío: el segundo toque también puede venir en camino, y se recuerda al recargar', async () => {
+    const m = nuevo();
+    m.sim.fallarUnaVez('subirCarta', SIN_RESPUESTA);
+    await subir(m);
+    expect(leerIntento(LUGAR)).not.toHaveProperty('enviado'); // el primero ya lo dice `desde`
+    await avanzar(YA_NO_PUEDE_LLEGAR);
     expect(screen.getByRole('alert')).toHaveTextContent(NO_SE_SUBIO);
-    await llega();
+    const termina = cortarYSeguir(m);
     await m.u.click(boton());
+    await screen.findByText(LO_COMPROBAMOS);
+    expect(leerIntento(LUGAR)!.enviado! - leerIntento(LUGAR)!.desde).toBeGreaterThan(PLAZO_SUBIR_MS);
+    recargar(m);
+    await avanzar(PLAZO_SUBIR_MS - 20_000);
+    expect(screen.getByRole('alert')).toHaveTextContent(LO_COMPROBAMOS);
+    await termina();
+    await avanzar(13_000);
     await leyendo();
     expect(m.sim.lecturas()).toBe(1);
   });
@@ -184,13 +239,28 @@ describe('la carta, si se pierde la respuesta', () => {
     m.sim.fallarUnaVez('subirCarta', SIN_RESPUESTA);
     await subir(m);
     await screen.findByText(LO_COMPROBAMOS);
+    await avanzar(PLAZO_SUBIR_MS);
     const otra = recargar(m);
     expect(await screen.findByText(NO_SE_SUBIO)).toBeInTheDocument();
     await subir(otra);
     await leyendo();
     expect(claves(otra).size).toBe(1);
     expect(m.sim.lecturas()).toBe(1);
-    expect(screen.queryByText(LEEMOS_LA_DE_ANTES)).toBeNull();
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
+  });
+
+  // @ac AC-25.1
+  it('tras recargar, elegir el mismo archivo no lo vuelve otro: es el que mandó y no hay nada que contarle', async () => {
+    const m = nuevo();
+    const termina = cortarYSeguir(m);
+    await subir(m);
+    const otra = recargar(m);
+    await elegir(otra);
+    await termina();
+    await otra.u.click(boton());
+    await leyendo();
+    expect(m.sim.lecturas()).toBe(1);
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
   });
 
   // @ac AC-25.1
@@ -211,7 +281,7 @@ describe('la carta, si se pierde la respuesta', () => {
   });
 
   // @ac AC-25.1
-  it('si entretanto eligió otro archivo, dice que lee el de antes y deja subir el otro', async () => {
+  it('si entretanto eligió otro archivo, dice que puede ser el de antes y deja subir el otro', async () => {
     const m = nuevo();
     m.sim.perderRespuesta('subirCarta');
     await subir(m);
@@ -222,14 +292,14 @@ describe('la carta, si se pierde la respuesta', () => {
     expect(mandados(m)).toHaveLength(1);
     await m.u.click(boton());
     await leyendo();
-    expect(screen.getByText(LEEMOS_LA_DE_ANTES)).toBeInTheDocument();
+    expect(screen.getByText(YA_NOS_HABIA_LLEGADO)).toBeInTheDocument();
     expect(m.sim.lecturas()).toBe(1);
-    await m.u.click(screen.getByRole('button', { name: 'Subir otro archivo' }));
+    await m.u.click(subirOtro());
     await subir(m, OTRA);
     await leyendo();
     expect(m.sim.lecturas()).toBe(2); // ésta sí se pidió
     expect(claves(m).size).toBe(2);
-    expect(screen.queryByText(LEEMOS_LA_DE_ANTES)).toBeNull();
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
   });
 
   it('y si la de antes ya se leyó, también se dice', async () => {
@@ -241,8 +311,52 @@ describe('la carta, si se pierde la respuesta', () => {
     await m.u.click(boton());
     await avanzar(4_000); // el sondeo de la lectura
     expect(screen.getByRole('heading', { name: '¡Ya leímos tu carta!' })).toBeInTheDocument();
-    expect(screen.getByText(LEEMOS_LA_DE_ANTES)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Subir otro archivo' })).toBeInTheDocument();
+    expect(screen.getByText(YA_NOS_HABIA_LLEGADO)).toBeInTheDocument();
+    expect(subirOtro()).toBeInTheDocument();
+  });
+
+  // @ac AC-25.1
+  it('la de antes nunca llegó y la que se lee es la última: no dice que es la de antes', async () => {
+    const m = nuevo();
+    m.sim.fallarUnaVez('subirCarta', SIN_RESPUESTA);
+    await subir(m);
+    await screen.findByText(LO_COMPROBAMOS);
+    m.sim.perderRespuesta('subirCarta');
+    await subir(m, OTRA);
+    await avanzar(5_000);
+    await leyendo();
+    expect(mandados(m).at(-1)).toBeNull(); // la encontró preguntando: no se sabe cuál de las dos quedó
+    expect(screen.getByText(YA_NOS_HABIA_LLEGADO)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/leemos ésa|la carta que subiste antes/);
+  });
+
+  // @ac AC-25.1 AC-25.4
+  it.each([
+    ['no se pudo leer', 'fallido', { errorMensaje: 'No encontramos platillos.' }],
+    ['no dejó borrador', 'listo-sin-resultado', {}],
+  ] as const)('si la de antes %s, dice que puede no ser la que quiere antes de ofrecer «Reintentar»', async (_caso, final, mas) => {
+    const m = nuevo({ final, consultasAntesDeTerminar: 0, ...mas });
+    m.sim.perderRespuesta('subirCarta');
+    await subir(m);
+    await screen.findByText(LO_COMPROBAMOS);
+    await elegir(m, OTRA);
+    await m.u.click(boton());
+    await avanzar(4_000);
+    expect(screen.getByRole('heading', { name: 'No pudimos leer tu carta' })).toBeInTheDocument();
+    const nota = screen.getByText(LA_QUE_FALLO_YA_ESTABA);
+    expect(nota.compareDocumentPosition(subirOtro()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(YA_NOS_HABIA_LLEGADO)).toBeNull();
+  });
+
+  // @ac AC-25.4
+  it('y si la que falló es la que mandó, no hay nada que contar', async () => {
+    const m = nuevo({ final: 'fallido', consultasAntesDeTerminar: 0 });
+    m.sim.perderRespuesta('subirCarta');
+    await subir(m);
+    await avanzar(5_000);
+    await avanzar(4_000);
+    expect(screen.getByRole('heading', { name: 'No pudimos leer tu carta' })).toBeInTheDocument();
+    expect(screen.queryByText(LA_QUE_FALLO_YA_ESTABA)).toBeNull();
   });
 
   it('una subida lenta no se da por perdida antes de lo que tarda el servidor; una pregunta, a los 15 s', async () => {

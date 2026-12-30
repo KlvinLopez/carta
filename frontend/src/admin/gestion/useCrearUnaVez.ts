@@ -40,12 +40,19 @@ interface Opciones<P, R> {
   plazo?: number;
   /** Un 408, un 429 o un 5xx que esta operación contesta **después** de buscar la clave: es un no, y trae qué decir. */
   tambienEsNo?(error: ErrorApi): boolean;
+  /**
+   * Al preguntar: un 4xx que sólo dice «hasta ahora no». Lo que un toque mandó en `enviado` puede seguir su camino en el servidor, así que
+   * es lo mismo que no saber, y se sigue preguntando.
+   */
+  todaviaNo?(error: ErrorApi, enviado: number): boolean;
   /** Lo que se guarda en el navegador: nada de una persona ni un código. */
   recordar(pedido: P): unknown;
   /** Al revés: el pedido entero, si lo guardado alcanza. */
   recuperar(datos: unknown): P | null;
   /** Lo que da la operación **después** de buscar la clave; lo de antes de buscarla (un 401, un campo malo) no aclara nada. */
   aclara(error: ErrorApi): Aclara;
+  /** Si es lo mismo que se mandó antes, cuando no basta comparar los dos pedidos enteros. */
+  esElMismo?(antes: P, ahora: P): boolean;
   ids(creado: R): string[];
   /** Lo creado, leído como está ahora; `null` si no se puede. Sin mandar nada: lo creó otra pestaña o una pantalla que se cerró. */
   releer(ids: string[], signal: AbortSignal): Promise<R | null>;
@@ -66,6 +73,8 @@ type Respuesta<R> = Contestada<R> | { ok: false; motivo: 'sin_respuesta'; reinte
 interface SinResolver<P> {
   clave: string;
   desde: number;
+  /** Cuándo lo mandó el último toque. */
+  enviado: number;
   pedido: P | null;
   datos: unknown;
   varios: boolean;
@@ -99,6 +108,7 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
   const deGuardado = (g: Intento): SinResolver<P> => ({
     clave: g.clave,
     desde: g.desde,
+    enviado: g.enviado ?? g.desde,
     pedido: vigente.current.recuperar(g.datos),
     datos: g.datos,
     varios: g.varios === true,
@@ -144,25 +154,30 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
     // Sin duda en pantalla: otra pestaña lo tiene en duda, o creó lo mismo después de abrirse ésta. Es el mismo intento.
     const deOtra = g && (g.quedo === undefined || (g.quedo > visto.current && igual(g.datos, datos)));
     const antes = actual.current ?? (deOtra ? deGuardado(g) : null);
+    const enviado = Date.now();
     actual.current = {
       clave: antes?.clave ?? nuevaClave(),
-      desde: antes?.desde ?? Date.now(),
+      desde: antes?.desde ?? enviado,
+      enviado,
       pedido,
       datos,
-      varios: antes !== null && (antes.varios || !igual(antes.pedido, pedido) || otraMando(g, antes)),
+      varios: antes !== null && (antes.varios || !esElMismo(antes.pedido, pedido) || otraMando(g, antes)),
     };
     guardar(actual.current);
     return antes;
   }
 
-  const guardar = ({ clave, desde, datos, varios }: SinResolver<P>) =>
-    guardarIntento(lugar, { clave, desde, datos, ...(varios && { varios }) });
+  const guardar = ({ clave, desde, enviado, datos, varios }: SinResolver<P>) =>
+    guardarIntento(lugar, { clave, desde, datos, ...(enviado !== desde && { enviado }), ...(varios && { varios }) });
+
+  /** Sin el pedido entero de antes no se sabe: el restaurante no guarda su domicilio ni su teléfono. */
+  const esElMismo = (antes: P | null, ahora: P) => antes !== null && (vigente.current.esElMismo ?? igual)(antes, ahora);
 
   /** Otra pestaña mandó algo distinto con la misma clave. */
   const otraMando = (g: Intento | null, a: SinResolver<P>) => g?.clave === a.clave && ((g.varios === true && !a.varios) || !igual(g.datos, a.datos));
 
   /** `signal`, el de la repetición. Sin él la pidió un toque. */
-  async function pedir(pedido: P, clave: string, signal?: AbortSignal): Promise<Respuesta<R>> {
+  async function pedir(pedido: P, { clave, enviado }: SinResolver<P>, signal?: AbortSignal): Promise<Respuesta<R>> {
     const repite = signal !== undefined;
     let repetida = false;
     try {
@@ -172,7 +187,8 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
       return { ok: true, creado, repetida };
     } catch (error) {
       const no = dijoQueNo(error) || (error instanceof ErrorApi && vigente.current.tambienEsNo?.(error));
-      if (no && loDijoCarta(error)) return { ok: false, motivo: 'no', error: error as ErrorApi };
+      const puedeCambiar = repite && error instanceof ErrorApi && vigente.current.todaviaNo?.(error, enviado);
+      if (no && !puedeCambiar && loDijoCarta(error)) return { ok: false, motivo: 'no', error: error as ErrorApi };
       return { ok: false, motivo: 'sin_respuesta', reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
     }
   }
@@ -217,7 +233,7 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
     await ocupada(async () => {
       const antes = tomarIntento(pedido);
       const mio = actual.current!;
-      const r = await pedir(pedido, mio.clave);
+      const r = await pedir(pedido, mio);
       if (r.ok || r.motivo === 'no') return contestado(r, mio, antes);
       if (!montada.current) return;
       const sola = !cambio.current;
@@ -295,7 +311,7 @@ export function useCrearUnaVez<P, R>(opciones: Opciones<P, R>) {
     const { pedido } = a;
     const r = iniciarRepeticion<Respuesta<R>>({
       ...repeticion,
-      repetir: (signal) => deAhora.current.pedir(pedido, a.clave, signal),
+      repetir: (signal) => deAhora.current.pedir(pedido, a, signal),
       alEnviar: setEnCamino,
       alContestar: (respuesta) => {
         if (!respuesta.ok && respuesta.motivo === 'sin_respuesta') return; // `iniciarRepeticion` no la entrega

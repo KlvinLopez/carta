@@ -31,7 +31,7 @@ from app.db.models import (
     Usuario,
 )
 from app.services import importaciones, menu
-from app.services.assets import AlmacenLocal
+from app.services.assets import AlmacenLocal, ErrorAlmacen
 from tests.borrado_pruebas import borrado_fisico
 from tests.carreras_pruebas import PLAZO, corre, espera_a, sin_confirmar, terminan
 from tests.unit.test_importacion import MENUS
@@ -255,6 +255,29 @@ async def test_si_la_primera_sigue_guardando_el_archivo_crea_la_segunda(
     assert await escena.ids("carta") == [_id(creada)] == [_id(tarde)]
     hay, nombrados = await escena.archivos()
     assert hay == nombrados and len(hay) == 1
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_si_el_almacen_no_deja_borrar_el_repetido_el_registro_dice_cual_es(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Límite aceptado: ese archivo se queda y ninguna fila lo nombra. La repetición contesta igual, y la línea del
+    registro lleva su clave, que es lo único que dice que existe."""
+
+    async def no_deja(_: str) -> None:
+        raise ErrorAlmacen("caído")
+
+    pide = escena.pide("carta", UNA)
+    async with escena.fabrica() as s:
+        una = await pide(s)
+    monkeypatch.setattr(escena.almacen, "borrar_privado", no_deja)
+    async with escena.fabrica() as s:
+        otra = await pide(s)
+    assert (otra.repetida, _id(otra)) == (True, _id(una))
+    hay, nombrados = await escena.archivos()
+    [sobra] = set(hay) - set(nombrados)
+    [linea] = [r.getMessage() for r in caplog.records if "huérfano" in r.getMessage()]
+    assert sobra in linea and "ErrorAlmacen" in linea
 
 
 @pytest.mark.ac("AC-16.1")
