@@ -1,6 +1,10 @@
 /** Un iPhone simulado, manejado como lo haría una persona: tocar lo que se ve y escribir con el teclado en pantalla (T-4.100). */
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
+import { esperarA } from './entorno.mjs';
 import { prepararRastro, revisarUltimoToque } from './rastro.mjs';
 import { esperar, Sesion } from './webdriver.mjs';
 
@@ -377,6 +381,29 @@ export class Iphone {
     await ver('agregar');
     await this.tocarEnHoja(boton, async () => !(await this.hay(boton)), { que: '«Agregar»' });
     await esperar(2000);
+  }
+  /**
+   * Lo que iOS guardó de cada acceso de la pantalla de inicio (su `Info.plist`): con qué nombre, qué dirección abre y si
+   * abre sin la barra de Safari. El nombre y la dirección salen del manifiesto que Safari leyó, no de lo que la página dice.
+   */
+  accesos() {
+    const carpeta = join(homedir(), 'Library/Developer/CoreSimulator/Devices', process.env.UDID ?? '', 'data/Library/WebClips');
+    if (!existsSync(carpeta)) return [];
+    return readdirSync(carpeta)
+      .filter((d) => d.endsWith('.webclip'))
+      .map((id) => {
+        const texto = execFileSync('plutil', ['-p', join(carpeta, id, 'Info.plist')], { encoding: 'utf8' });
+        const de = (clave) => new RegExp(`"${clave}" => (?:"([^"]*)"|(\\S+))`).exec(texto)?.slice(1).find(Boolean) ?? 'no está';
+        return { id, nombre: de('Title'), ruta: de('URL').replace(/^https:\/\/[^/]+/, ''), sinBarra: ['1', 'true'].includes(de('FullScreen')) };
+      });
+  }
+  /** Pone la página en la pantalla de inicio y devuelve el acceso nuevo (`null` si no apareció). */
+  async ponerEnInicioYLeer(ver) {
+    const antes = new Set(this.accesos().map((a) => a.id));
+    await this.ponerEnInicio(ver);
+    let nuevo = null;
+    await esperarA(async () => Boolean((nuevo = this.accesos().find((a) => !antes.has(a.id)) ?? null)), { plazo: 20_000 });
+    return nuevo;
   }
   /** Vuelve a Safari, donde estaba: desde iOS 26, al tocar «Agregar» el iPhone se va solo a la pantalla de inicio. */
   async volverASafari() {

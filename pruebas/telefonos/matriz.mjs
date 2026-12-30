@@ -7,7 +7,7 @@
  * `maquina`, `xcode`, `ios` y `modelo`: otra máquina de GitHub, otro Xcode, otro iOS u otro iPhone que los de siempre.
  * `aparte`: sólo si se pide por su nombre (la rama de otra tarea, algo que sólo importa al cambiar esa parte, o tres cuartos de hora de espera).
  * `roto`: el mismo guion con Carta rota a propósito. `cae`: es un control, y pasa sólo si sale en rojo lo que dice.
- * `rama`: el código de Carta que se prueba (una rama o un SHA), en vez del de aquí.
+ * `rama`: el código de Carta que se prueba (una rama o un SHA), en vez del de aquí. A mano, el dato `rama` del lanzamiento lo pone en todo lo que se pida.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -44,21 +44,17 @@ export const TRABAJOS = {
   'ios-cancela': { que: 'por qué se cancela un toque, cuatro páginas', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_26 },
   'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
+  'ios-personal-18': { que: 'iOS 18: el ícono del personal y «Usar este teléfono»', aparte: '1', guion: 'iphone-personal', ...IOS_18 },
+  'ios-personal-control': { que: 'temporal: el ícono del personal, con el arreglo simulado', aparte: '1', guion: 'iphone-personal', pasos: 'con-el-arreglo', ...IOS_26 },
   'ios-mesa-prueba-1': { que: 'una mesa, con la rama de prueba 440df260 (1 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
   'ios-mesa-prueba-2': { que: 'una mesa, con la rama de prueba 440df260 (2 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
   'ios-mesa-prueba-3': { que: 'una mesa, con la rama de prueba 440df260 (3 de 3)', aparte: '1', guion: 'mesa', rama: '440df260adc6b2ccf76b9c11a6431d06bde252f5', ...IOS_26 },
-  'ios-mesa-master-1': { que: 'una mesa, con el producto de master (1 de 3)', aparte: '1', corta: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
+  'ios-mesa-master-1': { que: 'una mesa, con el producto de master (1 de 3)', aparte: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
   'ios-mesa-rota-master-1': { que: 'control: la mesa sin avisos, con master (1 de 3)', aparte: '1', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
-  'ios-mesa-master-2': { que: 'una mesa, con el producto de master (2 de 3)', aparte: '1', corta: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
+  'ios-mesa-master-2': { que: 'una mesa, con el producto de master (2 de 3)', aparte: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
   'ios-mesa-rota-master-2': { que: 'control: la mesa sin avisos, con master (2 de 3)', aparte: '1', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
-  'ios-mesa-master-3': { que: 'una mesa, con el producto de master (3 de 3)', aparte: '1', corta: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
+  'ios-mesa-master-3': { que: 'una mesa, con el producto de master (3 de 3)', aparte: '1', guion: 'mesa', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
   'ios-mesa-rota-master-3': { que: 'control: la mesa sin avisos, con master (3 de 3)', aparte: '1', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', rama: '447fd395b1cf7d7e5c2f7d7b3c648680e7984a14', ...IOS_26 },
-  'ios-icono-a': { que: 'temporal: el ícono, como hoy', aparte: '1', guion: 'icono', pasos: 'forma-A', ...IOS_26 },
-  'ios-icono-a-18': { que: 'temporal: iOS 18: el ícono, como hoy', aparte: '1', guion: 'icono', pasos: 'forma-A', ...IOS_18 },
-  'ios-icono-b': { que: 'temporal: el ícono, ya en el HTML, y en la segunda visita', aparte: '1', guion: 'icono', pasos: 'forma-B', ...IOS_26 },
-  'ios-icono-b-18': { que: 'temporal: iOS 18: el ícono, ya en el HTML, y en la segunda visita', aparte: '1', guion: 'icono', pasos: 'forma-B', ...IOS_18 },
-  'ios-icono-c': { que: 'temporal: el ícono, lo pone el JS en un HTML sin manifiesto, y desde una mesa', aparte: '1', guion: 'icono', pasos: 'forma-C', ...IOS_26 },
-  'ios-icono-c-18': { que: 'temporal: iOS 18: el ícono, lo pone el JS en un HTML sin manifiesto, y desde una mesa', aparte: '1', guion: 'icono', pasos: 'forma-C', ...IOS_18 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel', ...IOS_26 },
@@ -166,6 +162,7 @@ function elegir() {
   const de = (sistema) =>
     Object.entries(TRABAJOS)
       .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id) || (pedidos.includes('corta') && enLaCorta(id))))
+      .map(([id, t]) => [id, process.env.RAMA_PEDIDA ? { ...t, rama: process.env.RAMA_PEDIDA.trim() } : t])
       .map(([id, t]) => ({ id, ...t, dist: distDe(t.rama) }));
   // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
   const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: distDe(rama) }));

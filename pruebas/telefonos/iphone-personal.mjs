@@ -4,7 +4,7 @@
  * pasa al abrir Carta desde ahí (si entra directo o pide otro código), la baja con la sesión abierta y «Usar este teléfono»
  * desde el panel en el mismo iPhone. Lo que iOS decide (si el ícono comparte la sesión de Safari) se anota, no se supone.
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
@@ -20,14 +20,16 @@ const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-/** Lo que ya se sabe roto y qué tarea lo arregla: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
-const CONOCIDOS = {};
 let n = 0;
 const ver = async (nombre) => {
   await foto(nombre);
   if (EN_IPHONE) writeFileSync(join(SALIDA, `arbol-${String((n += 1)).padStart(2, '0')}-${nombre}.xml`), comun.limpio(await telefono.fuente().catch((e) => e.message)));
 };
 const NOMBRES = { boton: 'Entrar como Marisol' };
+const STAFF = `/staff/${comun.SLUG}`;
+/** El acceso del personal en la pantalla de inicio: el nombre con que quedó es el que se toca después. */
+let acceso = null;
+const loGuardado = (a) => (a ? `«${a.nombre}», abre «${a.ruta.replace(comun.SLUG, '<slug>')}», ${a.sinBarra ? 'sin' : 'con'} barra de Safari` : 'no apareció ningún ícono');
 const CODIGO = 'Código QR de ';
 /** El código que se ve. Desde el ícono la app es otra ventana de iOS: ahí se lee lo que la pantalla le dice a VoiceOver. */
 const pide = async () => {
@@ -59,10 +61,20 @@ async function entrarConPin() {
   await telefono.buscar({ empieza: 'Mesa 1, ' });
 }
 
+// TEMPORAL (T-4.139): el control en verde de las dos comprobaciones del ícono: el arreglo de T-4.159, simulado en el frente.
+if (process.env.PASOS === 'con-el-arreglo') {
+  const html = readFileSync(join(servidor.dist, 'index.html'), 'utf8').replace('<link rel="manifest" href="/manifest.webmanifest" />', '');
+  for (const [ruta, modulo, manifiesto, nombre] of [[STAFF, '/t4139-personal.js', `${STAFF}/app.webmanifest`, 'Personal'], [`/m/${servidor.mesas()[0].codigo}`, '/t4139-carta.js', '/manifest.webmanifest', 'Carta']]) {
+    const pone = `const l = document.createElement('link'); l.rel = 'manifest'; l.href = '${manifiesto}'; document.head.appendChild(l); document.querySelector('meta[name="apple-mobile-web-app-title"]').content = '${nombre}';`;
+    frente.paginas.set(modulo, (peticion, salida) => salida.writeHead(200, { 'content-type': 'text/javascript' }).end(pone));
+    frente.paginas.set(ruta, (peticion, salida) => salida.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html.replace('<script type="module"', `<script type="module" src="${modulo}"></script><script type="module"`)));
+  }
+}
+
 try {
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   await paso('el enlace «Entrada del personal» enseña un código', async () => {
-    await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+    await telefono.abrir(`${frente.carta}${STAFF}`);
     if (!(await esperarA(async () => Boolean(await pide()), { plazo: 60_000 }))) throw new Error('No enseña ningún código.');
     await telefono.cerrarConsejo?.();
   });
@@ -70,14 +82,16 @@ try {
   const puesto = await telefono.mirar(() => `manifiesto ${document.querySelector('link[rel="manifest"]')?.getAttribute('href')}, nombre «${document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content')}»`);
   decir(`  ▪ la página, antes de «Agregar a Inicio», enlaza: ${puesto}`);
   if (EN_IPHONE) {
-    await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
+    acceso = await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicioYLeer(ver));
+    // AC-45.36: con otro nombre u otra dirección es el ícono de la carta, y ahí no llegan los avisos.
+    comprobar('el ícono guarda la app del personal', acceso?.nombre === 'Personal' && acceso.ruta === STAFF && acceso.sinBarra, loGuardado(acceso));
     await telefono.volverASafari();
   }
 
   const enSafari = await paso('aprobarlo pasa solo a los nombres', () => aprobar('iPhone de prueba'));
   comprobar('en 10 segundos o menos', enSafari.tardo !== null && enSafari.tardo <= 10_000, `${enSafari.tardo} ms`);
   if (EN_IPHONE) {
-    await paso('abrir Carta desde el ícono', () => telefono.abrirIcono('Carta', ver));
+    await paso('abrirlo desde el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
     await esperar(4000);
     await ver('desde-el-icono');
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
@@ -86,7 +100,7 @@ try {
     if (que === 'pide otro código') await paso('aprobar también el del ícono', () => aprobar('iPhone de prueba, el ícono'));
     // Lo que sigue va en Safari: dentro de la app del ícono los botones de la página no se encuentran.
     await telefono.volverASafari();
-    await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+    await telefono.abrir(`${frente.carta}${STAFF}`);
   }
   await paso('entrar con el PIN', entrarConPin);
   await foto('dentro');
@@ -116,11 +130,17 @@ try {
   comprobar('«Usar este teléfono» lleva a los nombres sin escribir ningún código', servidor.sql('select count(*) from aparato_personal where activo') === '1');
   await foto('sin-codigo');
   if (EN_IPHONE) {
-    await paso('abrir otra vez el ícono', () => telefono.abrirIcono('Carta', ver));
+    await paso('abrir otra vez el ícono', () => telefono.abrirIcono(acceso.nombre, ver));
     await esperar(4000);
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
     decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
     await ver('icono-despues');
+    // Lo que no puede romperse al arreglar lo del personal: desde una mesa, el ícono es el de quien come.
+    await telefono.volverASafari();
+    await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
+    await esperar(6000);
+    const carta = await paso('desde una mesa, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
+    comprobar('desde una mesa, el ícono es el de la carta', carta?.nombre === 'Carta' && carta.ruta === '/', loGuardado(carta));
   }
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
@@ -132,10 +152,5 @@ try {
   await apagar();
 }
 const mal = resultados.filter((r) => !r.bien);
-const nuevos = mal.filter((r) => !CONOCIDOS[r.nombre]);
 decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
-for (const [nombre, tarea] of Object.entries(CONOCIDOS)) {
-  const r = resultados.find((x) => x.nombre === nombre);
-  if (r) decir(r.bien ? `«${nombre}» ya pasa: quítalo de CONOCIDOS.` : `«${nombre}» ya se sabía: lo arregla ${tarea}.`);
-}
-process.exit(nuevos.length ? 1 : 0);
+process.exit(mal.length ? 1 : 0);
