@@ -3418,6 +3418,35 @@ Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §
 
 **Hecho cuando:** ninguna escritura hecha desde la pantalla de una mesa cambia otra, la persona ve su mesa de ahora con el aviso, y la respuesta no distingue una mesa ajena de una que no existe.
 
+### T-4.156 — Tres detalles del teléfono de quien ya está en la mesa
+**Depende de:** T-4.146 unida (comparten `SesionMesa.tsx` y `entrada/`) · **Carriles:** el teléfono del comensal: `frontend/src/comensal/{SesionMesa.tsx,entrada/,llave/,menu/}`, con `.avisos` de `Llave.module.css`, abierto sólo para esta tarea; un paso de `verificar-pwa.mjs` y el caso ya medido de `pruebas/telefonos/` · **Modelo:** Sonnet `high` · **Cuándo:** después de la v0.3.0 y de T-4.146
+**Criterios:** ninguno nuevo; completa AC-01.4, AC-42.1 y AC-42.15
+
+**Problema**
+1. **El aviso «Entró Beto» tapa la flecha para regresar del platillo** hasta que alguien toca «Está bien». `.avisos` (`position: fixed`, arriba) y `.capa` del platillo tienen el mismo `z-index: 30`, y gana el que va después. Comprobado en Chromium a 390 × 844 sobre `master` el 30 de diciembre: el toque en «Volver al menú» cae en el aviso. `AvisoNoSubieron.tsx` usa la misma clase: sin probar.
+2. **Sin red, quien entró con el QR del mesero y recarga en `/m/mesa/menu` lee «Sin conexión»**; quien escaneó la mesa ve su mesa y la copia de su carta. Medido el 30 de diciembre en Android y en iPhone simulados, y no es nuevo. `slugGuardado` (`SesionMesa.tsx`) exige un código de mesa, y `/m/mesa` no lo tiene.
+3. **«Algo salió mal» al abrir `/m/mesa` con el servidor fallando no vuelve a intentarlo solo**: sólo lo hace al volver la red. El menú y el platillo sí lo hacen desde T-4.105.
+
+**Entregable**
+1. **Primero, cada uno en rojo**: el 1 en el navegador (qué elemento recibe el toque en la flecha, no una captura), el 2 y el 3 por donde entra la persona.
+2. **Ningún aviso de la mesa tapa la salida de una pantalla.** Ni la flecha del platillo ni «Mi mesa», a 320 y 390 px, con uno y con dos avisos, con la letra grande y con el margen de la cámara del iPhone (`env(safe-area-inset-top)`). El aviso sigue a la vista y a la mano. Haz lo mismo con «No pudimos subir a tu orden» y con las notas perdidas, y dime si pasaba.
+3. **La copia de la carta en `/m/mesa` sin red**, con lo que ya existe para `/m/<codigo>`: el mismo aviso de «sin conexión», sin poder agregar, y vuelve a preguntar sola. La prueba de qué restaurante es, es **sólo lo guardado en el teléfono** (el espejo, con su `slug`), nunca el historial. Sin espejo, «Sin conexión», como hoy.
+4. **La entrada que falla por algo pasajero se repite sola**, con `useReintentoSolo` y sus mismos plazos (`esPasajero`): en silencio, sin quitar el botón, sin parpadear entre la pantalla de error y la de carga. Una respuesta definitiva la detiene. El tope de las reentradas tras un 401 no cambia.
+
+**Trampas**
+- **La regla de T-4.145 manda:** un rechazo (401, 403, 410) quita la copia; sin respuesta sólo se enseña la del restaurante que dice el espejo. Al contestar el servidor, si es otra mesa, se monta otra vez.
+- Un aviso que aparece bajo el dedo no recibe ese toque: 600 ms, como en `useEnfriamientoTrasCambio`. «No lo conozco» es justo el botón que no puede tocarse sin querer.
+- La hoja inferior y el teclado: el aviso no puede quedar encima del campo de la nota ni del botón que va junto a él.
+- El lector de pantalla: el aviso es `role="status"`; moverlo de sitio no cambia el orden en que se lee ni roba el foco.
+- `capturas-comensal.mjs` ya fallaba en `8569367a`: no lo uses de prueba.
+- Fuera: `HojaInferior.*`, `base.css`, `Platillo.module.css` salvo que sea la única forma (dilo antes), `personal/`, `admin/`, `app/`, migraciones y `docs/legal/`.
+
+**Textos.** Ninguno nuevo. Si hace falta uno, va a la maestra con su captura.
+
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` y `verificar-letra.mjs`, en los dos motores en la CI; en los teléfonos simulados, el caso sin red de quien entró con el QR pasa de medido a **juzgado**, y uno nuevo que toca la flecha con el aviso a la vista.
+
+**Hecho cuando:** con un aviso a la vista se puede regresar siempre, y quien entró con el QR del mesero ve sin red lo mismo que quien escaneó la mesa.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -4261,3 +4290,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-30 | Calvin y maestra (la prueba final de los avisos, en staging: T-4.2 verificada) | Calvin apagó `api` en staging y **Telegram le avisó en 1 minuto de la caída y en 1 minuto de la vuelta** (criterio: ≤ 3). Staging volvió con el mismo commit, `/health` y `/ready` bien en las dos direcciones y sin avisos; `METRICAS_TOKEN` quedó sellada. El monitor de Sentry vigila sólo producción y no se midió. **El PR 282 (`67c46bf5`) esperó a que terminara:** fusionar despliega, y habría encendido staging a media prueba | B18 pasa a hecho y P18 sale de los pasos de Calvin; el dato, en 05 §5 y en el mapa (DC-32 deja de ser un dato por conseguir) |
 | 2026-12-30 | Maestra (los PR 282 y 283 en la rama de prueba) | Unido `master` en `93e1677d`. **PR 282** (`67c46bf5`): CI de `master` en verde, staging desde las 06:02Z sin avisos, `/health` y `/ready` bien en las dos direcciones, cabeceras 27 de 27 y ningún 5xx. **La CI ya dice quién retiene un candado:** en su primera corrida nombró seis esperas de más de un segundo y quién las causaba: tres de un candado consultivo, dos de una migración que toma `comanda` y una de 1.5 s sobre la fila de una mesa, dentro del plazo de 3 s del comensal. También enseña los abrazos mortales que las pruebas provocan a propósito (N02, en `test_orden_concurrencia.py`): uno en el log no es un fallo mientras la prueba pase. La página de sonido pasó en el iPhone simulado con iOS 26 y 18, y el recorrido de Calvin en la app pide sus dos tonos tras tres minutos callado: que no se oigan en su iPhone no es que la app no los pida | Falta la respuesta de Calvin a la segunda página (P26) |
 | 2026-12-30 | Segunda maestra (tarjeta B64 y encargo de T-4.146) | La lente de aislamiento de T-4.145 reprodujo que «Confirmar mi orden», tocado en una pestaña que se quedó en la mesa de antes, confirma la orden de la mesa de ahora. Ningún criterio lo decía: AC-34.1 a AC-34.6 hablan de escanear y de cambiarse, no de una pantalla atrasada. **Calvin contestó B64 desde la página: «Sí, así, después de la v0.3.0».** Queda **AC-34.7** en la Spec 001 y en 01 §6, y el encargo de **T-4.146** en §8, con los dos textos que él aprobó. Se lanza cuando T-4.145 esté aceptada, porque se apoya en ella. **Dato por conseguir en el piloto:** cuántas veces contesta el servidor `SESION_NO_VIGENTE` en `/p`. `/metrics` cuenta por ruta y estado, no por código, así que los 409 de cada ruta son sólo un techo; lo «poco probable» es hoy un juicio | Spec 001 (US-34), 01 §6, §8 |
+| 2026-12-30 | Segunda maestra (encargo de T-4.156) | Tres detalles del teléfono de quien ya está en la mesa, juntos porque comparten pantalla: el aviso «Entró Beto» tapa la flecha del platillo (lo vio la sesión de la Spec 012 y lo comprobó en Chromium sobre `master`); sin red, quien entró con el QR del mesero no ve la copia de su carta (medido por T-4.139 en los teléfonos simulados; igual antes que después de T-4.145); y la entrada que falla por algo pasajero no se repite sola (visto en una captura de T-4.145). Sin criterio nuevo. Va después de T-4.146. Numeración: T-4.147 a T-4.155 quedan para la Spec 012; la siguiente libre es T-4.157 | §8 |
