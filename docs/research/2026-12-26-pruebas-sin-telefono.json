@@ -1,5 +1,63 @@
 [
  {
+  "id": "ios-animacion",
+  "que": "iPhone · temporal: animaciones de 1 ms en Safari",
+  "aparte": false,
+  "corta": false,
+  "animacion": {
+   "cajas": 1000,
+   "quedaronALaVista": 715,
+   "avance": 0.9999999999998899,
+   "ayuda": [
+    {
+     "como": "como viene",
+     "veces": 10,
+     "pintado": 10
+    },
+    {
+     "como": "con Reducir movimiento",
+     "veces": 10,
+     "pintado": 9
+    }
+   ]
+  },
+  "sha": "0b4f8e3f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52714921565/job/163146542574",
+  "conclusion": "success",
+  "minutos": 24.1,
+  "guion_s": 1124,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-animacion-18",
+  "que": "iPhone · temporal: animaciones de 1 ms en Safari, iOS 18",
+  "aparte": false,
+  "corta": false,
+  "animacion": {
+   "cajas": 1000,
+   "quedaronALaVista": 715,
+   "avance": 0.9999999999998899,
+   "ayuda": [
+    {
+     "como": "como viene",
+     "veces": 10,
+     "pintado": 10
+    },
+    {
+     "como": "con Reducir movimiento",
+     "veces": 10,
+     "pintado": 10
+    }
+   ]
+  },
+  "sha": "0b4f8e3f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52714921565/job/163146542611",
+  "conclusion": "success",
+  "minutos": 23.2,
+  "guion_s": 945,
+  "comprobaciones": []
+ },
+ {
   "id": "ios-teclado",
   "que": "iPhone · el teclado y las seis cifras",
   "aparte": false,
@@ -24,7 +82,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-teclado",
@@ -74,7 +133,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado",
@@ -134,7 +194,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-arreglado-18",
@@ -161,7 +222,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-quieta",
@@ -188,7 +250,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-quieta-18",
@@ -215,7 +278,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-18",
@@ -242,7 +306,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-teclado-18",
@@ -314,7 +379,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681226",
   "minutos": 10.9,
   "guion_s": 288,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -325,7 +391,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160485175581",
   "minutos": 9.9,
   "guion_s": 331,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -336,7 +403,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489807399",
   "minutos": 13.4,
   "guion_s": 431,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -347,7 +415,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495351427",
   "minutos": 7,
   "guion_s": 115,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -358,7 +427,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160498134852",
   "minutos": 11.8,
   "guion_s": 204,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -369,7 +439,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501278910",
   "minutos": 11.9,
   "guion_s": 324,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -391,7 +462,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota",
@@ -437,7 +509,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -448,7 +521,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465859",
   "minutos": 9,
   "guion_s": 139,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota",
@@ -483,7 +557,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-nota",
@@ -532,7 +607,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429467",
   "minutos": 11.8,
   "guion_s": 277,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -543,7 +619,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681195",
   "minutos": 11.3,
   "guion_s": 285,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -554,7 +631,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160485175571",
   "minutos": 11,
   "guion_s": 283,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -565,7 +643,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489807453",
   "minutos": 13.9,
   "guion_s": 380,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -576,7 +655,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495351442",
   "minutos": 13.9,
   "guion_s": 423,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -587,7 +667,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160498134851",
   "minutos": 12,
   "guion_s": 214,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -598,7 +679,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501278889",
   "minutos": 12.9,
   "guion_s": 281,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada",
@@ -620,7 +702,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-arreglada",
@@ -642,7 +725,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-arreglada-18",
@@ -664,7 +748,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven",
@@ -675,7 +760,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656508",
   "minutos": 15.5,
   "guion_s": 456,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven",
@@ -686,7 +772,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345357",
   "minutos": 10.9,
   "guion_s": 197,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven",
@@ -708,7 +795,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-vaiven-18",
@@ -719,7 +807,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656531",
   "minutos": 13.1,
   "guion_s": 408,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven-18",
@@ -730,7 +819,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345260",
   "minutos": 10.8,
   "guion_s": 196,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven-18",
@@ -752,7 +842,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-vaiven-antes",
@@ -764,7 +855,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726965",
   "minutos": 13.4,
   "guion_s": 383,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven-antes",
@@ -776,7 +868,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656515",
   "minutos": 12,
   "guion_s": 392,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven-antes",
@@ -788,7 +881,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345297",
   "minutos": 9.8,
   "guion_s": 160,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-vaiven-antes",
@@ -811,7 +905,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-rota",
@@ -834,7 +929,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-rota",
@@ -883,7 +979,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-rota",
@@ -933,7 +1030,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913145956/job/160503142903",
   "minutos": 6.5,
   "guion_s": 79,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-nota-18",
@@ -955,7 +1053,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-18",
@@ -1014,7 +1113,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-nota-18",
@@ -1094,7 +1194,8 @@
     "bien": false,
     "detalle": "0 de 5 (se movió 36, 39, 36, 41, 36)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja",
@@ -1206,7 +1307,8 @@
     "bien": false,
     "detalle": "0 de 5 (se movió 198, 344, 198, 338, 193)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja",
@@ -1516,7 +1618,8 @@
     "bien": true,
     "detalle": "de 1 a 3.07"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja",
@@ -1588,7 +1691,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type == \"XCUIElementTypeButton\" AND label == \"Cerrar mi orden\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja",
@@ -1763,7 +1867,8 @@
     "bien": false,
     "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-cierra-18",
@@ -1780,7 +1885,8 @@
     "bien": false,
     "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-cierra-quieta",
@@ -1797,7 +1903,8 @@
     "bien": false,
     "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-cierra-quieta-18",
@@ -1814,7 +1921,8 @@
     "bien": false,
     "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-detenida",
@@ -1926,7 +2034,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-detenida-18",
@@ -2023,7 +2132,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: el botón que guarda el teclado"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-entera",
@@ -2175,7 +2285,8 @@
     "bien": true,
     "detalle": "de 1 a 2.85"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-entera-18",
@@ -2327,7 +2438,8 @@
     "bien": true,
     "detalle": "de 1 a 2.70"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-no-vuelve",
@@ -2345,7 +2457,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Reintentar\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-no-vuelve-18",
@@ -2378,7 +2491,8 @@
     "bien": true,
     "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-paginas",
@@ -2570,7 +2684,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-paginas-18",
@@ -2732,7 +2847,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-paginas-18",
@@ -2924,7 +3040,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-quieta",
@@ -3041,7 +3158,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Cerrar\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-quieta-18",
@@ -3173,7 +3291,8 @@
     "bien": true,
     "detalle": "de 1 a 2.60"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-resto",
@@ -3205,7 +3324,8 @@
     "bien": true,
     "detalle": "de 1 a 2.58"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-teclado",
@@ -3317,7 +3437,8 @@
     "bien": false,
     "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-vuelve",
@@ -3349,7 +3470,8 @@
     "bien": true,
     "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-vuelve-18",
@@ -3381,7 +3503,8 @@
     "bien": true,
     "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-18",
@@ -3423,7 +3546,8 @@
     "bien": false,
     "detalle": "4 de 5 (se movió 28, 0, 0, 0, 0)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-18",
@@ -3598,7 +3722,8 @@
     "bien": true,
     "detalle": "de 1 a 2.43"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-18",
@@ -3670,7 +3795,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type == \"XCUIElementTypeButton\" AND label == \"Cerrar mi orden\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-hoja-18",
@@ -3901,7 +4027,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-hoja-suelta",
@@ -4076,7 +4203,8 @@
     "bien": true,
     "detalle": "20 de 20"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-unirme-18",
@@ -4103,7 +4231,8 @@
     "bien": false,
     "detalle": "19 de 20"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-unirme-ajena",
@@ -4114,7 +4243,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853928191",
   "minutos": 12.7,
   "guion_s": 242,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "success"
  },
  {
   "id": "ios-unirme-ajena-18",
@@ -4136,7 +4266,8 @@
     "bien": true,
     "detalle": "10 de 10"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-corte",
@@ -4173,7 +4304,8 @@
     "bien": true,
     "detalle": "3 de 3"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-corte-18",
@@ -4210,7 +4342,8 @@
     "bien": true,
     "detalle": "1 de 1"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-corte-largo",
@@ -4237,7 +4370,8 @@
     "bien": true,
     "detalle": "10 de 10 (sin uso de 0.65 a 6.54 s)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-corte-largo-18",
@@ -4264,7 +4398,8 @@
     "bien": true,
     "detalle": "10 de 10 (sin uso de 6.20 a 6.78 s)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-barra",
@@ -4281,7 +4416,8 @@
     "bien": false,
     "detalle": "24 de 25"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-barra-18",
@@ -4298,7 +4434,8 @@
     "bien": false,
     "detalle": "24 de 25"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-pedir",
@@ -4346,7 +4483,8 @@
     "rondas": 13,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-pedir-18",
@@ -4395,7 +4533,8 @@
     "rondas": 13,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-cancela",
@@ -4445,7 +4584,8 @@
     "toques": 49,
     "cancelados": 0
    }
-  }
+  },
+  "conclusion": "failure"
  },
  {
   "id": "ios-cancela-18",
@@ -4495,7 +4635,8 @@
     "toques": 49,
     "cancelados": 0
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "ios-personal",
@@ -4517,7 +4658,8 @@
     "bien": false,
     "detalle": "No enseña ningún código."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4559,7 +4701,8 @@
     "bien": true,
     "detalle": "otra cosa"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4576,7 +4719,8 @@
     "bien": false,
     "detalle": "No enseña ningún código."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4613,7 +4757,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-personal",
@@ -4673,7 +4818,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-personal",
@@ -4710,7 +4856,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-personal",
@@ -4747,7 +4894,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4769,7 +4917,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Compartir»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4791,7 +4940,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Compartir»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-personal",
@@ -4891,360 +5041,8 @@
     "bien": true,
     "detalle": "«Carta», abre «/», sin barra de Safari"
    }
-  ]
- },
- {
-  "id": "ios-mesa-prueba-1",
-  "que": "iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)",
-  "aparte": true,
-  "corta": false,
-  "sha": "227e504d",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753295",
-  "minutos": 11.2,
-  "guion_s": 219,
-  "comprobaciones": [
-   {
-    "nombre": "el guion llegó al final",
-    "bien": false,
-    "detalle": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-prueba-1",
-  "que": "iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)",
-  "aparte": true,
-  "corta": false,
-  "sha": "52b369d4",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746588",
-  "minutos": 13.3,
-  "guion_s": 281,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.08 s · 0.04 s · 0.07 s · 0.05 s · 0.06 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.25 s · 0.42 s · 0.28 s · 0.28 s · 0.40 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.07 s · 0.06 s · 0.08 s · 0.05 s · 0.13 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 32 ms · Por limpiar: 129 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-prueba-2",
-  "que": "iPhone · una mesa, con la rama de prueba 440df260 (2 de 3)",
-  "aparte": true,
-  "corta": false,
-  "sha": "227e504d",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753285",
-  "minutos": 14.6,
-  "guion_s": 333,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.06 s · 0.06 s · 0.13 s · 0.14 s · 0.05 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.47 s · 0.23 s · 0.23 s · 0.28 s · 0.28 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.10 s · 0.10 s · 0.07 s · 0.04 s · 0.07 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 133 ms · Pagando: 450 ms · Por limpiar: 0 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-prueba-3",
-  "que": "iPhone · una mesa, con la rama de prueba 440df260 (3 de 3)",
-  "aparte": true,
-  "corta": false,
-  "sha": "52b369d4",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746496",
-  "minutos": 14.5,
-  "guion_s": 391,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.15 s · 0.21 s · 0.05 s · 0.19 s · 0.08 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.22 s · 0.28 s · 0.40 s · 0.94 s · 0.61 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.27 s · 0.11 s · 0.15 s · 0.19 s · 0.23 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 124 ms · Pagando: 350 ms · Por limpiar: 93 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-master-1",
-  "que": "iPhone · una mesa, con el producto de master (1 de 3)",
-  "aparte": true,
-  "corta": true,
-  "sha": "fddd7128",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910305",
-  "minutos": 13.8,
-  "guion_s": 330,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.09 s · 0.07 s · 0.07 s · 0.07 s · 0.09 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.37 s · 0.23 s · 0.23 s · 0.19 s · 0.53 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.10 s · 0.15 s · 0.09 s · 0.09 s · 0.09 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 163 ms · Pagando: 130 ms · Por limpiar: 0 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-rota-master-1",
-  "que": "iPhone · control: la mesa sin avisos, con master (1 de 3)",
-  "cae": "en 1 segundo o menos",
-  "aparte": true,
-  "corta": false,
-  "sha": "fddd7128",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910282",
-  "minutos": 12.4,
-  "guion_s": 280,
-  "comprobaciones": [
-   {
-    "nombre": "el guion llegó al final",
-    "bien": false,
-    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": false,
-    "detalle": "1.20 s · 2.18 s · 2.17 s · 2.24 s · 2.21 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": false,
-    "detalle": "4.90 s · 4.53 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": false,
-    "detalle": "5.58 s · no"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 121 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-master-2",
-  "que": "iPhone · una mesa, con el producto de master (2 de 3)",
-  "aparte": true,
-  "corta": true,
-  "sha": "b86d18b6",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315554",
-  "minutos": 10.5,
-  "guion_s": 284,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.08 s · 0.08 s · 0.03 s · 0.04 s · 0.12 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.41 s · 0.19 s · 0.31 s · 0.25 s · 0.26 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.08 s · 0.11 s · 0.08 s · 0.08 s · 0.06 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 18 ms · Pagando: 70 ms · Por limpiar: 0 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-rota-master-2",
-  "que": "iPhone · control: la mesa sin avisos, con master (2 de 3)",
-  "cae": "en 1 segundo o menos",
-  "aparte": true,
-  "corta": false,
-  "sha": "b86d18b6",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315427",
-  "minutos": 12.2,
-  "guion_s": 279,
-  "comprobaciones": [
-   {
-    "nombre": "el guion llegó al final",
-    "bien": false,
-    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": false,
-    "detalle": "1.55 s · 2.19 s · 2.28 s · 2.31 s · 2.30 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": false,
-    "detalle": "4.72 s · 2.62 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": false,
-    "detalle": "2.90 s · no"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 3014 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-master-3",
-  "que": "iPhone · una mesa, con el producto de master (3 de 3)",
-  "aparte": true,
-  "corta": true,
-  "sha": "a7057dc6",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430634",
-  "minutos": 11.5,
-  "guion_s": 296,
-  "comprobaciones": [
-   {
-    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.17 s · 0.17 s · 0.15 s · 0.16 s · 0.10 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.39 s · 0.21 s · 0.62 s · 0.30 s · 0.23 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": true,
-    "detalle": "0.08 s · 0.09 s · 0.15 s · 0.10 s · 0.07 s"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 70 ms · Pagando: 140 ms · Por limpiar: 139 ms · Libre: 0 ms"
-   }
-  ]
- },
- {
-  "id": "ios-mesa-rota-master-3",
-  "que": "iPhone · control: la mesa sin avisos, con master (3 de 3)",
-  "cae": "en 1 segundo o menos",
-  "aparte": true,
-  "corta": false,
-  "sha": "a7057dc6",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430588",
-  "minutos": 11.2,
-  "guion_s": 268,
-  "comprobaciones": [
-   {
-    "nombre": "el guion llegó al final",
-    "bien": false,
-    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
-   },
-   {
-    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
-    "bien": false,
-    "detalle": "1.67 s · 2.02 s · 2.14 s · 2.17 s · 2.20 s"
-   },
-   {
-    "nombre": "el mesero ve la comanda en 1 segundo o menos",
-    "bien": false,
-    "detalle": "5.05 s · 2.19 s"
-   },
-   {
-    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
-    "bien": false,
-    "detalle": "4.26 s · no"
-   },
-   {
-    "nombre": "la tarjeta de la mesa dijo cada fase",
-    "bien": true,
-    "detalle": "Ordenando · 1 de 3 listos: 1519 ms"
-   }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa",
@@ -5261,7 +5059,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Ver la orden de Comensal 2\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5283,7 +5082,8 @@
     "bien": true,
     "detalle": "0.24 s · 0.11 s · 0.10 s · 0.06 s · 0.09 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5300,7 +5100,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5337,7 +5138,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 24 ms"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5359,7 +5161,8 @@
     "bien": true,
     "detalle": "0.07 s · 0.06 s · 0.03 s · 0.06 s · 0.06 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5381,7 +5184,8 @@
     "bien": true,
     "detalle": "0.37 s · 0.07 s · 0.12 s · 0.08 s · 0.04 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5418,7 +5222,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 414 ms · Por limpiar: 77 ms · Libre: 6 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa",
@@ -5493,7 +5298,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 74 ms · Por limpiar: 0 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa",
@@ -5534,6 +5340,252 @@
   "conclusion": "success"
  },
  {
+  "id": "ios-mesa-master-1",
+  "que": "iPhone · una mesa, con el producto de master (1 de 3)",
+  "aparte": true,
+  "corta": true,
+  "sha": "fddd7128",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910305",
+  "minutos": 13.8,
+  "guion_s": 330,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.09 s · 0.07 s · 0.07 s · 0.07 s · 0.09 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.37 s · 0.23 s · 0.23 s · 0.19 s · 0.53 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.10 s · 0.15 s · 0.09 s · 0.09 s · 0.09 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 163 ms · Pagando: 130 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-master-2",
+  "que": "iPhone · una mesa, con el producto de master (2 de 3)",
+  "aparte": true,
+  "corta": true,
+  "sha": "b86d18b6",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315554",
+  "minutos": 10.5,
+  "guion_s": 284,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.08 s · 0.08 s · 0.03 s · 0.04 s · 0.12 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.41 s · 0.19 s · 0.31 s · 0.25 s · 0.26 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.08 s · 0.11 s · 0.08 s · 0.08 s · 0.06 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 18 ms · Pagando: 70 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-master-3",
+  "que": "iPhone · una mesa, con el producto de master (3 de 3)",
+  "aparte": true,
+  "corta": true,
+  "sha": "a7057dc6",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430634",
+  "minutos": 11.5,
+  "guion_s": 296,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.17 s · 0.17 s · 0.15 s · 0.16 s · 0.10 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.39 s · 0.21 s · 0.62 s · 0.30 s · 0.23 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.08 s · 0.09 s · 0.15 s · 0.10 s · 0.07 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 70 ms · Pagando: 140 ms · Por limpiar: 139 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-prueba-1",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "227e504d",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753295",
+  "minutos": 11.2,
+  "guion_s": 219,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n"
+   }
+  ],
+  "conclusion": "failure"
+ },
+ {
+  "id": "ios-mesa-prueba-1",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (1 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "52b369d4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746588",
+  "minutos": 13.3,
+  "guion_s": 281,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.08 s · 0.04 s · 0.07 s · 0.05 s · 0.06 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.25 s · 0.42 s · 0.28 s · 0.28 s · 0.40 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.07 s · 0.06 s · 0.08 s · 0.05 s · 0.13 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 32 ms · Por limpiar: 129 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-prueba-2",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (2 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "227e504d",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52734866014/job/163213753285",
+  "minutos": 14.6,
+  "guion_s": 333,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.06 s · 0.06 s · 0.13 s · 0.14 s · 0.05 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.47 s · 0.23 s · 0.23 s · 0.28 s · 0.28 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.10 s · 0.10 s · 0.07 s · 0.04 s · 0.07 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 133 ms · Pagando: 450 ms · Por limpiar: 0 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-prueba-3",
+  "que": "iPhone · una mesa, con la rama de prueba 440df260 (3 de 3)",
+  "aparte": true,
+  "corta": false,
+  "sha": "52b369d4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52737510383/job/163222746496",
+  "minutos": 14.5,
+  "guion_s": 391,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.15 s · 0.21 s · 0.05 s · 0.19 s · 0.08 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.22 s · 0.28 s · 0.40 s · 0.94 s · 0.61 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.27 s · 0.11 s · 0.15 s · 0.19 s · 0.23 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 124 ms · Pagando: 350 ms · Por limpiar: 93 ms · Libre: 0 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
   "id": "ios-mesa-rota",
   "que": "iPhone · control: la mesa, sin avisos",
   "cae": "en 1 segundo o menos",
@@ -5549,7 +5601,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label BEGINSWITH \"Mi mesa\""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa-rota",
@@ -5587,7 +5640,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 957 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesa-rota",
@@ -5644,7 +5698,8 @@
     "bien": false,
     "detalle": "El teléfono del mesero no enseña las seis cifras."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesa-rota",
@@ -5686,6 +5741,123 @@
   "conclusion": "success"
  },
  {
+  "id": "ios-mesa-rota-master-1",
+  "que": "iPhone · control: la mesa sin avisos, con master (1 de 3)",
+  "cae": "en 1 segundo o menos",
+  "aparte": true,
+  "corta": false,
+  "sha": "fddd7128",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52726902412/job/163186910282",
+  "minutos": 12.4,
+  "guion_s": 280,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.20 s · 2.18 s · 2.17 s · 2.24 s · 2.21 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.90 s · 4.53 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "5.58 s · no"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 121 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-rota-master-2",
+  "que": "iPhone · control: la mesa sin avisos, con master (2 de 3)",
+  "cae": "en 1 segundo o menos",
+  "aparte": true,
+  "corta": false,
+  "sha": "b86d18b6",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52727313116/job/163188315427",
+  "minutos": 12.2,
+  "guion_s": 279,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.55 s · 2.19 s · 2.28 s · 2.31 s · 2.30 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.72 s · 2.62 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "2.90 s · no"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 3014 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-mesa-rota-master-3",
+  "que": "iPhone · control: la mesa sin avisos, con master (3 de 3)",
+  "cae": "en 1 segundo o menos",
+  "aparte": true,
+  "corta": false,
+  "sha": "a7057dc6",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52729444580/job/163195430588",
+  "minutos": 11.2,
+  "guion_s": 268,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.67 s · 2.02 s · 2.14 s · 2.17 s · 2.20 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "5.05 s · 2.19 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.26 s · no"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 1519 ms"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
   "id": "ios-panel",
   "que": "iPhone · el panel del dueño",
   "aparte": false,
@@ -5700,7 +5872,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"Tu correo\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5727,7 +5900,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: la tecla «e»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5754,7 +5928,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Guacamole de la casa»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5796,7 +5971,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Escanear el QR con la cámara\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5823,7 +5999,8 @@
     "bien": false,
     "detalle": "El panel no pidió el enlace del correo."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5850,7 +6027,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: el teclado en pantalla"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-panel",
@@ -5907,7 +6085,8 @@
     "bien": true,
     "detalle": "0.12 s · 0.55 s · 0.10 s · 0.51 s · 0.14 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel",
@@ -6076,7 +6255,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: la tecla «7»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel-roto",
@@ -6134,7 +6314,8 @@
     "bien": false,
     "detalle": "1.22 s · 3.82 s · 4.03 s · 3.88 s · 3.75 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-panel-roto",
@@ -6269,7 +6450,8 @@
     "bien": false,
     "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Unirme a la mesa 1\" (y=781, visible de 70 a 784)."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-cambio",
@@ -6286,7 +6468,8 @@
     "bien": false,
     "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\" (y=564, visible de 70 a 508)."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-cambio",
@@ -6318,7 +6501,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio",
@@ -6383,7 +6567,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio",
@@ -6444,7 +6629,8 @@
     "bien": false,
     "detalle": "Sin poder cambiarse no se sigue."
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-cambio-roto",
@@ -6513,7 +6699,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429734",
   "minutos": 5.4,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6524,7 +6711,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681230",
   "minutos": 6.4,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6541,7 +6729,8 @@
     "bien": false,
     "detalle": "Appium, POST /session: unknown error — Unable to start WebDriverAgent session. Original error: A new session could not be created. Details: Error Domain=XCTDaemonErrorDomain Code=5 \"Timed out attempting to launch app.\" UserInfo={NSLocalizedDescription=Timed out attempting to launch app.}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6563,7 +6752,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"1\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6625,7 +6815,8 @@
     "bien": true,
     "detalle": "3.51 s · 4.41 s · 4.61 s · 4.73 s · 4.82 s · 4.63 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6687,7 +6878,8 @@
     "bien": true,
     "detalle": "4.47 s · 4.45 s · 4.60 s · 4.56 s · 4.59 s · 4.61 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-mesero",
@@ -6799,7 +6991,8 @@
     "16": "r",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero",
@@ -6938,7 +7131,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"1\""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero-roto",
@@ -6976,7 +7170,8 @@
     "bien": true,
     "detalle": "4.34 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-mesero-roto",
@@ -7091,7 +7286,8 @@
     "bien": true,
     "detalle": "3.92 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-quieta",
@@ -7138,7 +7334,8 @@
     "bien": true,
     "detalle": "4.17 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-quieta",
@@ -7185,7 +7382,8 @@
     "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-quieta",
@@ -7292,7 +7490,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480680993",
   "minutos": 6.5,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-avisos",
@@ -7309,7 +7508,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Agregar»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-avisos",
@@ -7326,7 +7526,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: «Agregar»"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-avisos",
@@ -7348,7 +7549,8 @@
     "bien": false,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-avisos",
@@ -7370,7 +7572,8 @@
     "bien": false,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-avisos",
@@ -7397,7 +7600,8 @@
     "bien": true,
     "detalle": "248 intentos rechazados en un minuto"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-avisos",
@@ -7462,6 +7666,7 @@
   "corta": true,
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942832",
+  "conclusion": "success",
   "minutos": 11,
   "guion_s": 153,
   "comprobaciones": [
@@ -7497,7 +7702,8 @@
     "bien": true,
     "detalle": "1660 ms cerró · 1616 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-pegado-roto",
@@ -7507,6 +7713,7 @@
   "corta": false,
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942729",
+  "conclusion": "success",
   "minutos": 11.2,
   "guion_s": 174,
   "comprobaciones": [
@@ -7543,7 +7750,8 @@
     "bien": true,
     "detalle": "1600 ms cerró · 1674 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-pegado",
@@ -7552,6 +7760,7 @@
   "corta": true,
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596579",
+  "conclusion": "success",
   "minutos": 3.6,
   "guion_s": 55,
   "comprobaciones": [
@@ -7587,7 +7796,8 @@
     "bien": true,
     "detalle": "1403 ms cerró · 1424 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-pegado",
@@ -7609,7 +7819,8 @@
     "bien": true,
     "detalle": "1463 ms cerró · 1489 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-pegado-roto",
@@ -7619,6 +7830,7 @@
   "corta": true,
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596622",
+  "conclusion": "failure",
   "minutos": 4.2,
   "guion_s": 68,
   "comprobaciones": [
@@ -7650,7 +7862,8 @@
     "bien": true,
     "detalle": "1481 ms cerró · 1433 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-pegado-roto",
@@ -7673,7 +7886,8 @@
     "bien": true,
     "detalle": "1400 ms cerró · 1472 ms cerró"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos",
@@ -7710,7 +7924,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos",
@@ -7747,7 +7962,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-18",
@@ -7758,7 +7974,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52668212971/job/162993196154",
   "minutos": 10.8,
   "guion_s": 194,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-18",
@@ -7795,7 +8012,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-chico",
@@ -7832,7 +8050,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-chico",
@@ -7869,7 +8088,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-roto",
@@ -7907,7 +8127,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-teclado-textos-roto",
@@ -7925,7 +8146,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-teclado-textos-roto",
@@ -7963,7 +8185,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice",
@@ -8005,7 +8228,8 @@
     "bien": true,
     "detalle": "1.10 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice",
@@ -8057,7 +8281,8 @@
     "bien": true,
     "detalle": "2.52 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice",
@@ -8104,7 +8329,8 @@
     "bien": true,
     "detalle": "0.87 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice",
@@ -8151,7 +8377,8 @@
     "bien": true,
     "detalle": "3.60 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice",
@@ -8211,7 +8438,8 @@
     "sinJuzgar": true,
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice-18",
@@ -8222,7 +8450,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52670792684/job/163001733819",
   "minutos": 9.5,
   "guion_s": 159,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-18",
@@ -8274,7 +8503,8 @@
     "bien": true,
     "detalle": "4.34 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-18",
@@ -8321,7 +8551,8 @@
     "bien": true,
     "detalle": "4.09 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-18",
@@ -8368,7 +8599,8 @@
     "bien": true,
     "detalle": "3.38 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-18",
@@ -8377,6 +8609,7 @@
   "corta": false,
   "sha": "369fb168",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042032821",
+  "conclusion": "success",
   "minutos": 11.2,
   "guion_s": 306,
   "comprobaciones": [
@@ -8465,7 +8698,8 @@
     "sinJuzgar": true,
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-18",
@@ -8525,7 +8759,8 @@
     "sinJuzgar": true,
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice-roto",
@@ -8568,7 +8803,8 @@
     "bien": true,
     "detalle": "6.04 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice-roto",
@@ -8606,7 +8842,8 @@
     "bien": true,
     "detalle": "7.15 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-deslice-roto",
@@ -8629,7 +8866,8 @@
     "bien": false,
     "detalle": "socket hang up"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-deslice-roto",
@@ -8680,7 +8918,8 @@
     "sinJuzgar": true,
     "bien": null
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-deslice",
@@ -8722,7 +8961,8 @@
     "bien": true,
     "detalle": "2.66 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-deslice",
@@ -8774,7 +9014,8 @@
     "bien": true,
     "detalle": "3.35 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-deslice",
@@ -8826,7 +9067,8 @@
     "bien": true,
     "detalle": "2.58 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-deslice",
@@ -8873,7 +9115,8 @@
     "bien": true,
     "detalle": "3.02 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-deslice",
@@ -8920,7 +9163,8 @@
     "bien": true,
     "detalle": "3.78 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-deslice",
@@ -8929,6 +9173,7 @@
   "corta": true,
   "sha": "369fb168",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725373",
+  "conclusion": "success",
   "minutos": 6.2,
   "guion_s": 181,
   "comprobaciones": [
@@ -9024,7 +9269,8 @@
     "bien": true,
     "detalle": "3.25 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-deslice-roto",
@@ -9067,7 +9313,8 @@
     "bien": true,
     "detalle": "3.55 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-deslice-roto",
@@ -9105,7 +9352,8 @@
     "bien": true,
     "detalle": "4.08 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-deslice-roto",
@@ -9143,7 +9391,8 @@
     "bien": true,
     "detalle": "3.03 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-deslice-roto",
@@ -9191,7 +9440,8 @@
     "bien": true,
     "detalle": "2.78 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-atender-roto",
@@ -9224,7 +9474,8 @@
     "bien": true,
     "detalle": "5.38 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-atender-roto",
@@ -9257,7 +9508,8 @@
     "bien": true,
     "detalle": "1.64 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-atender-roto",
@@ -9290,7 +9542,8 @@
     "bien": true,
     "detalle": "3.24 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-atender-roto",
@@ -9323,7 +9576,8 @@
     "bien": true,
     "detalle": "3.09 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-recarga",
@@ -9360,7 +9614,8 @@
     "bien": true,
     "detalle": "en la mesa 2 (/m/<codigo>/menu)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-recarga",
@@ -9397,7 +9652,8 @@
     "bien": true,
     "detalle": "en la mesa 2 (/m/mesa)"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-recarga",
@@ -9439,27 +9695,28 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
-  "id": "android-recarga",
-  "que": "Android · recargar tras unirse con el QR del mesero",
-  "aparte": false,
-  "corta": true,
-  "sha": "ef17cf0b",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088405",
-  "minutos": 3.8,
-  "guion_s": 64,
+  "id": "ios-recarga-144",
+  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "b9f9deb9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677039454/job/163022154315",
+  "minutos": 9,
+  "guion_s": 132,
   "comprobaciones": [
    {
     "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
    },
    {
-    "nombre": "y abrir /m/mesa en otra pestaña lo lleva a su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
    },
    {
     "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
@@ -9472,21 +9729,60 @@
     "detalle": "en la mesa 2 (/m/<codigo>/menu)"
    },
    {
-    "nombre": "y con las seis cifras, abrir /m/mesa lo lleva a su mesa",
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
     "bien": true,
     "detalle": "en la mesa 2 (/m/mesa)"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
-  "id": "android-recarga",
-  "que": "Android · recargar tras unirse con el QR del mesero",
-  "aparte": false,
-  "corta": true,
-  "sha": "e3105f85",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614088",
-  "minutos": 4.4,
-  "guion_s": 77,
+  "id": "ios-recarga-144",
+  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "1bb72dd2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677383527/job/163023257813",
+  "minutos": 9.2,
+  "guion_s": 130,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "ios-recarga-144",
+  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "9113e864",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677824022/job/163024655718",
+  "minutos": 12,
+  "guion_s": 193,
   "comprobaciones": [
    {
     "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
@@ -9518,169 +9814,51 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
-  "id": "ios-inercia",
-  "que": "iPhone · medición: la inercia cuando entran pedidos",
+  "id": "ios-recarga-144",
+  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
   "aparte": true,
   "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042033143",
-  "minutos": 13.4,
-  "guion_s": 383,
+  "sha": "235e6580",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683125072/job/163042132112",
+  "minutos": 11.3,
+  "guion_s": 168,
   "comprobaciones": [
    {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
     "bien": true,
-    "detalle": ""
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
    },
    {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
     "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
+    "detalle": "en la mesa 1 (/m/mesa)"
    },
    {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
     "bien": true,
-    "detalle": "3.42 s"
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
- },
- {
-  "id": "ios-inercia-sin",
-  "que": "iPhone · medición: lo mismo, sin la compensación",
-  "aparte": true,
-  "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042033221",
-  "minutos": 15.3,
-  "guion_s": 423,
-  "comprobaciones": [
-   {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
-    "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
-   },
-   {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
-    "bien": true,
-    "detalle": "3.12 s"
-   }
-  ]
- },
- {
-  "id": "ios-inercia-18",
-  "que": "iPhone · iOS 18: medición de la inercia cuando entran pedidos",
-  "aparte": true,
-  "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042040850",
-  "minutos": 12.6,
-  "guion_s": 359,
-  "comprobaciones": [
-   {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
-    "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
-   },
-   {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
-    "bien": true,
-    "detalle": "3.87 s"
-   }
-  ]
- },
- {
-  "id": "ios-inercia-18-sin",
-  "que": "iPhone · iOS 18: medición, sin la compensación",
-  "aparte": true,
-  "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042032930",
-  "minutos": 13.5,
-  "guion_s": 410,
-  "comprobaciones": [
-   {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
-    "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
-   },
-   {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
-    "bien": true,
-    "detalle": "3.79 s"
-   }
-  ]
- },
- {
-  "id": "android-inercia",
-  "que": "Android · medición: la inercia cuando entran pedidos",
-  "aparte": true,
-  "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725530",
-  "minutos": 7.7,
-  "guion_s": 275,
-  "comprobaciones": [
-   {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
-    "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
-   },
-   {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
-    "bien": true,
-    "detalle": "2.96 s"
-   }
-  ]
- },
- {
-  "id": "android-inercia-sin",
-  "que": "Android · medición: lo mismo, sin la compensación",
-  "aparte": true,
-  "corta": false,
-  "sha": "369fb168",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725487",
-  "minutos": 7.1,
-  "guion_s": 265,
-  "comprobaciones": [
-   {
-    "nombre": "sin autorizar se ve un código y ningún nombre",
-    "bien": true,
-    "detalle": ""
-   },
-   {
-    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
-    "bien": true,
-    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
-   },
-   {
-    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
-    "bien": true,
-    "detalle": "3.47 s"
-   }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-recarga-145",
@@ -9733,7 +9911,8 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-recarga-145",
@@ -9754,7 +9933,7 @@
     "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
     "bien": null,
     "sinJuzgar": true,
-    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
    },
    {
     "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
@@ -9786,7 +9965,8 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-recarga-145-18",
@@ -9839,7 +10019,8 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-recarga-145-18",
@@ -9860,7 +10041,7 @@
     "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
     "bien": null,
     "sinJuzgar": true,
-    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
    },
    {
     "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
@@ -9892,7 +10073,294 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "android-recarga",
+  "que": "Android · recargar tras unirse con el QR del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "ef17cf0b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008088405",
+  "minutos": 3.8,
+  "guion_s": 64,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y abrir /m/mesa en otra pestaña lo lleva a su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, abrir /m/mesa lo lleva a su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   }
+  ],
+  "conclusion": "failure"
+ },
+ {
+  "id": "android-recarga",
+  "que": "Android · recargar tras unirse con el QR del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "e3105f85",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614088",
+  "minutos": 4.4,
+  "guion_s": 77,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "android-recarga-144",
+  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "b9f9deb9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677039454/job/163021856697",
+  "minutos": 4,
+  "guion_s": 63,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   }
+  ],
+  "conclusion": "failure"
+ },
+ {
+  "id": "android-recarga-144",
+  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "1bb72dd2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677383527/job/163023001546",
+  "minutos": 3.9,
+  "guion_s": 60,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   }
+  ],
+  "conclusion": "failure"
+ },
+ {
+  "id": "android-recarga-144",
+  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "9113e864",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677824022/job/163024439831",
+  "minutos": 4,
+  "guion_s": 66,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": false,
+    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": false,
+    "detalle": "no dice «Estás en la mesa 1»; no dice «La Ceiba»"
+   }
+  ],
+  "conclusion": "failure"
+ },
+ {
+  "id": "android-recarga-144",
+  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "9dc92a82",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52678491771/job/163026706216",
+  "minutos": 4.6,
+  "guion_s": 81,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ],
+  "conclusion": "success"
+ },
+ {
+  "id": "android-recarga-144",
+  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "aparte": true,
+  "corta": false,
+  "sha": "235e6580",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683125072/job/163041867104",
+  "minutos": 5.3,
+  "guion_s": 88,
+  "comprobaciones": [
+   {
+    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa/menu)"
+   },
+   {
+    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "bien": true,
+    "detalle": "en la mesa 1 (/m/mesa)"
+   },
+   {
+    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+   },
+   {
+    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "bien": true,
+    "detalle": "en la mesa 2 (/m/mesa)"
+   },
+   {
+    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
+    "bien": true,
+    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+   }
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-recarga-145",
@@ -9945,7 +10413,8 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-recarga-145",
@@ -9966,7 +10435,7 @@
     "nombre": "sin red, con el QR del mesero: lo que enseña al recargar el menú",
     "bien": null,
     "sinJuzgar": true,
-    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba». Nunca estuvo: igual en e3105f85, sin T-4.145, el 30 de diciembre de 2026"
+    "detalle": "«Sin conexión», sin precios (/m/mesa/menu); no dice «La Ceiba»"
    },
    {
     "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
@@ -9998,363 +10467,262 @@
     "bien": true,
     "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
-  "id": "ios-recarga-144",
-  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "ios-inercia",
+  "que": "iPhone · medición: la inercia cuando entran pedidos",
   "aparte": true,
   "corta": false,
-  "sha": "b9f9deb9",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677039454/job/163022154315",
-  "minutos": 9,
-  "guion_s": 132,
+  "inercia": {
+   "conTres": [
+    {
+     "resto": 33,
+     "quedaba": 226
+    },
+    {
+     "resto": 17,
+     "quedaba": 350
+    },
+    {
+     "resto": 36,
+     "quedaba": 204
+    }
+   ],
+   "vueltas": 5,
+   "dedo": [
+    389,
+    388,
+    0,
+    389,
+    389
+   ]
+  },
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042033143",
+  "conclusion": "success",
+  "minutos": 13.4,
+  "guion_s": 383,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
+    "detalle": ""
    },
    {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
+    "detalle": "3.42 s"
    }
   ]
  },
  {
-  "id": "ios-recarga-144",
-  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "ios-inercia-sin",
+  "que": "iPhone · medición: lo mismo, sin la compensación",
   "aparte": true,
   "corta": false,
-  "sha": "1bb72dd2",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677383527/job/163023257813",
-  "minutos": 9.2,
-  "guion_s": 130,
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042033221",
+  "conclusion": "success",
+  "minutos": 15.3,
+  "guion_s": 423,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
+    "detalle": ""
    },
    {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
+    "detalle": "3.12 s"
    }
   ]
  },
  {
-  "id": "ios-recarga-144",
-  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "ios-inercia-18",
+  "que": "iPhone · iOS 18: medición de la inercia cuando entran pedidos",
   "aparte": true,
   "corta": false,
-  "sha": "9113e864",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677824022/job/163024655718",
-  "minutos": 12,
-  "guion_s": 193,
+  "inercia": {
+   "conTres": [
+    {
+     "resto": 49,
+     "quedaba": 668
+    },
+    {
+     "resto": 64,
+     "quedaba": 142
+    },
+    {
+     "resto": 74,
+     "quedaba": 231
+    },
+    {
+     "resto": 56,
+     "quedaba": 170
+    },
+    {
+     "resto": 73,
+     "quedaba": 668
+    }
+   ],
+   "vueltas": 5,
+   "dedo": [
+    407,
+    408,
+    407,
+    407,
+    344
+   ]
+  },
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042040850",
+  "conclusion": "success",
+  "minutos": 12.6,
+  "guion_s": 359,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
+    "detalle": ""
    },
    {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   },
-   {
-    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
-    "bien": true,
-    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+    "detalle": "3.87 s"
    }
   ]
  },
  {
-  "id": "ios-recarga-144",
-  "que": "iPhone · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "ios-inercia-18-sin",
+  "que": "iPhone · iOS 18: medición, sin la compensación",
   "aparte": true,
   "corta": false,
-  "sha": "235e6580",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683125072/job/163042132112",
-  "minutos": 11.3,
-  "guion_s": 168,
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163042032930",
+  "conclusion": "success",
+  "minutos": 13.5,
+  "guion_s": 410,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
+    "detalle": ""
    },
    {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   },
-   {
-    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
-    "bien": true,
-    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+    "detalle": "3.79 s"
    }
   ]
  },
  {
-  "id": "android-recarga-144",
-  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "android-inercia",
+  "que": "Android · medición: la inercia cuando entran pedidos",
   "aparte": true,
   "corta": false,
-  "sha": "b9f9deb9",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677039454/job/163021856697",
-  "minutos": 4,
-  "guion_s": 63,
+  "inercia": {
+   "conTres": [
+    {
+     "resto": 312,
+     "quedaba": 338
+    },
+    {
+     "resto": 329,
+     "quedaba": 338
+    },
+    {
+     "resto": 335,
+     "quedaba": 338
+    },
+    {
+     "resto": 324,
+     "quedaba": 338
+    },
+    {
+     "resto": 299,
+     "quedaba": 324
+    }
+   ],
+   "vueltas": 5,
+   "dedo": [
+    -1,
+    2,
+    0,
+    -2,
+    -1
+   ]
+  },
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725530",
+  "conclusion": "success",
+  "minutos": 7.7,
+  "guion_s": 275,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
-   },
-   {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
-   },
-   {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": ""
    },
    {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
+    "detalle": "2.96 s"
    }
   ]
  },
  {
-  "id": "android-recarga-144",
-  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
+  "id": "android-inercia-sin",
+  "que": "Android · medición: lo mismo, sin la compensación",
   "aparte": true,
   "corta": false,
-  "sha": "1bb72dd2",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677383527/job/163023001546",
-  "minutos": 3.9,
-  "guion_s": 60,
+  "sha": "369fb168",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683070990/job/163041725487",
+  "conclusion": "success",
+  "minutos": 7.1,
+  "guion_s": 265,
   "comprobaciones": [
    {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
-   },
-   {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
-   },
-   {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
+    "nombre": "sin autorizar se ve un código y ningún nombre",
     "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
+    "detalle": ""
    },
    {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
+    "nombre": "la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)",
     "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
+    "detalle": "10 de 10 deslizamientos; 5 de 5 arrastres"
    },
    {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
     "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   }
-  ]
- },
- {
-  "id": "android-recarga-144",
-  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
-  "aparte": true,
-  "corta": false,
-  "sha": "9113e864",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52677824022/job/163024439831",
-  "minutos": 4,
-  "guion_s": 66,
-  "comprobaciones": [
-   {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa/menu)"
-   },
-   {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
-    "bien": false,
-    "detalle": "«Tu lugar en la mesa venció» (/m/mesa)"
-   },
-   {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   },
-   {
-    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
-    "bien": false,
-    "detalle": "no dice «Estás en la mesa 1»; no dice «La Ceiba»"
-   }
-  ]
- },
- {
-  "id": "android-recarga-144",
-  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
-  "aparte": true,
-  "corta": false,
-  "sha": "9dc92a82",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52678491771/job/163026706216",
-  "minutos": 4.6,
-  "guion_s": 81,
-  "comprobaciones": [
-   {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
-   },
-   {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   },
-   {
-    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
-    "bien": true,
-    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
-   }
-  ]
- },
- {
-  "id": "android-recarga-144",
-  "que": "Android · recargar tras unirse con el QR, con el arreglo de T-4.144",
-  "aparte": true,
-  "corta": false,
-  "sha": "235e6580",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52683125072/job/163041867104",
-  "minutos": 5.3,
-  "guion_s": 88,
-  "comprobaciones": [
-   {
-    "nombre": "quien se unió con el QR del mesero recarga y sigue en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa/menu)"
-   },
-   {
-    "nombre": "y al cargar /m/mesa de nuevo sigue en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "y «Seguir en la mesa» tras escanear otra lo regresa a la suya",
-    "bien": true,
-    "detalle": "en la mesa 1 (/m/mesa)"
-   },
-   {
-    "nombre": "con las seis cifras, recargar deja a la persona en su mesa",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/<codigo>/menu)"
-   },
-   {
-    "nombre": "y con las seis cifras, cargar /m/mesa de nuevo también",
-    "bien": true,
-    "detalle": "en la mesa 2 (/m/mesa)"
-   },
-   {
-    "nombre": "y en otra pestaña de verdad, /m/mesa dice su mesa y el nombre del restaurante",
-    "bien": true,
-    "detalle": "dice «Estás en la mesa 1»; dice «La Ceiba»"
+    "detalle": "3.47 s"
    }
   ]
  },
@@ -10388,7 +10756,8 @@
     "bien": true,
     "detalle": "3.37 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-agotado",
@@ -10420,7 +10789,8 @@
     "bien": true,
     "detalle": "3.44 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-agotado-roto",
@@ -10453,7 +10823,8 @@
     "bien": true,
     "detalle": "2.28 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-agotado-roto",
@@ -10486,7 +10857,8 @@
     "bien": true,
     "detalle": "3.34 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-tarjeta",
@@ -10518,7 +10890,8 @@
     "bien": true,
     "detalle": "5.34 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-tarjeta",
@@ -10550,7 +10923,8 @@
     "bien": true,
     "detalle": "4.12 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-tarjeta",
@@ -10572,7 +10946,8 @@
     "bien": false,
     "detalle": "El teléfono no enseña ningún código."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "ios-tarjeta",
@@ -10604,7 +10979,8 @@
     "bien": true,
     "detalle": "3.96 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-tarjeta",
@@ -10636,7 +11012,8 @@
     "bien": true,
     "detalle": "7.16 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-tarjeta-roto",
@@ -10669,7 +11046,8 @@
     "bien": true,
     "detalle": "1.60 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-tarjeta-roto",
@@ -10702,7 +11080,8 @@
     "bien": true,
     "detalle": "2.84 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-tarjeta",
@@ -10734,7 +11113,8 @@
     "bien": true,
     "detalle": "2.75 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-tarjeta",
@@ -10766,7 +11146,8 @@
     "bien": true,
     "detalle": "3.25 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-tarjeta-roto",
@@ -10799,7 +11180,8 @@
     "bien": true,
     "detalle": "3.52 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-tarjeta-roto",
@@ -10832,15 +11214,172 @@
     "bien": true,
     "detalle": "2.85 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "ios-letra",
   "que": "iPhone · la letra grande del iPhone",
   "aparte": true,
   "corta": false,
+  "letra": {
+   "ios-sistema-xxxl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222222,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-sistema-accesibilidad-xl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.227272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222222,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-safari-aa": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 40,
+     "de": 0.6333333333333333,
+     "a": 1.5000000000000002
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.2352941176470587,
+     "a": 1.5000000000000002
+    }
+   }
+  },
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942767",
+  "conclusion": "success",
   "minutos": 14.8,
   "guion_s": 438,
   "comprobaciones": []
@@ -10850,8 +11389,164 @@
   "que": "iPhone · la letra grande del iPhone, en iOS 18",
   "aparte": true,
   "corta": false,
+  "letra": {
+   "ios-sistema-xxxl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 1.2727272727272727
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222223,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-sistema-accesibilidad-xl": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 1,
+     "de": 1,
+     "a": 2.2272727272727275
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 0,
+     "de": 0.4222222222222223,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "ios-safari-aa": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 1.4999999999999998,
+     "a": 1.5000000000000002
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 41,
+     "crecieron": 40,
+     "de": 0.6333333333333333,
+     "a": 1.5000000000000002
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.2727272727272727,
+     "a": 1.5000000000000002
+    }
+   }
+  },
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942768",
+  "conclusion": "success",
   "minutos": 13.4,
   "guion_s": 369,
   "comprobaciones": []
@@ -10861,8 +11556,164 @@
   "que": "Android · la letra grande del Android",
   "aparte": true,
   "corta": false,
+  "letra": {
+   "android-sistema-130": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 4,
+     "de": 1,
+     "a": 1.3061225490737027
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "android-sistema-200": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 4,
+     "de": 1,
+     "a": 2.020408088194723
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 0,
+     "de": 1,
+     "a": 1
+    }
+   },
+   "android-chrome-zoom": {
+    "control-sin-pedir": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "control-pidiendo": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "control-suelta": {
+     "raiz": "16px",
+     "comparables": 5,
+     "crecieron": 5,
+     "de": 1.7531914893617022,
+     "a": 1.7664295817499547
+    },
+    "mi-orden": {
+     "raiz": "16px",
+     "comparables": 33,
+     "crecieron": 33,
+     "de": 2.149697117670794,
+     "a": 2.3460097483071305
+    },
+    "cerrar-mi-cuenta": {
+     "raiz": "16px",
+     "comparables": 28,
+     "crecieron": 28,
+     "de": 2.149697117670794,
+     "a": 2.3460177455859816
+    },
+    "mesas-personal": {
+     "raiz": "16px",
+     "comparables": 37,
+     "crecieron": 36,
+     "de": 0.9588023225643854,
+     "a": 2.3460097483071305
+    },
+    "menu-panel": {
+     "raiz": "16px",
+     "comparables": 164,
+     "crecieron": 164,
+     "de": 1.824015108703534,
+     "a": 2.3461044307394947
+    }
+   }
+  },
   "sha": "127b7610",
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990596604",
+  "conclusion": "success",
   "minutos": 6.6,
   "guion_s": 221,
   "comprobaciones": []
@@ -10876,7 +11727,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699503133",
   "minutos": 8.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-teclado",
@@ -10903,7 +11755,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-teclado",
@@ -10991,7 +11844,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11002,7 +11856,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429826",
   "minutos": 1.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11013,7 +11868,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681374",
   "minutos": 6.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11024,7 +11880,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022941",
   "minutos": 4.1,
   "guion_s": 133,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11035,7 +11892,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081448",
   "minutos": 8.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11057,7 +11915,8 @@
     "bien": false,
     "detalle": "4 de 5"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11079,7 +11938,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11090,7 +11950,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489590552",
   "minutos": 3.1,
   "guion_s": 51,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-nota",
@@ -11112,7 +11973,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11134,7 +11996,8 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11189,7 +12052,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "android-nota",
@@ -11250,7 +12114,8 @@
     "bien": false,
     "detalle": "0 de 2"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota-rota",
@@ -11273,7 +12138,8 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-nota-rota",
@@ -11319,7 +12185,8 @@
     "rondas": 5,
     "fuera": []
    }
-  }
+  },
+  "conclusion": "success"
  },
  {
   "id": "android-nota-rota",
@@ -11369,7 +12236,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429840",
   "minutos": 1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11380,7 +12248,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681130",
   "minutos": 6.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11391,7 +12260,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022865",
   "minutos": 3.8,
   "guion_s": 114,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11413,7 +12283,8 @@
     "bien": false,
     "detalle": "El teléfono no enseña ningún código."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11475,7 +12346,8 @@
     "bien": true,
     "detalle": "2.52 s · 4.41 s · 4.58 s · 4.65 s · 4.78 s · 4.73 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11537,7 +12409,8 @@
     "bien": true,
     "detalle": "1.38 s · 4.47 s · 4.69 s · 4.54 s · 4.70 s · 4.50 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11599,7 +12472,8 @@
     "bien": true,
     "detalle": "1.34 s · 4.32 s · 4.67 s · 4.63 s · 4.72 s · 4.64 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11661,7 +12535,8 @@
     "bien": true,
     "detalle": "2.44 s · 4.64 s · 4.69 s · 4.70 s · 4.80 s · 4.72 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero",
@@ -11723,7 +12598,8 @@
     "bien": true,
     "detalle": "2.76 s · 4.51 s · 4.75 s · 4.72 s · 4.76 s · 4.72 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero",
@@ -11880,7 +12756,8 @@
     "veces": 1,
     "sinHora": false
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero",
@@ -12064,7 +12941,8 @@
     "veces": 1,
     "sinHora": false
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesero-bis",
@@ -12075,7 +12953,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661103",
   "minutos": 13.8,
   "guion_s": 642,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-1",
@@ -12139,7 +13018,8 @@
     "grabada": 561,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-2",
@@ -12203,7 +13083,8 @@
     "grabada": 920,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-3",
@@ -12267,7 +13148,8 @@
     "grabada": 570,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-4",
@@ -12331,7 +13213,8 @@
     "grabada": 455,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-5",
@@ -12395,7 +13278,8 @@
     "grabada": 804,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-6",
@@ -12459,7 +13343,8 @@
     "grabada": 903,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-7",
@@ -12523,7 +13408,8 @@
     "grabada": 972,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-campana-8",
@@ -12587,7 +13473,8 @@
     "grabada": 1012,
     "veces": 1
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-roto",
@@ -12625,7 +13512,8 @@
     "bien": true,
     "detalle": "3.91 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-roto",
@@ -12663,7 +13551,8 @@
     "bien": true,
     "detalle": "3.82 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-roto",
@@ -12701,7 +13590,8 @@
     "bien": true,
     "detalle": "3.17 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesero-roto",
@@ -12853,7 +13743,8 @@
     "bien": true,
     "detalle": "3.09 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-quieta",
@@ -12900,7 +13791,8 @@
     "bien": true,
     "detalle": "2.70 s"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-quieta",
@@ -12947,7 +13839,8 @@
     "bien": true,
     "detalle": "3.05 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta",
@@ -13091,7 +13984,8 @@
     "bien": true,
     "detalle": "3.08 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-quieta-rota",
@@ -13200,7 +14094,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913440135/job/160503886433",
   "minutos": 8.2,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13217,7 +14112,8 @@
     "bien": false,
     "detalle": "No apareció en la pantalla del teléfono: la página"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13234,7 +14130,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"boton\":\"Atender\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13271,7 +14168,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 31 ms"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13308,7 +14206,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13345,7 +14244,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 0 ms · Por limpiar: 9 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa",
@@ -13382,7 +14282,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 2 ms · Por limpiar: 12 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa",
@@ -13457,7 +14358,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 464 ms · Por limpiar: 11 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa",
@@ -13494,7 +14396,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 314 ms · Pagando: 6 ms · Por limpiar: 101 ms · Libre: 0 ms"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa",
@@ -13544,7 +14447,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913440135/job/160503886438",
   "minutos": 8.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-mesa-rota",
@@ -13562,7 +14466,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"boton\":\"Pedir otra vez\"}"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa-rota",
@@ -13580,7 +14485,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"boton\":\"Pedir otra vez\"}"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa-rota",
@@ -13618,7 +14524,8 @@
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 2029 ms"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-mesa-rota",
@@ -13728,7 +14635,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"empieza\":\"Mi mesa\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-cambio",
@@ -13760,7 +14668,8 @@
     "bien": true,
     "detalle": ""
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio",
@@ -13849,7 +14758,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"empieza\":\"Mi mesa\"}"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio-roto",
@@ -13877,7 +14787,8 @@
     "bien": false,
     "detalle": "Sin poder cambiarse no se sigue."
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-cambio-roto",
@@ -13946,7 +14857,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022860",
   "minutos": 4,
   "guion_s": 103,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-panel",
@@ -13963,7 +14875,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-panel",
@@ -13990,7 +14903,8 @@
     "bien": false,
     "detalle": "La página no dice «Guacamole de la casa»."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-panel",
@@ -14027,7 +14941,8 @@
     "bien": true,
     "detalle": "0.35 s · 0.13 s · 0.11 s · 0.12 s · 0.12 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel",
@@ -14064,7 +14979,8 @@
     "bien": true,
     "detalle": "0.50 s · 0.15 s · 0.11 s · 0.43 s · 0.13 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel",
@@ -14139,7 +15055,8 @@
     "bien": true,
     "detalle": "0.70 s · 0.56 s · 0.57 s · 0.56 s · 0.08 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel",
@@ -14215,7 +15132,8 @@
     "bien": false,
     "detalle": "1.82 s · 3.82 s · 4.00 s · 3.87 s · 4.02 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-panel-roto",
@@ -14304,7 +15222,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429882",
   "minutos": 1.5,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14315,7 +15234,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681342",
   "minutos": 6,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14326,7 +15246,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022912",
   "minutos": 3.6,
   "guion_s": 109,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14343,7 +15264,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14360,7 +15282,8 @@
     "bien": false,
     "detalle": "La página no dice «Guacamole de la casa»."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14407,7 +15330,8 @@
     "bien": false,
     "detalle": "1 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14429,7 +15353,8 @@
     "bien": false,
     "detalle": "procesos de Chrome: 3127"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14451,7 +15376,8 @@
     "bien": false,
     "detalle": "El teléfono no quedó en la lista: no hay a quién mandarle."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14503,7 +15429,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14555,7 +15482,8 @@
     "bien": false,
     "detalle": "No se pudo traer a la vista: {\"boton\":\"Salir\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14612,7 +15540,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14674,7 +15603,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14741,7 +15671,8 @@
     "bien": true,
     "detalle": "0 en la lista"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-avisos",
@@ -14935,7 +15866,8 @@
     "bien": false,
     "detalle": "1 en la lista"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-avisos-rotos",
@@ -15100,7 +16032,8 @@
     "bien": true,
     "detalle": "deslizando su tarjeta; procesos de Chrome: ninguno"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-reposo-sin-limite",
@@ -15117,7 +16050,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"boton\":\"Terminar de entrar\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-reposo-sin-limite",
@@ -15139,7 +16073,8 @@
     "bien": false,
     "detalle": "El teléfono no quedó en la lista: no hay a quién mandarle."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15150,7 +16085,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429674",
   "minutos": 1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15161,7 +16097,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681231",
   "minutos": 6.1,
   "guion_s": 0,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15172,7 +16109,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022914",
   "minutos": 3.4,
   "guion_s": 91,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15189,7 +16127,8 @@
     "bien": false,
     "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15206,7 +16145,8 @@
     "bien": false,
     "detalle": "La página no dice «Guacamole de la casa»."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15238,7 +16178,8 @@
     "bien": false,
     "detalle": "Cannot read properties of undefined (reading 'length')"
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15270,7 +16211,8 @@
     "bien": false,
     "detalle": "La cámara no leyó el código en 20 segundos."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15302,7 +16244,8 @@
     "bien": false,
     "detalle": "No salió el teclado: nadie podría escribir."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15334,7 +16277,8 @@
     "bien": false,
     "detalle": "La cámara no leyó el código en 20 segundos."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15366,7 +16310,8 @@
     "bien": false,
     "detalle": "La cámara no leyó el código en 20 segundos."
    }
-  ]
+  ],
+  "conclusion": "failure"
  },
  {
   "id": "android-camara",
@@ -15398,7 +16343,8 @@
     "bien": true,
     "detalle": "1.2 s · 1.9 s · 1.9 s · 1.8 s · 1.6 s"
    }
-  ]
+  ],
+  "conclusion": "success"
  },
  {
   "id": "android-camara",
@@ -15409,7 +16355,8 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51987362725/job/160737535419",
   "minutos": 7,
   "guion_s": 155,
-  "comprobaciones": []
+  "comprobaciones": [],
+  "conclusion": "success"
  },
  {
   "id": "android-camara",
@@ -15497,6 +16444,7 @@
     "bien": true,
     "detalle": "/staff/<slug> · standalone true"
    }
-  ]
+  ],
+  "conclusion": "success"
  }
 ]

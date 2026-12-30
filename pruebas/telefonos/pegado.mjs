@@ -13,6 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
+import { medida, signo } from './resultados.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, escanear, pasosDe, puntoDe, tocarEnPunto, tocarHasta, unirse } from './telefono.mjs';
 
@@ -28,10 +29,11 @@ let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const vueltas = [];
-const comprobar = (nombre, bien, detalle = '') => {
-  resultados.push({ nombre, bien, detalle });
-  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+const anotar = (c) => {
+  resultados.push(c);
+  decir(`  ${signo(c)} ${c.nombre}${c.detalle ? `: ${c.detalle}` : ''}`);
 };
+const comprobar = (nombre, bien, detalle = '') => anotar({ nombre, bien, detalle });
 
 /** Corre en la página: cuándo se leyó lo pedido en la hoja y qué clics llegaron, con su hora. */
 const vigilar = (platillo) => {
@@ -122,8 +124,10 @@ try {
   }
   const [pegados, despues] = [cuentan('pegado'), cuentan('tarde')];
   const lista = (l) => l.map((v) => `${v.tras} ms ${v.abierta ? 'sin efecto' : 'cerró'}`).join(' · ') || 'ninguno';
-  comprobar('un toque pegado a lo que se pidió, que acaba de llegar, no hace nada', pegados.length >= PEGADOS && pegados.every((v) => v.abierta && v.en === 'Pedir otra vez'), lista(pegados));
-  comprobar('y el botón no se queda muerto: pasados los 600 ms contesta', despues.length >= TARDE && despues.every((v) => !v.abierta), lista(despues));
+  // Con un toque que ya cerró la hoja o cayó en otro sitio hay dato aunque falten vueltas: eso ya es un fallo.
+  const falla = (v) => !v.abierta || v.en !== 'Pedir otra vez';
+  anotar(medida('un toque pegado a lo que se pidió, que acaba de llegar, no hace nada', pegados.length >= PEGADOS || pegados.some(falla), pegados.length >= PEGADOS && !pegados.some(falla), lista(pegados)));
+  anotar(medida('y el botón no se queda muerto: pasados los 600 ms contesta', despues.length >= TARDE || despues.some((v) => v.abierta), despues.length >= TARDE && despues.every((v) => !v.abierta), lista(despues)));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);

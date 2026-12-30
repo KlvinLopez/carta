@@ -131,9 +131,11 @@ try {
     await telefono.abrir(`${frente.carta}${STAFF}`);
     await telefono.buscar(NOMBRES, { plazo: 60_000 });
     await esperar(2000);
+    // Que el worker lleve la página, no sólo que se haya pedido: con la app de un ícono de fondo, `mirar` puede leer la suya.
+    let pagina;
+    const conWorker = await esperarA(async () => (pagina = await telefono.mirar(() => ({ ruta: location.pathname, controlada: Boolean(navigator.serviceWorker?.controller) }))).ruta.startsWith('/staff/') && pagina.controlada, { plazo: 20_000 });
     const segunda = await paso('segunda visita, Agregar a Inicio', () => telefono.ponerEnInicioYLeer(ver));
-    const conWorker = frente.peticiones.some((p) => p.ruta === '/sw.js');
-    comprobar('en la segunda visita, con el worker, el ícono guarda la app del personal', conWorker && segunda?.nombre === 'Personal' && segunda.ruta === STAFF && segunda.sinBarra, `${loGuardado(segunda)}${conWorker ? '' : '; el teléfono nunca pidió el worker'}`);
+    comprobar('en la segunda visita, con el worker, el ícono guarda la app del personal', Boolean(conWorker) && segunda?.nombre === 'Personal' && segunda.ruta === STAFF && segunda.sinBarra, `${loGuardado(segunda)}${conWorker ? '' : `; el worker no lleva la página (${pagina ? `en ${pagina.ruta.replace(comun.SLUG, '<slug>')}, ${pagina.controlada ? 'con' : 'sin'} worker` : 'no se leyó'})`}`);
     // Lo que no puede romperse al arreglar lo del personal: desde una mesa, el ícono es el de quien come.
     await telefono.volverASafari();
     await telefono.abrir(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);

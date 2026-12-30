@@ -14,6 +14,8 @@
  */
 import { comun, decir, esperar, esperarA } from './entorno.mjs';
 import { prepararRastro, rastroDelUltimoToque } from './rastro.mjs';
+import { mediana, pasosDe, QUEDABA_MINIMO, trasEntrar } from './medidas.mjs';
+import { medida } from './resultados.mjs';
 import { puntoDe, tocarEnPunto, tocarHasta } from './telefono.mjs';
 
 export const ROTURAS = {
@@ -37,7 +39,6 @@ ROTURAS.inercia = ROTURAS.deslice;
 
 const nombreDeFicha = () => [...document.querySelectorAll('[role="dialog"] [data-platillo] button[aria-expanded="true"]')].map((b) => b.getAttribute('aria-label'));
 const redondear = (n) => Math.round(n * 10) / 10;
-const mediana = (l) => (l.length ? [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)] : 0);
 
 /** La página otra vez desde «Mesas», con la sesión que el teléfono ya tiene. */
 async function recargar(telefono) {
@@ -53,7 +54,7 @@ async function recargar(telefono) {
 
 // ── Agotado ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export async function pasoAgotado({ telefono, comprobar, foto, VUELTAS, medidas }) {
+export async function pasoAgotado({ telefono, anotar, foto, VUELTAS, medidas }) {
   decir('▶ «Agotado»: un nombre con el teclado abierto');
   const CAMPO = { campo: 'Buscar platillo' };
   await tocarHasta(telefono, { boton: 'Agotado' }, () => telefono.hay(CAMPO));
@@ -85,6 +86,8 @@ export async function pasoAgotado({ telefono, comprobar, foto, VUELTAS, medidas 
     const nombres = await aLaVista();
     if (!nombres.length) throw new Error('Con el teclado abierto no se ve entero ningún nombre.');
     const nombre = nombres[vez % nombres.length];
+    // El toque que se juzga sale con el teclado puesto, y su par, sin él: si no, la vuelta no tiene dato.
+    const habiaTeclado = await telefono.tecladoALaVista();
     const abierto = await tocarNombre(nombre);
     if (vez === 0) await foto('agotado-con-teclado');
     // El mismo toque con el teclado ya guardado: cierra la ficha y la vuelve a abrir.
@@ -92,18 +95,22 @@ export async function pasoAgotado({ telefono, comprobar, foto, VUELTAS, medidas 
     await esperarA(async () => !(await telefono.tecladoALaVista()), { plazo: 10_000 });
     await esperar(1200);
     if ((await telefono.mirar(nombreDeFicha)).length) await tocarNombre(nombre);
+    const habiaSinTeclado = await telefono.tecladoALaVista();
     const sinTeclado = await tocarNombre(nombre);
     await tocarNombre(nombre); // se cierra para la siguiente
-    vueltas.push({ nombre, abierto, sinTeclado });
+    vueltas.push({ nombre, abierto, sinTeclado, habiaTeclado, habiaSinTeclado });
     decir(`    «${nombre}»: con teclado ${JSON.stringify(abierto)} · sin teclado ${JSON.stringify(sinTeclado)}`);
     await tocarHasta(telefono, CAMPO, () => telefono.tecladoALaVista());
     await esperar(1500);
   }
   medidas.agotado = vueltas;
   const solaLaSuya = (v, cual) => v[cual].abiertas.length === 1 && v[cual].abiertas[0] === v.nombre;
-  const cuenta = (f) => [vueltas.every(f), `${vueltas.filter(f).length} de ${vueltas.length}`];
-  comprobar('con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya', ...cuenta((v) => solaLaSuya(v, 'abierto') && v.abierto.llego));
-  comprobar('y con el teclado cerrado, el mismo toque abre la misma ficha', ...cuenta((v) => solaLaSuya(v, 'sinTeclado') && v.sinTeclado.llego));
+  const cuenta = (nombre, conDato, f) => {
+    const suyas = vueltas.filter(conDato);
+    anotar(medida(nombre, suyas.length === vueltas.length, suyas.every(f), suyas.length === vueltas.length ? `${suyas.filter(f).length} de ${vueltas.length}` : `el teclado no estaba como se pedía en ${vueltas.length - suyas.length} de ${vueltas.length} toques`));
+  };
+  cuenta('con el teclado abierto, el primer toque en un nombre abre su ficha y sólo la suya', (v) => v.habiaTeclado, (v) => solaLaSuya(v, 'abierto') && v.abierto.llego);
+  cuenta('y con el teclado cerrado, el mismo toque abre la misma ficha', (v) => !v.habiaSinTeclado, (v) => solaLaSuya(v, 'sinTeclado') && v.sinTeclado.llego);
   await telefono.tocar({ boton: 'Cerrar' });
 }
 
@@ -150,7 +157,7 @@ const lasMesas = () =>
       .map(([mesa, r]) => [mesa, r.top]),
   );
 
-export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar, foto, medidas }) {
+export async function pasoTarjeta({ telefono, frente, servidor, duena, anotar, foto, medidas }) {
   decir('▶ La tarjeta de los avisos llega a «Mesas»');
   // Sólo en el ensayo: el Chromium sin cabeza da los avisos por bloqueados, y un teléfono de verdad empieza sin que se le haya preguntado.
   await telefono.pagina?.addInitScript(() => Object.defineProperty(window.Notification, 'permission', { get: () => 'default' }));
@@ -177,7 +184,8 @@ export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar
   const corridas = Object.keys(antes).map((mesa) => (mesa in despues ? Math.abs(despues[mesa] - antes[mesa]) : Infinity));
   const peor = Math.max(...corridas);
   await foto('tarjeta-arriba');
-  comprobar('la tarjeta de los avisos llega sin mover las mesas que se veían', sinTarjeta && arriba && corridas.length > 0 && peor <= 2, `${corridas.length} mesas a la vista; ${Number.isFinite(peor) ? `la que más se movió, ${redondear(peor)} px` : 'alguna dejó de verse'}`);
+  // Sólo hay dato si la tarjeta no estaba ya, acabó arriba sin verse y había mesas a la vista.
+  anotar(medida('la tarjeta de los avisos llega sin mover las mesas que se veían', sinTarjeta && arriba && corridas.length > 0, peor <= 2, `${corridas.length} mesas a la vista; ${Number.isFinite(peor) ? `la que más se movió, ${redondear(peor)} px` : 'alguna dejó de verse'}${sinTarjeta ? '' : '; la tarjeta ya estaba antes de soltarla'}${arriba ? '' : '; la tarjeta no quedó arriba, fuera de la vista'}`));
 
   // b) Un toque justo cuando llega. Primero se mira dónde queda el botón de la tarjeta, y ahí habrá antes una mesa.
   await recargar(telefono);
@@ -239,11 +247,16 @@ export async function pasoTarjeta({ telefono, frente, servidor, duena, comprobar
     else if (v.aparecio === null) adelanto = Math.max(-300, adelanto - 300);
   }
   medidas.tarjeta = { corridas, control: enLaPagina.control, vueltas };
-  const quietos = pegados().filter((v) => !v.pidio && !v.abierta && !v.mesaAbierta);
-  comprobar(
-    'un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada',
-    pegados().length >= 2 && quietos.length === pegados().length && pegados().every((v) => v.debajo?.startsWith('Mesa ')),
-    pegados().map((v) => `${v.tras} ms ${v.pidio ? 'pidió el permiso' : v.abierta ? `abrió «${enLaPagina.control}»` : v.mesaAbierta ? 'abrió una mesa' : 'sin efecto'}`).join(' · ') || 'ningún toque llegó pegado',
+  // Sólo cuentan los toques pegados que, antes de llegar la tarjeta, tenían una mesa debajo.
+  const validos = pegados().filter((v) => v.debajo?.startsWith('Mesa '));
+  const hizoAlgo = (v) => v.pidio || v.abierta || v.mesaAbierta;
+  anotar(
+    medida(
+      'un toque en una mesa justo cuando llega la tarjeta no cae en su botón ni abre nada',
+      validos.length >= 2 || validos.some(hizoAlgo),
+      validos.length >= 2 && !validos.some(hizoAlgo),
+      validos.map((v) => `${v.tras} ms ${v.pidio ? 'pidió el permiso' : v.abierta ? `abrió «${enLaPagina.control}»` : v.mesaAbierta ? 'abrió una mesa' : 'sin efecto'}`).join(' · ') || 'ningún toque llegó pegado con una mesa debajo',
+    ),
   );
   await recargar(telefono);
 }
@@ -297,35 +310,6 @@ function analizar(cuadros) {
   return { llego: true, recorrido, alFondo, duro, entro: Math.round(primero[0] - arranco), crecio: Math.round(alFinal[3] - cuadros[0][3]) };
 }
 
-/**
- * Lo que la lista avanzó por sí sola en cada cuadro de la traza: lo que subió `scrollY`, menos la compensación en los cuadros
- * en que la página creció y saltó eso mismo. Vale con y sin compensar.
- */
-const pasosDe = (cuadros) =>
-  cuadros.slice(1).map(([t, y, , alto], n) => {
-    const [tAntes, yAntes, , altoAntes] = cuadros[n];
-    const [dy, crece] = [y - yAntes, alto - altoAntes];
-    return { t, tAntes, crece, paso: dy - (crece > 0 && dy >= 0.8 * crece ? crece : 0) };
-  });
-const arranqueDe = (pasos) => pasos.find((p) => Math.abs(p.paso) >= 1)?.t;
-const sumaDe = (pasos) => pasos.reduce((suma, p) => suma + p.paso, 0);
-
-/**
- * `resto`: cuánto siguió la lista desde que entró algo (la franja o la comanda). `quedaba`: cuánto le faltaba a esa misma
- * altura al deslizamiento sin pedidos, en la mediana. Se cuenta desde el cuadro de antes: en Android simulado un solo cuadro
- * trae la comanda y medio recorrido.
- */
-function trasEntrar(pasos, sinPedidos) {
-  const i = pasos.findIndex((p) => p.crece === 20 || p.crece >= 200);
-  const arranco = arranqueDe(pasos);
-  if (i < 0 || arranco === undefined) return {};
-  const aLos = Math.max(0, pasos[i].tAntes - arranco);
-  const quedaba = mediana(sinPedidos.map((b) => sumaDe(b.filter((p) => p.t - arranqueDe(b) > aLos))));
-  return { resto: Math.round(sumaDe(pasos.slice(i))), quedaba: Math.round(quedaba) };
-}
-
-/** Lo menos que tiene que faltarle al deslizamiento para que se pueda decir que algo lo paró (supuesto). */
-const QUEDABA_MINIMO = 60;
 /** Lo más que puede separarse del dedo lo que está debajo. En Android simulado se midieron de -2 a 2 px (supuesto). */
 const PEGADO_AL_DEDO = 20;
 
@@ -335,8 +319,8 @@ const PEGADO_AL_DEDO = 20;
  */
 const LIMITE = 'Límite conocido de T-4.128 en iPhone';
 const DE_REFERENCIA = {
-  inercia: 'De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18',
-  dedo: 'De referencia: se fue 389 px en iOS 26 y 407 en iOS 18',
+  inercia: 'De referencia: siguió 17 a 36 px de 204 a 350 en iOS 26 y 49 a 74 de 142 a 668 en iOS 18',
+  dedo: 'De referencia: se fue 389 px en iOS 26 y 407 en iOS 18 (medianas)',
 };
 
 /** Un dedo que sube rápido un quinto de pantalla y se levanta sin frenar: la lista sigue sola sin llegar al fondo. */
@@ -487,7 +471,7 @@ function avance(cuadros) {
 const CADA = 5;
 
 export async function pasoInercia(contexto) {
-  const { telefono, frente, servidor, otro, mesas, comprobar, foto, medidas } = contexto;
+  const { telefono, frente, servidor, otro, mesas, anotar, foto, medidas } = contexto;
   decir('▶ La inercia, medida: sin pedidos, con tres, con uno y con el dedo puesto');
   const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
   const enOtras = [await comun.ComensalHttp.sentar(servidor, otro, mesas[1]), await comun.ComensalHttp.sentar(servidor, otro, mesas[2])];
@@ -508,7 +492,7 @@ export async function pasoInercia(contexto) {
   };
   const trazas = [];
   const casos = {};
-  const anotar = (caso, v) => {
+  const apuntarCaso = (caso, v) => {
     (casos[caso] ??= []).push(v);
     decir(`    ${caso}: ${JSON.stringify(v)}`);
   };
@@ -546,7 +530,7 @@ export async function pasoInercia(contexto) {
     if (pedir) sueltas ??= soltar();
     const cuadros = await telefono.mirar(loGrabado);
     trazas.push({ caso, cuadros: cuadros.map(([t, y, , alto, ventana]) => [Math.round(t - cuadros[0][0]), Math.round(y), alto, ventana]) });
-    anotar(caso, { ...avance(cuadros), ...(pedir && { porElDedo }) });
+    apuntarCaso(caso, { ...avance(cuadros), ...(pedir && { porElDedo }) });
     if (pedir) await reponer();
   };
   for (let vez = 0; vez < CADA; vez += 1) await deslizar('sinPedidos', null);
@@ -568,7 +552,7 @@ export async function pasoInercia(contexto) {
     sueltas ??= soltar();
     const cuadros = await telefono.mirar(loArrastrado);
     trazas.push({ caso: 'arrastre', cuadros: cuadros.map(([t, dedo, arriba, alto, y]) => [Math.round(t - cuadros[0][0]), Math.round(dedo), Math.round(arriba), alto, Math.round(y)]) });
-    anotar('arrastre', separacion(cuadros));
+    apuntarCaso('arrastre', separacion(cuadros));
     await reponer();
   }
   frente.paginas.delete(DEDO_ARRIBA);
@@ -580,15 +564,16 @@ export async function pasoInercia(contexto) {
   decir(`    siguió tras el primer cambio, con tres: ${lista('conTres', (v) => (v.sigue ? `${v.sigue.px} px en ${v.sigue.ms} ms` : '–'))}; con uno: ${lista('conUno', (v) => (v.sigue ? `${v.sigue.px} px en ${v.sigue.ms} ms` : '–'))}`);
   decir(`    con el dedo puesto, se separó (px): ${lista('arrastre', (v) => (v.conDato ? v.seSepara : 'sin dato'))}`);
   const conPedidos = [...(casos.conTres ?? []), ...(casos.conUno ?? [])];
-  comprobar(
+  anotar(medida(
     'la medición tiene sus vueltas con dato (no juzga a Carta: las cifras van arriba)',
     conPedidos.filter((v) => v.sigue && v.porElDedo).length >= 2 * CADA - 2,
+    true,
     `${conPedidos.filter((v) => v.sigue && v.porElDedo).length} de ${2 * CADA} deslizamientos; ${(casos.arrastre ?? []).filter((v) => v.conDato).length} de ${CADA} arrastres`,
-  );
+  ));
 }
 
 export async function pasoDeslice(contexto) {
-  const { telefono, frente, servidor, otro, mesas, comprobar, sinJuzgar, foto, VUELTAS, medidas } = contexto;
+  const { telefono, frente, servidor, otro, mesas, anotar, sinJuzgar, foto, VUELTAS, medidas } = contexto;
   const enIphone = Boolean(telefono.sesion);
   decir('▶ Tres pedidos entran mientras la mesa se desliza');
   const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
@@ -737,51 +722,54 @@ export async function pasoDeslice(contexto) {
 
   const conInercia = enMarcha();
   const lista = (f) => vueltas.map(f).join(' · ');
-  comprobar(
-    'los pedidos llegan con la lista todavía moviéndose',
-    conInercia.length >= 3,
-    `sin pedidos se mueve ${inercia} ms; ${lista((v) => (v.llego ? `a los ${v.entro} ms${v.porElDedo ? '' : ', sin aviso del dedo'}${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar'))}`,
+  anotar(
+    medida(
+      'los pedidos llegan con la lista todavía moviéndose',
+      conInercia.length >= 3,
+      true,
+      `sin pedidos se mueve ${inercia} ms; ${lista((v) => (v.llego ? `a los ${v.entro} ms${v.porElDedo ? '' : ', sin aviso del dedo'}${v.alFondo ? ', ya al fondo' : ''}` : 'no se vio llegar'))}`,
+    ),
   );
   // Sin compensar, lo leído acaba una comanda más abajo (más de 300 px). El dedo no sale igual dos veces (en Android simulado,
   // 100 px de diferencia sin pedidos), así que se comparan las medianas con media comanda de margen: esto ve un salto o una
-  // inercia cortada de ese tamaño, no uno menor (de eso se ocupa la comprobación que sigue). Si sin pedidos ya varía más que eso, no hay con qué medir y sale en rojo.
+  // inercia cortada de ese tamaño, no uno menor (de eso se ocupa la comprobación que sigue). Si sin pedidos ya varía más que eso, no se midió.
   const margen = Math.round(mediana(conInercia.map((v) => v.crecio)) / 2);
   // Sin el más alto ni el más bajo: en Android simulado un deslizamiento de cada tantos casi no arranca.
   const sinExtremos = [...sinPedidos].sort((a, b) => a - b).slice(1, -1);
   const ruido = Math.round(sinExtremos.at(-1) - sinExtremos[0]);
   const lejos = Math.round(Math.abs(mediana(conInercia.map((v) => v.recorrido)) - base));
   /** Lo que mide la inercia: en iPhone queda anotado con su motivo; en Android se juzga. */
-  const deLaInercia = (nombre, bien, detalle) =>
-    enIphone ? sinJuzgar(nombre, `${detalle}. ${LIMITE}: un pedido para la lista que se desliza. ${DE_REFERENCIA.inercia}`) : comprobar(nombre, bien, detalle);
+  const deLaInercia = (nombre, hayDato, bien, detalle) =>
+    enIphone ? sinJuzgar(nombre, `${detalle}. ${LIMITE}: un pedido para la lista que se desliza. ${DE_REFERENCIA.inercia}`) : anotar(medida(nombre, hayDato, bien, detalle));
   deLaInercia(
     'lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos',
-    conInercia.length > 0 && ruido < margen && lejos < margen,
+    conInercia.length > 0 && ruido < margen,
+    lejos < margen,
     conInercia.length === 0
       ? 'ningún pedido llegó con la lista en marcha'
       : `sin pedidos subió ${sinPedidos.join(' · ')} px; con ellos ${conInercia.map((v) => `${v.recorrido} px`).join(' · ')}; entre medianas, ${lejos} px de ${margen}` +
-          (ruido < margen ? '' : `; no se puede medir: sin pedidos ya varía ${ruido} px`),
+          (ruido < margen ? '' : `; sin pedidos ya varía ${ruido} px`),
   );
   const juzgadas = juzgables();
   deLaInercia(
     'lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos',
-    juzgadas.length >= 2 && mediana(juzgadas.map((v) => v.resto / v.quedaba)) >= 0.5,
+    juzgadas.length >= 2,
+    mediana(juzgadas.map((v) => v.resto / v.quedaba)) >= 0.5,
     juzgadas.length < 2
-      ? `no se puede medir: sólo ${juzgadas.length} vueltas entraron con ${QUEDABA_MINIMO} px o más por recorrer`
+      ? `sólo ${juzgadas.length} vueltas entraron con ${QUEDABA_MINIMO} px o más por recorrer`
       : juzgadas.map((v) => `a los ${v.entro} ms siguió ${v.resto} px de ${v.quedaba}`).join(' · '),
   );
   const conDato = arrastres.filter((a) => a.conDato);
   const [delDedo, seFue] = ['con el dedo puesto entra un pedido y lo que está debajo sigue al dedo', conDato.map((a) => a.seSepara)];
   if (enIphone) sinJuzgar(delDedo, `se fue ${seFue.join(' · ') || 'sin dato'} px. ${LIMITE}: con el dedo puesto la compensación no hace nada. ${DE_REFERENCIA.dedo}`);
-  else
-    comprobar(
-      delDedo,
-      conDato.length >= 2 && Math.abs(mediana(seFue)) <= PEGADO_AL_DEDO,
-      conDato.length >= 2 ? `se separó ${seFue.join(' · ')} px` : `no se puede medir: sólo ${conDato.length} arrastres con dato`,
-    );
-  comprobar(
-    'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
-    crecio > 0 && atender !== null && leido !== null && atender <= 2 && leido <= 2,
-    `«Atender» ${atender} px y lo leído ${leido} px; la página creció ${crecio} px`,
+  else anotar(medida(delDedo, conDato.length >= 2, Math.abs(mediana(seFue)) <= PEGADO_AL_DEDO, conDato.length >= 2 ? `se separó ${seFue.join(' · ')} px` : `sólo ${conDato.length} arrastres con dato`));
+  anotar(
+    medida(
+      'con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px',
+      crecio > 0,
+      atender !== null && leido !== null && atender <= 2 && leido <= 2,
+      `«Atender» ${atender} px y lo leído ${leido} px; la página creció ${crecio} px`,
+    ),
   );
   await servirTodo();
   await telefono.mirar(() => window.scrollTo(0, 0));
@@ -822,7 +810,7 @@ const loQueHayEn = ({ x, y, pendientes }) => {
 };
 
 export async function pasoAtender(contexto) {
-  const { telefono, frente, comprobar, foto, medidas } = contexto;
+  const { telefono, frente, anotar, foto, medidas } = contexto;
   decir('▶ Otro pedido de la mesa mueve «Atender»: un toque justo ahí');
   const { enLaUno, pedidoLargo, unPedido, servirTodo } = await laCocina(contexto);
   const atendidos = () => frente.peticiones.filter((p) => p.metodo === 'POST' && /\/op\/comandas\/[^/]+\/atender$/.test(p.ruta)).length;
@@ -894,12 +882,17 @@ export async function pasoAtender(contexto) {
   }
   medidas.atender = { movido: tras.movido, crecio, enElSitio: { boton: tras.debajo, pedido: tras.pedido }, vueltas };
   const lista = (l) => l.map((v) => `${v.tras} ms ${v.atendio ? 'atendió' : 'sin efecto'}`).join(' · ') || 'ningún toque llegó en su tramo';
-  comprobar(
-    'un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada',
-    enElBoton().length >= 2 && pegados().every((v) => v.atendio === 0) && enElBoton().every((v) => v.debajo === 'Atender'),
-    `${seMovio}; ${lista(enElBoton())}`,
+  // Con un toque que ya atendió hay dato aunque falten vueltas: eso ya es un fallo.
+  const atendio = pegados().some((v) => v.atendio > 0);
+  anotar(
+    medida(
+      'un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada',
+      enElBoton().length >= 2 || atendio,
+      enElBoton().length >= 2 && !atendio && enElBoton().every((v) => v.debajo === 'Atender'),
+      `${seMovio}; ${lista(atendio ? pegados() : enElBoton())}`,
+    ),
   );
-  comprobar('y pasados los 600 ms, el mismo toque sí atiende', tardios().length >= 1 && tardios().every((v) => v.atendio === 1), lista(tardios()));
+  anotar(medida('y pasados los 600 ms, el mismo toque sí atiende', tardios().length >= 1, tardios().every((v) => v.atendio === 1), lista(tardios())));
   await servirTodo();
   await telefono.mirar(() => window.scrollTo(0, 0));
   await telefono.tocar({ boton: '← Mesas' });

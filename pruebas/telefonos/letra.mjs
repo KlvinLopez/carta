@@ -14,6 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
+import { compararLetra } from './medidas.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { simctl } from './simulador.mjs';
 import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, unirseConElQr } from './telefono.mjs';
@@ -175,18 +176,10 @@ const medirTodo = async (ajuste, cuales = Object.keys(PANTALLAS)) => {
 
 /** Cuántos textos crecieron en la pantalla respecto de fábrica, y entre qué y qué. */
 const resumen = (ajuste, nombre) => {
-  const antes = medidas.fabrica?.[nombre];
-  const ahora = medidas[ajuste]?.[nombre];
-  if (ajuste === 'fabrica' || !antes?.textos || !ahora?.textos) return 'referencia';
-  const de = new Map(antes.textos.map((t) => [t.t, t]));
-  const razones = ahora.textos.flatMap((t) => {
-    const a = de.get(t.t);
-    if (!a) return [];
-    return [t.alto && a.alto ? t.alto / ahora.ancho / (a.alto / antes.ancho) : t.fs / ahora.ancho / (a.fs / antes.ancho)];
-  });
-  if (!razones.length) return 'ninguno comparable';
-  const crecieron = razones.filter((r) => r >= 1.05).length;
-  return `crecieron ${crecieron} de ${razones.length} (×${Math.min(...razones).toFixed(2)} a ×${Math.max(...razones).toFixed(2)})`;
+  const c = ajuste === 'fabrica' ? null : compararLetra(medidas.fabrica?.[nombre], medidas[ajuste]?.[nombre]);
+  if (!c) return 'referencia';
+  if (!c.comparables) return 'ninguno comparable';
+  return `crecieron ${c.crecieron} de ${c.comparables} (×${c.de.toFixed(2)} a ×${c.a.toFixed(2)})`;
 };
 
 // ── Los ajustes del teléfono ─────────────────────────────────────────────────────────────────────────────────────

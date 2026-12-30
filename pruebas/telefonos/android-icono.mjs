@@ -3,14 +3,19 @@
  * El ícono del personal en un Android (T-4.139): puesto desde `/staff/<slug>` con el menú de Chrome, con qué nombre queda en
  * la pantalla de inicio y qué abre. Lo de Chrome y lo del lanzador se busca en la pantalla del sistema; cada paso deja
  * escrito lo que se veía, porque sus textos cambian con la versión de la imagen.
+ *
+ * `ROTO=1` es el control: Carta enlaza en la app del personal el manifiesto de la carta. Tiene que salir en rojo.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
+import { distRoto } from './roto.mjs';
 import { abrirTelefono, pasosDe } from './telefono.mjs';
 
-const { frente, apagar } = await levantar();
+const ROTO = process.env.ROTO === '1';
+const MANIFIESTO_DE_LA_CARTA = [/`\/staff\/\$\{[\w$]+\}\/app\.webmanifest`/g, '`/manifest.webmanifest`', 1];
+const { frente, apagar } = await levantar({ dist: ROTO ? distRoto([MANIFIESTO_DE_LA_CARTA]) : undefined });
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
@@ -101,7 +106,7 @@ try {
   decir(error.stack);
   if (telefono) await foto('fallo').catch(() => undefined);
 } finally {
-  writeFileSync(join(SALIDA, 'android-icono.json'), comun.limpio(JSON.stringify({ resultados, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'android-icono.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }

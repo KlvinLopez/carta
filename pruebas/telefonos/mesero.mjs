@@ -15,6 +15,7 @@ import { escucharAudio } from './audio-chrome.mjs';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { pasoAgotado, pasoAtender, pasoDeslice, pasoInercia, pasoTarjeta, ROTURAS } from './mesero-avisa.mjs';
 import { Oido } from './oido.mjs';
+import { signo } from './resultados.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
@@ -23,6 +24,10 @@ const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
 const PERSONA = 'Marisol';
+// Un paso mal escrito no corre nada: tiene que decirlo, no salir en verde.
+const CONOCIDOS = ['comandas', 'bloqueo', 'sin-internet', 'baja', 'quieta', 'deslice', 'inercia', 'atender', 'agotado', 'tarjeta'];
+const desconocidos = PASOS.filter((p) => !CONOCIDOS.includes(p));
+if (desconocidos.length) throw new Error(`Pasos que este guion no tiene: ${desconocidos.join(', ')}. Los que hay: ${CONOCIDOS.join(', ')}.`);
 
 const propias = PASOS.flatMap((p) => ROTURAS[p] ?? []);
 const { frente, servidor, duena, apagar } = await levantar({
@@ -43,10 +48,11 @@ const resultados = [];
 const sinProbar = [];
 /** En Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el grabador. */
 const campanasDe = [];
-const comprobar = (nombre, bien, detalle = '') => {
-  resultados.push({ nombre, bien, detalle });
-  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+const anotar = (c) => {
+  resultados.push(c);
+  decir(`  ${signo(c)} ${c.nombre}${c.detalle ? `: ${c.detalle}` : ''}`);
 };
+const comprobar = (nombre, bien, detalle = '') => anotar({ nombre, bien, detalle });
 const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
 const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
 
@@ -279,7 +285,7 @@ try {
     await foto('sin-movimiento-tras-bloqueo');
   }
 
-  const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, sinJuzgar, foto, VUELTAS, medidas };
+  const avisa = { telefono, frente, servidor, duena, otro, mesas, comensal, comprobar, anotar, sinJuzgar, foto, VUELTAS, medidas };
   if (PASOS.includes('agotado')) await pasoAgotado(avisa);
   if (PASOS.includes('deslice')) await pasoDeslice(avisa);
   if (PASOS.includes('inercia')) await pasoInercia(avisa);
