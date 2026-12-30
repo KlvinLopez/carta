@@ -73,7 +73,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 'ios-nota-antes': { que: 'control: la nota, antes del arreglo', aparte: '1', guion: 'nota', rama: '<SHA de antes>', cae: '<la comprobación que debe caer>', ...IOS_26 },
 ```
 
-**En Android `rama` no hace nada** (T-4.111): sólo el trabajo de iPhone saca la otra rama en `telefonos.yml`, y un trabajo de Android con `rama` prueba sin avisar el código de la rama de la corrida. `red.mjs` lo resuelve por su cuenta con `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
+**`rama` vale en los dos sistemas desde T-4.139**; antes Android la ignoraba sin avisar (T-4.111). En cada registro, mira la línea «Producto:» antes de creer un resultado. `red.mjs` además sabe `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
 
 **Para comprobar con `red.mjs` un arreglo del frontend** (el de la red callada, por ejemplo), en una rama `agente/telefonos-…` que parta de `master` y no toque el frontend: estos cuatro trabajos en `matriz.mjs`, con el SHA de 40 letras ya empujado, y `Teléfonos: android-red-arreglo, android-red-arreglo-base, android-red-arreglo-copia, android-red-arreglo-copia-base` como última línea del commit. Cada arreglo va con su igual sobre `master` **en la misma corrida**: sin eso, una máquina distinta puede pasar por arreglo.
 
@@ -106,6 +106,8 @@ Las tablas del informe de las demás vueltas (no el de la red) se rehacen con `n
 - **Lo que el teléfono guarda en su caché no vuelve a tardar**: `GET /p/textos` se guarda cinco minutos, así que la segunda mesa ya lo tenía. `frente.estado.sinCache` lo sirve sin guardar.
 - **En un iPhone alto, una hoja que crece sube y su botón no se mueve**: romper que se vuelva a medir el teclado no tira nada. Ese control va en un iPhone chico (`iPhone SE (3rd generation)`, con iOS 18).
 - **Un salto al deslizar se mide en lo que había en pantalla** (la hoja de texto a dos quintos, cuadro por cuadro), no en un bloque fijo, y un botón se sigue por su nodo: lo que llega puede traer otro con el mismo texto. El arrastre que hace una pausa antes de levantar el dedo no deja inercia.
+- **Si la inercia se corta, o la lista salta, se ve en dónde acaba** (T-4.139): el mismo deslizamiento, sin que llegue nada y con pedidos, y se comparan las medianas de lo que subió lo leído. La velocidad cuadro por cuadro no sirve: el Android simulado deja de pintar hasta 0.9 s al llegar un pedido. Con sitio de sobra debajo, para que el fondo no la pare; si sin pedidos ya varía más que media comanda (iOS 18 simulado), no se puede medir y la comprobación lo dice.
+- **En el iPhone, abrir una dirección por fuera deja dos pestañas y `mirar` puede leer la de antes** (T-4.139): lo que tenga que pasar en una pestaña nueva va al final del guion y se mira con los ojos del sistema (`hay({ texto })`).
 - **La orden de deslizar no vuelve hasta que la lista para** (T-4.139): lo que tiene que llegar con la lista en movimiento lo suelta la propia página al levantarse el dedo (`touchend` pide una ruta de `frente.paginas`). Y la llegada se mira en el alto de la página, sin restar la ventana, que cambia cuando la barra del navegador se esconde. El ensayo no tiene inercia.
 - **Quien está en una mesa ve «Estás en la mesa N» o el menú con «Mi mesa»** (T-4.139): una comprobación que mire sólo «Mi mesa» da por fuera a quien está en su bienvenida. Mira la captura antes de creer un rojo.
 - **El Chromium sin cabeza da los avisos por bloqueados**: el ensayo de la tarjeta le dice que aún no se le preguntó.
