@@ -10,6 +10,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
 import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS, useLecturaPorComandaNueva } from '../cuenta/useLecturaDeLasRondas';
+import { MI_MESA, alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -269,9 +270,10 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
 });
 
 describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
-  const avisosAlMesero = (mesa: { orden: { llamadas: { metodo: string }[] } }) => mesa.orden.llamadas.filter((l) => l.metodo === 'llamarMesero').length;
-  const enLaHoja = (nombre: string) => within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: nombre });
-  const llamar = () => enLaHoja('Llamar al mesero');
+  /** El testigo: un botón de abajo de la página, que abre una hoja. Antes era «Llamar al mesero», que ahora está en la campana. */
+  const ajustes = () => enLaHoja('Mis ajustes');
+  const seAbrieron = () => screen.queryByRole('dialog', { name: 'Mis ajustes' }) !== null;
+  const enLaHoja = (nombre: string) => within(screen.getByRole('main', { name: MI_MESA })).getByRole('button', { name: nombre });
 
   /**
    * El reloj del enfriamiento, parado: el de las pruebas avanza también con el tiempo real, y con la máquina cargada los
@@ -295,34 +297,34 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
   }
 
   // @ac AC-12.7
-  it('al llegar, el toque de los primeros 600 ms no llama, no cierra y no abre nada; pasados, sí', async () => {
+  it('al llegar, el toque de los primeros 600 ms no cierra y no abre nada; pasados, sí', async () => {
     const mesa = await esperandoLosRenglones();
     const pasan = pararElReloj();
     await mesa.llegan();
     expect(loPedido(1)).not.toBeNull();
-    for (const nombre of ['Llamar al mesero', 'Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
+    for (const nombre of ['Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(0);
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByRole('dialog', { name: 'Mi orden' })).toBeInTheDocument();
+    expect(seAbrieron()).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('main', { name: MI_MESA })).toBeInTheDocument();
 
     // Las cifras a mano: comparar con la constante no la vigilaría.
     pasan(599);
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(0);
+    expect(seAbrieron()).toBe(false);
     pasan(1);
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
   });
 
   // @ac AC-12.7
   it('sin renglones nuevos el toque pasa a la primera: el control de que sólo los detiene lo que acaba de crecer', async () => {
     const mesa = await esperandoLosRenglones();
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
   });
 
   // @ac AC-12.7
@@ -331,9 +333,9 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     await avanzar(2_000);
     pararElReloj();
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(0);
+    expect(seAbrieron()).toBe(false);
   });
 
   // @ac AC-12.7
@@ -346,9 +348,9 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     pararElReloj();
     await act(async () => mesa.entrada.fijarMiembro(mesa.entrada.miembros()[0]!.id, { items: [{ platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Flan', cantidad: 1, notas: null }] }));
     expect(contador()).not.toBeNull();
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(0);
+    expect(seAbrieron()).toBe(false);
   });
 
   // @ac AC-12.7
@@ -359,21 +361,22 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     await act(async () => mesa.cuenta.cambiarPartidas([{ ...GUACAMOLE }]));
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await avanzar(0);
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
   });
 
   // @ac AC-12.7
-  it('cerrar la hoja quita la espera: al reabrirla el primer toque pasa', async () => {
+  it('cerrar la página quita la espera: al reabrirla sólo cuenta la de recién abierta', async () => {
     const mesa = await esperandoLosRenglones();
-    pararElReloj();
+    const pasan = pararElReloj();
     await mesa.llegan();
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await alMenu(mesa.u);
     await abrirMiOrden(mesa.u);
-    await mesa.u.click(llamar());
+    pasan(600);
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
   });
 
   // @ac AC-12.7
@@ -387,13 +390,13 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     });
     await avanzar(0);
     expect(renglones(1)[1]).toContain('cancelado por el personal');
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(0);
+    expect(seAbrieron()).toBe(false);
     pasan(600);
-    await mesa.u.click(llamar());
+    await mesa.u.click(ajustes());
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
   });
 
   // @ac AC-12.7
@@ -414,17 +417,18 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
   });
 
   // @ac AC-12.7
-  it('el teclado y la «×» de la hoja pasan', async () => {
+  it('el teclado y la flecha de la página pasan', async () => {
     const mesa = await esperandoLosRenglones();
     pararElReloj();
     await mesa.llegan();
-    llamar().focus();
+    ajustes().focus();
     await mesa.u.keyboard('{Enter}');
     await avanzar(0);
-    expect(avisosAlMesero(mesa)).toBe(1);
+    expect(seAbrieron()).toBe(true);
+    await mesa.u.keyboard('{Escape}');
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
-    expect(screen.queryByRole('dialog', { name: 'Mi orden' })).toBeNull();
+    await alMenu(mesa.u);
+    expect(screen.queryByRole('main', { name: MI_MESA })).toBeNull();
   });
 });
 
@@ -439,7 +443,7 @@ describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () =>
   it.each(CADUCA)('con %s se quitan, y vuelven al contestar', async (_nombre, fallo) => {
     const mesa = await conRondas([GUACAMOLE, TOSTADAS]);
     expect(renglones(1).at(-1)).toBe('Lo tuyo$515.00');
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await alMenu(mesa.u);
     mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     mesa.cuenta.fallarUnaVez('obtener', fallo());
@@ -523,7 +527,7 @@ describe('las peticiones que añade (T-4.131)', () => {
     await cambioDeOtro(mesa);
     await avanzar(0);
     expect(lecturas(mesa)).toBe(3);
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await alMenu(mesa.u);
     await avanzar(PLAZO * 3);
     expect(lecturas(mesa)).toBe(3);
   });
@@ -608,7 +612,7 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
   async function leidaYCrecida() {
     const mesa = await conRondas([GUACAMOLE]);
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await alMenu(mesa.u);
     mesa.cuenta.cambiarPartidas([GUACAMOLE, { nombre: 'Parrillada', cantidad: 1, subtotalCentavos: 48000, ronda: 2 }]);
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
     return mesa;
@@ -627,7 +631,8 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
   it('y con la lectura buena dice el total de ahora', async () => {
     const mesa = await leidaYCrecida();
     await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
-    await avanzar(0);
+    await paginaAbierta(/cuenta/i); // leída, se abre sola: la barra sale al volver al menú
+    await alMenu(mesa.u);
     expect(await barra()).toHaveTextContent('Mi cuenta · $625.00');
   });
 
@@ -654,12 +659,12 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
     await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
     await avanzar(0);
     expect(lecturas(mesa)).toBeGreaterThan(lasDeAntes);
-    expect(within(screen.getByRole('dialog', { name: /cuenta/i })).queryAllByText(/145\.00/)).toEqual([]);
+    expect(within(screen.getByRole('main', { name: /cuenta/i })).queryAllByText(/145\.00/)).toEqual([]);
   });
 });
 
 describe('la cuenta que cerró el personal y todavía no se lee no se enseña como abierta (T-4.131)', () => {
-  const hojaDeCuenta = () => screen.getByRole('dialog', { name: /cuenta/i });
+  const hojaDeCuenta = () => screen.getByRole('main', { name: /cuenta/i });
   const enLaCuenta = () => within(hojaDeCuenta());
   const boton = () => enLaCuenta().queryByRole('button', { name: 'Cerrar mi cuenta' });
   /** Sale una ronda, la persona no abre nada (la cuenta queda leída «pidiendo»), el personal la cierra y ella toca «Mi cuenta». */
@@ -704,14 +709,16 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
   async function cierroYElAvisoLlegaAntes(preparar: (mesa: Awaited<ReturnType<typeof montarMesa>>) => void = () => {}) {
     const mesa = await conRondas([GUACAMOLE]);
     await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await paginaAbierta('Cerrar mi cuenta');
     await avanzar(1_000);
     preparar(mesa);
     const soltarRespuesta = mesa.cuenta.retenerRespuesta('cerrar');
     const soltarLectura = mesa.cuenta.retener('obtener');
     const elBoton = boton()!;
+    const antes = lecturas(mesa);
     await mesa.u.click(elBoton);
     await avanzar(0);
+    expect(lecturas(mesa)).toBeGreaterThan(antes); // el aviso ya llegó: de él nace la lectura retenida
     return { mesa, elBoton, soltarRespuesta, soltarLectura };
   }
   const botonIntacto = (elBoton: HTMLElement) => {
@@ -723,7 +730,6 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
   // @ac AC-29.5
   it.each(['primero la respuesta', 'primero la lectura'])('mi propio cierre no desmonta el botón ni suelta el foco: %s', async (orden) => {
     const { elBoton, soltarRespuesta, soltarLectura } = await cierroYElAvisoLlegaAntes();
-    expect(screen.getByRole('button', { name: /^Mi cuenta/, hidden: true })).toBeInTheDocument(); // el aviso ya llegó
     botonIntacto(elBoton);
     const pasos = orden === 'primero la respuesta' ? [soltarRespuesta, soltarLectura] : [soltarLectura, soltarRespuesta];
     for (const soltar of pasos) {
@@ -736,7 +742,7 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
   // @ac AC-29.5
   it('mientras va mi cierre, la barra no dice el total de antes', async () => {
     const { mesa } = await cierroYElAvisoLlegaAntes();
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(mesa.u);
     await avanzar(0);
     expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta$/);
   });
@@ -769,7 +775,7 @@ describe('la cuenta se pide una vez por lo que la cambia (AC-12.7)', () => {
     await avanzar(1_000);
     const antes = lecturas(mesa);
     await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await paginaAbierta('Cerrar mi cuenta');
     await avanzar(0);
     expect(lecturas(mesa) - antes).toBe(1);
   });
@@ -788,10 +794,10 @@ describe('lo que oye el lector de pantalla (AC-12.7)', () => {
 
 describe('los renglones ya están cuando se abre «Mi orden» (AC-12.7)', () => {
   const lista = () => loPedido(1);
-  const llamadasAlMesero = (mesa: { orden: { llamadas: { metodo: string }[] } }) => mesa.orden.llamadas.filter((l) => l.metodo === 'llamarMesero').length;
-  const tocarLlamar = async (mesa: { u: { click: (e: Element) => Promise<void> } }) => {
-    await mesa.u.click(within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: 'Llamar al mesero' }));
+  const seAbrenLosAjustes = async (mesa: { u: { click: (e: Element) => Promise<void> } }) => {
+    await mesa.u.click(within(screen.getByRole('main', { name: MI_MESA })).getByRole('button', { name: 'Mis ajustes' }));
     await avanzar(0);
+    return screen.queryByRole('dialog', { name: 'Mis ajustes' }) !== null;
   };
 
   // @ac AC-12.7
@@ -816,8 +822,7 @@ describe('los renglones ya están cuando se abre «Mi orden» (AC-12.7)', () => 
     mesa.cuenta.retener('obtener'); // la de al abrir no llega: lo que se ve es lo adelantado
     await abrirMiOrden(mesa.u);
     expect(lista()).not.toBeNull();
-    await tocarLlamar(mesa);
-    expect(llamadasAlMesero(mesa)).toBe(1);
+    expect(await seAbrenLosAjustes(mesa)).toBe(true);
   });
 
   // @ac AC-12.7
@@ -836,8 +841,7 @@ describe('los renglones ya están cuando se abre «Mi orden» (AC-12.7)', () => 
     await act(async () => soltar());
     ahora += 1;
     expect(lecturas(mesa)).toBe(2);
-    await tocarLlamar(mesa);
-    expect(llamadasAlMesero(mesa)).toBe(1);
+    expect(await seAbrenLosAjustes(mesa)).toBe(true);
   });
 
   // @ac AC-12.7

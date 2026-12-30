@@ -1,3 +1,5 @@
+import type { Ref } from 'react';
+
 import estilos from './Llave.module.css';
 import { pesos } from '../orden/textos';
 
@@ -6,18 +8,20 @@ export interface PropsBarraUnirme {
   /** Platillos y subtotal de lo armado (sólo en este teléfono): sin nada armado, sólo «Unirme». */
   cantidad: number;
   subtotal: number | null;
+  /** El botón de «Mi orden»: recibe el foco al cerrar su página. */
+  refOrden?: Ref<HTMLButtonElement>;
   onVerOrden: () => void;
   onUnirme: () => void;
 }
 
 /** La barra de abajo mientras sólo se mira el menú (AC-42.1): lo armado y «Unirme a la mesa N». */
-export function BarraUnirme({ numeroMesa, cantidad, subtotal, onVerOrden, onUnirme }: PropsBarraUnirme) {
+export function BarraUnirme({ numeroMesa, cantidad, subtotal, refOrden, onVerOrden, onUnirme }: PropsBarraUnirme) {
   return (
     <>
       <div className={estilos.espaciador} aria-hidden="true" />
       <div className={estilos.barra}>
         {cantidad > 0 && (
-          <button type="button" className={estilos.botonClaro} onClick={onVerOrden}>
+          <button ref={refOrden} type="button" className={estilos.botonClaro} onClick={onVerOrden}>
             {`Mi orden · ${cantidad}${subtotal !== null ? ` · ${pesos(subtotal)}` : ''}`}
           </button>
         )}

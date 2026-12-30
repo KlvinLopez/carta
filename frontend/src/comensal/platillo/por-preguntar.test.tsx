@@ -17,6 +17,7 @@ import { abrirMiOrden, montarMesa } from '../orden/utilesPrueba';
 import { PlatilloVista } from './Platillo';
 import type { PlatilloDetalle, ServicioPlatillo } from './servicioPlatillo';
 import { atrasDelNavegador, asentar, espiarDesplazamiento, idDe, montarSesion, rutaMenu, rutaPlatillo, vistas } from './utilesPrueba';
+import { alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
 let desplazamiento: ReturnType<typeof espiarDesplazamiento>;
 beforeEach(() => {
@@ -1044,8 +1045,8 @@ describe('AC-47.3 · en la mesa', () => {
   it('con mi cuenta cerrada, junto a por qué ya no se agrega', async () => {
     const { u, cuenta, nombre } = await conFiltro();
     cuenta.cerrarPorPersonal('Marisol');
-    await screen.findByRole('dialog');
-    await u.keyboard('{Escape}');
+    await paginaAbierta('Mi cuenta');
+    await alMenu(u);
     await u.click((await screen.findAllByRole('button', { name: `Ver ${nombre}` }))[0]!);
     const cerrada = await within(capa()).findByText('Tu cuenta está cerrada: ya no puedes agregar platillos.');
     const pie = cerrada.closest<HTMLElement>('.pie')!;
@@ -1056,8 +1057,8 @@ describe('AC-47.3 · en la mesa', () => {
   it('agotado y con mi cuenta cerrada a la vez, también', async () => {
     const { u, cuenta, menu, nombre } = await conFiltro();
     cuenta.cerrarPorPersonal('Marisol');
-    await screen.findByRole('dialog');
-    await u.keyboard('{Escape}');
+    await paginaAbierta('Mi cuenta');
+    await alMenu(u);
     await u.click((await screen.findAllByRole('button', { name: `Ver ${nombre}` }))[0]!);
     await within(capa()).findByText('Dice "sin mayonesa ni queso": pregunta');
     // Se agota con el platillo abierto: desde el menú, uno agotado ya no se abre.

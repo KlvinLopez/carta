@@ -34,7 +34,7 @@ export function montarMenu(opciones: OpcionesMenuSimulado & { filtros?: Filtros;
   const mem = almacenEnMemoria(filtros);
   const u = userEvent.setup();
   const vista = render(
-    <Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={mem.almacen} onVolver={() => undefined} {...props} />,
+    <Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={mem.almacen} {...props} />,
   );
   return { sim, cola, mem, u, ...vista };
 }

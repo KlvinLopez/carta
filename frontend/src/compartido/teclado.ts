@@ -2,7 +2,7 @@
  * El teclado del teléfono no tapa lo que se escribe en una hoja (T-4.104). Safari de iOS, y Chrome de Android desde la
  * 108, no encogen la página al abrirlo, sólo el área visible (`window.visualViewport`): una hoja pegada al fondo queda
  * debajo. Aquí, y sólo aquí, se mide y se le dice a la hoja con `data-teclado` y dos propiedades CSS; lo demás lo hace
- * `HojaInferior.module.css`. Sin teclado no se escribe nada.
+ * `HojaInferior.module.css` o, en una página del comensal, `Pagina.module.css` (T-4.147). Sin teclado no se escribe nada.
  */
 
 /** Lo que falta por verse tiene que pasar de esto para ser un teclado: por debajo, redondeos y desfases [supuesto]. */
@@ -27,8 +27,8 @@ function franja(piezas: Element[]) {
 /**
  * Deja el campo a la vista dentro de `caja`, con su etiqueta y con lo marcado `data-junto-al-campo` (el botón que se toca
  * después de escribir), moviendo lo menos posible. Si no cabe todo, cede la etiqueta y, después, manda el campo sobre el
- * botón. No usa `scrollIntoView`, que puede desplazar más que esa caja. `HojaOrden` sí lo usa para sus avisos: lo que
- * llegara a mover en la página, con un campo de por medio, lo regresa `HojaInferior` al cerrar (T-4.107).
+ * botón. No usa `scrollIntoView`, que puede desplazar más que esa caja. «Mi mesa» sí lo usa para sus avisos: lo que
+ * llegara a mover en la ventana, con un campo de por medio, lo regresa `detenerLaPagina` al cerrar (T-4.107).
  */
 function dejarALaVista(campo: HTMLElement, caja: HTMLElement) {
   const juntos = [campo, ...caja.querySelectorAll('[data-junto-al-campo]')];
@@ -82,9 +82,11 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
     capa.style.setProperty('--alto-visible', `${vista.height}px`);
     // En iOS el área visible puede además estar desplazada hacia abajo (`offsetTop`).
     capa.style.setProperty('--tapado-abajo', `${Math.max(0, alto - vista.offsetTop - vista.height)}px`);
-    // Lo que hay encima del contenido (asa y encabezado) mide lo mismo en los dos modos, así que no oscila.
+    // Lo que hay encima del contenido (asa y encabezado) y su pie, si es una página con uno, miden lo mismo en los dos modos,
+    // así que no oscila.
+    const pie = hoja.querySelector<HTMLElement>(':scope > [data-pie]')?.offsetHeight ?? 0;
     capa.dataset.teclado ??= 'abierto';
-    capa.dataset.teclado = vista.height < ALTO_BAJO_PX || vista.height - contenido.offsetTop < CONTENIDO_MINIMO_PX ? 'bajo' : 'abierto';
+    capa.dataset.teclado = vista.height < ALTO_BAJO_PX || vista.height - contenido.offsetTop - pie < CONTENIDO_MINIMO_PX ? 'bajo' : 'abierto';
     if (campo && (campo !== campoVisto || vista.height !== altoVisto)) {
       campoVisto = campo;
       altoVisto = vista.height;

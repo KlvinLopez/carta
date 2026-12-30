@@ -11,6 +11,7 @@ import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import * as observabilidad from '../../observabilidad';
 import { analiticaFalsa } from '../menu/utilesPrueba';
 import { avanzar, abrirMiOrden, montarMesa } from './utilesPrueba';
+import { MI_MESA, alMenu, hayPagina, paginaAbierta } from '../mesa/utilesPrueba';
 
 const PLATILLO_C = '00000000-0000-4000-8000-000000001003';
 const CATALOGO = {
@@ -199,7 +200,7 @@ describe('confirmar guarda antes la nota que está escrita (AC-10.6)', () => {
     const m = await conPlatillos([PLATILLO_A], { cuenta: { pendientesSinConfirmar: 1 } });
     escribir(campo(m.hoja), 'sin cebolla');
     fireEvent.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Cerrar mi cuenta' }));
     const soltar = m.orden.retener('cambiar');
     fireEvent.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
@@ -215,13 +216,13 @@ describe('confirmar guarda antes la nota que está escrita (AC-10.6)', () => {
     const m = await conPlatillos([PLATILLO_A], { cuenta: { pendientesSinConfirmar: 1 } });
     escribir(campo(m.hoja), 'sin cebolla');
     fireEvent.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Cerrar mi cuenta' }));
     m.orden.fallarUnaVez('cambiar', caida());
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
     expect(await within(cuenta).findByText('No pudimos completar la acción. Inténtalo de nuevo.')).toHaveAttribute('role', 'alert');
     expect(m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar')).toHaveLength(1);
-    await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     const otraVez = await abrirMiOrden(m.u);
     expect(campo(otraVez)).toHaveValue('sin cebolla');
   });
@@ -288,12 +289,12 @@ describe('una nota que no cabe no se corta ni se manda (AC-10.1)', () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B], { cuenta: { pendientesSinConfirmar: 2 } });
     escribir(campos(m.hoja)[1]!, 'y'.repeat(150));
     fireEvent.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Cerrar mi cuenta' }));
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
-    const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
+    const hoja = await paginaAbierta(MI_MESA);
     await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
-    expect(screen.queryByRole('dialog', { name: 'Cerrar mi cuenta' })).toBeNull();
+    expect(screen.queryByRole('main', { name: 'Cerrar mi cuenta' })).toBeNull();
     expect(m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar')).toHaveLength(1);
     expect(de(m, 'cambiar')).toHaveLength(0);
   });
@@ -339,8 +340,8 @@ describe('lo escrito sin guardar no se pierde (AC-10.3)', () => {
   it('cerrar la hoja con Escape y volver a abrirla: el campo lo conserva', async () => {
     const m = await conPlatillos();
     escribir(campo(m.hoja), 'término medio');
-    await m.u.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await alMenu(m.u);
+    expect(hayPagina()).toBeNull();
     expect(campo(await abrirMiOrden(m.u))).toHaveValue('término medio');
   });
 

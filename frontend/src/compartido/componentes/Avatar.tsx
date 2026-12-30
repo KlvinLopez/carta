@@ -60,7 +60,7 @@ export interface PropsAvatar {
    */
   color?: string;
   foto?: string;
-  tamano?: 'chico' | 'normal' | 'grande';
+  tamano?: 'chico' | 'normal' | 'medio' | 'grande';
   /** Anillo Vino → Dorado: quien ya confirmó o está activo. */
   anillo?: boolean;
   /** Atenuado: miembro que aún no está listo. */

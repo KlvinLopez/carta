@@ -16,6 +16,7 @@ import { soltarLlaveDelEnlace } from './enlace';
 import { PantallaLlave } from './PantallaLlave';
 import { almacenArmadoDePrueba, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
 import { pasaElFrenoDelAviso } from './utilesPrueba';
+import { alMenu, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -48,7 +49,7 @@ const AVISO_UNA = 'No subimos Tostadas de atún a tu orden: su nota pasa de 140 
 
 async function abrirLoArmado(m: Awaited<ReturnType<typeof montarVisita>>) {
   await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-  return screen.findByRole('dialog', { name: 'Mi orden' });
+  return paginaAbierta(MI_MESA);
 }
 
 async function darCifras(m: Awaited<ReturnType<typeof montarVisita>>) {
@@ -66,7 +67,7 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
     const hoja = await abrirLoArmado(m);
     escribir(campos(hoja)[1]!, LARGA);
-    await m.u.click(within(hoja).getByRole('button', { name: 'Unirme a la mesa' }));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Unirme a la mesa 7' }));
     await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     expect(uniones(m)).toHaveLength(0);
@@ -79,8 +80,9 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     armar(almacen, [null, null], { 'armado-2': LARGA });
     const m = await montarVisita({ almacenArmado: almacen });
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
+    await screen.findByRole('button', { name: /^Mi orden · 2/ }); // lo armado ya se leyó del teléfono
     await m.u.click(await botonUnirme());
-    const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
+    const hoja = await paginaAbierta(MI_MESA);
     await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     expect(uniones(m)).toHaveLength(0);
@@ -91,8 +93,9 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     const { almacen } = almacenArmadoDePrueba();
     armar(almacen, [null, null], { 'armado-2': LARGA });
     const m = await montarVisita({ almacenArmado: almacen, entrada: { variante: 'comoda' } });
+    await screen.findByRole('button', { name: /^Mi orden · 2/ });
     await m.u.click(await botonUnirme());
-    await screen.findByRole('dialog', { name: 'Mi orden' });
+    await paginaAbierta(MI_MESA);
     expect(uniones(m)).toHaveLength(0);
   });
 });
@@ -106,7 +109,7 @@ describe('lo escrito antes de unirse (AC-10.3)', () => {
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
     const hoja = await abrirLoArmado(m);
     escribir(campos(hoja)[0]!, '  sin chile  ');
-    await m.u.keyboard('{Escape}'); // cerrar sin salir del campo
+    await alMenu(m.u); // cerrar sin salir antes del campo
     await m.u.click(await botonUnirme());
     await darCifras(m);
     expect(m.entrada.subidos()).toEqual([
@@ -216,7 +219,7 @@ describe('al cambiarse de mesa (AC-34.6)', () => {
       entrada: { modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, linea: { modo: 'normal' } },
     });
     await m.u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 8' }));
-    await screen.findByRole('dialog', { name: 'Mi orden' });
+    await paginaAbierta(MI_MESA);
     expect(uniones(m)).toHaveLength(0);
   });
 });

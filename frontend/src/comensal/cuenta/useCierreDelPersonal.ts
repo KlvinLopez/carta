@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 import { almacenCierreLocal, type AlmacenCierre } from './almacenCierre';
-import { laCerroElPersonal } from './HojaCuenta';
+import { laCerroElPersonal } from './quienCerro';
 import type { ControladorCuenta } from './useCuenta';
 
 export interface PropsCierreDelPersonal {

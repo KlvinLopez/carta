@@ -9,7 +9,8 @@ import { ErrorApi } from '../../compartido/http';
 import { MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 import { crearServicioCuenta } from './servicioCuenta';
-import { abrirCerrarMiCuenta, CERVEZAS, dejarCuenta, dialogo, elegirLaDe, llamadasDeTomar, pagar, RUTA, SEGUIMOS, sinRed, sinTarjeta, tarjeta } from './utilesPrueba';
+import { abrirCerrarMiCuenta, CERVEZAS, dejarCuenta, paginaCuenta, elegirLaDe, llamadasDeTomar, pagar, RUTA, SEGUIMOS, sinRed, sinTarjeta, tarjeta } from './utilesPrueba';
+import { alMenu, hayPagina, pasaElFreno } from '../mesa/utilesPrueba';
 
 
 beforeEach(() => {
@@ -39,7 +40,7 @@ describe('AC-31.13: la cuenta que quedó se le dice a toda la mesa', () => {
   });
 
   // @ac AC-31.13
-  it('al tocar «Cerrar mi cuenta» sale la hoja con las dos salidas y no ofrece cerrar', async () => {
+  it('al tocar «Cerrar mi cuenta» sale la página con las dos salidas y no ofrece cerrar', async () => {
     const m = await montarMesa(RUTA);
     dejarCuenta(m);
     const hoja = await abrirCerrarMiCuenta(m);
@@ -48,7 +49,8 @@ describe('AC-31.13: la cuenta que quedó se le dice a toda la mesa', () => {
     expect(within(hoja).getAllByRole('button', { name: 'Llamar al mesero' })).toHaveLength(1);
     expect(within(hoja).queryByRole('button', { name: 'Cerrar mi cuenta' })).toBeNull();
     expect(within(hoja).getByRole('button', { name: 'Seguir pidiendo' })).toBeInTheDocument();
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-pagina]')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   // @ac AC-31.13
@@ -81,7 +83,7 @@ describe('AC-31.13: la cuenta que quedó se le dice a toda la mesa', () => {
   it('quien ya cerró la suya la ve y puede tomarla; quien ya pagó la ve sin un botón que iba a fallar', async () => {
     const m = await montarMesa(RUTA);
     act(() => m.cuenta.cerrarPorPersonal('Marisol'));
-    await dialogo('Mi cuenta');
+    await paginaCuenta('Mi cuenta');
     dejarCuenta(m);
     const t = await tarjeta();
     expect(within(t).getByRole('button', { name: 'Yo pago la de Ana' })).toBeInTheDocument();
@@ -143,21 +145,22 @@ describe('AC-31.14: confirmar después de ver los platillos y el total', () => {
     const aviso = await screen.findByText('Listo: la cuenta de Ana ya está en la tuya. Ya puedes cerrar la tuya.');
     expect(llamadasDeTomar(m)).toEqual([[ana, 13000]]);
     await waitFor(() => expect(document.activeElement).toBe(aviso));
-    const cerrar = await dialogo('Cerrar mi cuenta');
+    const cerrar = await paginaCuenta('Cerrar mi cuenta');
     await waitFor(() => expect(within(cerrar).getByTestId('consumo')).toHaveTextContent('$610.00'));
     expect(sinTarjeta()).toBeNull();
     expect(within(cerrar).getByRole('button', { name: 'Cerrar mi cuenta' })).toBeInTheDocument();
   });
 
   // @ac AC-31.14
-  it('desde «Mi orden» también se confirma, en la hoja de la cuenta y nunca con dos hojas', async () => {
+  it('desde «Mi orden» también se confirma, en la página de la cuenta y nunca con dos páginas', async () => {
     const m = await montarMesa(RUTA);
     dejarCuenta(m);
     await abrirMiOrden(m.u);
     await elegirLaDe(m);
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-pagina]')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
     await m.u.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(await dialogo('Cerrar mi cuenta')).toBeInTheDocument();
+    expect(await paginaCuenta('Cerrar mi cuenta')).toBeInTheDocument();
     expect(llamadasDeTomar(m)).toHaveLength(0);
   });
 
@@ -329,7 +332,7 @@ describe('AC-31.15: la toma sólo la primera persona', () => {
     act(() => m.entrada.fijarMiembro(otra.id, { alias: 'Ana' }));
     await abrirCerrarMiCuenta(m);
     await m.u.click(await screen.findByRole('button', { name: 'Yo pago la de Ana\u00a0●1' }));
-    const hoja = await dialogo('Pagar otra cuenta');
+    const hoja = await paginaCuenta('Pagar otra cuenta');
     within(hoja).getByRole('heading', { name: '¿Pagas tú la cuenta de Ana\u00a0●1?' });
     await avanzar(700);
     const soltar = m.entrada.retener('estado');
@@ -347,7 +350,7 @@ describe('AC-31.15: la toma sólo la primera persona', () => {
     await elegirLaDe(m);
     act(() => m.cuenta.quitarDeLaMesa(ana));
     const aviso = await screen.findByText('La cuenta de Ana ya no está en la mesa.');
-    expect(await dialogo('Cerrar mi cuenta')).toBeInTheDocument();
+    expect(await paginaCuenta('Cerrar mi cuenta')).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(aviso));
     expect(llamadasDeTomar(m)).toHaveLength(0);
   });
@@ -402,7 +405,7 @@ describe('una respuesta que llega cuando ya se está en otra cosa', () => {
     await within(hoja).findByText(/^No nos llegó la respuesta/);
     await m.u.click(within(hoja).getByRole('button', { name: 'Volver' }));
     await avanzar(1_000);
-    expect(screen.getByRole('dialog').textContent).not.toMatch(/sigue como estaba|no se hizo|no pudimos completar/i);
+    expect(hayPagina()!.textContent).not.toMatch(/sigue como estaba|no se hizo|no pudimos completar/i);
     Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
     await act(async () => void window.dispatchEvent(new Event('online')));
     await avanzar(5_000);
@@ -417,7 +420,7 @@ describe('una respuesta que llega cuando ya se está en otra cosa', () => {
     await elegirLaDe(m);
     m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
     await pagar(m);
-    await m.u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     await avanzar(5_000);
     expect(llamadasDeTomar(m)).toEqual([
       [ana, 13000],
@@ -435,9 +438,9 @@ describe('una respuesta que llega cuando ya se está en otra cosa', () => {
     await elegirLaDe(m);
     await pagar(m);
     await screen.findByText(/Ya puedes cerrar la tuya\.$/);
-    const hoja = await dialogo('Cerrar mi cuenta');
+    const hoja = await paginaCuenta('Cerrar mi cuenta');
     await m.u.click(await within(hoja).findByRole('button', { name: 'Cerrar mi cuenta' }));
-    await dialogo('Mi cuenta');
+    await paginaCuenta('Mi cuenta');
     expect(screen.queryByText(/^Listo: la cuenta de Ana/)).toBeNull();
   });
 
@@ -461,10 +464,11 @@ describe('AC-31.16: con la cuenta ya cerrada', () => {
     await act(async () => void (await m.cuenta.servicio.cerrar(2000, null)));
     dejarCuenta(m);
     await m.u.click(await screen.findByRole('button', { name: /^Mi cuenta · / }));
+    await paginaCuenta('Mi cuenta');
     await elegirLaDe(m);
     await pagar(m);
     await screen.findByText('Listo: la cuenta de Ana ya está en la tuya, que sigue cerrada.');
-    const hoja = await dialogo('Mi cuenta');
+    const hoja = await paginaCuenta('Mi cuenta');
     await waitFor(() => expect(within(hoja).getByTestId('total')).toHaveTextContent('$630.00'));
     expect(within(hoja).getByTestId('consumo')).toHaveTextContent('$610.00');
     expect(within(hoja).getByTestId('propina')).toHaveTextContent('$20.00');
@@ -476,15 +480,15 @@ describe('AC-31.16: con la cuenta ya cerrada', () => {
   it('la que cerró el personal no se vuelve a abrir sola ni cuenta como reapertura al tomar la de Ana', async () => {
     const m = await montarMesa(RUTA);
     act(() => m.cuenta.cerrarPorPersonal('Marisol', 4800));
-    await dialogo('Mi cuenta');
+    await paginaCuenta('Mi cuenta');
     dejarCuenta(m);
     await elegirLaDe(m);
     await pagar(m);
     await screen.findByText(/sigue cerrada\.$/);
     expect(screen.getByRole('heading', { name: 'Marisol cerró tu cuenta.' })).toBeInTheDocument();
-    await m.u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     await avanzar(5_000);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     expect(screen.getByRole('button', { name: /^Mi cuenta · \$658\.00$/ })).toBeInTheDocument();
   });
 
@@ -496,13 +500,15 @@ describe('AC-31.16: con la cuenta ya cerrada', () => {
     const hoja = await elegirLaDe(m);
     act(() => m.cuenta.cerrarPorPersonal('Marisol'));
     expect(await within(hoja).findByText('Marisol cerró tu cuenta. Si pagas la de Ana, la tuya sigue cerrada con el total nuevo.')).toBeInTheDocument();
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-pagina]')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(hoja).getByRole('button', { name: 'Yo pago la de Ana ($130.00)' })).toBeInTheDocument();
+    await pasaElFreno(); // lo que se dice de mi cierre movió el botón
     await pagar(m);
     await screen.findByText('Listo: la cuenta de Ana ya está en la tuya, que sigue cerrada.');
     expect(llamadasDeTomar(m)).toEqual([[ana, 13000]]);
-    await m.u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     await avanzar(2_000);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
   });
 });

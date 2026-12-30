@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, montarMesa } from './utilesPrueba';
+import { verMiOrden } from '../mesa/utilesPrueba';
 
 const FRASE = 'La leen tu mesa y el personal.';
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
@@ -54,10 +55,9 @@ describe('la nota para la cocina dice quién la lee', () => {
     const { u, orden, entrada } = await montarMesa(RUTA_A, { entrada: { modo: 'llave' }, esperarMesa: false });
     await u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-    const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
+    const hoja = await verMiOrden(u);
     // Sin unirse: el botón principal es «Unirme» y nada salió al servidor.
-    expect(within(hoja).getByRole('button', { name: 'Unirme a la mesa' })).toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: 'Unirme a la mesa 7' })).toBeInTheDocument();
     expect(orden.llamadas).toHaveLength(0);
     expect(entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
     comprobarCampos(hoja, 1);

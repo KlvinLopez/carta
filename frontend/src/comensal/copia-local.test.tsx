@@ -6,6 +6,7 @@ import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
 import { marcaDeMesa } from './entrada/espejo';
 import { CADUCIDAD_ORDEN_MS } from './orden/almacenOrden';
 import { avanzar, montarMesa } from './orden/utilesPrueba';
+import { MI_MESA, paginaAbierta, verMiOrden } from './mesa/utilesPrueba';
 
 const copias = () => Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'));
 const ESPEJO = 'carta:invitado:v1';
@@ -21,8 +22,7 @@ async function conOrdenGuardada(opciones: Parameters<typeof montarMesa>[1] = {})
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false, ...opciones });
   await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
-  await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-  const hoja = await screen.findByRole('dialog');
+  const hoja = await verMiOrden(m.u);
   await m.u.type(within(hoja).getByLabelText('Nota para la cocina'), 'sin cebolla');
   await m.u.tab();
   expect(copias()).toHaveLength(1);
@@ -67,7 +67,7 @@ describe('la copia local al dejar de estar en la mesa', () => {
   it('un 403 de una acción de la cuenta: se borra la copia de la orden y el espejo', async () => {
     const m = await conOrdenGuardada();
     await m.u.click(within(m.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     m.cuenta.fallarUnaVez('cerrar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
@@ -135,9 +135,9 @@ describe('el primero en llegar gana', () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { entrada: { linea: { modo: 'normal' } } });
     const hojaOrden = await screen.findByRole('button', { name: /^Mi orden/ });
     await m.u.click(hojaOrden);
-    const orden = await screen.findByRole('dialog');
+    const orden = await paginaAbierta(MI_MESA);
     await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     const suelta = m.cuenta.retener('cerrar');
     m.cuenta.fallarUnaVez('cerrar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));

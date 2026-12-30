@@ -1,0 +1,80 @@
+/* La campana y llamar al mesero (T-4.147; lo rehace T-4.151). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px. */
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  font-size: 1rem;
+}
+.fallo {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+}
+/* La espera no cabe en una línea a 320 px (el botón es `nowrap`): aquí sí parte, con el doble de especificidad. */
+.llamada.llamada {
+  white-space: normal;
+  text-align: center;
+}
+/* Con la letra grande, menos relleno en el botón. */
+@container (max-width: 15rem) {
+  .llamada.llamada {
+    padding-inline: var(--esp-4);
+    text-wrap: balance;
+  }
+}
+/* Anillo que late junto al texto de la espera (el botón está deshabilitado: no se toca). */
+.anillo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--esp-2);
+  border-radius: 50%;
+  background: var(--vino-claro);
+}
+.anillo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  animation: anillo 1.3s ease-out infinite;
+}
+@keyframes anillo {
+  from {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* «Ya está avisado», en la campana: el nombre accesible lo dice con palabras. */
+.punto {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dorado);
+}
+.avisado {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  font-weight: 600;
+}

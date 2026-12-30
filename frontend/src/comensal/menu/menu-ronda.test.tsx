@@ -19,7 +19,7 @@ describe('menú: el error de red se reintenta solo, como promete la pantalla', (
     const sim = crearServicioMenuSimulado();
     sim.fallarUnaVez(errorSimulado(0, 'SIN_RED'));
     const cola = analiticaFalsa();
-    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={almacenEnMemoria().almacen} onVolver={() => undefined} />);
+    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={almacenEnMemoria().almacen} />);
     expect(await screen.findByRole('heading', { name: 'Sin conexión' })).toBeInTheDocument();
     expect(cola.registrar).not.toHaveBeenCalled();
     await act(async () => {}); // deja correr el efecto que registra el oyente
@@ -35,7 +35,7 @@ describe('menú: el error de red se reintenta solo, como promete la pantalla', (
   it('al volver la pestaña a primer plano también; en segundo plano no', async () => {
     const sim = crearServicioMenuSimulado();
     sim.fallarUnaVez(errorSimulado(0, 'SIN_RED'));
-    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} onVolver={() => undefined} />);
+    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} />);
     await screen.findByRole('heading', { name: 'Sin conexión' });
     await act(async () => {}); // deja correr el efecto que registra los oyentes
     ocultarPestana(true);
@@ -47,7 +47,7 @@ describe('menú: el error de red se reintenta solo, como promete la pantalla', (
 
   it('un error del servidor (500) no se reintenta solo con el evento online', async () => {
     const sim = crearServicioMenuSimulado({ error: errorSimulado(500, 'ERROR_INTERNO') });
-    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} onVolver={() => undefined} />);
+    render(<Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} />);
     await screen.findByRole('heading', { name: 'Algo salió mal' });
     await act(async () => {}); // deja correr el efecto que registra el oyente
     act(() => {
@@ -73,7 +73,7 @@ describe('menú: analítica con StrictMode', () => {
     const cola = analiticaFalsa();
     render(
       <StrictMode>
-        <Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={almacenEnMemoria().almacen} onVolver={() => undefined} />
+        <Menu slug="la-ceiba" mesa={7} servicio={sim.servicio} analitica={cola.analitica} almacen={almacenEnMemoria().almacen} />
       </StrictMode>,
     );
     await titulo();

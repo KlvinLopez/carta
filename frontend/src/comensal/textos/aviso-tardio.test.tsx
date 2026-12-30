@@ -9,6 +9,7 @@ import { montarVisita } from '../llave/utilesPrueba';
 import { analiticaFalsa } from '../menu/utilesPrueba';
 import { ESPERA_TRAS_LLEGAR_MS } from './AlUnirse';
 import { HojaAvisoTardio } from './AvisoTardio';
+import { alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
 type Usuario = Awaited<ReturnType<typeof montarMesa>>['u'];
 
@@ -121,12 +122,12 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
   });
 
   // @ac AC-49.11
-  it('con «Mi orden» abierta espera a que se cierre', async () => {
+  it('con «Mi mesa» abierta espera a que se cierre', async () => {
     const m = await enLaMesa();
     await abrirMiOrden(m.u);
     await m.llegan();
     expect(leer()).toBeNull();
-    await m.u.keyboard('{Escape}');
+    await alMenu(m.u);
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(leer()!);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -158,10 +159,10 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
   it('con su cuenta abierta espera a que la cierre', async () => {
     const m = await enLaMesa();
     m.cuenta.cerrarPorPersonal('Marisol', 4800);
-    await screen.findByRole('dialog', { name: 'Mi cuenta' });
+    await paginaAbierta('Mi cuenta');
     await m.llegan();
     expect(leer()).toBeNull();
-    await m.u.keyboard('{Escape}');
+    await alMenu(m.u);
     expect(leer()).toBeInTheDocument();
   });
 
@@ -199,14 +200,14 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
 
 describe('la hoja del aviso y la de la cuenta (AC-49.11, AC-29.19)', () => {
   // @ac AC-49.11
-  it('si el personal cierra su cuenta mientras lo lee, queda una sola hoja: la de la cuenta', async () => {
+  it('si el personal cierra su cuenta mientras lo lee, la hoja se quita y queda la página de la cuenta', async () => {
     const m = await enLaMesa();
     await m.llegan();
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(leer()!);
     m.cuenta.cerrarPorPersonal('Marisol', 4800);
-    expect(await screen.findByRole('dialog', { name: 'Mi cuenta' })).toBeInTheDocument();
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(await paginaAbierta('Mi cuenta')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

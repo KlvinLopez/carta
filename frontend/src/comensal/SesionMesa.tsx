@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { Boton, Celebracion } from '../compartido/componentes';
@@ -17,27 +17,28 @@ import type { EntrarRespuesta, ServicioEntrada } from './entrada/servicio';
 import { useEntrada, type ComoUnirse, type PaseInicial, type PasoDeMesa, type ResultadoUnirse } from './entrada/useEntrada';
 import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
 import { AvisosDeLaMesa } from './llave/AvisosDeLaMesa';
-import { BarraUnirme } from './llave/BarraUnirme';
+import { Campana } from './llamar/Campana';
+import { HojaCampana } from './llamar/HojaCampana';
 import { HojaAgregar } from './llave/HojaAgregar';
 import { HojaUnirme, MENSAJES_UNIRSE } from './llave/HojaUnirme';
 import { HojaAjustes } from './cuenta/HojaAjustes';
-import { BarraCuenta } from './cuenta/BarraCuenta';
-import { AvisoYaPaso, AvisoYaPasoEnElMenu, CuentasEnLaMesa, textoDeResultado } from './cuenta/CuentasEnLaMesa';
-import { HojaCuenta } from './cuenta/HojaCuenta';
-import cuentaEstilos from './cuenta/Cuenta.module.css';
+import { AvisoYaPasoEnElMenu } from './cuenta/CuentasEnLaMesa';
+import { PaginaCuenta } from './cuenta/PaginaCuenta';
 import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
 import { servicioCuentaReal, type ServicioCuenta } from './cuenta/servicioCuenta';
 import type { AlmacenCierre } from './cuenta/almacenCierre';
 import { useCierreDelPersonal } from './cuenta/useCierreDelPersonal';
 import { useCuenta } from './cuenta/useCuenta';
 import { useTomarCuenta } from './cuenta/useTomarCuenta';
+import { perdioElFoco } from './mesa/foco';
+import { MiMesa, MiOrdenSinMesa } from './mesa/MiMesa';
+import { usePaginas, type Paginas } from './mesa/usePaginas';
+import { BarraDeAbajo } from './menu/BarraDeAbajo';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
 import { useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
 import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
-import { BarraOrden } from './orden/BarraOrden';
-import { HojaOrden, LlamarMesero } from './orden/HojaOrden';
 import { servicioOrdenReal, type MiOrden, type ServicioOrden } from './orden/servicioOrden';
 import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
@@ -109,8 +110,9 @@ export function SesionMesa(props: PropsSesionMesa) {
   const pasar = (entrada: EntrarRespuesta) => {
     setPasada((antes) => ({ n: (antes?.n ?? 0) + 1, pase: { entrada } }));
     // Lo que traía el historial era de la otra mesa: sin quitarlo, al recargar se volvería a pintar. Un platillo suyo no está en
-    // esta carta: queda el menú, en el mismo lugar del historial (volver atrás llevaría a la página que sí trae lo de la otra).
-    navigate(pathname.startsWith('/m/mesa/platillo/') ? '/m/mesa/menu' : pathname, { replace: true, state: null });
+    // esta carta, y «Mi mesa» o «Mi cuenta» abiertas eran las de la otra: queda el menú, en el mismo lugar del historial (volver
+    // atrás llevaría a la página que sí trae lo de la otra).
+    navigate(/^\/m\/mesa\/(platillo|orden|cuenta)(\/|$)/i.test(pathname) ? '/m/mesa/menu' : pathname, { replace: true, state: null });
   };
   return <MesaMontada key={pasada?.n ?? 0} {...props} {...(pasada ? { pase: pasada.pase, noSubieron: undefined, historialAjeno: true, trasPasar: true } : {})} paso={{ cuenta, pasar }} cambio={cambio} />;
 }
@@ -135,8 +137,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     alCambiarDeMesa: cambio.decir,
     // `/m/<código>` no se monta otra vez: lo que hubiera encima era de la mesa que se quita.
     alPreguntar: () => {
-      cerrarHojaOrden();
-      setCuentaAbierta(false);
+      paginas.quitar();
+      setCampanaAbierta(false);
       setAgregarAbierta(false);
       setAjustesAbiertos(false);
       setUnirmeAbierta(false);
@@ -150,7 +152,9 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const { vista } = entrada;
   /** `/m/<codigo>` o, con el pase, `/m/mesa`: toda ruta de la mesa cuelga de aquí. */
   const base = codigo === null ? '/m/mesa' : `/m/${codigo}`;
-  const [ordenAbierta, setOrdenAbierta] = useState(false);
+  const paginas = usePaginas(base);
+  const ordenAbierta = paginas.capa === 'orden';
+  const cuentaAbierta = paginas.capa === 'cuenta';
   const [unirmeAbierta, setUnirmeAbierta] = useState(false);
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
   /** La hoja sin casillas: la entrada sin código, con los textos publicados (AC-49.8). */
@@ -176,11 +180,11 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const [enfocarNota, setEnfocarNota] = useState<{ itemId: string; n: number } | null>(null);
   const irALaNota = (itemId: string) => {
     setEnfocarNota((antes) => ({ itemId, n: (antes?.n ?? 0) + 1 }));
-    setOrdenAbierta(true);
+    paginas.abrir('orden');
   };
   const irAMesaPase = irAMesa ?? ((restaurante: { nombre: string; slug: string } | null) => navigate('/m/mesa', { state: { restaurante } }));
   const memoriaBarra = useRef<unknown>(undefined);
-  const [cuentaAbierta, setCuentaAbierta] = useState(false);
+  const [campanaAbierta, setCampanaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
   const mesaCerrada = vista.fase === 'error' && !vista.eraOtra && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
   // Lo guardado de una mesa que se cerró con la app cerrada (notas libres): lo vencido se va al abrir; lo de esta misma mesa,
@@ -206,7 +210,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     releer: entrada.releer,
     alQuedarSinSalir: (espera) => sesionId !== null && mesaCambio(loQueNoSalio(sesionId, enDuda, espera)),
   });
-  // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
+  // Mi cuenta (T-3.15): se lee con su página abierta o con la cuenta ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
     estado: vista.fase === 'lista' ? vista.estado : null,
     servicio: cuentaDeLaMesa,
@@ -215,7 +219,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
-  // «Yo pago la de Ana» (T-4.53): por encima de las hojas, para que cerrar una no pierda un pago sin respuesta.
+  // «Yo pago la de Ana» (T-4.53): por encima de las páginas, para que cerrar una no pierda un pago sin respuesta.
   const tomar = useTomarCuenta({
     estado: vista.fase === 'lista' ? vista.estado : null,
     enLaMesa: vista.fase === 'lista',
@@ -328,7 +332,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     setNoSubieron(noSubieronIds.map((id) => armadoAntes?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
     almacenArmado.limpiar();
     setUnirmeAbierta(false);
-    cerrarHojaOrden();
+    if (paginas.enPagina) paginas.volver();
   };
   /**
    * Unirse con lo armado y los minutos que miró el menú (AC-42.6, AC-42.24); lo que no subió se dice con su nombre. Lo escrito
@@ -372,7 +376,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     // Con un campo que corregir a la vista no se sigue: se va a él.
     const larga = armado.notaQueNoCabe();
     if (larga !== null) return irALaNota(larga);
-    cerrarHojaOrden();
+    // Unirse se hace desde el menú: si «Mi mesa» ocupara el lugar de esta página, «Confirmar mi orden» quedaría bajo el dedo.
+    if (paginas.enPagina) paginas.volver();
     if (vista.mesa.variante === 'comoda' && textos.leer().publicados === null) {
       const r = await unirse({});
       if (!r.ok) {
@@ -463,32 +468,23 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   /** Del menú al detalle: se anota cuál tarjeta se tocó (el menú sigue montado bajo la capa). */
   const abrirPlatillo = (id: string) => {
     menu.recordarTarjeta(id);
-    navigate(`${base}/platillo/${id}`, { state: { desdeMenu: true } });
+    paginas.abrir({ platillo: id });
   };
-  // Con un enlace directo no hay a dónde «regresar»: se sustituye el detalle por el menú, sin apilar otra entrada.
-  const volverAlMenu = () => navigate(`${base}/menu`, { replace: true });
-
-  const enDetalle = ruta.startsWith(`${base}/platillo/`);
+  const volverAlMenu = () => paginas.volver();
   /** Con mi cuenta cerrada o pagada ya no se pide desde este teléfono (AC-29.6). */
   const cuentaCerrada = vista.fase === 'lista' && cuenta.miCuenta !== 'pidiendo';
 
   // AC-29.19: la cuenta que cierra el personal se abre sola, y lo que hubiera encima se cierra. El foco se suelta antes:
   // así no vuelve después a un campo que sacaría el teclado ni a un botón que ya no sirve.
-  const desdeMenu = (ubicacion.state as { desdeMenu?: boolean } | null)?.desdeMenu === true;
   const abrirPorCierre = () => {
-    // Quien ya la está mirando: la hoja cambia sola y el foco es cosa suya; lo de debajo se quita igual.
+    // Quien ya la está mirando: la página cambia sola y el foco es cosa suya; las hojas de encima se quitan igual.
     if (!cuentaAbierta) (document.activeElement as HTMLElement | null)?.blur?.();
-    cerrarHojaOrden();
+    setCampanaAbierta(false);
     setAgregarAbierta(false);
     setAjustesAbiertos(false);
     setAvisoAbierto(false);
     menu.quitarLoDeEncima();
-    if (enDetalle) {
-      // Como «Volver»: al regresar en el historial, «atrás» no vuelve a un platillo que ya no se puede pedir.
-      if (desdeMenu) navigate(-1);
-      else volverAlMenu();
-    }
-    setCuentaAbierta(true);
+    paginas.ponerLaCuenta();
   };
   const cierre = useCierreDelPersonal({
     sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
@@ -500,19 +496,35 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     abrir: abrirPorCierre,
     almacen: almacenCierre,
   });
-  const cerrarHojaCuenta = () => {
-    cierre.alCerrarLaHoja();
-    setCuentaAbierta(false);
+  // Salir de una página se nota en la dirección: con la flecha, con «atrás» del teléfono o porque otra ocupó su lugar.
+  const paginaAnterior = useRef(paginas.capa);
+  useLayoutEffect(() => {
+    const antes = paginaAnterior.current;
+    paginaAnterior.current = paginas.capa;
+    if (antes === paginas.capa) return;
+    if (antes === 'orden') setEnfocarNota(null);
+    if (antes === 'cuenta') {
+      cierre.alCerrarLaHoja();
+      tomar.volver();
+    }
     // Lo que se dijo ya se vio; lo que siga sin respuesta se sigue comprobando.
-    tomar.volver();
-    tomar.olvidarResultado();
-  };
-  // Todas las salidas de «Mi orden» pasan por aquí: ninguna deja pendiente el foco en una nota.
-  function cerrarHojaOrden() {
-    setOrdenAbierta(false);
-    setEnfocarNota(null);
-    tomar.olvidarResultado();
-  }
+    if (antes === 'orden' || antes === 'cuenta') tomar.olvidarResultado();
+  }, [paginas.capa]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Con la cuenta cerrada, a «Mi mesa» sólo se llega con «atrás» o recargando: ya no hay nada que pedir ahí. Si se cierra con la
+  // página a la vista, se queda.
+  const llegoCon = useRef<{ capa: string | null; cerrada: boolean | null }>({ capa: null, cerrada: null });
+  const cerradaAhora = vista.fase === 'lista' && vista.estado !== null ? cuentaCerrada : null;
+  useEffect(() => {
+    if (llegoCon.current.capa !== paginas.capa) llegoCon.current = { capa: paginas.capa, cerrada: null };
+    if (llegoCon.current.cerrada !== null || cerradaAhora === null) return;
+    llegoCon.current.cerrada = cerradaAhora;
+    if (paginas.capa === 'orden' && cerradaAhora) paginas.volver();
+  }, [paginas, cerradaAhora]);
+  // Al acabarse la mesa se acaba su página: si vuelve a entrar, empieza por el menú.
+  const seFueLaMesa = rechazo !== null && !CONSERVAN_LA_COPIA.includes(rechazo);
+  useEffect(() => {
+    if (seFueLaMesa) paginas.quitar();
+  }, [seFueLaMesa, paginas]);
   // Se unió sin que el aviso llegara (AC-49.11): una tarjeta en la mesa y, al abrirla, el aviso entero. Su uso se cuenta
   // desde que toca «Entendido»; cerrarlo de otra forma, o «Ahora no», lo deja para la próxima vez que abra Carta.
   const [avisoAbierto, setAvisoAbierto] = useState(false);
@@ -525,59 +537,22 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
   const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
-  const conCuentaDejada = tomar.cuentas.length > 0 || tomar.intento !== null;
-  // Lo que se dejó de pagar y sí pasó: en «Mi orden» el foco va a ello desde aquí, que corre después de la hoja.
-  const refPasoEnOrden = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (ordenAbierta && tomar.pasadas.length > 0) refPasoEnOrden.current?.focus();
-  }, [ordenAbierta, tomar.pasadas.length]);
-  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar», y la nota que no cabe se corrige en «Mi orden». */
+  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar», y la nota que no cabe se corrige en «Mi mesa». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
     const { lista, notaLarga: larga } = await orden.prepararConfirmacion(['cerrar']);
-    if (larga !== undefined) {
-      cerrarHojaCuenta();
-      irALaNota(larga);
-    }
+    if (larga !== undefined) irALaNota(larga);
     return lista;
   };
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
-  /** En «Mi orden», la mesa de todos: la cuenta que quedó y, de ahí, a confirmarla en la hoja de la cuenta. */
-  const enLaMesaDeLaOrden =
-    conCuentaDejada || tomar.resultado || tomar.pasadas.length > 0
-      ? {
-          conMesero: conCuentaDejada,
-          contenido: (
-            <>
-              <AvisoYaPaso tomar={tomar} refAviso={refPasoEnOrden} />
-              {tomar.resultado && (
-                <p className={tomar.resultado.r.tipo === 'tomada' ? cuentaEstilos.exito : cuentaEstilos.estado} role="status">
-                  {textoDeResultado(tomar.resultado.r, cuenta.miCuenta !== 'pidiendo', tomar.cuentas.length > 0)}
-                </p>
-              )}
-              {conCuentaDejada && (
-                <CuentasEnLaMesa
-                  tomar={tomar}
-                  pagado={miCuentaPagada}
-                  onElegir={(id) => {
-                    if (tomar.enviando) return;
-                    cerrarHojaOrden();
-                    setCuentaAbierta(true);
-                    tomar.elegir(id);
-                  }}
-                  llamarMesero={<LlamarMesero controlador={orden} conFallo />}
-                />
-              )}
-            </>
-          ),
-        }
-      : undefined;
-  // Al irse la hoja, si quien la abrió ya no está (se abrió sola, o desde la orden), el foco queda en «Mi cuenta».
-  const barraCuenta = useRef<HTMLButtonElement>(null);
-  const habiaHojaCuenta = useRef(false);
+  // Al volver al menú, si quien abrió la página ya no está, el foco queda en la barra, que lleva otra vez a ella.
+  const barra = useRef<HTMLButtonElement>(null);
+  const habiaPagina = useRef(false);
   useEffect(() => {
-    if (habiaHojaCuenta.current && !cuentaAbierta && (!document.activeElement || document.activeElement === document.body)) barraCuenta.current?.focus();
-    habiaHojaCuenta.current = cuentaAbierta;
-  }, [cuentaAbierta]);
+    if (habiaPagina.current && !paginas.enPagina && perdioElFoco()) barra.current?.focus();
+    habiaPagina.current = paginas.enPagina;
+  }, [paginas.enPagina]);
+  const campana = enLaMesa ? <Campana controlador={orden} onAbrir={() => setCampanaAbierta(true)} /> : undefined;
+  const conBarra = paginas.capa === null || paginas.capa === 'menu';
 
   return (
     <>
@@ -595,13 +570,13 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
           // Un enlace directo al menú o al detalle espera la entrada (cookie y mesa); si falla, el mismo fallo de siempre.
           vista.fase === 'lista' || slugSinMesa !== null ? (
             <MenuConCapa
-              codigo={base}
               controlador={menu}
               mesa={vista.fase === 'lista' ? vista.sesion.mesa.numero : vista.fase === 'viendo' ? vista.mesa.mesa_numero : null}
               aviso={avisoMenu}
               onAbrir={abrirPlatillo}
               onAjustes={() => setAjustesAbiertos(true)}
-              onVolver={vista.fase === 'lista' ? () => navigate(base) : undefined}
+              campana={campana}
+              capa={paginas.capa}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
           ) : (
@@ -610,7 +585,77 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route
+          path="orden"
+          element={
+            vista.fase === 'lista' ? (
+              <MiMesa
+                key="mesa"
+                controlador={orden}
+                estado={vista.estado}
+                numeroMesa={vista.sesion.mesa.numero}
+                restaurante={entradaConMarca.vista.fase === 'lista' ? entradaConMarca.vista.sesion.restaurante.nombre : ''}
+                campana={campana}
+                partidas={cuenta.partidasAlDia}
+                enfocarNota={enfocarNota}
+                enLaMesa={{
+                  tomar,
+                  pagado: miCuentaPagada,
+                  miCuentaCerrada: cuentaCerrada,
+                  onElegir: (id) => {
+                    paginas.abrir('cuenta');
+                    tomar.elegir(id);
+                  },
+                }}
+                onVolver={volverAlMenu}
+                onPedir={volverAlMenu}
+                onAbrirPlatillo={(id) => paginas.abrir({ platillo: id })}
+                onCambiarAlias={entrada.cambiarAlias}
+                onAgregar={() => setAgregarAbierta(true)}
+                onCerrarCuenta={() => paginas.abrir('cuenta')}
+                onAjustes={() => setAjustesAbiertos(true)}
+              />
+            ) : vista.fase === 'viendo' ? (
+              <MiOrdenSinMesa
+                key="sin-mesa"
+                controlador={armado}
+                enfocarNota={enfocarNota}
+                previa={{ numeroMesa: vista.mesa.mesa_numero, onUnirme: () => void alUnirme() }}
+                onVolver={volverAlMenu}
+                onPedir={volverAlMenu}
+              />
+            ) : (
+              <Navigate to={`${base}/menu`} replace />
+            )
+          }
+        />
+        <Route
+          path="cuenta"
+          element={
+            vista.fase === 'lista' ? (
+              <PaginaCuenta
+                controlador={cuenta}
+                almacenPropina={almacenPropina}
+                campana={campana}
+                controladorOrden={orden}
+                tomar={tomar}
+                orden={{
+                  antesDeConfirmar: antesDeConfirmarLoPendiente,
+                  congelar: orden.congelar,
+                  nombres: (ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))],
+                  aviso: orden.aviso ? textoDeAviso(orden.aviso) : null,
+                }}
+                sinPedir={cierre.sinPedir}
+                onVolverAlMenu={volverAlMenu}
+                onVolverAMiMesa={() => paginas.volver('orden')}
+                onAjustes={() => setAjustesAbiertos(true)}
+              />
+            ) : (
+              <Navigate to={`${base}/menu`} replace />
+            )
+          }
+        />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -624,45 +669,40 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
         ...(cuenta.cuenta?.pago_validado ? ['pago'] : []),
       ]}
     />
-    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} refBoton={barraCuenta} onAbrir={() => setCuentaAbierta(true)} />)}
-    {vista.fase === 'viendo' && !enDetalle && (
-      <BarraUnirme numeroMesa={vista.mesa.mesa_numero} cantidad={armado.cantidad} subtotal={armado.orden?.subtotal ?? null} onVerOrden={() => setOrdenAbierta(true)} onUnirme={() => void alUnirme()} />
+    {conBarra && (vista.fase === 'lista' || vista.fase === 'viendo') && (
+      <BarraDeAbajo
+        controlador={controladorActivo}
+        estado={vista.fase === 'lista' ? vista.estado : null}
+        sinMesa={vista.fase === 'viendo' ? { numeroMesa: vista.mesa.mesa_numero, onUnirme: () => void alUnirme() } : undefined}
+        cuentaCerrada={cuentaCerrada}
+        cuenta={cuenta.cuenta}
+        memoria={memoriaBarra}
+        refBoton={barra}
+        onMiMesa={() => paginas.abrir('orden')}
+        onMiCuenta={() => paginas.abrir('cuenta')}
+      />
     )}
     {vista.fase === 'viendo' && (
-      <>
-        <HojaOrden
-          abierta={ordenAbierta}
-          onCerrar={cerrarHojaOrden}
-          controlador={armado}
-          estado={null}
-          enfocarNota={enfocarNota}
-          previa={{ onUnirme: () => void alUnirme() }}
-          onPedir={() => {
-            cerrarHojaOrden();
-            navigate(`${base}/menu`);
-          }}
-        />
-        <HojaUnirme abierta={unirmeAbierta} onCerrar={() => setUnirmeAbierta(false)} numeroMesa={vista.mesa.mesa_numero} aviso={avisoUnirme} sinCifras={unirmeSinCifras} onUnirse={unirmeSinCifras ? unirseSinCifras : unirseConCifras} analitica={analitica} />
-      </>
+      <HojaUnirme abierta={unirmeAbierta} onCerrar={() => setUnirmeAbierta(false)} numeroMesa={vista.mesa.mesa_numero} aviso={avisoUnirme} sinCifras={unirmeSinCifras} onUnirse={unirmeSinCifras ? unirseSinCifras : unirseConCifras} analitica={analitica} />
     )}
     {hayCambioQueDecir && <AvisoCambioDeMesa frases={frases} onEntendido={cambio.entendido} onSeguir={callar} />}
     {vista.fase === 'lista' && !hayCambioQueDecir && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
-        {/* En el detalle de un platillo no se interrumpe a quien está eligiendo. */}
-        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && !enDetalle && !ordenAbierta && !cuentaAbierta && (
+        {/* En el detalle de un platillo no se interrumpe a quien está eligiendo; en una página, a quien pide o paga. */}
+        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && conBarra && (
           <TarjetaAvisoTardio textos={publicados} onLeer={() => setAvisoAbierto(true)} onAhoraNo={() => cerrarElAviso(false)} />
         )}
       </AvisosDeLaMesa>
     )}
     <HojaAvisoTardio textos={publicados} abierta={avisoAbierto} onEntendido={() => cerrarElAviso(true)} onCerrar={() => cerrarElAviso(false)} analitica={analitica ?? analiticaDelComensal()} />
-    {vista.fase === 'lista' && !hayCambioQueDecir && !ordenAbierta && !cuentaAbierta && <AvisoYaPasoEnElMenu tomar={tomar} />}
+    {vista.fase === 'lista' && !hayCambioQueDecir && !paginas.enPagina && <AvisoYaPasoEnElMenu tomar={tomar} />}
     {vista.fase === 'lista' && !hayCambioQueDecir && (
       <AvisoNoSubieron
         nombres={noSubieron}
         notaLarga={notaLarga}
         onCerrar={cerrarLoQueNoSubio}
-        // Con «Mi orden» abierta se lee dentro de ella.
-        notasPerdidas={ordenAbierta || cuentaAbierta ? [] : orden.notasPerdidas}
+        // Con «Mi mesa» abierta se lee dentro de ella.
+        notasPerdidas={paginas.enPagina ? [] : orden.notasPerdidas}
         onEntendidoPerdidas={orden.olvidarNotasPerdidas}
       />
     )}
@@ -670,57 +710,23 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
       <HojaAgregar abierta={agregarAbierta} onCerrar={() => setAgregarAbierta(false)} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
     )}
     {vista.fase === 'lista' && (
-      <HojaOrden
-        abierta={ordenAbierta}
-        onCerrar={cerrarHojaOrden}
+      <HojaCampana
+        abierta={campanaAbierta}
+        onCerrar={() => setCampanaAbierta(false)}
         controlador={orden}
         estado={vista.estado}
         partidas={cuenta.partidasAlDia}
-        enfocarNota={enfocarNota}
-        enLaMesa={enLaMesaDeLaOrden}
-        onAbrirPlatillo={(id) => {
-          cerrarHojaOrden();
-          navigate(`${base}/platillo/${id}`);
-        }}
+        cuentaAbierta={!cuentaCerrada}
+        enElMenu={paginas.capa === 'menu'}
         onPedir={() => {
-          cerrarHojaOrden();
-          navigate(`${base}/menu`);
+          setCampanaAbierta(false);
+          volverAlMenu();
         }}
         onCerrarCuenta={() => {
-          cerrarHojaOrden();
-          setCuentaAbierta(true);
-        }}
-        onAjustes={() => {
-          cerrarHojaOrden();
-          setAjustesAbiertos(true);
-        }}
-        onAgregar={() => {
-          cerrarHojaOrden();
-          setAgregarAbierta(true);
+          setCampanaAbierta(false);
+          paginas.abrir('cuenta');
         }}
       />
-    )}
-    {vista.fase === 'lista' && (
-      <>
-        <HojaCuenta
-          abierta={cuentaAbierta}
-          onCerrar={cerrarHojaCuenta}
-          controlador={cuenta}
-          almacenPropina={almacenPropina}
-          sinPedir={cierre.sinPedir}
-          llamarMesero={<LlamarMesero controlador={orden} conFallo />}
-          dudasResueltas={orden.dudasResueltas}
-          tomar={tomar}
-          nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
-          antesDeConfirmar={antesDeConfirmarLoPendiente}
-          congelarLaOrden={orden.congelar}
-          avisoDeLaOrden={orden.aviso ? textoDeAviso(orden.aviso) : null}
-          onAjustes={() => {
-            cerrarHojaCuenta();
-            setAjustesAbiertos(true);
-          }}
-        />
-      </>
     )}
     <HojaAjustes
       abierta={ajustesAbiertos && hayAjustes}
@@ -734,40 +740,37 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
 }
 
 /**
- * El menú y, encima, el detalle de un platillo como capa. El menú **no se desmonta** al abrir un platillo:
+ * El menú y, encima, lo que se abra: el detalle de un platillo, «Mi mesa» o «Mi cuenta». El menú **no se desmonta**:
  * su posición de desplazamiento, los tamaños que el navegador ya midió (`content-visibility`) y el foco
  * quedan como estaban, así que volver deja la tarjeta exactamente donde se tocó, con 22 o con 222 platillos.
- * Mientras la capa está abierta el menú no se puede leer ni tocar (`inert` y `aria-hidden`).
+ * Mientras hay algo encima el menú no se puede leer ni tocar (`inert` y `aria-hidden`).
  */
-function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVista, 'onAbrir'> & { codigo: string; onAbrir: (id: string) => void }) {
-  const { pathname } = useLocation();
-  const abierto = pathname.startsWith(`${base}/platillo/`);
-  const estabaAbierto = useRef(abierto);
+function MenuConCapa({ capa, controlador, ...resto }: Omit<PropsMenuVista, 'onAbrir'> & { capa: Paginas['capa']; onAbrir: (id: string) => void }) {
+  const abierto = capa !== null && capa !== 'menu';
+  const anterior = useRef(capa);
   const { devolverFoco } = controlador;
   useEffect(() => {
-    // Al cerrarse el detalle, el foco vuelve a la tarjeta que se abrió.
-    if (estabaAbierto.current && !abierto) devolverFoco();
-    estabaAbierto.current = abierto;
-  }, [abierto, devolverFoco]);
+    // Al cerrarse el detalle, el foco vuelve a la tarjeta que se abrió. (De las páginas se encarga `MesaMontada`.)
+    if (anterior.current === 'platillo' && !abierto) devolverFoco();
+    anterior.current = capa;
+  }, [capa, abierto, devolverFoco]);
   const tapado = abierto ? ({ inert: '' } as Record<string, string>) : {};
+  const encima: ReactNode = <Outlet />;
   return (
     <>
       <div aria-hidden={abierto || undefined} className={estilosCapa.directo} {...tapado}>
         <MenuVista controlador={controlador} {...resto} />
       </div>
-      {abierto && (
-        <CapaPlatillo>
-          <Outlet />
-        </CapaPlatillo>
-      )}
+      {/* Las páginas traen su propia capa (`mesa/Pagina.tsx`). */}
+      {capa === 'platillo' ? <CapaPlatillo>{encima}</CapaPlatillo> : abierto && encima}
     </>
   );
 }
 
 /**
  * Una apertura del detalle = una instancia (`key` = la entrada del historial): dos platillos seguidos no
- * comparten estado. «Volver» regresa en el historial si se llegó desde el menú; con un enlace directo
- * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
+ * comparten estado. «Volver» regresa al menú si está debajo; con un enlace directo
+ * sustituye el detalle por él (`usePaginas`). Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista. Si el menú falla,
  * con código de mesa se pide igual; en `/m/mesa` (`sinCodigo`) la dirección no dice de qué restaurante es, y una pestaña vieja
  * enseñaría el de otro bajo esta mesa: se dice que el menú falló, y se reintenta como en él (T-4.145).
@@ -778,9 +781,6 @@ function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, 
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
-  const navigate = useNavigate();
-  const desdeMenu = (ubicacion.state as { desdeMenu?: boolean } | null)?.desdeMenu === true;
-  const volver = desdeMenu ? () => navigate(-1) : onVolver;
   const estadoMenu = controlador.estado;
   const enMemoria = useMemo(() => {
     if (estadoMenu.fase !== 'listo') return null;
@@ -793,15 +793,15 @@ function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, 
   // De esta apertura, no de la ruta: el siguiente platillo sí espera al menú.
   const [pintada, setPintada] = useState<string | null>(null);
   const alPintar = useCallback(() => setPintada(ubicacion.key), [ubicacion.key]);
-  if (estadoMenu.fase === 'cargando' && pintada !== ubicacion.key) return <EsqueletoPlatillo onVolver={volver} />;
-  if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
+  if (estadoMenu.fase === 'cargando' && pintada !== ubicacion.key) return <EsqueletoPlatillo onVolver={onVolver} />;
+  if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={onVolver} />;
   if (estadoMenu.fase === 'error' && sinCodigo && pintada !== ubicacion.key)
     return (
       <PantallaError clase={estadoMenu.clase} reintentarEn={estadoMenu.reintentarEn} onReintentar={controlador.reintentar}>
-        <Boton variante="secundario" onClick={volver}>
+        <Boton variante="secundario" onClick={onVolver}>
           Volver al menú
         </Boton>
       </PantallaError>
     );
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={onVolver} />;
 }

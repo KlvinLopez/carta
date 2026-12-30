@@ -16,6 +16,7 @@ import { SesionMesa } from '../SesionMesa';
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import type { AlmacenCierre } from '../cuenta/almacenCierre';
+import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 
 /** Un `Storage` mínimo en memoria. */
@@ -164,9 +165,10 @@ export async function montarMesa(
   return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista };
 }
 
+/** De la barra a «Mi mesa» (o a «Mi orden», sin mesa). */
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
   await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-  return screen.findByRole('dialog');
+  return paginaAbierta(MI_MESA);
 }
 
 export { screen, waitFor };

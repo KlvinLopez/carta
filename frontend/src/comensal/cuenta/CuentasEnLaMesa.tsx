@@ -59,7 +59,7 @@ export function textoDeResultado(r: ResultadoDeTomar, miCuentaCerrada: boolean, 
 const frasesDePasadas = (tomar: ControladorTomar) =>
   tomar.pasadas.map((p) => ({ id: p.miembroId, texto: `La cuenta de ${p.nombre} sí pasó a la tuya. Si no la vas a pagar, avísale a tu mesero.` }));
 
-/** Dentro de una hoja. Se queda hasta «Entendido»: ningún otro resultado lo borra sin que se haya visto. */
+/** Dentro de «Mi mesa» o de «Mi cuenta». Se queda hasta «Entendido»: ningún otro resultado lo borra sin que se haya visto. */
 export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refAviso: Ref<HTMLDivElement> }) {
   if (tomar.pasadas.length === 0) return null;
   return (
@@ -75,7 +75,7 @@ export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refA
         ancho
         variante="fantasma"
         onClick={(e) => {
-          e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus(); // el botón se va: el foco no queda en el aire
+          e.currentTarget.closest<HTMLElement>('[role="dialog"], [data-pagina]')?.focus(); // el botón se va: el foco no queda en el aire
           tomar.entendido();
         }}
       >
@@ -85,7 +85,7 @@ export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refA
   );
 }
 
-/** Lo mismo sin ninguna hoja abierta, encima del menú. */
+/** Lo mismo con el menú o un platillo a la vista, encima de él. */
 export function AvisoYaPasoEnElMenu({ tomar }: { tomar: ControladorTomar }) {
   if (tomar.pasadas.length === 0) return null;
   return (
@@ -171,9 +171,9 @@ export function CuentasEnLaMesa({ tomar, pagado, onElegir, llamarMesero, refTitu
           <article key={c.miembro_id} className={estilos.cuentaDejada}>
             <div className={estilos.quien}>
               <Quien cuenta={c} nombre={nombre} />
-              <h3 ref={i === 0 ? refTitulo : undefined} tabIndex={-1} className={estilos.subtitulo}>
+              <h2 ref={i === 0 ? refTitulo : undefined} tabIndex={-1} className={estilos.subtitulo}>
                 La cuenta de {nombre} quedó en la mesa: {pesosDeCentavos(c.total_centavos)}
-              </h3>
+              </h2>
             </div>
             <Platillos cuenta={c} nombre={nombre} />
             {!pagado && !intento && (
@@ -232,9 +232,9 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, pagado, sinPedir, lla
     <section aria-label={`Pagar la cuenta de ${nombre}`} className={estilos.hoja}>
       <div className={estilos.quien}>
         <Quien cuenta={cuenta} nombre={nombre} />
-        <h3 ref={refTitulo} tabIndex={-1} className={estilos.subtitulo}>
+        <h2 ref={refTitulo} tabIndex={-1} className={estilos.subtitulo}>
           ¿Pagas tú la cuenta de {nombre}?
-        </h3>
+        </h2>
       </div>
       {miNombre && <p className={estilos.nota}>Tú eres {miNombre}.</p>}
       {miCierre && !pagado && (

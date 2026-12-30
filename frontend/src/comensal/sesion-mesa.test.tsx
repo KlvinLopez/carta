@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../mocks/servicioEntradaSimulado';
@@ -12,6 +12,15 @@ import { analiticaFalsa, almacenEnMemoria } from './menu/utilesPrueba';
 import { SesionMesa } from './SesionMesa';
 
 const Ubicacion = () => <span data-testid="ruta">{useLocation().pathname}</span>;
+/** El «atrás» del teléfono: del menú se regresa así a la bienvenida (el encabezado del menú ya no lleva a ella). */
+function Atras() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      atrás del teléfono
+    </button>
+  );
+}
 
 function montar(ruta: string, opciones: Parameters<typeof crearServicioEntradaSimulado>[0] = {}) {
   const sim = crearServicioEntradaSimulado(opciones);
@@ -27,6 +36,7 @@ function montar(ruta: string, opciones: Parameters<typeof crearServicioEntradaSi
         />
       </Routes>
       <Ubicacion />
+      <Atras />
     </MemoryRouter>,
   );
   return { sim, menu, cola, u, ...vista };
@@ -68,6 +78,7 @@ describe('rutas del comensal bajo /m/<codigo>', () => {
         <Routes>
           <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={sim.servicio} servicioMenu={menu.servicio} analitica={analiticaFalsa().analitica} almacenFiltros={almacenEnMemoria().almacen} />} />
         </Routes>
+        <Atras />
       </MemoryRouter>,
     );
     await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
@@ -78,7 +89,7 @@ describe('rutas del comensal bajo /m/<codigo>', () => {
     expect(llamadasA(sim, 'estado')).toBe(antes);
     sim.sentarOtro();
     await waitFor(() => expect(llamadasA(sim, 'estado')).toBe(antes + 1));
-    await u.click(screen.getByRole('button', { name: 'Mi mesa' }));
+    await u.click(screen.getByRole('button', { name: 'atrás del teléfono' }));
     expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
     // La otra persona aparece en ≤ 3 s, por el aviso (AC-02.3).
     await waitFor(() => expect(screen.getByText('2 personas en la mesa')).toBeInTheDocument());
@@ -168,19 +179,20 @@ describe('el menú sobrevive a ir y volver (estado en el área)', () => {
       if (i === 0) await u.type(campo, 'pastor');
       expect(campo).toHaveValue('pastor');
       expect(screen.queryByText('Preparando el menú…')).toBeNull();
-      await u.click(screen.getByRole('button', { name: 'Mi mesa' }));
+      await u.click(screen.getByRole('button', { name: 'atrás del teléfono' }));
     }
     expect(menu.llamadas).toHaveLength(1);
     await waitFor(() => expect(cola.registrar.mock.calls.filter(([t]) => t === 'menu_view')).toHaveLength(1));
   });
 
   it('los filtros aplicados también siguen al volver', async () => {
-    const { u } = montar(`/m/${CODIGO_SEMILLA}/menu`);
+    const { u } = montar(`/m/${CODIGO_SEMILLA}`);
+    await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
     await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     await u.click(screen.getByRole('button', { name: 'Filtros' }));
     await u.click(screen.getByRole('button', { name: 'Huevo' }));
     await u.click(screen.getByRole('button', { name: /^Ver \d+ platillos$/ }));
-    await u.click(screen.getByRole('button', { name: 'Mi mesa' }));
+    await u.click(screen.getByRole('button', { name: 'atrás del teléfono' }));
     await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
     expect(await screen.findByRole('button', { name: 'Filtros, 1 activos' })).toBeInTheDocument();
   });

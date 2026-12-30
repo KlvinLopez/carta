@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
-import { abrirCuenta, abrirOrden, AHORA_EN_LA_5, aviso, boton, CODIGO_DE_LA_3, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, loDe, NO_SE_HIZO, pestanaEnLa3, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
+import { abrirCuenta, abrirLaCampana, abrirOrden, AHORA_EN_LA_5, aviso, boton, CODIGO_DE_LA_3, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, loDe, NO_SE_HIZO, pestanaEnLa3, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
+import { hayPagina, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -64,7 +65,7 @@ const ESCRITURAS: Escritura[] = [
     llegar: async (u) => (await abrirOrden(u), tocar(u, 'Deshacer confirmación')),
   },
   { que: '«No voy a pedir»', servidor: 'orden', metodo: 'noVoyAPedir', llegar: async (u) => (await abrirOrden(u), tocar(u, 'No voy a pedir')) },
-  { que: '«Llamar al mesero»', servidor: 'orden', metodo: 'llamarMesero', llegar: async (u) => (await abrirOrden(u), tocar(u, 'Llamar al mesero')) },
+  { que: '«Llamar al mesero»', servidor: 'orden', metodo: 'llamarMesero', llegar: async (u) => (await abrirLaCampana(u), tocar(u, 'Llamar al mesero')) },
   {
     que: '«Cerrar mi cuenta»',
     servidor: 'cuenta',
@@ -72,7 +73,7 @@ const ESCRITURAS: Escritura[] = [
     llegar: async (u) => {
       await abrirOrden(u);
       await u.click(await boton('Cerrar mi cuenta'));
-      const hoja = await screen.findByRole('dialog', { name: /cuenta/i });
+      const hoja = await paginaAbierta(/cuenta/i);
       await u.click(await within(hoja).findByRole('button', { name: 'Sin propina' }));
       await avanzar(700);
       return async () => u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
@@ -88,7 +89,7 @@ const ESCRITURAS: Escritura[] = [
     llegar: async (u) => {
       await abrirOrden(u);
       await u.click(await boton('Yo pago la de Ana'));
-      await screen.findByRole('dialog', { name: 'Pagar otra cuenta' });
+      await paginaAbierta('Pagar otra cuenta');
       await avanzar(700);
       return tocar(u, /^Yo pago la de Ana/);
     },
@@ -147,6 +148,7 @@ describe('una pestaña que no se enteró del cambio no toca la mesa de ahora (AC
     expect(d.la5[servidor].salidas).toEqual([{ metodo, sesion: d.la3.entrada.sesion() }]);
     await enLaMesa(5);
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
   });
 
@@ -161,7 +163,7 @@ describe('una pestaña que no se enteró del cambio no toca la mesa de ahora (AC
     expect(d.la3.orden.salidas.at(-1)).toEqual({ metodo: 'cambiar', sesion: d.la3.entrada.sesion() });
     expect(d.la3.orden.orden()?.items[0]?.cantidad).toBe(2);
     expect(aviso()).toBe('');
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: MI_MESA })).toBeInTheDocument();
   });
 
   // @ac AC-34.7

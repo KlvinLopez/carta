@@ -8,6 +8,7 @@ import { crearServicioCuentaSimulado, MIEMBRO_CUENTA } from '../../mocks/servici
 import type { SesionEstado } from '../entrada/servicio';
 import { useCuenta } from './useCuenta';
 import { abrirMiOrden, avanzar, diferido, montarMesa } from '../orden/utilesPrueba';
+import { alMenu, hayPagina, paginaAbierta, pasaElFreno, regresar } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -21,7 +22,7 @@ afterEach(() => vi.useRealTimers());
 async function abrirCuenta(u: Awaited<ReturnType<typeof montarMesa>>['u']) {
   const hojaOrden = await abrirMiOrden(u);
   await u.click(within(hojaOrden).getByRole('button', { name: 'Cerrar mi cuenta' }));
-  return screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+  return paginaAbierta('Cerrar mi cuenta');
 }
 const texto = (id: string) => screen.getByTestId(id).textContent;
 
@@ -49,7 +50,10 @@ describe('cerrar mi cuenta y el desglose', () => {
     expect(texto('consumo')).toBe('$480.00');
     expect(texto('propina')).toBe('$72.00');
     expect(texto('total')).toBe('$552.00');
-    // La barra de abajo ya es «Mi cuenta» con el total, y la orden no se puede seguir armando.
+    // De la cuenta cerrada se vuelve al menú, no a «Mi mesa»: la barra de abajo ya es «Mi cuenta» con el total, y la orden no se
+    // puede seguir armando.
+    await regresar(u);
+    expect(hayPagina()).toBeNull();
     expect(await screen.findByRole('button', { name: 'Mi cuenta · $552.00' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
   });
@@ -150,7 +154,7 @@ describe('cerrar mi cuenta y el desglose', () => {
     // T-4.57: se abre sola (`cierre-personal.test.tsx`).
     await screen.findByRole('heading', { name: 'Marisol cerró tu cuenta.' });
     expect(texto('total')).toBe('$528.00');
-    await u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(u);
     await screen.findByRole('button', { name: 'Mi cuenta · $528.00' });
   });
 });
@@ -162,6 +166,7 @@ describe('«Ya pagué» y el pago validado', () => {
     await m.u.click(within(hoja).getByRole('button', { name: propina === 7200 ? '15 %' : 'Sin propina' }));
     await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await pasaElFreno(); // al cerrarla los botones cambian de lugar
     return { ...m, hoja };
   }
 
@@ -368,6 +373,7 @@ describe('ronda de la maestra', () => {
     await m.u.click(within(hoja).getByRole('button', { name: '15 %' }));
     await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await pasaElFreno();
     const vieja = m.cuenta.cuenta(); // con el 15 %
     const lenta = diferido<Awaited<ReturnType<typeof m.cuenta.servicio.obtener>>>();
     vi.spyOn(m.cuenta.servicio, 'obtener').mockImplementationOnce(() => lenta.promesa); // sólo la primera lectura es lenta
@@ -399,6 +405,7 @@ describe('ronda de la maestra', () => {
     await m.u.click(within(hoja).getByRole('button', { name: '15 %' }));
     await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await pasaElFreno();
     m.cuenta.validarPago('Marisol'); // el servidor lo sabe; el teléfono todavía no
     await m.u.click(within(hoja).getByRole('button', { name: '20 %' }));
     expect(await within(hoja).findByText('Marisol validó tu pago. ¡Gracias!')).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, montarMesa } from './orden/utilesPrueba';
+import { paginaAbierta } from './mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -27,7 +28,7 @@ describe('propuestas de la lente', () => {
     const m = await montarMesa(RUTA, { cuenta: { pendientesSinConfirmar: 1 } });
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
@@ -42,7 +43,7 @@ describe('propuestas de la lente', () => {
     const cancelada = { ...base.partidas[0]!, estado: 'cancelado_personal' as const };
     vi.spyOn(m.cuenta.servicio, 'obtener').mockResolvedValue({ sinCambios: false, etag: '"x"', cuenta: { ...base, partidas: [cancelada, base.partidas[1]!] } });
     await m.u.click(await screen.findByRole('button', { name: /^Mi cuenta/ }));
-    const hoja = await screen.findByRole('dialog', { name: 'Mi cuenta' });
+    const hoja = await paginaAbierta('Mi cuenta');
     expect(await within(hoja).findByText(/cancelado por el personal/)).toBeInTheDocument();
     expect(within(hoja).getByText('no se cobra')).toBeInTheDocument();
     // La línea cancelada no entra en la suma: sólo queda la otra partida vigente.

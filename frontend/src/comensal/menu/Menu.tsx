@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 
 import { Boton, Ilustracion } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
@@ -33,8 +33,8 @@ export interface PropsMenuVista {
   mesa: number | null;
   /** El último sondeo de la mesa falló (`useEntrada`): se avisa sin tapar la lista. */
   aviso?: AvisoSondeo;
-  /** «Mi mesa»; sin ella (todavía sólo se mira el menú) no hay a dónde volver. */
-  onVolver?: () => void;
+  /** La campana del encabezado (`llamar/Campana`); sin ella (todavía sólo se mira el menú) no hay a quién llamar (A14). */
+  campana?: ReactNode;
   /** Fuera del horario del restaurante (AC-42.26): se dice, el menú sigue a la vista y una llave vale igual. */
   cerrado?: boolean;
   /** Abre un platillo (T-2.6). Sin ella las tarjetas son de sólo lectura. */
@@ -92,7 +92,7 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
   return [...new Set([...comunes, ...presentes, ...elegidos])];
 }
 
-function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, onAjustes, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
+function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, onAjustes, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
   const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar: porPreguntarDe, cierres } = controlador;
@@ -184,11 +184,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, o
             <Logo nombre={menu.restaurante.nombre} url={menu.restaurante.logo_url} />
             {mesa !== null && <p className={e.sobretitulo}>Mesa {mesa}</p>}
           </div>
-          {onVolver && (
-            <Boton variante="secundario" compacto onClick={onVolver} data-salida>
-              Mi mesa
-            </Boton>
-          )}
+          {campana}
         </div>
         <h1 ref={titulo} tabIndex={-1} className={`${e.titulo} ${estilos.titulo}`}>
           {menu.restaurante.nombre}

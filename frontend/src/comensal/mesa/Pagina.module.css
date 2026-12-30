@@ -1,0 +1,170 @@
+/* Las páginas del comensal encima del menú (T-4.147): «Mi mesa» y «Mi cuenta». Sin bordes de 1 px, radios ≥ 20 px, áreas
+   táctiles ≥ 44 px, sin estilos en línea. */
+
+/* Pantalla completa, como el detalle de un platillo. No se desliza ella: se desliza `.contenido`, entre el encabezado y el pie. */
+.capa {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--crema);
+}
+.pagina {
+  position: relative; /* desde aquí se mide dónde empieza el contenido (`teclado.ts`) y dónde acaba el encabezado */
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--ancho-telefono);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.encabezado {
+  position: relative; /* de aquí cuelga el fundido de abajo */
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: calc(env(safe-area-inset-top, 0px) + var(--esp-3)) var(--esp-4) var(--esp-2);
+}
+/* Lo que se desliza se desvanece al llegar al encabezado, sin una línea que corte. */
+.encabezado::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--esp-2);
+  background: linear-gradient(var(--crema), rgba(254, 249, 241, 0));
+  pointer-events: none;
+}
+.redondo {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-alta);
+  color: var(--vino);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--duracion-corta) var(--resorte);
+}
+.redondo:active {
+  transform: scale(0.96);
+}
+.sinCampana {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.titulo,
+.tituloArriba {
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.titulo {
+  font-size: min(2rem, 13vw); /* con la letra grande, entero a 320 px */
+  line-height: 1.1;
+}
+.tituloArriba {
+  min-width: 0;
+  font-size: min(1.5rem, 9vw);
+  line-height: 1.2;
+  color: var(--vino);
+  text-align: center;
+}
+.titular {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.bajoElTitulo {
+  margin: 0;
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.contenido {
+  /* Lo de dentro se mide contra la página y se reacomoda con la letra grande, como en `HojaInferior` (T-4.90). */
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--esp-2) var(--esp-5) calc(var(--esp-8) + env(safe-area-inset-bottom, 0px));
+  font-size: 1rem;
+  animation: aparece 200ms ease-out backwards;
+}
+/* La caja que desplaza es una columna: sin esto, sus hijos se encogerían en vez de desbordar. */
+.contenido > * {
+  flex: none;
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+.pie {
+  container-type: inline-size;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-5) calc(var(--esp-4) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--radio-grande) var(--radio-grande) 0 0;
+  background: var(--crema);
+  box-shadow: var(--sombra-navegacion);
+  font-size: 1rem;
+}
+.pie:empty {
+  display: none;
+}
+
+/* Con el teclado abierto (T-4.104; `data-teclado` lo pone `compartido/teclado.ts`, y sólo entonces): la página ocupa lo que se
+   ve, con el pie sobre el teclado. */
+.capa[data-teclado] {
+  justify-content: flex-end;
+  padding-bottom: var(--tapado-abajo);
+}
+.capa[data-teclado] .pagina {
+  flex: none;
+  height: var(--alto-visible);
+}
+.capa[data-teclado] .contenido {
+  padding-bottom: var(--esp-3);
+}
+.capa[data-teclado] .pie {
+  padding-bottom: var(--esp-3); /* la zona segura de abajo queda detrás del teclado */
+}
+/* Con muy poco a la vista (un teléfono girado, la letra grande) se desliza la página entera, con su encabezado y su pie. */
+.capa[data-teclado='bajo'] .pagina {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.capa[data-teclado='bajo'] .contenido {
+  flex: none;
+  overflow: visible;
+}
+/* Como en `HojaInferior`: con movimiento reducido todo lleva una transición de 1 ms, y lo que se mide justo después de
+   recolocar saldría con el sitio de antes. */
+@media (prefers-reduced-motion: reduce) {
+  .capa[data-teclado],
+  .capa[data-teclado] * {
+    transition-property: none !important;
+  }
+}

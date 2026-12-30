@@ -1,0 +1,70 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+
+import { CuentaQueQuedo, type PropsCuentaQueQuedo } from '../cuenta/CuentaQueQuedo';
+import type { Partida } from '../cuenta/servicioCuenta';
+import type { SesionEstado } from '../entrada/servicio';
+import { MeseroAvisado } from '../llamar/MeseroAvisado';
+import { AvisosDeLaOrden } from '../orden/AvisosDeLaOrden';
+import type { ControladorOrden } from '../orden/useOrden';
+import { ComoVa } from './ComoVa';
+import { LoQueSePide, type PropsLoQueSePide } from './LoQueSePide';
+import { Pagina, useSeMueveSola } from './Pagina';
+import { Salidas, type PropsSalidas } from './Salidas';
+
+interface PropsComunes extends Pick<PropsLoQueSePide, 'onPedir' | 'enfocarNota'> {
+  controlador: ControladorOrden;
+  /** Al menú. */
+  onVolver: () => void;
+}
+
+export interface PropsMiMesa extends PropsComunes, PropsSalidas, Required<Pick<PropsLoQueSePide, 'onAbrirPlatillo' | 'onAgregar' | 'onCambiarAlias'>> {
+  estado: SesionEstado | null;
+  numeroMesa: number;
+  restaurante: string;
+  campana: ReactNode;
+  /** Las partidas de mi cuenta (AC-12.7); sin leer aún, no están. */
+  partidas?: Partida[];
+  enLaMesa: Omit<PropsCuentaQueQuedo, 'controlador'>;
+}
+
+/** «Mi mesa»: la gente, lo que se pide y cómo va lo que ya salió. */
+export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, enLaMesa, onVolver, onPedir, onCerrarCuenta, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
+  return (
+    <Pagina titulo="Mi mesa" bajoElTitulo={restaurante ? `Mesa ${numeroMesa} · ${restaurante}` : `Mesa ${numeroMesa}`} volverA="Volver al menú" onVolver={onVolver} campana={campana}>
+      {/* Junto a la cuenta que quedó va «Llamar al mesero», que ya lo dice. */}
+      {enLaMesa.tomar.cuentas.length === 0 && enLaMesa.tomar.intento === null && <MeseroAvisado controlador={controlador} />}
+      <Avisos controlador={controlador} />
+      <LoQueSePide controlador={controlador} estado={estado} onPedir={onPedir} {...deLoQueSePide}>
+        <CuentaQueQuedo controlador={controlador} {...enLaMesa} />
+      </LoQueSePide>
+      <ComoVa controlador={controlador} estado={estado} partidas={partidas} onPedir={onPedir} />
+      <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} />
+    </Pagina>
+  );
+}
+
+export interface PropsMiOrdenSinMesa extends PropsComunes {
+  previa: NonNullable<PropsLoQueSePide['previa']>;
+}
+
+/** La misma página para quien sólo escaneó (AC-42.1): sin gente, sin campana y con «Unirme a la mesa» abajo. */
+export function MiOrdenSinMesa({ controlador, onVolver, ...deLoQueSePide }: PropsMiOrdenSinMesa) {
+  return (
+    <Pagina titulo="Mi orden" bajoElTitulo="Está en este teléfono. Cuando entres a la mesa, sube contigo." volverA="Volver al menú" onVolver={onVolver}>
+      <Avisos controlador={controlador} />
+      <LoQueSePide controlador={controlador} estado={null} {...deLoQueSePide} />
+    </Pagina>
+  );
+}
+
+/** Van arriba y los botones quedan abajo: al aparecer uno se trae a la vista (T-4.69). */
+function Avisos({ controlador }: { controlador: ControladorOrden }) {
+  const { aviso, enCierre, dudasResueltas } = controlador;
+  // Una duda que se quita sola sube lo de abajo, y «Deshacer» ocupa el lugar de «No voy a pedir».
+  useSeMueveSola(dudasResueltas);
+  const refAviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    refAviso.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [aviso?.tipo, enCierre]);
+  return <AvisosDeLaOrden controlador={controlador} refAviso={refAviso} />;
+}

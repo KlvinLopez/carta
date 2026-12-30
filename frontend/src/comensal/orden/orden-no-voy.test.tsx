@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { SesionEstado } from '../entrada/servicio';
-import { HojaOrden } from './HojaOrden';
+import { LoQueSePide } from '../mesa/LoQueSePide';
 import type { ControladorOrden } from './useOrden';
 import { abrirMiOrden, montarMesa } from './utilesPrueba';
+import { pasaElFreno, verMiOrden } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const claves = (m: Awaited<ReturnType<typeof montarMesa>>) => m.orden.llamadas.filter((l) => l.metodo === 'noVoyAPedir').map((l) => l.argumentos[0]);
@@ -41,6 +42,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     await m.u.click(await within(hoja).findByRole('button', { name: 'Deshacer' }));
     await waitFor(() => expect(m.orden.orden()!.estado).toBe('armando'));
     expect(await within(hoja).findByRole('button', { name: 'No voy a pedir' })).toBeInTheDocument();
+    await pasaElFreno(); // volvió el pie con «Confirmar»
     await m.u.click(within(hoja).getByRole('button', { name: 'No voy a pedir' }));
     await within(hoja).findByText(/Listo: no vas a pedir/);
     const [primera, segunda] = claves(m);
@@ -52,8 +54,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
     await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-    const hoja = await screen.findByRole('dialog');
+    const hoja = await verMiOrden(m.u);
     expect(within(hoja).getByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
     expect(within(hoja).queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
   });
@@ -141,7 +142,7 @@ describe('«No voy a pedir» sin el estado de la mesa', () => {
   const controlador = (extra = {}) =>
     ({ orden: null, aviso: null, notasPerdidas: [], rondaYaEnviada: false, enCierre: false, segundosDeLlamada: 0, noVoyAPedir: vi.fn(), llamarMesero: vi.fn(), ...extra }) as unknown as ControladorOrden;
   const hoja = (estado: SesionEstado | null) =>
-    render(<HojaOrden abierta onCerrar={() => undefined} controlador={controlador()} estado={estado} onPedir={() => undefined} />);
+    render(<LoQueSePide controlador={controlador()} estado={estado} onPedir={() => undefined} />);
   const base = { id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0 };
 
   it('con el estado aún sin llegar (una recarga en la ronda 2) el botón no está', () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, montarMesa } from './utilesPrueba';
+import { hayPagina } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -83,7 +84,7 @@ describe('contrato final de T-3.2', () => {
     await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
     await u.click(await within(hoja).findByRole('button', { name: '1 × Tostadas de atún: ver el platillo' }));
     expect(await screen.findByRole('heading', { name: 'Tostadas de atún', level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
   });
 
   // @ac AC-09.1
