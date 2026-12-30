@@ -405,9 +405,6 @@ div.pie[data-vacio='si'] {
     --columna: 760px;
     max-width: 760px;
   }
-  main.detalle .foto {
-    border-radius: 0 0 var(--radio-hoja) 0;
-  }
   /* El nombre no empieza bajo «Mi orden». */
   main.detalle .texto {
     padding-inline: 0 var(--esp-5);
