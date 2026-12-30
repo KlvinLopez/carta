@@ -72,7 +72,7 @@ try {
   await paso('unirse con las seis cifras', () => unirse(telefono, mesa.numero, async () => (await mesero.darEntrada(mesa.numero)).cifras));
   await paso('pedir una ronda', async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await telefono.tocar({ empieza: 'Mi orden' });
     await telefono.tocar({ boton: 'Confirmar mi orden' });

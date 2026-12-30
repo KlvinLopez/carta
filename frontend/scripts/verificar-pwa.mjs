@@ -63,7 +63,7 @@
  *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
  *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
- *   n. (T-4.140, AC-10.1) un toque en «Agregar a mi orden» deja un platillo en la base aunque la conexión se corte después
+ *   n. (T-4.140, AC-10.1) un toque en «Agregar» deja un platillo en la base aunque la conexión se corte después
  *      de que la API contestó: Chromium manda otra vez, solo, ese `POST`. El control le quita la clave y deja dos. Sin
  *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
  *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
@@ -122,7 +122,7 @@ const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : u
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 251;
+const PASOS = 252;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -926,7 +926,7 @@ async function main() {
 
   // ── n. un toque agrega un platillo, no dos (T-4.140) ─────────────────────
   const pasoN = async () => {
-    decir('n. un toque en «Agregar a mi orden» agrega uno, aunque se pierda la respuesta');
+    decir('n. un toque en «Agregar» agrega uno, aunque se pierda la respuesta');
     const esAgregar = (p) => p.method === 'POST' && p.url === '/api/v1/p/orden/items';
     const mesa = servidor.mesas()[3];
     const enLaBase = () =>
@@ -937,7 +937,7 @@ async function main() {
       await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
       await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
       await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click();
-      const boton = p.getByRole('button', { name: /^Agregar a mi orden/ });
+      const boton = p.getByRole('button', { name: /^Agregar · / });
       const agregado = p.getByText('Agregado a tu orden', { exact: true });
       const aviso = p.getByRole('alert').first();
       /** Un toque: cuántos platillos más quedaron, con qué claves salieron sus peticiones y si la pantalla dice que se agregó. */
@@ -1021,7 +1021,7 @@ async function main() {
       // «Quitar» también se manda dos veces, en los dos motores: la segunda copia recibe un 404, y el platillo sí se quitó.
       let borrados = 0;
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
-      await p.getByRole('button', { name: 'Ver mi orden' }).click();
+      await p.getByRole('button', { name: /^Ver mi orden/ }).click();
       const hoja = p.getByRole('dialog');
       const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
       const habia = await quitar.count();
@@ -1051,7 +1051,7 @@ async function main() {
     const enSuMesa = (p, { numero }) => p.getByText(new RegExp(`^(Mesa|Estás en la mesa) ${numero}$`)).first();
 
     /**
-     * Una pestaña queda en `una`, con el dedo en «Agregar a mi orden», y en otra la persona se cambia a `otra`. La primera nunca
+     * Una pestaña queda en `una`, con el dedo en «Agregar», y en otra la persona se cambia a `otra`. La primera nunca
      * abre su línea; sin `seEntera` tampoco lee la mesa ni recibe el `storage` hasta que sale el toque.
      */
     const conDosPestanas = async (una, otra, { conCodigo = false, sinCabecera = false, seEntera = false, antesDeCambiar = async () => {} }, mirar) => {
@@ -1078,7 +1078,7 @@ async function main() {
         await unirseEnPantalla(vieja, (await personal.darEntrada(una.numero)).cifras);
         if (!conCodigo) await vieja.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
         await vieja.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
-        const agregar = vieja.getByRole('button', { name: /^Agregar a mi orden/ });
+        const agregar = vieja.getByRole('button', { name: /^Agregar · / });
         await agregar.waitFor();
         lee = false;
         await antesDeCambiar({ vieja, agregar });
@@ -1165,7 +1165,7 @@ async function main() {
         await primera.goto(`${ORIGEN}/m/${una.codigo}`, { waitUntil: 'load' });
         await unirseEnPantalla(primera, (await personal.darEntrada(una.numero)).cifras);
         await primera.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click({ timeout: 20_000 });
-        await primera.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+        await primera.getByRole('button', { name: /^Agregar · / }).click();
         await esperarA(() => platillosEn(una) === 1);
         await primera.evaluate(() => fetch('/api/v1/p/orden/confirmar', { method: 'POST', headers: { 'Idempotency-Key': 'guion-paso-v' } }));
         const vieja = await contexto.newPage();
@@ -1287,6 +1287,13 @@ async function main() {
         await otro.http.pedir('PATCH', '/miembro', { alias });
       };
       await acompanante('Beto');
+      const agregar = p.getByRole('button', { name: /^Agregar · / });
+      const miOrden = p.getByRole('button', { name: /^Ver mi orden/ });
+      /** Recorre el platillo hasta abajo: se desplaza su capa, no la ventana. */
+      const alFinal = () =>
+        agregar.evaluate((boton) => {
+          for (let e = boton; e; e = e.parentElement) e.scrollTop = e.scrollHeight;
+        });
       for (const cuantos of ['un aviso', 'dos avisos']) {
         if (cuantos === 'dos avisos') await acompanante('Carla');
         await alMenu();
@@ -1297,6 +1304,28 @@ async function main() {
         const enElPlatillo = await tapada(alPlatillo, flecha);
         // @ac AC-42.15
         comprobar(`w. con ${cuantos}, la flecha del platillo recibe su toque`, enElPlatillo.length === 0, enElPlatillo.join('; '));
+        if (cuantos !== 'un aviso') continue;
+        // La fila de arriba no se va al bajar (T-4.150): con el platillo recorrido, sus dos botones siguen libres.
+        const abajo = [];
+        await p.setViewportSize({ width: 390, height: 844 });
+        await letra(100);
+        await alPlatillo();
+        await p.getByText('Entró Beto').waitFor({ timeout: 30_000 });
+        for (const [width, height, l] of [[390, 844, 100], [320, 568, 200], [844, 390, 100]]) {
+          await p.setViewportSize({ width, height });
+          await letra(l);
+          await pintado();
+          await alFinal();
+          for (const [cual, boton] of [['la flecha', flecha], ['«Ver mi orden»', miOrden]]) {
+            await hasta(async () => (await seLoQueda(boton)) === '');
+            const quien = await seLoQueda(boton);
+            if (quien) abajo.push(`${width}×${height} al ${l} %, ${cual}: ${quien}`);
+          }
+        }
+        // @ac AC-42.15
+        comprobar('w. con un aviso y el platillo recorrido hasta abajo, la flecha y «Ver mi orden» reciben su toque', abajo.length === 0, abajo.join('; '));
+        await p.setViewportSize({ width: 390, height: 844 });
+        await letra(100);
       }
       // Con la pantalla a la vista, sin volver a cargarla.
       const sitio = () => p.evaluate(() => document.documentElement.style.getPropertyValue('--bajo-la-salida'));
@@ -1453,14 +1482,9 @@ async function main() {
       comprobar('w. con tres avisos, el «Volver al menú» de un platillo que ya no existe recibe su toque', sinPlatillo.length === 0, sinPlatillo.join('; '));
       await p.setViewportSize({ width: 320, height: 568 });
       await alPlatillo();
-      const agregar = p.getByRole('button', { name: /^Agregar a mi orden/ });
-      const alFondo = await libreConTres(agregar, () =>
-        agregar.evaluate((boton) => {
-          for (let e = boton; e; e = e.parentElement) e.scrollTop = e.scrollHeight;
-        }),
-      );
+      const alFondo = await libreConTres(agregar, alFinal);
       // @ac AC-42.15
-      comprobar('w. con tres avisos y el platillo recorrido hasta abajo, «Agregar a mi orden» recibe su toque', alFondo.length === 0, alFondo.join('; '));
+      comprobar('w. con tres avisos y el platillo recorrido hasta abajo, «Agregar» recibe su toque', alFondo.length === 0, alFondo.join('; '));
       await p.setViewportSize({ width: 390, height: 844 });
       // «No pudimos subir a tu orden» (y las notas perdidas) van en la misma pila: llegan en el historial de `/m/mesa`.
       await p.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });

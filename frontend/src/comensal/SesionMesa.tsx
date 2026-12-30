@@ -610,7 +610,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -774,7 +774,7 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta, tampoco si falla: ya se sabe que es de
  * esta mesa, y olvidaría los alérgenos que ya dijo.
  */
-function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
+function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, onVerOrden, piezas, avisoOrden, cuentaCerrada, onVolver }: { sinCodigo: boolean; servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; piezas: number; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -803,5 +803,5 @@ function RutaPlatillo({ sinCodigo, servicio, controlador, analitica, onAgregar, 
         </Boton>
       </PantallaError>
     );
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
 }

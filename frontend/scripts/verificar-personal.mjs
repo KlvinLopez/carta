@@ -787,7 +787,7 @@ async function main() {
     const barra = cliente.getByRole('button', { name: /^Mi cuenta · / });
     const elPlatillo = async () => {
       await cliente.getByRole('button', { name: new RegExp(nombrePlatillo) }).first().click();
-      await cliente.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+      await cliente.getByRole('button', { name: /^Agregar · / }).click();
     };
     await cliente.goto(suMesa);
     await unirseEnPantalla(cliente, (await salon.darEntrada(mesaF.numero)).cifras);

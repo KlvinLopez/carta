@@ -50,9 +50,9 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
   // @ac AC-11.5
   it('con platillos en la orden no se ofrece (se confirma o se quitan): el servidor daría 409 `ORDEN_CON_PLATILLOS`', async () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
-    await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const hoja = await screen.findByRole('dialog');
     expect(within(hoja).getByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
     expect(within(hoja).queryByRole('button', { name: 'No voy a pedir' })).toBeNull();

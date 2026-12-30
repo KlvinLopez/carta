@@ -42,12 +42,12 @@ interface Escritura {
 /** Las quince escrituras de una mesa, cada una por el toque que la manda. */
 const ESCRITURAS: Escritura[] = [
   {
-    que: '«Agregar a mi orden»',
+    que: '«Agregar»',
     servidor: 'orden',
     metodo: 'agregar',
     llegar: async (u) => {
       await u.click(await boton('Ver Guacamole de la casa'));
-      return tocar(u, /^Agregar a mi orden/);
+      return tocar(u, /^Agregar · /);
     },
   },
   { que: 'la cantidad', servidor: 'orden', metodo: 'cambiar', antes: conPlatillo, llegar: async (u) => (await abrirOrden(u), tocar(u, 'Agregar uno de Guacamole de la casa')) },

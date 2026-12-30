@@ -97,7 +97,7 @@ try {
 
     const plato = pagina.getByRole('button', { name: /Guacamole de la casa/ }).or(pagina.getByRole('link', { name: /Guacamole de la casa/ })).first();
     await plato.click();
-    const agregar = boton(pagina, /^Agregar a mi orden/);
+    const agregar = boton(pagina, /^Agregar · /);
     await agregar.waitFor();
     await quieta(pagina);
     await agregar.click();
@@ -110,13 +110,13 @@ try {
       const seFue = Date.now() - inicio;
       const pie = await pagina.evaluate(() => {
         const p = [...document.querySelectorAll('p[role="status"]')].find((e) => e.textContent.trim() === 'Agregado a tu orden');
-        const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Ver mi orden');
+        const b = [...document.querySelectorAll('button')].find((e) => e.getAttribute('aria-label')?.startsWith('Ver mi orden'));
         return { huecoPx: p ? Math.round(p.getBoundingClientRect().width) : 0, verMiOrdenX: b ? Math.round(b.getBoundingClientRect().left) : null };
       });
       agregado = { salio, seVioMs: visto, seFueMs: seFue, ...pie, despues: (await soloTexto(pagina)).filter((t) => /orden|\d/i.test(t)) };
       decir(`«Agregado a tu orden»: ${salio ? `se ve y se va a los ${seFue} ms` : 'NO se vio'}; después queda un hueco de ${pie.huecoPx} px y a la vista: ${agregado.despues.join(' / ')}.`);
     }
-    await boton(pagina, 'Ver mi orden').click();
+    await boton(pagina, /^Ver mi orden/).click();
     const hoja = pagina.getByRole('dialog');
     await hoja.waitFor();
     const mirar = async (fase) => {

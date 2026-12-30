@@ -192,7 +192,7 @@ describe('dónde van los avisos de la mesa (AC-42.15)', () => {
     render(
       <>
         <Pantalla y={6} />
-        {/* «Este platillo ya no está en el menú»: su pantalla no tiene salida arriba. */}
+        {/* Un detalle sin salida arriba, como el que no pudo cargar. */}
         <main data-y="0">
           <button type="button">Volver al menú</button>
         </main>

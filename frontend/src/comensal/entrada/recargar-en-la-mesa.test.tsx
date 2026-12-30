@@ -302,7 +302,7 @@ describe('sin red, quien entró con el QR del mesero ve su carta (AC-42.1, AC-42
     const pedidas = vi.fn(s.menu.servicio.menu);
     conectar(s, { menu: pedidas });
     await abrir(ruta);
-    const agregar = ruta.includes('platillo') ? await screen.findByRole('button', { name: /^Agregar a mi orden/ }) : null;
+    const agregar = ruta.includes('platillo') ? await screen.findByRole('button', { name: /^Agregar · / }) : null;
     if (!agregar) await laCarta();
     expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
     expect(pantallaSinNada()).toBeNull();

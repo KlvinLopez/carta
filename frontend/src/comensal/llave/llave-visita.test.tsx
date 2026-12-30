@@ -35,14 +35,14 @@ describe('ver no es entrar (AC-42.1, AC-42.3)', () => {
   it('lo armado vive sólo en el teléfono: el servicio de la orden de la mesa no se toca y el precio sale del menú', async () => {
     const { almacen } = almacenArmadoDePrueba();
     const m = await montarVisita({ ruta: `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, almacenArmado: almacen });
-    await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     expect(m.orden.llamadas).toHaveLength(0);
     const guardado = almacen.leerCualquiera();
     expect(guardado?.items).toMatchObject([{ platillo_id: PLATILLO_A, cantidad: 1, nombre: 'Guacamole de la casa' }]);
     // Lo guardado no lleva el código de la mesa ni ninguna llave (AC-42.11).
     expect(JSON.stringify(guardado)).not.toContain(CODIGO_SEMILLA);
-    await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
     const dialogo = await screen.findByRole('dialog');
     expect(within(dialogo).getByText('Guacamole de la casa')).toBeInTheDocument();
     expect(within(dialogo).getByTestId('subtotal')).toHaveTextContent('$145.00');

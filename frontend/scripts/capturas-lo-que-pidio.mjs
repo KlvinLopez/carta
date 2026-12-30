@@ -81,7 +81,7 @@ try {
     const agregar = async (nombre) => {
       await sinAvisos();
       await ver(nombre).click();
-      await boton(/^Agregar a mi orden/).click();
+      await boton(/^Agregar · /).click();
       await pagina.getByText('Agregado a tu orden').waitFor();
       await boton('Volver al menú').click();
     };

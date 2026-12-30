@@ -308,10 +308,10 @@ const faltasEnElPlatillo = (pagina, { todas = false, conFallo = false }) =>
       }
       pagina.scrollTop = 0;
       const volver = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Volver al menú' && pagina.contains(b));
-      if (!volver || !enSuCentro(volver)) faltas.push('«← Menú» no se puede tocar');
+      if (!volver || !enSuCentro(volver)) faltas.push('«Volver al menú» no se puede tocar');
       if (caja(pie).top < 0 || caja(pie).bottom > innerHeight + 1) faltas.push(`el pie va de ${Math.round(caja(pie).top)} a ${Math.round(caja(pie).bottom)} en ${innerHeight} px`);
       const botones = [...pie.querySelectorAll('button')];
-      if (!botones.some((b) => b.textContent.startsWith('Agregar a mi orden'))) faltas.push('no está el botón de agregar');
+      if (!botones.some((b) => b.textContent.startsWith('Agregar · '))) faltas.push('no está el botón de agregar');
       for (const b of botones) if (caja(b).top < 0 || caja(b).bottom > innerHeight + 1 || !enSuCentro(b)) faltas.push(`no se alcanza «${b.textContent}»`);
       if (o.todas) faltas.push(...noSeLeen(zona, { sinRecorrer: true }).map((r) => `sin recorrer no se lee ${r}`));
       faltas.push(...noSeLeen(zona).map((r) => `de las frases no se lee ${r}`));
@@ -534,7 +534,7 @@ async function main() {
       // Con la caja recorrida hasta el final: el aviso que sale tiene que verse.
       await alergico.evaluate(() => {
         for (let n = document.getElementById('por-preguntar'); n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = n.scrollHeight;
-        [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Agregar a mi orden')).click();
+        [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Agregar · ')).click();
       });
       await alergico.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor({ state: 'attached' });
       // La caja vuelve arriba sola un instante después de que el aviso existe. Sólo se mira, sin moverla: medir la mueve, y
