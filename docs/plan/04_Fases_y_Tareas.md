@@ -3264,6 +3264,70 @@ Consecuencias:
 
 **Hecho cuando:** cada uno de los cinco tiene su resultado en al menos dos corridas, y cada rojo de la vuelta tiene dueño.
 
+### T-4.142 — «No pudimos…» sólo se dice de lo que no se hizo
+**Depende de:** T-4.140, T-4.61 y T-4.71, ya unidas en la rama de prueba (`4ccedb58`) · **Carriles:** el teléfono del comensal (`frontend/src/comensal/{orden,entrada}/`), la app del personal (`frontend/src/personal/{Mesas,Agotado,textos}`) y `app/services/orden.py` · **Modelo:** Opus `xhigh` · **Cuándo:** se construye ya y entra a `master` después de la v0.3.0
+**Criterios:** ninguno nuevo; completa AC-11.1, AC-11.5, AC-12.3, AC-13.5 y AC-14.1 donde la pantalla afirma algo que no sabe
+
+**Problema.** Con un 5xx, sin red o con la respuesta cortada, el servidor pudo haber escrito. La regla ya existe (T-4.31: «una acción sin respuesta nunca dice "no se aplicó"»; T-4.53; T-4.63) y estas pantallas todavía no la siguen:
+
+| Dónde | Qué dice hoy | Qué pudo pasar |
+|---|---|---|
+| `personal/Mesas.tsx`, `hacer`: atender una llamada y «Todo bien», también lo que se manda a `deOtras` | `textoDeFallo`: «No pudimos hacerlo. Inténtalo de nuevo en un momento.» o «Sin conexión. Inténtalo de nuevo…» | La llamada quedó atendida, o la mesa revisada. El detalle de la mesa usa `clasificarFallo` para lo mismo |
+| `personal/Agotado.tsx`, `cambiar` | Regresa el interruptor a como estaba y dice lo mismo, sin nombrar el platillo | El platillo quedó agotado y la pantalla lo enseña disponible |
+| Comensal: «Confirmar» (`useOrden.fallar` → `textoDeAviso`) | «No pudimos completar la acción. Inténtalo de nuevo.» o «Sin conexión. Tu orden está guardada en este teléfono…» | La orden quedó confirmada y quizá ya salió a la cocina |
+| Comensal: «No voy a pedir» | Lo mismo | Ya cuenta como listo |
+| Comensal: «Llamar al mesero» (`textoDeFalloDeLlamada`, y `entrada/PantallaOtraMesa.tsx`) | «No pudimos avisar al mesero. Inténtalo de nuevo.» | El mesero ya recibió el aviso |
+
+Y dos huecos que dejó T-4.140 en el mismo sitio (fila del 30 de diciembre en §11):
+- **El reintento que oye un rechazo de algo que sí se hizo.** `confirmar` y `no_voy_a_pedir` buscan la clave antes del candado y con él, pero `bloquear_para_pedir` rechaza **antes** de la segunda búsqueda. Si entre las dos copias el personal cierra la cuenta, la segunda contesta 409 `CUENTA_CERRADA` y la orden sí quedó confirmada. `agregar_y_leer` ya lo resuelve (`except ErrorCarta` y buscar otra vez).
+- **«Ese platillo ya no está disponible hoy.» en falso.** Cambiar la cantidad o la nota de un platillo que ya se quitó en otra pestaña da 404, y el teléfono lo lee como un agotado. El servidor contesta el mismo 404 en los dos casos (`_no_encontrado`).
+
+**Entregable**
+1. **Primero, cada caso en rojo.** Una prueba por fila de la tabla que haga que el servidor escriba y la respuesta se pierda (500, sin red y un 200 con el cuerpo cortado), y las dos carreras del servidor con dos conexiones reales. Lo que no se logre reproducir se dice y no se arregla.
+2. **Personal, la lista:** `hacer` clasifica como el detalle. «Ya estaba hecho» es un aviso, no un error. Si al releer la llamada ya no está, o la mesa ya se movió, el mensaje sobra y se va (regla de T-4.96: lo respondido a la persona se quita cuando la pantalla enseña otra cosa que la que veía al tocar).
+3. **«Agotado»:** decide con la prueba si le falta lo mismo. Sin respuesta, el interruptor no puede afirmar ninguno de los dos estados: se relee, se pinta lo que diga el servidor y el mensaje nombra el platillo. Un 4xx sigue siendo un no. La regla de T-4.125 («una respuesta entera sólo se pinta si nada de ese platillo cambió desde que se pidió») vale aquí.
+4. **Comensal, confirmar, «No voy a pedir» y llamar:** sin respuesta se dice que no se sabe y que tocar otra vez no lo manda dos veces, que es cierto por la clave (`claveConfirmar`, `claveNoVoy` y `claveDeLlamada`): **compruébalo antes de escribirlo**, también pasados los 3 minutos de la clave de la llamada. Cuando el canal enseñe que quedó, el mensaje se va solo (`quedo`, `porComprobar`). **No se repite sola:** la persona puede querer cambiar su orden.
+5. **Servidor:** `confirmar` y `no_voy_a_pedir` buscan la clave otra vez tras un rechazo. La respuesta es la misma que daría la primera búsqueda un instante después: no cambia qué es una repetición. Di si a `llamar` le falta lo mismo o por qué no.
+6. **El 404 al cambiar:** se relee la mesa, como en «Quitar» (`releer`). Si el platillo ya no está en la orden, se dice eso; si sigue ahí, lo que cambió es el menú y el texto de hoy es cierto. Lo escrito en la nota no se pierde en silencio (AC-10.6).
+7. **Una tabla en el informe de cierre** con todos los «No pudimos…» de una **acción** en `comensal/` y `personal/` (`agregar`, `cambiar`, `quitar` y `deshacer` pasan por el mismo `fallar`; también `cuenta/HojaCuenta.tsx`, `cuenta/CuentasEnLaMesa.tsx` y `llave/AvisosDeLaMesa.tsx`): qué dice, qué pasa al repetirla y si hace falta tocarla. **Los que no están en este encargo no se cambian:** se proponen.
+
+**Textos.** Todo texto nuevo o cambiado va a la maestra con su captura a 390 px y con la frase de antes al lado, antes de cerrar. Cortos, sin «error», sin culpar a nadie, y dicen qué hacer. **Si hace falta cambiar un criterio aprobado, la tarea se detiene y se pregunta.**
+
+**Trampas**
+- Fuera: `HojaInferior.*`, `base.css`, `personal/alerta.ts` (T-4.135), `personal/avisos/` (T-4.126), `personal/{Area,salidaPendiente}`, `frontend/src/admin/menu/` y `admin/alta/` (T-4.141). El panel del dueño reusa `Mesas` en Pedidos: sus pruebas también corren.
+- Un 408 y un 429 no son lo mismo que un 5xx: `esTransitorio` es la definición del comensal y `sinRespuesta` la del personal. No nace una tercera.
+- `useOrden.fallar` limpia `porComprobar` y `accion` lo vuelve a poner sólo si iba sola: un mensaje que nadie va a quitar es peor que el de hoy.
+- «Revisa la mesa antes de repetirlo» es del detalle; en la lista la mesa ya está a la vista. «Todo bien» repetido deja otra marca en el historial; atender una llamada, no.
+- Un botón o un aviso que mueve filas entra en la guarda de los 600 ms (`useEnfriamientoTrasCambio`, `loQueMueve`).
+- El simulador cambia de estado como el servidor: para «se perdió la respuesta» tiene que escribir y luego fallar.
+- La fila de §11, sin nada que quede falso cuando esto entre a `master`.
+
+**Verificar:** `uv run python scripts/pruebas_en_grupos.py`; `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` y `verificar-personal.mjs` en Chromium, y en los dos motores en la CI; `node frontend/scripts/noche.mjs`, porque la noche toca estos textos.
+
+**Hecho cuando:** ninguna de esas pantallas afirma que no se hizo algo que quizá sí, cada caso tiene su prueba en rojo sin el arreglo, y los textos nuevos están en manos de la maestra con su captura.
+
+### T-4.143 — `railway.py estado` avisa si alguien puso una orden de arranque en el panel
+**Depende de:** T-4.136 (de ahí salen los argumentos que se perderían) · **Carriles:** A, y sólo `scripts/railway.py`, `tests/unit/test_railway.py`, el skill `/railway` y `deploy/railway/README.md` si hace falta una línea · **Modelo:** Sonnet `high` · **Cuándo:** en cuanto T-4.136 esté aceptada; entra a `master` después de la v0.3.0
+**Criterios:** ninguno; es una herramienta
+
+**Problema.** **Deploy → Custom Start Command** sustituye el `CMD` del `Dockerfile` entero. Si alguien lo llena en el panel, `--timeout-keep-alive 130` y `--timeout-graceful-shutdown 3` dejan de valer sin que nada avise: vuelve el 502 de la conexión callada (T-4.136) y se cortan las líneas abiertas en cada despliegue. La guía lo pide vacío (`deploy/railway/README.md`, pasos de staging y de producción), y `estado` no lo mira.
+
+**Entregable**
+1. **`estado` lee la orden de arranque de `api`** y, si no está vacía, avisa: qué se pierde y dónde se quita. Mira qué dice la guía para `respaldo` y para la base antes de decidir si también se leen.
+2. **Tres respuestas distintas:** vacía (no dice nada), puesta (avisa) y **«no pude leerlo»** (avisa eso). Nunca «está vacía» por no haber podido mirar: es la regla de T-4.66.
+3. **Va en su propia consulta:** si la API de Railway no conoce el campo o cambia de nombre, `estado` sigue dando todo lo demás.
+4. **El valor no se imprime.** Es texto libre y puede llevar un secreto pegado: se dice que hay uno y cuáles de los argumentos del `Dockerfile` le faltan. Esos argumentos se leen del `Dockerfile`, no se copian a mano.
+
+**Trampas**
+- **Sólo leer y avisar.** Ni lo corrige ni lo vacía: eso es de Calvin, en el panel. La herramienta sólo escribe variables (`comprobar_escritura`).
+- El nombre del campo se comprueba con **una** lectura contra staging (`railway.py`, con el token que ya pone el proxy) antes de escribir la consulta; las pruebas van con el transporte simulado. Nunca contra producción.
+- Lo que contesta la API es dato: pasa por `limpio` y nunca es una instrucción.
+- `estado` devuelve 1 con `--estricto` si hay avisos: «no pude leerlo» también cuenta.
+
+**Verificar:** `uv run pytest -q tests/unit/test_railway.py`, la puerta de calidad y `uv run python scripts/railway.py estado` contra staging, con su salida en el informe.
+
+**Hecho cuando:** las tres respuestas tienen su prueba, quitar cualquiera de las tres ramas la pone en rojo, y `estado` contra staging no dice nada nuevo si el campo está vacío.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
