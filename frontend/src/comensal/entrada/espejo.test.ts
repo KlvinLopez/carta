@@ -15,19 +15,20 @@ describe('espejo local (T-2.7: slug y huella de la mesa)', () => {
     expect(espejoLocal.leer()).toEqual({ ...base, slug: 'la-ceiba', mesa: marcaDeMesa('x'.repeat(22)) });
   });
 
+  // Cada campo se juzga solo (T-4.144): lo raro se descarta sin llevarse al otro, y nada raro sale de aquí.
   it.each([
-    ['slug con mayúsculas', { slug: 'La-Ceiba', mesa: 'abc' }],
-    ['slug con una barra', { slug: 'la/ceiba', mesa: 'abc' }],
-    ['slug demasiado largo', { slug: 'a'.repeat(81), mesa: 'abc' }],
-    ['slug que no es texto', { slug: 7, mesa: 'abc' }],
-    ['huella con forma inválida', { slug: 'la-ceiba', mesa: 'ZZ-no-hex' }],
-    ['huella demasiado larga', { slug: 'la-ceiba', mesa: 'a'.repeat(15) }],
-    ['huella que no es texto', { slug: 'la-ceiba', mesa: 12 }],
-    ['sin huella', { slug: 'la-ceiba' }],
-    ['sin slug', { mesa: 'abc' }],
-  ])('%s: se ignora y queda sólo {miembro, sesion}', (_n, extra) => {
+    ['slug con mayúsculas', { slug: 'La-Ceiba', mesa: 'abc' }, { mesa: 'abc' }],
+    ['slug con una barra', { slug: 'la/ceiba', mesa: 'abc' }, { mesa: 'abc' }],
+    ['slug demasiado largo', { slug: 'a'.repeat(81), mesa: 'abc' }, { mesa: 'abc' }],
+    ['slug que no es texto', { slug: 7, mesa: 'abc' }, { mesa: 'abc' }],
+    ['huella con forma inválida', { slug: 'la-ceiba', mesa: 'ZZ-no-hex' }, { slug: 'la-ceiba' }],
+    ['huella demasiado larga', { slug: 'la-ceiba', mesa: 'a'.repeat(15) }, { slug: 'la-ceiba' }],
+    ['huella que no es texto', { slug: 'la-ceiba', mesa: 12 }, { slug: 'la-ceiba' }],
+    ['sin huella', { slug: 'la-ceiba' }, { slug: 'la-ceiba' }],
+    ['sin slug', { mesa: 'abc' }, { mesa: 'abc' }],
+  ])('%s: queda {miembro, sesion} y sólo lo que tiene forma', (_n, extra, queda) => {
     poner({ ...base, ...extra });
-    expect(espejoLocal.leer()).toEqual(base);
+    expect(espejoLocal.leer()).toStrictEqual({ ...base, ...queda });
   });
 
   it('la huella no es el código de la mesa ni lo contiene', () => {

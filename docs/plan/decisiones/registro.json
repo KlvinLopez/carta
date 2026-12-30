@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: no hay preguntas aquí. Entraste a tu panel desde tu iPhone y los avisos le llegan, también bloqueado. Lo que falló es el sonido de las comandas: la v0.3.0 lo espera. De tu lado, lo primero es una prueba de 4 minutos con tu iPhone (P25); con ella lo arreglo y lo vuelves a oír (P1). Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado": "2026-12-30",
+  "actualizado_texto": "30 de diciembre de 2026: no hay preguntas aquí. Ya probaste los avisos: el error llegó a Sentry sin datos de nadie y Telegram tardó 1 minuto en decirte que staging se cayó. También la baja con Google. De tu lado, lo primero es otra prueba de 5 minutos con tu iPhone, que dice por qué la app se queda callada (P26); con ella lo arreglo y lo vuelves a oír (P1). La v0.3.0 lo espera. Sin prisa: la baja con el enlace del correo, desde el 31 (P15), mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -23,9 +23,8 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Primero: con tu iPhone en la mano, 4 minutos hoy y 8 cuando esté el arreglo",
+    "telefono": "Primero: con tu iPhone en la mano, 5 minutos hoy y 8 cuando esté el arreglo",
     "navegador": "Cortos y sólo con el navegador",
-    "cuentas": "Después: tres cuentas gratis y su prueba",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
     "final": "Al final: publicar"
@@ -3124,9 +3123,8 @@
       "fecha": "2026-12-26"
     },
     {
-      "id": "B18", "seccion": "por_hacer",
+      "id": "B18", "seccion": "hecho",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
-      "cuando": "La caída se prueba en P18",
       "problema": [
         "El «Verificar» de T-4.2 pide recibir el aviso en 3 minutos o menos tras apagar la API (04 §8). Lo que dijiste: menos de 1 minuto sería lo ideal, 3 es aceptable y 5 ya no.",
         "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
@@ -3136,9 +3134,10 @@
       "relacion": [],
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026; hetrixtools.com/terms-of-service (cláusulas 3.1 y 3.3), leídos el 24 de diciembre de 2026; docs.hetrixtools.com/location-fails-warning, leído el 25 de diciembre de 2026 (la regla de fábrica: la mitad más una)",
       "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
-      "decision": "Dos vigías gratis sobre la dirección de salud de Carta. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram y por correo cuando falla más de la mitad de las ciudades: 3 de 4. El monitor de Sentry (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P18).",
-      "quien": "Los dos están encendidos desde el 25 de diciembre de 2026: HetrixTools lo encendió Calvin y el monitor de Sentry, la maestra, con el acceso que él aprobó.",
-      "tu_parte": "P18. Los cambios en HetrixTools los hace la maestra con tu llave. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
+      "decision": "Dos vigías gratis sobre la dirección de salud de Carta. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram y por correo cuando falla más de la mitad de las ciudades: 3 de 4. El monitor de Sentry (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se cumple: apagaste staging el 30 de diciembre de 2026 y Telegram tardó 1 minuto en avisarte de la caída y 1 en avisarte de la vuelta.",
+      "quien": "Los dos están encendidos desde el 25 de diciembre de 2026: HetrixTools lo encendió Calvin y el monitor de Sentry, la maestra, con el acceso que él aprobó. Los términos de HetrixTools no prohíben un negocio (leídos el 24 de diciembre de 2026). Queda entrar a su panel al menos una vez cada 90 días.",
+      "fecha": "2026-12-30",
+      "pr": "https://github.com/KlvinLopez/carta/pull/152"
     },
     {
       "id": "B28", "seccion": "hecho",
@@ -3294,29 +3293,28 @@
   ],
   "pasos": [
     {
-      "id": "P25",
+      "id": "P26",
       "tanda": "telefono",
-      "corto": "la prueba de sonido",
-      "titulo": "Cuatro minutos para saber por qué tu iPhone no suena",
-      "tiempo": "4 min",
+      "corto": "la segunda prueba de sonido",
+      "titulo": "Cinco minutos para saber qué calla a la app en tu iPhone",
+      "tiempo": "5 min",
       "con": "Tu iPhone, sin audífonos",
-      "por_que": "Las comandas llegan a tu iPhone y no suenan. Los iPhone simulados no sacan ningún sonido, así que ninguna máquina mía lo puede averiguar. Esta página toca los mismos dos tonos de tres maneras, recién tocada la pantalla y después de 30 segundos quieta, y dice cuál se oye.",
-      "sirve": "Con tu respuesta arreglo el sonido. La v0.3.0 espera ese arreglo.",
+      "por_que": "En la prueba de antes el primer sonido salía al tocar el botón. En la app no: la tocas, se queda callada y suena sola minutos después. Esta página hace lo mismo que la app, de cuatro maneras, y dice cuál se oye.",
+      "sirve": "Con tu respuesta sé qué cambiar. La v0.3.0 espera ese arreglo.",
       "pasos": [
-        "En el iPhone abre con Safari [la prueba de sonido](https://klvinlopez.github.io/carta/docs/piloto/prueba-de-sonido.html).",
-        "Haz lo que dice. Son nueve sonidos, y después de cada uno te pregunta si lo oíste. Tres veces te pide dejar el teléfono quieto medio minuto, y al final, ponerlo en silencio.",
+        "Quita el modo silencio y sube el volumen al máximo. En el iPhone abre con Safari [la prueba de sonido](https://klvinlopez.github.io/carta/docs/piloto/prueba-de-sonido.html). Debe decir «Sonido 1 de 4»; si dice otra cosa, recárgala.",
+        "Toca **Empezar**, deja el iPhone en la mesa con la pantalla encendida y no lo toques durante un minuto. Te pregunta si oíste dos tonos cortos. Son cuatro veces.",
         "Toca **Copiar** y pégame aquí lo que copió."
       ]
     },
     {
       "id": "P1",
       "tanda": "telefono",
-      "antes": ["P25"],
       "corto": "oír la comanda en tu iPhone",
       "titulo": "Oír la comanda en tu iPhone, en staging",
       "tiempo": "8 min",
       "con": "Tu iPhone y tu computadora",
-      "por_que": "El sonido es lo único de tu iPhone que falló. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
+      "por_que": "El sonido es lo único de tu iPhone que falló. Tu prueba del 30 de diciembre dijo que el iPhone sí sabe sonar: falla cómo lo usa la app. Cuando esté el arreglo hay que oírlo en la app de verdad, porque ninguna máquina mía puede.",
       "sirve": "Va antes de {P5}.",
       "pasos": [
         "Espera a que te escriba «sonido listo».",
@@ -3325,70 +3323,25 @@
         "Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
         "Pon el iPhone en silencio, toca **Mesas** en él y pide otra cosa desde la computadora. Apunta si suena.",
         "Escribe «iPhone listo», con si se oiría con ruido y si suena en silencio. Si no sonó: «iPhone sigue callado»."
-      ]
+      ],
+      "antes": ["P26"]
     },
     {
       "id": "P15",
       "tanda": "navegador",
-      "corto": "probar la baja de un restaurante",
-      "titulo": "Dar de baja un restaurante de prueba y volver a abrirlo",
-      "tiempo": "20 min, contando dos esperas de 5",
+      "corto": "la baja con el enlace del correo",
+      "titulo": "Dar de baja un restaurante de prueba con el enlace del correo",
+      "tiempo": "8 min, contando una espera de 5",
       "con": "Computadora",
-      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Es en staging, con restaurantes de prueba. Con uno solo también se puede, pero la segunda vuelta tendría que esperar 24 horas.",
+      "por_que": "Con Google ya la probaste y salió bien. El segundo restaurante no te pidió entrar otra vez porque acababas de hacerlo con el primero: Carta te lo recuerda 5 minutos. Falta verlo con el enlace, que es como entra quien no usa Google.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "Entra a [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Necesitas dos restaurantes de prueba sin mesas abiertas, y pueden ser los dos de tu misma cuenta. Si te falta uno, créalo en [staging.carta.cooking/admin/alta](https://staging.carta.cooking/admin/alta): basta con el primer paso, y te quedas en él.",
-        "Para pasar de uno a otro, toca el nombre del restaurante, arriba, el que tiene la flecha ▾. Elige el primero.",
-        "Espera más de 5 minutos sin volver a entrar. La baja sólo se la acepta a quien entró hace poco, y eso es lo que vas a probar.",
-        {"parte": "El primer restaurante, con Google"},
-        "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez», sin sacarte del panel.",
-        "Toca **Entrar con Google**. Si tu cuenta ya está abierta en ese navegador, Google te deja pasar sin preguntar cuál: es normal, porque Carta le dice con qué cuenta estás en el panel. Debe decir «Listo, ya entraste otra vez. Todavía no se ha dado de baja nada.»",
-        "Antes de 5 minutos, toca **Dar de baja**: la pantalla cambia a «… está de baja». Si pasaron más, te pide entrar otra vez y es normal. Si te lo pide cuando acabas de entrar, detente y dímelo.",
-        "Toca **Volver a abrir**: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
-        {"parte": "El segundo, con el enlace del correo"},
-        "Arriba, en el nombre con la flecha ▾, elige el segundo restaurante. Espera otros 5 minutos y repite, pero toca **Enviarme un enlace al correo**.",
-        "Abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
+        "Hazlo a partir del 31 de diciembre: los dos restaurantes de prueba se abrieron la noche del 29 y no se pueden dar de baja otra vez hasta que pasen 24 horas.",
+        "Entra a [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) y elige uno de los dos, arriba, en el nombre con la flecha ▾. **Espera más de 5 minutos** sin volver a entrar.",
+        "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez»; si no lo dice, no han pasado los 5 minutos.",
+        "Toca **Enviarme un enlace al correo** y abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
         "Regresa a la primera pestaña: también debe decir que está de baja. Toca **Volver a abrir**.",
-        "Escribe «baja probada» y lo que haya sido distinto."
-      ]
-    },
-    {
-      "id": "P18",
-      "tanda": "cuentas",
-      "corto": "la prueba de los avisos",
-      "titulo": "La prueba final de los avisos, en staging",
-      "tiempo": "20 min",
-      "con": "Computadora con PowerShell y tu teléfono",
-      "por_que": "Que un error en los teléfonos le llega a Sentry ya lo comprobé yo. Falta ver que también llega uno del servidor, y que una caída te avisa al teléfono.",
-      "sirve": "Cierra los avisos de staging. En producción se encienden en {P5}.",
-      "pasos": [
-        {"parte": "A · Una contraseña para las métricas"},
-        {
-          "t": "¿Ya la creaste en Railway? Salta al siguiente paso. Si no: abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una contraseña de 44 caracteres: guárdala en tu gestor de contraseñas como «Carta METRICAS_TOKEN staging». Después, [railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **New Variable**: el nombre es METRICAS_TOKEN y el valor, la contraseña → **Add** → **Deploy**. Espera **Active**. No la selles todavía.",
-          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
-        },
-        {
-          "t": "En PowerShell pega esta línea y **no pulses Enter todavía**. No cierres esa ventana hasta el final.",
-          "copia": "$token = (Get-Clipboard -Raw).Trim(); Set-Clipboard \" \"; \"Largo: $($token.Length)\""
-        },
-        "Ve a [railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **METRICAS_TOKEN** → el botón de copiar su valor. Regresa a PowerShell y pulsa Enter. Debe decir «Largo: 44». Si dice otro número, repite estos dos pasos.",
-        {"parte": "B · Un error te avisa"},
-        {
-          "t": "Pega esta línea y pulsa Enter: provoca un error a propósito. Debe contestar 500. Si contesta 404, dime qué número salió en «Largo».",
-          "copia": "$r = try { Invoke-WebRequest -Method Post -UseBasicParsing -Uri https://staging.carta.cooking/metrics/prueba-de-error -Headers @{ Authorization = \"Bearer $token\" } } catch { $_.Exception.Response }; [int]$r.StatusCode"
-        },
-        "En [sentry.io](https://sentry.io) → **carta-api** → **Issues** debe aparecer en segundos «Prueba de error de Carta», y a ti un correo. Ábrelo y comprueba que no enseña ninguna dirección IP, usuario ni cookies.",
-        {
-          "t": "De vuelta en PowerShell, las métricas: debe salir una lista larga con números. Dime sólo si salió.",
-          "copia": "Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = \"Bearer $token\" } | ConvertTo-Json -Depth 6"
-        },
-        "Ahora sí, séllala: [railway.com](https://railway.com) → **staging** → **api** → **Variables** → METRICAS_TOKEN → **⋮** → **Seal**. Desde ahí nadie la puede volver a leer.",
-        {"parte": "C · Una caída te avisa"},
-        "Escríbeme «voy a apagar staging» y espera mi «adelante».",
-        "[railway.com](https://railway.com) → **staging** → **api** → **Deployments** → el que está activo → **⋮** → **Remove**. Fíjate bien en que diga staging. Mira la hora.",
-        "Espera el mensaje de Telegram: debe llegar en 3 minutos o menos. Apunta cuántos tardó.",
-        "Enciéndela otra vez: **Deployments** → el último → **⋮** → **Redeploy**. Entre 3 y 6 minutos después, [staging.carta.cooking/health](https://staging.carta.cooking/health) vuelve a contestar y Telegram te dice que ya está arriba.",
-        "Cierra PowerShell y escribe «avisos probados», cuántos minutos tardó Telegram y lo que haya sido distinto."
+        "Escribe «enlace probado» y lo que haya sido distinto."
       ]
     },
     {
