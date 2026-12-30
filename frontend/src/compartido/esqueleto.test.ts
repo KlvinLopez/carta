@@ -156,9 +156,16 @@ describe('manifest.webmanifest e index.html', () => {
     expect(iconos.some((i) => i.type === 'image/png' && i.purpose === 'any')).toBe(true);
   });
 
-  it('index.html enlaza el manifest, un apple-touch-icon PNG, noscript y precarga fuentes que existen', () => {
+  // Safari se queda con el primer `<link rel="manifest">` que lee y no vuelve a mirar: si el HTML trae el de la carta, el
+  // ícono del personal abre la carta. Lo pone el JS (T-4.159).
+  // @ac AC-45.36
+  it('index.html no enlaza ningún manifest: lo pone el JS', () => {
+    const sinComentarios = leer('index.html').replace(/<!--[\s\S]*?-->/g, '');
+    expect(sinComentarios).not.toMatch(/rel\s*=\s*["']?manifest/i);
+  });
+
+  it('index.html trae un apple-touch-icon PNG, noscript y precarga fuentes que existen', () => {
     const html = leer('index.html');
-    expect(html).toMatch(/<link rel="manifest" href="\/manifest\.webmanifest"/);
     expect(html).toContain('<div id="app">');
     expect(html).toContain('<noscript>');
     const apple = html.match(/rel="apple-touch-icon" href="([^"]+)"/)?.[1];
