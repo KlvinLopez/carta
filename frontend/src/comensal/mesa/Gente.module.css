@@ -3,17 +3,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
+  margin: 0 calc(-1 * var(--esp-5));
+}
+/* La sección ocupa la página de orilla a orilla, para que la fila se deslice hasta ahí; lo demás guarda el margen. */
+.seccion > :not(.fila) {
+  margin-inline: var(--esp-5);
 }
 .listos {
   margin: 0;
   font-weight: 600;
 }
-/* La fila se desliza de lado. Llega a los bordes de la página, y el relleno va dentro: así no corta el anillo de quien está
-   elegido ni el del foco. */
+/* La fila se desliza de lado, con el relleno dentro: así no corta el anillo de quien está elegido ni el del foco. */
 .fila {
   display: flex;
   gap: var(--esp-1);
-  margin: 0 calc(-1 * var(--esp-5));
   padding: var(--esp-2) calc(var(--esp-5) - var(--esp-1)) var(--esp-1);
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -28,7 +31,10 @@
   justify-items: center;
   align-content: start;
   gap: var(--esp-1);
-  width: clamp(76px, 4.6rem, 104px);
+  /* Tan ancha como la palabra más larga del nombre, que así no se parte. */
+  width: min-content;
+  min-width: clamp(76px, 4.6rem, 104px);
+  max-width: 100cqw;
   min-height: 92px;
   padding: 0;
   border: 0;
@@ -58,7 +64,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 /* «Agregar a alguien» se queda a la vista en la orilla aunque la fila no quepa (AC-50.13). */
 .agregar {

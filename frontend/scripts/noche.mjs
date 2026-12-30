@@ -25,8 +25,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import {
-  abrirNavegador, ComensalHttp, esperar, esperarA, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
-  resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase,
+  abrirCampana, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, irALaMesa, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
+  resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase, volverAlMenu,
 } from './comun.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 import { aparatosYPinesEnClaro, compararCobros, compararComanda, compararConsumo, compararPlatillos, compararPropinas, compararVistas, leerComanda, propinaDelPlan } from './noche-cuenta.mjs';
@@ -39,8 +39,8 @@ const CORREO = 'duena@ejemplo.com';
 const PASOS = 31;
 /** Las pantallas que la noche revisa con axe. Si una no se llegó a visitar, está en rojo. */
 const PANTALLAS = [
-  'comensal: menú', 'comensal: platillo', 'comensal: unirse', 'comensal: mesa completa', 'comensal: bienvenida', 'comensal: nombre',
-  'comensal: agregar a alguien', 'comensal: mi orden', 'comensal: cerrar mi cuenta', 'comensal: cuenta cerrada',
+  'comensal: menú', 'comensal: platillo', 'comensal: unirse', 'comensal: mesa completa', 'comensal: bienvenida', 'comensal: nombre', 'comensal: pedir algo al mesero',
+  'comensal: agregar a alguien', 'comensal: mi mesa', 'comensal: cerrar mi cuenta', 'comensal: cuenta cerrada',
   'comensal: pagar otra cuenta', 'comensal: mesa cerrada',
   'personal: código del aparato', 'personal: quién eres', 'personal: PIN', 'personal: mesas', 'personal: mesa', 'personal: dar entrada',
   'personal: agotado', 'personal: validar pago', 'personal: mesa con cuentas cerradas', 'personal: correcciones',
@@ -173,36 +173,38 @@ async function unirse(c, cifras) {
   });
 }
 
-async function alaBienvenida(p) {
-  const miMesa = boton(p, 'Mi mesa');
-  const bienvenida = p.getByRole('heading', { name: /^Estás en la mesa \d+$/ });
-  await miMesa.or(bienvenida).first().waitFor();
-  if (!(await bienvenida.isVisible())) await miMesa.click();
-  await bienvenida.waitFor();
+/** La pantalla de la mesa y la hoja de la campana, por donde esta noche no pasa nadie más: quien llega primero las enseña. */
+async function verLaBienvenida(c, p) {
+  if (pantallas().includes('comensal: bienvenida')) return;
+  await irALaMesa(p);
+  await revisar(p, 'comensal: bienvenida', c.quien);
+  await boton(p, 'Ver el menú').click();
+  const hoja = await abrirCampana(p);
+  await revisar(p, 'comensal: pedir algo al mesero', c.quien);
+  await cerrarHoja(p, hoja, 'Cerrar');
 }
 
+/** Desde «Mi mesa», tocando su propio círculo. Ahí se queda: es donde está «Agregar a alguien». */
 async function ponerseNombre(c) {
   await de(c, `ponerse el nombre ${c.nombre}`, async (p) => {
-    await alaBienvenida(p);
-    await revisar(p, 'comensal: bienvenida', c.quien);
-    await boton(p, /^Cambiar mi nombre/).click();
+    await verLaBienvenida(c, p);
+    const miMesa = await abrirMiMesa(p);
+    await boton(miMesa, /^Tú, .+\. Cambiar mi nombre$/).click();
     const hoja = dialogo(p, '¿Cómo te llamamos?');
     await hoja.getByLabel('Tu nombre').fill(c.nombre);
     await revisar(p, 'comensal: nombre', c.quien);
     await boton(hoja, 'Guardar').click();
     await hoja.waitFor({ state: 'hidden' });
-    await boton(p, `Cambiar mi nombre, ahora ${c.nombre}`).waitFor();
+    await boton(miMesa, `Tú, ${c.nombre}. Cambiar mi nombre`).waitFor();
   });
 }
 
-/** Del menú (o la bienvenida) a un platillo y de vuelta, dejando uno en la orden. */
+/** De donde esté (el menú o «Mi mesa») a un platillo y de vuelta, dejando uno en la orden. */
 async function agregar(c, platillo) {
   await de(c, `agregar ${platillo}`, async (p) => {
-    const verMenu = boton(p, 'Ver el menú');
+    await volverAlMenu(p);
     // Un platillo del «Top 3» sale dos veces en la carta: se toca el primero, como haría quien lo ve arriba.
     const tarjeta = boton(p, `Ver ${platillo}`).first();
-    await verMenu.or(tarjeta).first().waitFor();
-    if (await verMenu.isVisible()) await verMenu.click();
     await tarjeta.click();
     await revisar(p, 'comensal: platillo', c.quien);
     await boton(p, /^Agregar · /).click();
@@ -213,14 +215,7 @@ async function agregar(c, platillo) {
   });
 }
 
-async function abrirOrden(p) {
-  await boton(p, /^Mi orden/).click();
-  const hoja = dialogo(p, 'Mi orden');
-  await hoja.waitFor();
-  return hoja;
-}
-
-/** Lo que la hoja «Mi orden» dice que voy a pedir: `{platillo: cantidad}`. */
+/** Lo que «Mi mesa» dice que voy a pedir: `{platillo: cantidad}`. */
 async function leerOrden(hoja) {
   await hoja.locator('[aria-label^="Cantidad de "]').first().waitFor();
   return hoja.locator('[aria-label^="Cantidad de "]').evaluateAll((grupos) =>
@@ -231,7 +226,7 @@ async function leerOrden(hoja) {
 /**
  * Lo que este teléfono va a confirmar, leído de su pantalla **cuando ya enseña todo lo que su dueño agregó**. «Agregado»
  * sale con la respuesta del servidor, pero una lectura de la mesa que salió antes puede llegar después y pintar un
- * instante la orden sin ese platillo; la siguiente lo corrige. Se lee la hoja entera: lo que sobre también cuenta.
+ * instante la orden sin ese platillo; la siguiente lo corrige. Se lee la página entera: lo que sobre también cuenta.
  */
 async function leerLoPedido(c, hoja) {
   for (const nombre of c.porVer ?? []) await hoja.getByLabel(`Cantidad de ${nombre}`, { exact: true }).waitFor();
@@ -250,15 +245,15 @@ async function cerrarHoja(p, hoja, nombre) {
 /** Confirma lo que hay en la orden y lo anota como visto en este teléfono. */
 async function confirmar(c, { antes, despues } = {}) {
   await de(c, 'confirmar mi orden', async (p) => {
-    const hoja = await abrirOrden(p);
-    const orden = await leerLoPedido(c, hoja);
-    await revisar(p, 'comensal: mi orden', c.quien);
-    await antes?.(p, hoja);
-    await boton(hoja, 'Confirmar mi orden').click();
-    await despues?.(p, hoja);
-    await yaConfirmada(hoja).waitFor();
+    const miMesa = await abrirMiMesa(p);
+    const orden = await leerLoPedido(c, miMesa);
+    await revisar(p, 'comensal: mi mesa', c.quien);
+    await antes?.(p, miMesa);
+    await boton(miMesa, 'Confirmar mi orden').click();
+    await despues?.(p, miMesa);
+    await yaConfirmada(miMesa).waitFor();
     c.confirmado.push(orden);
-    await cerrarHoja(p, hoja, 'Cerrar mi orden');
+    await volverAlMenu(p);
   });
 }
 
@@ -769,10 +764,10 @@ async function noche() {
         await agregar(c, platillo(c.ronda1[0]));
         await de(c, 'recargar la página a medio pedido', async (p) => {
           await p.reload();
-          const hoja = await abrirOrden(p);
-          const orden = await leerOrden(hoja);
+          const miMesa = await abrirMiMesa(p);
+          const orden = await leerOrden(miMesa);
           recargado = orden[platillo(c.ronda1[0])] === 1 && (await p.evaluate(() => performance.getEntriesByType('navigation')[0].type)) === 'reload';
-          await cerrarHoja(p, hoja, 'Cerrar mi orden');
+          await volverAlMenu(p);
         });
         await agregar(c, platillo(c.ronda1[1]));
       }),
@@ -811,15 +806,15 @@ async function noche() {
           const k = t.agotado.quienes.indexOf(c.id);
           vigia.esperar({ quien: c.quien, metodo: 'POST', ruta: '/api/v1/p/orden/confirmar', estado: 409, motivo: `tropiezo: se agotó ${agotado}` });
           await de(c, `confirmar con ${agotado} agotado`, async (p) => {
-            const hoja = await abrirOrden(p);
-            await boton(hoja, 'Confirmar mi orden').click();
-            const aviso = hoja.getByRole('alert').first();
+            const miMesa = await abrirMiMesa(p);
+            await boton(miMesa, 'Confirmar mi orden').click();
+            const aviso = miMesa.getByRole('alert').first();
             await aviso.waitFor();
             conAgotado.set(c.id, (await aviso.textContent()).trim());
-            await boton(hoja.locator('li').filter({ hasText: agotado }), 'Quitar').click();
-            await hoja.getByText(agotado).waitFor({ state: 'hidden' });
+            await boton(miMesa.locator('li').filter({ hasText: agotado }), 'Quitar').click();
+            await miMesa.getByText(agotado).waitFor({ state: 'hidden' });
             c.porVer.delete(agotado);
-            await cerrarHoja(p, hoja, 'Cerrar mi orden');
+            await volverAlMenu(p);
           });
           await agregar(c, platillo(t.agotado.reemplazos[k]));
           await confirmar(c);
@@ -827,15 +822,15 @@ async function noche() {
           const contar = (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/p/orden/confirmar') && (dobles += 1);
           await de(c, 'tocar dos veces «Confirmar mi orden»', async (p) => {
             p.on('request', contar);
-            const hoja = await abrirOrden(p);
-            const orden = await leerLoPedido(c, hoja);
-            await boton(hoja, 'Confirmar mi orden').dblclick();
-            await yaConfirmada(hoja).waitFor();
+            const miMesa = await abrirMiMesa(p);
+            const orden = await leerLoPedido(c, miMesa);
+            await boton(miMesa, 'Confirmar mi orden').dblclick();
+            await yaConfirmada(miMesa).waitFor();
             // Lo que se comprueba es que algo **no** pasa (ni segunda petición ni deshacer): aquí sí se espera un rato fijo.
             await esperar(2000);
-            dobleBien = dobles === 1 && !(await boton(hoja, 'Confirmar mi orden').isVisible());
+            dobleBien = dobles === 1 && !(await boton(miMesa, 'Confirmar mi orden').isVisible());
             c.confirmado.push(orden);
-            await cerrarHoja(p, hoja, 'Cerrar mi orden');
+            await volverAlMenu(p);
             p.off('request', contar);
           });
         } else if (c.id === t.sinRed) {
@@ -859,8 +854,8 @@ async function noche() {
       let llego = 0;
       const sinSenal = (r) => r.abort('internetdisconnected');
       await de(c, 'confirmar y quedarse sin red antes de la respuesta', async (p) => {
-        const hoja = await abrirOrden(p);
-        const orden = await leerLoPedido(c, hoja);
+        const miMesa = await abrirMiMesa(p);
+        const orden = await leerLoPedido(c, miMesa);
         // Las lecturas se cortan antes de tocar, y se espera a las que ya salieron: ninguna puede traer una confirmación
         // que todavía no se ha mandado. Cortarlas al llegar la confirmación dejaba pasar la que iba en camino, el teléfono
         // se enteraba de que quedó y ya no había nada que reintentar.
@@ -882,20 +877,20 @@ async function noche() {
           },
           { times: 1 },
         );
-        await boton(hoja, 'Confirmar mi orden').click();
+        await boton(miMesa, 'Confirmar mi orden').click();
         // El aviso «Sin conexión» puede salir antes, por una lectura cortada: primero, que la confirmación haya llegado.
         await conPlazoDeNoche(cortada, 'La confirmación que se iba a perder');
-        await hoja.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor();
+        await miMesa.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor();
         await c.contexto.setOffline(false);
         // Todavía no ha podido leer cómo quedó: toca otra vez, con la misma clave.
         const repetida = respuestaDe(p, (url) => url.endsWith(ruta));
-        await boton(hoja, 'Confirmar mi orden').click();
+        await boton(miMesa, 'Confirmar mi orden').click();
         await repetida;
         await p.unroute(LECTURAS, sinSenal);
-        await yaConfirmada(hoja).waitFor();
+        await yaConfirmada(miMesa).waitFor();
         sinRedVisto = llego === 200;
         c.confirmado.push(orden);
-        await cerrarHoja(p, hoja, 'Cerrar mi orden');
+        await volverAlMenu(p);
       });
     }
 
@@ -956,8 +951,8 @@ async function noche() {
       await p.getByRole('dialog').waitFor({ state: 'hidden' });
     });
     await de(toma, `pagar la cuenta de ${deja.nombre}`, async (p) => {
-      const hoja = await abrirOrden(p);
-      await boton(hoja, `Yo pago la de ${deja.nombre}`).click();
+      const miMesa = await abrirMiMesa(p);
+      await boton(miMesa, `Yo pago la de ${deja.nombre}`).click();
       const confirmacion = p.getByRole('button', { name: new RegExp(`^Yo pago la de ${deja.nombre} \\(`) });
       await confirmacion.waitFor();
       await revisar(p, 'comensal: pagar otra cuenta', toma.quien);
@@ -967,9 +962,7 @@ async function noche() {
         return (await confirmacion.count()) === 0;
       }, { plazo: TOPE_MS, paso: 800 });
       if (!tomada) throw new Error('La cuenta que quedó en la mesa no pasó a la suya.');
-      await p.getByRole('dialog').last().waitFor();
-      await boton(p.getByRole('dialog').last(), /^Cerrar la hoja de mi cuenta$|^Cerrar mi orden$/).click();
-      await p.getByRole('dialog').waitFor({ state: 'hidden' });
+      await volverAlMenu(p);
     });
     comprobar(
       'la cuenta de quien ya no está la toma un compañero («Yo pago la de Ana»)',
@@ -980,22 +973,21 @@ async function noche() {
     const pagan = comensales.filter((c) => c.id !== deja.id);
     await juntas(pagan.map((c) => () =>
       de(c, `cerrar mi cuenta con propina ${c.propina.tipo === 'otra' ? `de $${c.propina.pesos}` : c.propina.texto}`, async (p) => {
-        const orden = await abrirOrden(p);
-        await boton(orden, 'Cerrar mi cuenta').click();
-        const hoja = dialogo(p, /^(Cerrar mi cuenta|Mi cuenta)$/);
-        await hoja.waitFor();
+        await abrirMiMesa(p);
+        const cuenta = await abrirMiCuenta(p);
         await revisar(p, 'comensal: cerrar mi cuenta', c.quien);
         if (c.propina.tipo === 'otra') {
-          await boton(hoja, 'Otra').click();
-          await hoja.getByLabel('Monto de propina (MXN)').fill(String(c.propina.pesos));
-          await boton(hoja, 'Aplicar propina').click();
+          await boton(cuenta, 'Otra').click();
+          await cuenta.getByLabel('Monto de propina (MXN)').fill(String(c.propina.pesos));
+          await boton(cuenta, 'Aplicar propina').click();
         } else {
-          await boton(hoja, c.propina.texto).click();
+          await boton(cuenta, c.propina.texto).click();
         }
-        await boton(hoja, 'Cerrar mi cuenta').click();
+        await boton(cuenta, 'Cerrar mi cuenta').click();
         const tarjeta = p.getByRole('region', { name: 'Para enseñar al mesero' });
         await tarjeta.waitFor();
         if (c.aviso) {
+          await p.waitForTimeout(ESPERA_DE_LA_PAGINA_MS); // lo que acaba de cambiar de sitio no atiende toques
           await boton(p, 'Ya pagué').click();
           await boton(p, 'Ya avisaste que pagaste').waitFor();
         }

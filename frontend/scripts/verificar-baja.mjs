@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  campana,
   abrirNavegador,
   ComensalHttp,
   decir,
@@ -249,7 +250,7 @@ async function main() {
     comprobar('el mismo QR vuelve a enseñar la carta', await ve(unirme));
     const { cifras } = await personal.darEntrada(mesa.numero);
     await unirseEnPantalla(comensal, cifras);
-    comprobar('y deja entrar a la mesa', await ve(comensal.getByRole('button', { name: 'Mi mesa', exact: true })));
+    comprobar('y deja entrar a la mesa', await ve(campana(comensal)));
     await personal.liberar(mesa.numero);
 
     console.log('6. Otra baja antes de 24 horas');

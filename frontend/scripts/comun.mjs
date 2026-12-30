@@ -768,8 +768,74 @@ export async function unirseEnPantalla(pagina, cifras) {
   await hoja.waitFor({ state: 'hidden', timeout: 20_000 });
 }
 
-/** De la carta de la mesa a «Estás en la mesa N», sin recargar. */
+/**
+ * De la carta de la mesa a «Estás en la mesa N», sin recargar. Ningún botón lleva ahí desde T-4.147 (se llega con el «atrás» del
+ * teléfono): se cambia la dirección como la cambiaría el navegador.
+ */
 export async function irALaMesa(pagina) {
-  await pagina.getByRole('button', { name: 'Mi mesa', exact: true }).click({ timeout: 20_000 });
+  await campana(pagina).waitFor({ timeout: 20_000 });
+  await pagina.evaluate(() => {
+    window.history.pushState(null, '', window.location.pathname.replace(/\/menu$/, ''));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+  });
   await pagina.getByRole('heading', { name: /^Estás en la mesa \d+$/ }).waitFor({ timeout: 20_000 });
+}
+
+// ── «Mi mesa» y «Mi cuenta» son páginas (T-4.147) ────────────────────────────────────────────────────────────────
+
+/** La campana del encabezado: sólo la ve quien ya está en la mesa, en el menú y en las páginas. */
+export const campana = (raiz) => raiz.getByRole('button', { name: /^Pedir algo al mesero/ });
+export const MI_MESA = /^(Mi mesa|Mi orden)$/;
+export const MI_CUENTA = /^(Cerrar mi cuenta|Mi cuenta|Pagar otra cuenta)$/;
+/** Una página recién abierta, o que se movió sola, no atiende toques 600 ms (`mesa/esperas.ts`): se espera como una persona. */
+export const ESPERA_DE_LA_PAGINA_MS = 700;
+
+/** La página que se llama así, a la vista y ya atendiendo toques. */
+export async function paginaAbierta(pagina, nombre, { plazo = 20_000 } = {}) {
+  const abierta = pagina.getByRole('main', { name: nombre });
+  await abierta.waitFor({ timeout: plazo });
+  await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
+  return abierta;
+}
+/** De la barra del menú a «Mi mesa» (sin mesa, «Mi orden»). */
+export async function abrirMiMesa(pagina) {
+  await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
+  return paginaAbierta(pagina, MI_MESA);
+}
+/** De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». */
+export async function abrirMiCuenta(pagina) {
+  const miMesa = pagina.getByRole('main', { name: MI_MESA });
+  await ((await miMesa.count()) > 0 ? miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }) : pagina.getByRole('button', { name: /^Mi cuenta/ })).click();
+  return paginaAbierta(pagina, MI_CUENTA);
+}
+/** La flecha, hasta el menú: de la cuenta se pasa por «Mi mesa» si se llegó desde ahí. */
+export async function volverAlMenu(pagina) {
+  const abiertas = pagina.locator('main[data-pagina]');
+  while ((await abiertas.count()) > 0) {
+    const nombre = await abiertas.first().getAttribute('aria-labelledby');
+    await abiertas.first().getByRole('button', { name: /^Volver a/ }).click();
+    await pagina.locator(`main[aria-labelledby="${nombre}"]`).waitFor({ state: 'detached' });
+    await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
+  }
+}
+export const confirmarMiOrden = (raiz) => raiz.getByRole('button', { name: 'Confirmar mi orden' }).click();
+/** La hoja de la campana, abierta. */
+export async function abrirCampana(pagina) {
+  await campana(pagina).last().click();
+  const hoja = pagina.getByRole('dialog', { name: '¿Qué necesitas?' });
+  await hoja.waitFor();
+  return hoja;
+}
+/** La campana y «Llamar al mesero»; la hoja se queda abierta. */
+export async function llamarAlMesero(pagina) {
+  const hoja = await abrirCampana(pagina);
+  await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
+  return hoja;
+}
+/** Desde «Mi mesa», el círculo al final de las personas: la hoja con el QR y las cifras. */
+export async function abrirAgregar(pagina) {
+  await pagina.getByRole('main', { name: MI_MESA }).getByRole('button', { name: 'Agregar a alguien' }).click();
+  const hoja = pagina.getByRole('dialog', { name: 'Agregar a alguien' });
+  await hoja.waitFor();
+  return hoja;
 }

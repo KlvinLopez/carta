@@ -75,7 +75,7 @@
 }
 .tituloArriba {
   min-width: 0;
-  font-size: min(1.5rem, 9vw);
+  font-size: min(1.5rem, 9.5vw);
   line-height: 1.2;
   color: var(--vino);
   text-align: center;

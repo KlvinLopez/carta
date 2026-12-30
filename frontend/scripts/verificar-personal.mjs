@@ -23,8 +23,9 @@
  *      «Ordenando · 1 de 2 listos», «Comanda lista», «En cocina», «Atendida» con «Sobremesa», «Pagando», «Por
  *      limpiar» y «Libre»; y ninguna pantalla dice «flotante»;
  *   F. la cuenta que cierra Marisol se abre sola en el teléfono de un comensal con pantalla (T-4.57, AC-29.19): con un
- *      platillo abierto, dice quién la cerró y que lo no confirmado no se pidió, con el foco ahí; si recarga sin haberla
- *      cerrado se abre otra vez, cerrada ya no, y reabierta y vuelta a cerrar con la app fuera de la vista, sí;
+ *      platillo abierto, dice quién la cerró y que lo no confirmado no se pidió, con el foco ahí; «atrás» la cierra sin
+ *      regresar al platillo y ya no se abre sola; reabierta y vuelta a cerrar con la app fuera de la vista, sí, también si
+ *      recarga sin haberla cerrado; cerrada con la flecha, ya no;
  *   G. «Yo pago la de Ana» (T-4.53, AC-31.13 a AC-31.15) con dos teléfonos: Marisol deja en la mesa la cuenta de quien
  *      pidió; quien mira abre «Cerrar mi cuenta» (sin botón de cerrar, con «Llamar al mesero»); con su lectura de la
  *      mesa retenida y un platillo cancelado, toca pagar y lee el total nuevo que manda el servidor; el otro la toma y
@@ -45,7 +46,7 @@
  *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
  *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio);
  *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez;
- *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual;
+ *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre «Mi mesa» igual;
  *   O. la línea de una tableta se queda callada después de un latido, sin que nadie la cierre (T-4.89, AC-40.13): una
  *      comanda nueva se ve y suena en menos de 60 s, y otra tableta igual, sin el plazo del silencio, no se entera;
  *   P. y en ese mismo rato, la tablet de la línea sana la ve y suena enseguida, con una lectura de las mesas y una de las
@@ -96,9 +97,9 @@
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
-  esperar as espera, esperarA, hastaQueSeAsiente, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
-  sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, WEBKIT,
+  abrirIntermediario, abrirMiCuenta, abrirMiMesa, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, confirmarMiOrden, desviarLecturas, enSuMemoria,
+  esperar as espera, esperarA, hastaQueSeAsiente, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
+  sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, volverAlMenu, WEBKIT,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
@@ -782,7 +783,7 @@ async function main() {
     const cliente = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })).newPage();
     cliente.setDefaultTimeout(15_000);
     const suMesa = `${ORIGEN}/m/${mesaF.codigo}`;
-    const miCuenta = cliente.getByRole('dialog', { name: 'Mi cuenta' });
+    const miCuenta = cliente.getByRole('main', { name: 'Mi cuenta' });
     const seAbre = () => miCuenta.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor().then(() => true, () => false);
     const barra = cliente.getByRole('button', { name: /^Mi cuenta · / });
     const elPlatillo = async () => {
@@ -793,10 +794,9 @@ async function main() {
     await unirseEnPantalla(cliente, (await salon.darEntrada(mesaF.numero)).cifras);
     await elPlatillo();
     await cliente.getByRole('button', { name: 'Volver al menú' }).click();
-    await cliente.getByRole('button', { name: /^Mi orden/ }).click();
-    await cliente.getByRole('button', { name: /^Confirmar mi orden/ }).click(); // sólo hay un comensal: sale la comanda
+    await confirmarMiOrden(await abrirMiMesa(cliente)); // sólo hay un comensal: sale la comanda
     await cliente.getByText(/Ronda 1/).first().waitFor();
-    await cliente.keyboard.press('Escape');
+    await volverAlMenu(cliente);
     await elPlatillo(); // lo de la siguiente ronda se queda sin confirmar, con el detalle abierto
 
     await alPiso();
@@ -808,19 +808,18 @@ async function main() {
     const dice = (await miCuenta.getByText(/Ya no puedes pedir desde tu teléfono/).isVisible()) && (await miCuenta.getByText('Lo que no habías confirmado no se pidió.').isVisible());
     const sinDetalle = await cliente.waitForFunction(() => !location.pathname.includes('/platillo/'), null, { timeout: 5000 }).then(() => true, () => false);
     const foco = await cliente.evaluate(() => document.activeElement?.textContent ?? '');
-    const unaSola = (await cliente.getByRole('dialog').count()) === 1;
+    const unaSola = (await cliente.locator('main[data-pagina]').count()) === 1 && (await cliente.getByRole('dialog').count()) === 0;
+    // «Atrás» la cierra, y no regresa al platillo que tapó: ya no se abre sola.
     await cliente.goBack();
     await espera(500);
-    const atras = !new URL(cliente.url()).pathname.includes('/platillo/');
-
-    await cliente.goto(suMesa); // no la había cerrado: al volver a cargar se abre otra vez
-    const trasRecargar = await seAbre();
-    if (trasRecargar) await miCuenta.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }).click();
-    const focoEnLaBarra = await cliente.waitForFunction(() => document.activeElement?.textContent?.startsWith('Mi cuenta'), null, { timeout: 5000 }).then(() => true, () => false);
-    await cliente.goto(suMesa);
-    await barra.waitFor();
-    await espera(1500);
-    const unaVez = (await cliente.getByRole('dialog').count()) === 0;
+    const atras = !new URL(cliente.url()).pathname.includes('/platillo/') && !new URL(cliente.url()).pathname.endsWith('/cuenta');
+    const sinPagina = async () => {
+      await cliente.goto(suMesa);
+      await barra.waitFor();
+      await espera(1500);
+      return (await cliente.locator('main[data-pagina]').count()) === 0;
+    };
+    const trasAtras = await sinPagina();
 
     await cliente.goto('about:blank');
     await pagina.getByRole('button', { name: /^Reabrir la cuenta de / }).click();
@@ -830,7 +829,15 @@ async function main() {
     await pagina.getByRole('button', { name: /^Reabrir la cuenta de / }).waitFor();
     await cliente.goto(suMesa);
     const otroCierre = await seAbre();
-    const pasos = { alMomento, dice, sinDetalle, foco: foco === 'Marisol cerró tu cuenta.', unaSola, atras, trasRecargar, focoEnLaBarra, unaVez, otroCierre };
+    await cliente.goto(suMesa); // no la ha cerrado: al volver a cargar se abre otra vez
+    const trasRecargar = await seAbre();
+    if (trasRecargar) {
+      await paginaAbierta(cliente, 'Mi cuenta');
+      await volverAlMenu(cliente);
+    }
+    const focoEnLaBarra = await cliente.waitForFunction(() => document.activeElement?.textContent?.startsWith('Mi cuenta'), null, { timeout: 5000 }).then(() => true, () => false);
+    const unaVez = await sinPagina();
+    const pasos = { alMomento, dice, sinDetalle, foco: foco === 'Marisol cerró tu cuenta.', unaSola, atras, trasAtras, otroCierre, trasRecargar, focoEnLaBarra, unaVez };
     const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
     anotar('F. la cuenta que cierra el personal se abre sola: al momento, tras recargar, una vez por cierre y al volver', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
 
@@ -854,9 +861,9 @@ async function main() {
     await pagina.getByRole('dialog').getByRole('button', { name: 'Dejar su cuenta en la mesa' }).click();
     await pagina.getByRole('dialog', { name: 'Dejar su cuenta en la mesa' }).getByRole('button', { name: 'Dejar su cuenta en la mesa' }).click();
 
-    /** En la confirmación: la hoja y de quién es la cuenta. */
+    /** En la confirmación: la página y de quién es la cuenta. */
     const confirmacion = async (t) => {
-      const hoja = t.getByRole('dialog', { name: 'Pagar otra cuenta' });
+      const hoja = await paginaAbierta(t, 'Pagar otra cuenta');
       const pregunta = await hoja.getByRole('heading', { name: /^¿Pagas tú la cuenta de .+\?$/ }).innerText();
       return { hoja, nombre: pregunta.replace(/^¿Pagas tú la cuenta de /, '').replace(/\?$/, '') };
     };
@@ -873,17 +880,15 @@ async function main() {
     };
 
     // Quien mira llega por «Cerrar mi cuenta»: no se la dejan cerrar, y tiene las dos salidas.
-    await mira.getByRole('button', { name: /^Mi orden/ }).click();
-    await mira.getByRole('dialog').getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-    const porCerrar = mira.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await abrirMiMesa(mira);
+    const porCerrar = await abrirMiCuenta(mira);
     await porCerrar.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
     const sinCerrarTodavia = (await porCerrar.getByRole('button', { name: 'Cerrar mi cuenta' }).count()) === 0;
     const conLlamar = (await porCerrar.getByRole('button', { name: 'Llamar al mesero' }).count()) === 1;
     await porCerrar.getByRole('button', { name: /^Yo pago la de / }).click();
     const enLaDeQuienMira = await confirmacion(mira);
 
-    await paga.getByRole('button', { name: /^Mi orden/ }).click();
-    await paga.getByRole('dialog').getByRole('button', { name: /^Yo pago la de / }).click();
+    await (await abrirMiMesa(paga)).getByRole('button', { name: /^Yo pago la de / }).click();
     const enLaDeQuienPaga = await confirmacion(paga);
     const elNombre = enLaDeQuienPaga.nombre;
     const platillos = await enLaDeQuienPaga.hoja.getByRole('list', { name: `Platillos de ${elNombre}` }).innerText();
@@ -933,7 +938,7 @@ async function main() {
     const sinBoton = await mira.getByRole('button', { name: /^Yo pago la de / }).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
     // Sólo lo que sigue en pie: lo cancelado se queda a nombre de quien lo pidió.
     const deQuien = servidor.sql(`${enLaSesion} select string_agg(q.n::text, ',' order by q.n) from reparto_cargo c join item_orden i on i.id = c.item_id join quienes q on q.id = c.miembro_id where i.estado <> 'cancelado_personal'`);
-    const cuenta = paga.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta(paga, 'Cerrar mi cuenta');
     await cuenta.getByRole('button', { name: 'Sin propina' }).click();
     await cuenta.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
     const cerro = await paga.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor().then(() => true, () => false);
@@ -1211,7 +1216,7 @@ async function main() {
     const falloI = Object.keys(pasosI).filter((k) => !pasosI[k]);
     anotar('I. «Usar este teléfono»: abrir el enlace sólo pregunta, «Sí» autoriza sin código, sirve una vez y el secreto no queda en ningún lado', falloI.length === 0, `falló: ${falloI.join(', ')}`);
 
-    // K. El aviso se pinta arriba de la hoja y «Confirmar» queda abajo. Va al final: deja un platillo agotado.
+    // K. El aviso se pinta arriba de «Mi mesa» y «Confirmar» queda abajo. Va al final: deja un platillo agotado.
     const mesaK = servidor.mesas()[5];
     const suyo = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })).newPage();
     suyo.setDefaultTimeout(15_000);
@@ -1231,8 +1236,7 @@ async function main() {
     vio.hito('goto /m/<codigo>/menu');
     await suyo.goto(`${ORIGEN}/m/${mesaK.codigo}/menu`);
     vio.hito('toque en «Mi orden»');
-    await suyo.getByRole('button', { name: /^Mi orden/ }).click();
-    const suOrden = suyo.getByRole('dialog');
+    const suOrden = await abrirMiMesa(suyo);
     await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).waitFor();
     const agotado = await salon.http.pedir('POST', `/platillos/${cuatro[3].id}/disponible`, { disponible: false });
     if (agotado.estado !== 200) throw new Error(`marcar agotado: HTTP ${agotado.estado}`);
@@ -1252,7 +1256,7 @@ async function main() {
 
     // N. Con ratón, el clic no llega si lo que se apretó se recrea antes de soltar: la barra cambia de número con el botón apretado.
     {
-      await suyo.keyboard.press('Escape');
+      await volverAlMenu(suyo);
       const barra = suyo.getByRole('button', { name: /^Mi orden/ });
       await suOrden.waitFor({ state: 'hidden' });
       const antes = await barra.innerText();
@@ -1266,7 +1270,7 @@ async function main() {
       const cambio = await esperarA(async () => (await barra.innerText()) !== antes);
       await suyo.mouse.up();
       const abrio = await suOrden.waitFor({ timeout: 5000 }).then(() => true, () => false);
-      anotar('N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
+      anotar('N. un clic en «Mi orden» que coincide con un cambio de su número abre «Mi mesa» igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
     }
 
     // R. La nota escrita y sin salir del campo sale con la orden. La mesa de A quedó libre; una persona, así la ronda sale.
@@ -1282,7 +1286,7 @@ async function main() {
       if (puesto !== 201) throw new Error(`agregar un platillo: HTTP ${puesto}`);
       await tactil.goto(`${ORIGEN}/m/${mesaA.codigo}/menu`);
       await tactil.getByRole('button', { name: /^Mi orden/ }).tap();
-      const hoja = tactil.getByRole('dialog');
+      const hoja = await paginaAbierta(tactil, MI_MESA);
       const campo = hoja.getByLabel('Nota para la cocina');
       const nota = 'sin cebolla, por favor';
       await campo.tap();
