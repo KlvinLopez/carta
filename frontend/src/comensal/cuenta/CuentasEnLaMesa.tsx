@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode, type Ref } from 'react';
 
 import { Avatar, Boton } from '../../compartido/componentes';
 import flotante from '../llave/Llave.module.css';
+import { PilaDeAvisos } from '../llave/PilaDeAvisos';
 import estilos from './Cuenta.module.css';
 import { pesosDeCentavos } from './formato';
 import type { ControladorTomar, CuentaQueQuedo, ResultadoDeTomar } from './useTomarCuenta';
@@ -88,7 +89,7 @@ export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refA
 export function AvisoYaPasoEnElMenu({ tomar }: { tomar: ControladorTomar }) {
   if (tomar.pasadas.length === 0) return null;
   return (
-    <div className={flotante.avisos}>
+    <PilaDeAvisos>
       <div className={flotante.tarjeta} role="status">
         {frasesDePasadas(tomar).map((f) => (
           <p key={f.id} className={flotante.tarjetaTexto}>
@@ -101,7 +102,7 @@ export function AvisoYaPasoEnElMenu({ tomar }: { tomar: ControladorTomar }) {
           </button>
         </div>
       </div>
-    </div>
+    </PilaDeAvisos>
   );
 }
 

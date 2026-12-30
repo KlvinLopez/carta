@@ -87,7 +87,7 @@ export function CapaPlatillo({ children }: { children: ReactNode }) {
 
 /* La fila de arriba (T-4.150): la flecha a la izquierda y «Mi orden» a la derecha, fijas sobre la foto. Van fuera de
    `.contenido`, cuya animación las ataría a su caja. Las dos son `data-salida`: los avisos de la mesa se ponen debajo
-   de la última, y «Mi orden» va al final del documento por el orden del foco. */
+   de la salida de la pantalla de encima (van a la misma altura), y «Mi orden» va al final del documento por el orden del foco. */
 function BotonVolver({ onVolver }: { onVolver: () => void }) {
   return (
     <button type="button" className={`${estilos.redondo} ${estilos.volver}`} onClick={onVolver} aria-label="Volver al menú" data-salida="">

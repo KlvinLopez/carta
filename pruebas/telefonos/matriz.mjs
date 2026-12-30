@@ -85,6 +85,11 @@ export const TRABAJOS = {
   // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
   'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
   'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
+  // T-4.156: con un aviso de la mesa a la vista, la flecha del platillo y «Mi mesa» reciben su toque.
+  'ios-flecha': { que: 'la flecha del platillo con un aviso a la vista', corta: '1', guion: 'flecha', ...IOS_26 },
+  'ios-flecha-roto': { que: 'control: la flecha, con los avisos arriba de la salida', guion: 'flecha', roto: '1', cae: 'en la flecha del platillo', ...IOS_26 },
+  'android-flecha': { que: 'la flecha del platillo con un aviso a la vista', guion: 'flecha' },
+  'android-flecha-roto': { que: 'control: la flecha, con los avisos arriba de la salida', guion: 'flecha', roto: '1', cae: 'en la flecha del platillo' },
   // T-4.139, para T-4.128: mediciones de la inercia con y sin la compensación. No juzgan a Carta.
   'ios-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_26 },
   'ios-inercia-sin': { que: 'medición: lo mismo, sin la compensación', aparte: '1', guion: 'mesero', pasos: 'inercia', roto: '1', ...IOS_26 },

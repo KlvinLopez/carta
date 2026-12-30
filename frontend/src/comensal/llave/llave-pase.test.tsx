@@ -5,6 +5,7 @@ import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { montarMesa } from '../orden/utilesPrueba';
 import { CIFRAS, SECRETO } from './utilesPrueba';
+import { pasaElFrenoDelAviso } from './utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -61,6 +62,7 @@ describe('lo que `/m/llave` dejó sin subir (AC-42.6)', () => {
     const entrada = await sim.servicio.entrar(CODIGO_SEMILLA);
     const { u } = await montarMesa('/m/mesa', { sims: { entrada: sim, orden: undefined as never }, pase: { entrada }, noSubieron: ['Guacamole de la casa', 'Tostadas de atún'], esperarMesa: false });
     expect(await screen.findByText(/No pudimos subir a tu orden: Guacamole de la casa, Tostadas de atún/)).toBeInTheDocument();
+    await pasaElFrenoDelAviso();
     await u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(/No pudimos subir a tu orden/)).toBeNull();
   });

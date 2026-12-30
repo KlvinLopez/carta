@@ -185,7 +185,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, o
             {mesa !== null && <p className={e.sobretitulo}>Mesa {mesa}</p>}
           </div>
           {onVolver && (
-            <Boton variante="secundario" compacto onClick={onVolver}>
+            <Boton variante="secundario" compacto onClick={onVolver} data-salida>
               Mi mesa
             </Boton>
           )}

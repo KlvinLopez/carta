@@ -142,7 +142,8 @@ describe('AC-50.6 · «Ver mi orden», arriba', () => {
 });
 
 describe('AC-50.6 · la fila de arriba no se va al bajar', () => {
-  // Los avisos de la mesa («Entró Beto») se ponen debajo del último `data-salida`: con esto quedan bajo la fila entera.
+  // Los avisos de la mesa («Entró Beto») se ponen debajo de la salida de la pantalla de encima (el último `<main>`): la fila va
+  // a una sola altura, así que quedan bajo ella entera.
   // @ac AC-50.6
   it('toda la fila es salida de la pantalla: la flecha y «Ver mi orden»', async () => {
     await abrir();

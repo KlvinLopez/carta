@@ -3,6 +3,7 @@
  * se prueba enseña la mesa 3, en otra pestaña pasó a la 5 y ésta no se enteró. Se entra por donde entra la persona (el área, el
  * historial y el espejo de verdad) y los servidores comparan como el de verdad.
  */
+import { pasaElFrenoDelAviso } from '../../llave/utilesPrueba';
 import { act, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,6 +101,7 @@ const ESCRITURAS: Escritura[] = [
     llegar: async (u, d) => {
       act(() => void d.la3.entrada.sentarOtro());
       await boton('No lo conozco');
+      await pasaElFrenoDelAviso();
       return tocar(u, 'No lo conozco');
     },
   },

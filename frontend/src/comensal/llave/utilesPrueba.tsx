@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { vi } from 'vitest';
 
 import { CODIGO_SEMILLA, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
@@ -6,6 +7,7 @@ import type { Analitica } from '../analitica/cola';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import { almacenamientoEnMemoria, montarMesa } from '../orden/utilesPrueba';
 import type { TextosDelComensal } from '../textos/textosDelComensal';
+import { ESPERA_DEL_AVISO_MS } from './PilaDeAvisos';
 
 export const SECRETO = 'secreto-de-prueba-aaaaaaaa';
 export const CIFRAS = '482913';
@@ -50,3 +52,6 @@ export async function unirseConCifras(m: Awaited<ReturnType<typeof montarVisita>
   await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
   await screen.findByRole('button', { name: /^Mi orden/ });
 }
+
+/** Un aviso recién puesto no recibe toques (T-4.156): se espera lo que tarda una persona en tocarlo. Con relojes falsos. */
+export const pasaElFrenoDelAviso = () => act(async () => void (await vi.advanceTimersByTimeAsync(ESPERA_DEL_AVISO_MS)));

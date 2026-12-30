@@ -2,6 +2,7 @@
  * «Yo pago la de Ana» donde se juega el dinero (T-4.53): qué total viaja, cuándo puede pagar un toque, qué pasa con una
  * respuesta que no llega y lo que la pantalla dice mientras. El camino normal está en `tomar-cuenta.test.tsx`.
  */
+import { pasaElFrenoDelAviso } from '../llave/utilesPrueba';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -654,6 +655,7 @@ describe('lo que se dejó de pagar y sí pasó', () => {
     expect(within(orden).getByText(SI_PASO)).toBeInTheDocument();
     expect(screen.getAllByText(SI_PASO)).toHaveLength(1);
     await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi orden' }));
+    await pasaElFrenoDelAviso();
     await m.u.click(await screen.findByRole('button', { name: 'Entendido' })); // cerrar la hoja no lo borra: sólo «Entendido»
     act(() => m.entrada.fijarFase('armando'));
     await avanzar(1_000);

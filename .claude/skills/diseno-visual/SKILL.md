@@ -78,6 +78,12 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - (T-4.124) **Si el contenido de una hoja se sustituye por otro, decide dónde queda el desplazamiento:** el navegador conserva el de antes y lo nuevo queda arriba, fuera de la vista. Con el teclado abierto la persona baja hasta el botón que queda tapado. `HojaOrden` la regresa arriba una vez, al salir la ronda, antes de pintar y nunca con el dedo apretado. jsdom no desliza: la prueba pone `scrollTop` a mano (`orden-ronda-arriba.test.tsx`). **Lo mismo al cambiar de paso dentro de una ruta** (T-4.115): algo que alarga la lista (un aviso al pie) deja el teclado del PIN fuera de la pantalla. Con tres nombres no se ve: se mide con doce.
 - Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 
+## Lo que flota arriba no tapa la salida (T-4.156)
+
+- La salida de una pantalla (la flecha del platillo, «Mi mesa») lleva `data-salida`, y los avisos de arriba van en `comensal/llave/PilaDeAvisos.tsx`, que los pone debajo de ella. Cuenta sólo la de la pantalla de encima, el último `<main>`: la del menú que quedó bajo un platillo sin salida no se ve. Se mide en el navegador porque el encabezado se parte en dos con la letra grande: un desplazamiento fijo no sirve. Lo mismo vale para una pantalla nueva con avisos.
+- Un aviso que aparece o se mueve ignora el toque 600 ms; una prueba que toca uno recién puesto espera (`pasaElFrenoDelAviso`), y un guion de navegador o de teléfono, también.
+- Que algo esté a la vista no dice que reciba el toque: se mide con `elementFromPoint` en el centro del control, y su control le quita la regla para verlo caer.
+
 ## El teclado del teléfono (T-4.104)
 
 Abrirlo no encoge la página, sólo `visualViewport`. **Las hojas ya lo resuelven** (`compartido/teclado.ts`, el único sitio que lo lee): un campo dentro de `HojaInferior` no necesita nada.

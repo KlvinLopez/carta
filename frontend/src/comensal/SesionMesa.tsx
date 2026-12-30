@@ -233,11 +233,13 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   // La entrada puede fallar sin que el servidor haya dicho nada definitivo (sin red no hay ni cookie ni `slug` que
   // esperar). Si el teléfono recuerda que este mismo código fue de ese restaurante (se unió: el espejo; sólo escaneó: lo
   // armado), el menú se pide igual: el service worker lo sirve de su copia. De la mesa sólo se compara su huella.
+  // En `/m/mesa` no hay código (entró con el QR del mesero): lo dice sólo el espejo, nunca el historial (T-4.156).
   const sinRespuesta = vista.fase === 'error' && !entrada.sinCopia && CONSERVAN_LA_COPIA.includes(vista.clase);
   const slugGuardado = useMemo(() => {
-    if (!sinRespuesta || codigo === null) return null;
-    const marca = marcaDeMesa(codigo);
+    if (!sinRespuesta) return null;
     const huella = espejo.leer();
+    if (codigo === null) return huella?.slug ?? null;
+    const marca = marcaDeMesa(codigo);
     return huella?.slug && huella.mesa === marca ? huella.slug : almacenArmado.slugVisto(marca);
   }, [sinRespuesta, espejo, almacenArmado, codigo]);
   // Al reintentar `entrar` la vista pasa un instante por «cargando»: la copia sigue a la vista, con su último fallo, hasta
@@ -646,7 +648,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     {hayCambioQueDecir && <AvisoCambioDeMesa frases={frases} onEntendido={cambio.entendido} onSeguir={callar} />}
     {vista.fase === 'lista' && !hayCambioQueDecir && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={entrada.deLaMesa} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
-        {/* En el detalle de un platillo taparía «Volver al menú». */}
+        {/* En el detalle de un platillo no se interrumpe a quien está eligiendo. */}
         {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoAbierto && !avisoPospuesto && !otroAvisoArriba && !enDetalle && !ordenAbierta && !cuentaAbierta && (
           <TarjetaAvisoTardio textos={publicados} onLeer={() => setAvisoAbierto(true)} onAhoraNo={() => cerrarElAviso(false)} />
         )}

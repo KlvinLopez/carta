@@ -10,9 +10,10 @@ import type { ComponentProps } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla, crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
-import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
+import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
 import { analiticaFalsa } from '../menu/utilesPrueba';
 import type { ServicioMenu } from '../menu/servicioMenu';
 import AreaComensal from '../Area';
@@ -21,6 +22,7 @@ import type { PantallaLlave } from '../llave/PantallaLlave';
 import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import { diferido } from '../orden/utilesPrueba';
+import { marcaDeMesa } from './espejo';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -40,13 +42,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   soltarLlaveDelEnlace();
+  Reflect.deleteProperty(navigator, 'onLine');
   vi.useRealTimers();
   window.history.replaceState(null, '', '/');
 });
 
 /** El servidor de antes de T-4.145: su estado no dice de qué restaurante es la mesa. */
-function servidores() {
-  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante: false });
+function servidores({ conRestaurante = false } = {}) {
+  const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, conRestaurante });
   entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
   const menu = crearServicioMenuSimulado();
   return { entrada, menu };
@@ -55,7 +58,7 @@ function servidores() {
 /** Lo que el área usa en las dos pantallas; `servicioMenu` se cambia para hacer tardar o fallar el menú. */
 function conectar({ entrada, menu }: ReturnType<typeof servidores>, servicioMenu: ServicioMenu = menu.servicio) {
   simulados.llave = { servicio: entrada.servicio };
-  simulados.mesa = { servicio: entrada.servicio, servicioMenu, servicioOrden: crearServicioOrdenSimulado().servicio, analitica: analiticaFalsa().analitica };
+  simulados.mesa = { servicio: entrada.servicio, servicioMenu, servicioOrden: crearServicioOrdenSimulado().servicio, servicioPlatillo: crearServicioPlatilloSimulado().servicio, analitica: analiticaFalsa().analitica };
 }
 
 function abrirLaPagina() {
@@ -100,6 +103,7 @@ async function verElMenu(u: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
 }
 
+const pantallaSinNada = () => screen.queryByRole('heading', { name: 'Sin conexión' });
 const lugarVencido = () => screen.queryByRole('heading', { name: 'Tu lugar en la mesa venció' });
 
 describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
@@ -259,5 +263,136 @@ describe('recargar tras entrar con el QR del mesero (AC-01.4)', () => {
     s.entrada.expirarToken();
     await recargar();
     await screen.findByRole('heading', { name: 'Tu lugar en la mesa venció' });
+  });
+});
+
+/** La red del teléfono se fue: la mesa no contesta (la copia del menú la sigue sirviendo el service worker). */
+function sinRed({ entrada }: ReturnType<typeof servidores>, error = errorSimulado(0, 'SIN_CONEXION')) {
+  const deAntes = entrada.servicio.estado;
+  entrada.servicio.estado = () => Promise.reject(error);
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+  return () => {
+    entrada.servicio.estado = deAntes;
+    Reflect.deleteProperty(navigator, 'onLine');
+  };
+}
+
+async function abrir(ruta: string, estado: unknown = null) {
+  cleanup();
+  window.history.replaceState(estado, '', ruta);
+  return abrirLaPagina();
+}
+
+const laCarta = () => screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+const pantallaSinConexion = () => screen.findByRole('heading', { name: 'Sin conexión' });
+const avisos = () => screen.queryAllByRole('status', { hidden: true }).map((e) => e.textContent);
+const avanzar = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+// T-4.156: quien entró con el QR del mesero no tiene código de mesa; sin red la prueba de qué restaurante es, es su espejo.
+describe('sin red, quien entró con el QR del mesero ve su carta (AC-42.1, AC-42.15)', () => {
+  // @ac AC-42.1 AC-42.15 AC-01.4
+  it.each(['/m/mesa', '/m/mesa/menu', `/m/mesa/platillo/${PLATILLO_A}`])('%s enseña la copia con su aviso, sin mesa y sin poder agregar', async (ruta) => {
+    const s = servidores();
+    const u = await entrarConElQrDelMesero(s);
+    await verElMenu(u);
+    sinRed(s);
+    const pedidas = vi.fn(s.menu.servicio.menu);
+    conectar(s, { menu: pedidas });
+    await abrir(ruta);
+    const agregar = ruta.includes('platillo') ? await screen.findByRole('button', { name: /^Agregar · / }) : null;
+    if (!agregar) await laCarta();
+    expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+    expect(pantallaSinNada()).toBeNull();
+    expect(pedidas.mock.calls.map(([slug]) => slug)).toEqual(['la-ceiba']);
+    expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
+    if (agregar) {
+      await u.click(agregar);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. Podrás agregarlo cuando vuelva la red.');
+    }
+  });
+
+  // @ac AC-42.1 AC-01.4
+  it('vuelve a preguntar sola, y al contestar está otra vez en su mesa', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const vuelve = sinRed(s);
+    await abrir('/m/mesa/menu');
+    await laCarta();
+    // Sin ningún `online` (un corte breve no lo dispara): se vuelve a preguntar con su propio reloj.
+    vuelve();
+    await avanzar(70_000);
+    await enLaMesa();
+  });
+
+  // @ac AC-42.1 AC-42.15 AC-01.4
+  it('y abrir en medio un QR que no existe no le quita la carta', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const noExiste = () => Promise.reject(errorSimulado(404, 'MESA_NO_ENCONTRADA'));
+    const { ver, entrar } = s.entrada.servicio;
+    Object.assign(s.entrada.servicio, { ver: noExiste, entrar: noExiste });
+    await abrir('/m/AAAAAAAAAAAAAAAAAAAAAA');
+    await screen.findByRole('heading', { name: 'No encontramos esta mesa' });
+    Object.assign(s.entrada.servicio, { ver, entrar });
+    sinRed(s);
+    await abrir('/m/mesa');
+    await laCarta();
+    expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+  });
+
+  // @ac AC-42.1 AC-01.4
+  it('quien entró por la mesa impresa conserva la carta de su código después de abrir /m/mesa', async () => {
+    const s = servidores();
+    conectar(s);
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    window.history.replaceState(null, '', `/m/${CODIGO_SEMILLA}/menu`);
+    abrirLaPagina();
+    await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 7' }));
+    await u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
+    await u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
+    await enLaMesa();
+    await abrir('/m/mesa/menu');
+    await enLaMesa();
+    // Otro QR a la vista sin unirse deja su huella en lo armado: la de la mesa propia sólo la guarda el espejo.
+    window.localStorage.removeItem('carta:armado:v1');
+    sinRed(s);
+    // En la ruta de un código lo que se pregunta es `ver` y `entrar`: sin red, tampoco contestan.
+    const sinContestar = () => Promise.reject(errorSimulado(0, 'SIN_CONEXION'));
+    Object.assign(s.entrada.servicio, { ver: sinContestar, entrar: sinContestar });
+    await abrir(`/m/${CODIGO_SEMILLA}/menu`);
+    await laCarta();
+    expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
+  });
+
+  // @ac AC-42.1 AC-01.4
+  it('y la huella de la mesa de antes no pasa a otra sesión', async () => {
+    // El servidor dice de qué restaurante es: la mesa se enseña aunque lo guardado sea de antes.
+    const s = servidores({ conRestaurante: true });
+    await verElMenu(await entrarConElQrDelMesero(s));
+    const guardado = JSON.parse(window.localStorage.getItem('carta:invitado:v1')!) as Record<string, string>;
+    window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ ...guardado, sesion: '00000000-0000-4000-8000-00000000beef', mesa: marcaDeMesa(CODIGO_SEMILLA) }));
+    conectar(s, s.menu.servicio);
+    await abrir('/m/mesa');
+    await bienvenida();
+    await enLaMesa();
+    const despues = JSON.parse(window.localStorage.getItem('carta:invitado:v1')!) as Record<string, string>;
+    expect(despues.sesion).toBe(guardado.sesion);
+    expect(despues.mesa).toBeUndefined();
+  });
+
+  // @ac AC-42.1
+  it('sin espejo, «Sin conexión»: ni el historial dice de qué restaurante es', async () => {
+    const s = servidores();
+    await verElMenu(await entrarConElQrDelMesero(s));
+    window.localStorage.removeItem('carta:invitado:v1');
+    sinRed(s);
+    const pedidas = vi.fn(s.menu.servicio.menu);
+    conectar(s, { menu: pedidas });
+    await abrir('/m/mesa', { usr: { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, key: 'seguir', idx: 0 });
+    await pantallaSinConexion();
+    expect(pedidas).not.toHaveBeenCalled();
   });
 });

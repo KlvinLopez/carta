@@ -3,6 +3,7 @@
  * quitarlo de ahí, o una recarga lo vuelve a decir y la persona pide dos veces lo que ya volvió a agregar. Aquí corre el área
  * real del comensal sobre el historial del navegador; sólo los servicios de `SesionMesa` son simulados.
  */
+import { pasaElFrenoDelAviso } from './utilesPrueba';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
@@ -75,6 +76,7 @@ describe('el aviso de lo que no subió, tras recargar `/m/mesa` (AC-10.1)', () =
     expect(screen.getByText(AVISO)).toBeInTheDocument();
     await recargar();
     expect(screen.getByText(AVISO)).toBeInTheDocument();
+    await pasaElFrenoDelAviso();
     await u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(AVISO)).toBeNull();
     await recargar();
@@ -90,6 +92,7 @@ describe('el aviso de lo que no subió, tras recargar `/m/mesa` (AC-10.1)', () =
     window.history.replaceState(null, '', '/antes');
     window.history.pushState(null, '', '/m/mesa');
     await llegarDeLaLlave({ notaLarga: ['Tostadas de atún'] });
+    await pasaElFrenoDelAviso();
     await u.click(screen.getByRole('button', { name: 'Entendido' }));
     window.history.back();
     await waitFor(() => expect(window.location.pathname).toBe('/antes'));

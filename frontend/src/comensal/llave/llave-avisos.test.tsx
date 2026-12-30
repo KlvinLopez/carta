@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
-import { montarVisita, unirseConCifras } from './utilesPrueba';
+import { montarVisita, pasaElFrenoDelAviso, unirseConCifras } from './utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -15,7 +15,12 @@ async function conMesa() {
   await unirseConCifras(m);
   return m;
 }
-const avisos = () => screen.findByRole('region', { name: 'Avisos de la mesa' });
+/** Los avisos, cuando ya responden al toque. */
+const avisos = async () => {
+  const region = await screen.findByRole('region', { name: 'Avisos de la mesa' });
+  await pasaElFrenoDelAviso();
+  return region;
+};
 
 describe('«Entró <alias>» con «No lo conozco» (AC-42.15)', () => {
   // @ac AC-42.15

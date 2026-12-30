@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import estilos from '../llave/Llave.module.css';
+import { PilaDeAvisos } from '../llave/PilaDeAvisos';
 import type { MesaCambiada } from './mesaQueSeVe';
 import type { VistaEntrada } from './useEntrada';
 
@@ -67,7 +68,7 @@ export function AvisoCambioDeMesa({ frases, onEntendido, onSeguir }: { frases: s
   const tarjeta = useRef<HTMLDivElement>(null);
   useCallarAlSeguir(true, onSeguir, tarjeta);
   return (
-    <div className={estilos.avisos}>
+    <PilaDeAvisos>
       <div ref={tarjeta} className={estilos.tarjeta} role="alert">
         <p className={estilos.tarjetaTexto}>{frases.join(' ')}</p>
         <div className={estilos.acciones}>
@@ -76,7 +77,7 @@ export function AvisoCambioDeMesa({ frases, onEntendido, onSeguir }: { frases: s
           </button>
         </div>
       </div>
-    </div>
+    </PilaDeAvisos>
   );
 }
 

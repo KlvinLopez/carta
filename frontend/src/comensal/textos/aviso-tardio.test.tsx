@@ -1,3 +1,4 @@
+import { pasaElFrenoDelAviso } from '../llave/utilesPrueba';
 import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -148,6 +149,7 @@ describe('quien se unió sin que el aviso llegara lo ve en la mesa (AC-49.11)', 
     const m = await enLaMesa(undefined, { noSubieron: ['Guacamole de la casa'] });
     await m.llegan();
     expect(leer()).toBeNull();
+    await pasaElFrenoDelAviso();
     await m.u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(leer()).toBeInTheDocument();
   });
