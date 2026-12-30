@@ -15,8 +15,8 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 90 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 610 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.94 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.93 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
@@ -276,9 +276,9 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.83 s |
 |  | la mesa quieta suena una sola vez | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y no suena | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
-| [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244656) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
+| [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236620) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
 |  | Carta lo dice en vez de quedarse callada | Sí | — |
-|  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 669 intentos rechazados en un minuto |
+|  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 529 intentos rechazados en un minuto |
 | [iPhone · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942832) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 258 ms sin efecto · 244 ms sin efecto · 194 ms sin efecto |
 |  | y el botón no se queda muerto: pasados los 600 ms contesta | Sí | 1627 ms cerró · 1606 ms cerró |
 | [Android · el toque pegado en «Mi orden»](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614138) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada | Sí | 180 ms sin efecto · 256 ms sin efecto · 144 ms sin efecto |
@@ -302,13 +302,15 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Medido, sin juzgar | sin pedidos subió 744 · 542 · 766 · 829 · 765 px; con ellos 1082 px · 677 px · 526 px; entre medianas, 88 px de 173. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
 |  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Medido, sin juzgar | a los 1577 ms siguió 369 px de 171 · a los 1003 ms siguió 9 px de 506 · a los 752 ms siguió 15 px de 606. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
 |  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Medido, sin juzgar | se fue 388 · 326 px. Límite conocido de T-4.128 en iPhone: con el dedo puesto la compensación no hace nada. De referencia: se fue 389 px en iOS 26 y 407 en iOS 18 |
-| [iPhone · iOS 18: el pedido que entra mientras el dedo desliza](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059879058) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | los pedidos llegan con la lista todavía moviéndose | Sí | sin pedidos se mueve 3152 ms; a los 497 ms · a los 497 ms · a los 39 ms · a los 2036 ms · a los 1817 ms |
+| [iPhone · iOS 18: el pedido que entra mientras el dedo desliza](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236669) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | los pedidos llegan con la lista todavía moviéndose | Sí | sin pedidos se mueve 2422 ms; a los -77 ms · a los 1282 ms · a los 1460 ms · a los 1987 ms · a los 1890 ms |
 |  | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px | Sí | «Atender» 0 px y lo leído 0 px; la página creció 428 px |
-|  | el guion llegó al final | **No** | No apareció en la pantalla: type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"} AND label == "Atender" |
-|  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Medido, sin juzgar | sin pedidos subió 747 · 737 · 673 · 801 · 836 px; con ellos 890 px · 510 px · 727 px · 507 px · 525 px; entre medianas, 222 px de 182. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
-|  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Medido, sin juzgar | a los 497 ms siguió 45 px de 737 · a los 497 ms siguió 59 px de 737 · a los 1817 ms siguió 61 px de 80. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
-|  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Medido, sin juzgar | se fue 408 · 344 · 459 px. Límite conocido de T-4.128 en iPhone: con el dedo puesto la compensación no hace nada. De referencia: se fue 389 px en iOS 26 y 407 en iOS 18 |
+|  | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada | Sí | «Atender» se movió -408 px (la página creció 408 px) y en su sitio quedó «Cerrar todas las cuentas» del pedido –; 377 ms sin efecto · 391 ms sin efecto |
+|  | y pasados los 600 ms, el mismo toque sí atiende | Sí | 873 ms atendió |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 4.30 s |
+|  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Medido, sin juzgar | sin pedidos subió 792 · 729 · 750 · 750 · 750 px; con ellos 953 px · 499 px · 551 px · 487 px · 424 px; entre medianas, 251 px de 182. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
+|  | lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos | Medido, sin juzgar | no se puede medir: sólo 1 vueltas entraron con 60 px o más por recorrer. Límite conocido de T-4.128 en iPhone: un pedido para la lista que se desliza. De referencia: siguió 2 a 47 px de 20 a 268 en iOS 26 y 7 a 74 de 105 a 407 en iOS 18 |
+|  | con el dedo puesto entra un pedido y lo que está debajo sigue al dedo | Medido, sin juzgar | se fue 346 px. Límite conocido de T-4.128 en iPhone: con el dedo puesto la compensación no hace nada. De referencia: se fue 389 px en iOS 26 y 407 en iOS 18 |
 | [Android · el pedido que entra mientras el dedo desliza](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614154) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | los pedidos llegan con la lista todavía moviéndose | Sí | sin pedidos se mueve 752 ms; a los 60 ms · a los 61 ms · a los 48 ms |
 |  | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos | Sí | sin pedidos subió 270.4 · 375.6 · 412.5 · 384 · 358.4 px; con ellos 381.4 px · 362.4 px · 389.4 px; entre medianas, 6 px de 207 |
@@ -448,11 +450,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 0.1 s |
 |  | y no suena | Sí | — |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.78 s |
-| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614204) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.31 s · 0.15 s · 0.06 s · 0.07 s · 0.07 s |
-|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.79 s · 0.32 s · 0.51 s · 0.47 s · 0.53 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | **No** | 0.27 s · 0.22 s · 0.23 s · 0.17 s · 1.25 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 314 ms · Pagando: 6 ms · Por limpiar: 101 ms · Libre: 0 ms |
+| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163073922861) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.32 s · 0.14 s · 0.08 s · 0.13 s · 0.05 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.32 s · 0.20 s · 0.35 s · 0.29 s · 0.39 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.13 s · 0.17 s · 0.14 s · 0.20 s · 0.75 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 427 ms · Por limpiar: 21 ms · Libre: 0 ms |
 | [Android · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614176) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
@@ -504,7 +506,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52667504485/job/162990942729) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 292 ms cerró · 137 ms cerró · 275 ms cerró |
 | [Android · control: el toque pegado, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614071) | un toque pegado a lo que se pidió, que acaba de llegar, no hace nada: 193 ms cerró · 232 ms cerró · 155 ms cerró |
 | [iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir](https://github.com/KlvinLopez/carta/actions/runs/52670879917/job/163002047055) | y «Entrar a la mesa»: 0 de 5<br>que contesta al primer toque, sin deslizar ni guardar el teclado: 0 de 5 |
-| [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52680206793/job/163032586919) | lo que se leía no salta ni la inercia se corta: acaba donde habría acabado sin los pedidos: sin pedidos subió 706 · 765 · 766 px; con ellos 653 px · 419 px · 420 px; entre medianas, 345 px de 173<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
+| [iPhone · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52692936253/job/163074236675) | con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 84 px; la página creció 410 px |
 | [Android · control: el desliz, sin compensar](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614294) | lo que se leía no salta: acaba a menos de media comanda de donde habría acabado sin los pedidos: sin pedidos subió 220.5 · 317.7 · 322.6 · 114.6 · 312.3 px; con ellos -224.7 px · -50.2 px · -29.3 px; entre medianas, 363 px de 207<br>lo que entra no para la lista: sigue al menos la mitad de lo que le faltaba sin los pedidos: a los 51 ms siguió 0 px de 313 · a los 54 ms siguió -48 px de 325 · a los 84 ms siguió -53 px de 315<br>con el dedo puesto entra un pedido y lo que está debajo sigue al dedo: se separó 326 · 326 · 327 px<br>con la lista quieta, ni «Atender» ni lo que se lee se mueven más de 2 px: «Atender» 0 px y lo leído 85.6 px; la página creció 413 px |
 | [iPhone · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52672843303/job/163008361679) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326 px (la página creció 326 px) y en su sitio quedó «Atender» del pedido 2; 363 ms atendió · 184 ms atendió |
 | [Android · control: «Atender» recién movido, sin la guarda](https://github.com/KlvinLopez/carta/actions/runs/52688563097/job/163059614110) | un toque donde estaba «Atender», justo cuando entra otro pedido de la mesa, no atiende nada: «Atender» se movió -326.9 px (la página creció 327 px) y en su sitio quedó «Atender» del pedido 2; 67 ms atendió · 203 ms atendió |
@@ -665,7 +667,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · el teléfono del mesero | 22.5 | 13.0 | 8 |
 | iPhone · control: el mesero, sin avisos ni sonido | 10.0 | 2.7 | 3 |
 | iPhone · una mesa sin movimiento | 16.6 | 9.1 | 4 |
-| iPhone · Carta Avisos y su ícono | 12.1 | 4.1 | 7 |
+| iPhone · Carta Avisos y su ícono | 14.4 | 5.1 | 8 |
 | iPhone · el toque pegado en «Mi orden» | 11.0 | 2.5 | 1 |
 | iPhone · control: el toque pegado, sin la guarda | 11.2 | 2.9 | 1 |
 | Android · el toque pegado en «Mi orden» | 4.5 | 1.4 | 3 |
@@ -674,8 +676,8 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · iPhone chico: el teclado, con los renglones legales | 12.0 | 3.9 | 1 |
 | iPhone · control: en el iPhone chico, los renglones llegan y nadie vuelve a medir | 10.7 | 3.9 | 1 |
 | iPhone · el pedido que entra mientras el dedo desliza | 13.0 | 6.6 | 5 |
-| iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 14.4 | 7.6 | 6 |
-| iPhone · control: el desliz, sin compensar | 11.8 | 4.3 | 3 |
+| iPhone · iOS 18: el pedido que entra mientras el dedo desliza | 13.2 | 8.8 | 7 |
+| iPhone · control: el desliz, sin compensar | 10.4 | 5.1 | 4 |
 | Android · el pedido que entra mientras el dedo desliza | 6.9 | 3.7 | 7 |
 | Android · control: el desliz, sin compensar | 6.1 | 2.8 | 4 |
 | iPhone · control: «Atender» recién movido, sin la guarda | 9.6 | 3.2 | 1 |
@@ -713,7 +715,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · control: el mesero, sin avisos ni sonido | 4.3 | 1.7 | 5 |
 | Android · una mesa sin movimiento | 11.1 | 8.1 | 5 |
 | Android · control: una mesa sin movimiento, sin sonido | 12.6 | 8.2 | 3 |
-| Android · una mesa con dos teléfonos a la vez | 9.8 | 3.6 | 10 |
+| Android · una mesa con dos teléfonos a la vez | 8.8 | 3.3 | 11 |
 | Android · control: la mesa, sin avisos | 8.3 | 3.1 | 6 |
 | Android · cambiarse de mesa | 4.9 | 1.6 | 4 |
 | Android · control: cambiarse, sin pedir el cambio | 4.5 | 1.1 | 4 |
@@ -724,7 +726,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 5.5 | 1.8 | 14 |
-| **Una vuelta de todo** | **610** (419 de Mac y 190 de Linux) | | |
+| **Una vuelta de todo** | **608** (419 de Mac y 189 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -897,8 +899,8 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 90 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 610 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 27.94 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **Cuánto tarda una vuelta completa:** cerca de 89 minutos por el reloj, sin que nadie la mire. Son 57 pruebas y 608 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 27.93 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
 - **La vuelta corta:** todo lo de Android y 9 pruebas de iPhone, 8.78 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
