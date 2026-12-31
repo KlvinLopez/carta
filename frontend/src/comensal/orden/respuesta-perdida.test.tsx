@@ -30,7 +30,7 @@ const SIN_RED = () => errorSimulado(0, 'SIN_RED', 'Sin conexión.');
 const NADA: Relectura = { estado: null, reintentarEnS: null };
 
 /** La siguiente llamada a `metodo` queda hecha en el servidor, pero su respuesta no llega. */
-function perderRespuesta(servicio: ServicioOrden, metodo: 'cambiar' | 'confirmar', error: ErrorApi = SIN_RED()) {
+function perderRespuesta(servicio: ServicioOrden, metodo: 'cambiar' | 'confirmar' | 'deshacer' | 'noVoyAPedir', error: ErrorApi = SIN_RED()) {
   const real = servicio[metodo] as (...a: unknown[]) => Promise<MiOrden>;
   Object.assign(servicio, {
     [metodo]: async (...a: unknown[]) => {
@@ -458,6 +458,33 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
     expect(claves).toHaveLength(2);
     expect(claves[1]).toBe(claves[0]);
     expect(t.releer).toHaveBeenCalledTimes(1); // la que sigue a la respuesta perdida
+  });
+});
+
+describe('«Deshacer» cuya respuesta se pierde', () => {
+  // La clave de un «Confirmar» sin respuesta se guarda para repetirlo. Tras deshacerlo, el servidor contestaría lo guardado: la
+  // pantalla diría «confirmada» con la orden todavía armándose, y la ronda no saldría.
+  // @ac AC-11.3
+  it.each([
+    ['Confirmar', 'confirmar', DOS],
+    ['No voy a pedir', 'noVoyAPedir', null],
+  ] as const)('el siguiente «%s» es otro intento: lleva otra clave', async (_nombre, metodo, orden) => {
+    const t = telefono();
+    t.s.fijar(orden);
+    await act(async () => t.rerender({ estado: estadoCon(orden), sesionId: 'S' }));
+    const claves = () => t.s.llamadas.filter((l) => l.metodo === metodo).map((l) => l.argumentos[0]);
+    perderRespuesta(t.s.servicio, metodo);
+    await t.tocar(() => t.result.current[metodo]());
+    await avanzar(1000);
+    expect(t.result.current.orden?.estado).toBe('confirmada'); // sí quedó, y se ve
+    perderRespuesta(t.s.servicio, 'deshacer');
+    await t.tocar(() => t.result.current.deshacer());
+    await avanzar(1000);
+    expect(t.result.current.orden?.estado).toBe('armando'); // también quedó
+    await t.tocar(() => t.result.current[metodo]());
+    expect(claves()).toHaveLength(2);
+    expect(claves()[1]).not.toBe(claves()[0]);
+    expect(t.s.orden()?.estado).toBe('confirmada');
   });
 });
 

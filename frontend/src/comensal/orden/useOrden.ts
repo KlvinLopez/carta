@@ -872,6 +872,9 @@ export function useOrden({
   }, [accion, servicio]);
 
   const deshacer = useCallback(async () => {
+    // Una clave es de un intento, y éste se acaba al tocar: si la respuesta se pierde, repetirla traería el «confirmada» de antes.
+    claveConfirmar.current = null;
+    claveNoVoy.current = null;
     setEnCierre((n) => n + 1);
     try {
       return await accion(() => servicio.deshacer(), undefined, { quedo: () => (ahora) => ahora?.estado === "armando" });
