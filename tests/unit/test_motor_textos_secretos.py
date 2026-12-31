@@ -24,10 +24,11 @@ from tests.unit.test_observabilidad import TransporteEnMemoria
 
 NOMBRE = "Persona Zzyzx Inventada"
 # Con comillas en el primer renglón: Sentry corta en la primera, y lo de antes saldría si no se tacha.
-DOMICILIO = 'Privada Imaginaria 4040 "Bis"\nInterior "Quimera" 7\nColonia Niebla'
+# El número lleva letras que no son hexadecimales: con «4040» salía en la hora o en un `trace_id` del evento, y era un rojo falso.
+DOMICILIO = 'Privada Imaginaria 40-ZQ "Bis"\nInterior "Quimera" 7\nColonia Niebla'
 LUGAR = "Villa Ficticia, Estado Irreal"
 # Ni el valor, ni uno de sus renglones, ni un pedazo que lo delate.
-PEDAZOS = ("Zzyzx", "Imaginaria", "4040", "Quimera", "Niebla", "Villa Ficticia", "Irreal")
+PEDAZOS = ("Zzyzx", "Imaginaria", "40-ZQ", "Quimera", "Niebla", "Villa Ficticia", "Irreal")
 
 
 @pytest.fixture(autouse=True)
