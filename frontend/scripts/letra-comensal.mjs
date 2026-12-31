@@ -369,7 +369,7 @@ export function escenariosDelComensal(servidor, textos) {
     });
     await pantalla('el mesero avisado', async () => {
       await miMesaQuieta();
-      await (await llamarAlMesero(pagina)).getByText(/^Mesero avisado · otra llamada/).waitFor();
+      await (await llamarAlMesero(pagina)).getByRole('button', { name: /^Mesero avisado\./ }).waitFor();
     });
     await pantalla('mi mesa, con el mesero avisado', async () => {
       await (await miMesaQuieta()).getByText(/^Mesero avisado · otra llamada/).waitFor();

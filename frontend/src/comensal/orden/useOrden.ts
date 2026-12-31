@@ -6,7 +6,7 @@ import { ErrorApi } from "../../compartido/http";
 import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, dijoQueNo, esTransitorio } from "../entrada/errores";
 import type { EnEspera } from "../entrada/mesaQueSeVe";
-import type { Relectura, SesionEstado } from "../entrada/servicio";
+import { PLAZO_MS, type Relectura, type SesionEstado } from "../entrada/servicio";
 import { AZAR_DEL_REINTENTO_SOLO } from "../menu/useReintentoSolo";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
@@ -116,8 +116,12 @@ export interface Adelanto {
 /** Lo que un toque del menú pide al servidor, decidido cuando le llega su turno. */
 type Plan = { tipo: "agregar" } | { tipo: "cambiar"; item: ItemDeOrden } | { tipo: "quitar"; item: ItemDeOrden };
 
-/** Dos cuentas que difieren en menos son la misma llamada: la cabecera `Date` viene en segundos enteros [supuesto]. */
-const MISMA_LLAMADA_MS = 2_000;
+/**
+ * Con una cuenta corriendo, la de otra llamada acaba mucho después: menos es la misma, contada con la ida y la vuelta. Lo peor
+ * de una sola es el plazo de una petición (`PLAZO_MS`) más los 2 s de la cabecera `Date` (segundos enteros, puesta al día una
+ * vez por segundo), con margen. El caso legítimo sigue: un primer toque que nunca llegó y se repite mucho después.
+ */
+const MARGEN_DE_LA_MISMA_LLAMADA_MS = PLAZO_MS + 5_000;
 
 /** El mismo tope por renglón que el servidor. */
 const MAX_POR_RENGLON = 99;
@@ -319,11 +323,11 @@ export function useOrden({
     },
     [guardarLlamada],
   );
-  /** La cuenta es una sola, del toque propio o de la mesa: sólo la corre una que acabe claramente después. */
+  /** La cuenta es una sola, del toque propio o de la mesa: corriendo, sólo la alarga una que acabe claramente después. */
   const alargarLlamada = useCallback(
     (hasta: number) =>
       setLlamadaHastaCrudo((antes) => {
-        const queda = antes !== null && antes >= hasta - MISMA_LLAMADA_MS ? antes : hasta;
+        const queda = antes !== null && antes > Date.now() && hasta <= antes + MARGEN_DE_LA_MISMA_LLAMADA_MS ? antes : hasta;
         guardarLlamada(queda);
         return queda;
       }),
@@ -1315,8 +1319,14 @@ export function useOrden({
   // Llamar al mesero: una cada 3 minutos, con la cuenta atrás a la vista (AC-12.3).
   const segundosDeLlamada = useCuentaAtras(llamadaHasta);
   useEffect(() => {
-    if (llamadaHasta !== null && segundosDeLlamada === 0) setLlamadaHasta(null); // vencida o imposible: se olvida
-  }, [segundosDeLlamada, llamadaHasta, setLlamadaHasta]);
+    if (llamadaHasta === null || segundosDeLlamada !== 0) return;
+    // Vencida o imposible: se olvida. Sólo ésa: la mesa pudo poner otra en este mismo pintado.
+    setLlamadaHastaCrudo((actual) => {
+      if (actual !== llamadaHasta) return actual;
+      guardarLlamada(null);
+      return null;
+    });
+  }, [segundosDeLlamada, llamadaHasta, guardarLlamada]);
 
   const llamarMesero = useCallback(async () => {
     if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
@@ -1367,9 +1377,10 @@ export function useOrden({
     setDudasResueltas((n) => n + 1);
     setAviso((a) => (a?.tipo === "sin_saber" && a.que === "llamar" ? null : a));
   }, []);
-  // Se compara con la que se veía al tocar, nunca con el reloj del teléfono.
+  // Se compara con la que se veía al tocar, nunca con el reloj del teléfono. Si al tocar la mesa no se había leído
+  // (`undefined`), cualquier llamada vigente la aclara: el mesero está avisado, sea por quien sea.
   useLayoutEffect(() => {
-    if (dudaDeLlamadaHasta === null || llamadaAlTocar.current === undefined) return;
+    if (dudaDeLlamadaHasta === null) return;
     if (llamadaEn === llamadaAlTocar.current || faltaDeLaLlamada(llamadaEn, desfaseMs) <= 0) return;
     claveLlamada.current = null;
     acabarDudaDeLlamada();

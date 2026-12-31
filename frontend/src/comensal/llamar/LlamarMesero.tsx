@@ -30,31 +30,32 @@ export function LlamarMesero({ controlador, fila = false }: { controlador: Contr
         </p>
       )}
       {fila ? (
-        <Fila dibujo="campana" principal disabled={espera > 0} onClick={llamar} aria-describedby={espera > 0 ? undefined : idDetalle}>
-          {/* Las dos caras ocupan el mismo sitio: el renglón mide lo mismo antes y después de avisar. */}
+        <Fila dibujo="campana" principal={espera === 0} disabled={espera > 0} onClick={llamar} aria-describedby={espera > 0 ? undefined : idDetalle}>
           <span className={estilos.caras}>
             {espera > 0 ? (
               <>
-                <span className={estilos.nombre}>
-                  <OtraLlamadaEn segundos={espera} />
+                <span>
+                  <span aria-hidden="true">
+                    <span className={estilos.nombre}>Mesero avisado</span>
+                    <span className={estilos.detalle} data-cuenta="">
+                      Otra llamada en <Reloj segundos={espera} />
+                    </span>
+                  </span>
+                  <span className={estilos.soloLectores}>{fraseDeLaEspera(espera)}</span>
                 </span>
+                {/* La cara de llamar sigue midiendo: el renglón mide lo mismo antes y después de avisar. */}
                 <span className={estilos.medida} aria-hidden="true">
                   <span className={estilos.nombre} data-medida="Llamar al mesero" />
                   <span className={estilos.detalle} data-medida="Suena en el teléfono del personal" />
                 </span>
               </>
             ) : (
-              <>
-                <span>
-                  <span className={estilos.nombre}>Llamar al mesero</span>
-                  <span className={estilos.detalle} id={idDetalle} aria-hidden="true">
-                    Suena en el teléfono del personal
-                  </span>
+              <span>
+                <span className={estilos.nombre}>Llamar al mesero</span>
+                <span className={estilos.detalle} id={idDetalle} aria-hidden="true">
+                  Suena en el teléfono del personal
                 </span>
-                <span className={estilos.medida} aria-hidden="true">
-                  <span className={estilos.nombre} data-medida="● Mesero avisado · otra llamada en 0:00" />
-                </span>
-              </>
+              </span>
             )}
           </span>
         </Fila>
@@ -67,6 +68,9 @@ export function LlamarMesero({ controlador, fila = false }: { controlador: Contr
   );
 }
 
+/** Lo que oye el lector de pantalla, con los minutos: una cifra que cambia cada segundo no se le lee a nadie. */
+const fraseDeLaEspera = (segundos: number) => `Mesero avisado. Otra llamada en ${enMinutos(segundos)}.`;
+
 /** «Mesero avisado · otra llamada en 2:56». La cifra cambia cada segundo y no se le lee a nadie así: el lector oye los minutos. */
 export function OtraLlamadaEn({ segundos }: { segundos: number }) {
   return (
@@ -75,7 +79,7 @@ export function OtraLlamadaEn({ segundos }: { segundos: number }) {
       <span aria-hidden="true" data-cuenta="">
         Mesero avisado · otra llamada en <Reloj segundos={segundos} />
       </span>
-      <span className={estilos.soloLectores}>{`Mesero avisado. Otra llamada en ${enMinutos(segundos)}.`}</span>
+      <span className={estilos.soloLectores}>{fraseDeLaEspera(segundos)}</span>
     </>
   );
 }

@@ -108,6 +108,19 @@ describe('cerrar la cuenta desde la campana (B67)', () => {
   });
 
   // @ac AC-50.20
+  it('en «Mi cuenta» no la ofrece: el botón es el de la página', async () => {
+    const m = await conRonda();
+    const hoja = await abrirCampana(m.u);
+    await m.u.click(enLaHoja(hoja, 'Cerrar mi cuenta')!);
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
+    const otra = await abrirCampana(m.u);
+    expect(renglones(otra)).toEqual(['Llamar al mesero', 'Pedir algo más']);
+    expect(within(otra).getByText(PIE)).toBeInTheDocument();
+    await m.u.keyboard('{Escape}');
+    expect(within(cuenta).getByRole('button', { name: /Cerrar mi cuenta/ })).toBeInTheDocument();
+  });
+
+  // @ac AC-50.20
   // @ac AC-50.24
   it.each([
     ['nada enviado', async () => montarMesa(RUTA), { enCampana: false, enMiMesa: true }],
@@ -140,7 +153,7 @@ describe('cerrar la cuenta desde la campana (B67)', () => {
     await paginaAbierta(/^Mi cuenta$/);
     const hoja = await abrirCampana(m.u);
     expect(renglones(hoja)).toEqual(['Llamar al mesero']);
-    expect(within(hoja).queryByText(PIE)).not.toBeNull();
+    expect(within(hoja).queryByText(PIE)).toBeNull();
   });
 });
 
@@ -178,5 +191,65 @@ describe('avisado, para quien pide (B69)', () => {
     await m.u.keyboard('{Escape}');
     expect(within(pagina).getByText(/^Mesero avisado\. Otra llamada en/)).toBeInTheDocument();
     expect(within(pagina).getByRole('button', { name: CONFIRMAR })).toBeEnabled();
+  });
+});
+
+describe('la campana lee la cuenta que le falta (AC-50.20)', () => {
+  const lecturas = (m: Mesa) => m.cuenta.llamadas.filter((l) => l.metodo === 'obtener').length;
+  const caida = () => errorSimulado(500, 'ERROR_INTERNO', 'x');
+
+  // @ac AC-50.20
+  it('falló la lectura al salir la orden, con la persona en el menú: al abrir se lee y se repite', async () => {
+    const m = await montarMesa(RUTA, { cuenta: { partidas: [MOLE] } });
+    m.cuenta.fallarUnaVez('obtener', caida());
+    m.cuenta.fallarUnaVez('obtener', caida());
+    await act(async () => m.entrada.fijarComandas([comanda(1)]));
+    await avanzar(400);
+    const hoja = await abrirCampana(m.u);
+    await avanzar(30_000);
+    expect(enLaHoja(hoja, 'Cerrar mi cuenta')).not.toBeNull();
+  });
+
+  // @ac AC-50.20
+  it('la cerró el personal y la reabrió con la persona en el menú', async () => {
+    const m = await conRonda();
+    await act(async () => m.cuenta.cerrarPorPersonal('Marisol'));
+    const pagina = await paginaAbierta(/^Mi cuenta$/);
+    await m.u.click(within(pagina).getByRole('button', { name: /^Volver a/ }));
+    await avanzar(400);
+    await act(async () => m.cuenta.reabrir());
+    await avanzar(400);
+    if (screen.queryByRole('main', { name: /Mi (mesa|orden)/ })) await m.u.click(screen.getByRole('button', { name: /^Volver a/ }));
+    await avanzar(1_000);
+    const hoja = await abrirCampana(m.u);
+    await avanzar(1_000);
+    expect(enLaHoja(hoja, 'Cerrar mi cuenta')).not.toBeNull();
+  });
+
+  // @ac AC-50.20
+  it('sin comandas, abrirla no lee nada', async () => {
+    const m = await montarMesa(RUTA, { cuenta: { partidas: [] } });
+    await avanzar(400);
+    const antes = lecturas(m);
+    await abrirCampana(m.u);
+    await avanzar(30_000);
+    expect(lecturas(m)).toBe(antes);
+  });
+});
+
+describe('el aviso de una llamada que no salió también corre los renglones', () => {
+  // @ac AC-50.20
+  it('un toque pegado a él no cierra la cuenta; el siguiente sí', async () => {
+    const m = await conRonda();
+    const hoja = await abrirCampana(m.u);
+    m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'x'));
+    await m.u.click(enLaHoja(hoja, 'Llamar al mesero')!);
+    await within(hoja).findByRole('alert');
+    fireEvent.click(enLaHoja(hoja, 'Cerrar mi cuenta')!, { detail: 1 });
+    await avanzar(50);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await pasaElFreno();
+    await m.u.click(enLaHoja(hoja, 'Cerrar mi cuenta')!);
+    expect(await paginaAbierta('Cerrar mi cuenta')).toBeInTheDocument();
   });
 });

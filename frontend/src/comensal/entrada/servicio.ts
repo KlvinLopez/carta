@@ -230,6 +230,7 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
       control.abort();
     }, PLAZO_MS);
     const cancelar = () => control.abort();
+    const mandada = Date.now();
     signal?.addEventListener('abort', cancelar);
     const cabeceras: Record<string, string> = { Accept: 'application/json', ...extra };
     if (cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
@@ -263,7 +264,8 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
       }
       if (!valido(datos)) throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO);
       // El service worker marca con `X-Carta-Copia` lo que sirvió de su copia porque la red falló (T-2.7).
-      const fecha = Date.parse(respuesta.headers.get('Date') ?? '');
+      // Leída mucho después de pedirla (el teléfono se durmió), su hora ya no dice cuánto va mal este reloj (AC-50.15).
+      const fecha = Date.now() - mandada > PLAZO_MS ? Number.NaN : Date.parse(respuesta.headers.get('Date') ?? '');
       return { datos, etag: respuesta.headers.get('ETag'), copia: respuesta.headers.get(CABECERA_COPIA) === '1', fecha: Number.isFinite(fecha) ? fecha : null };
     } finally {
       clearTimeout(plazo);

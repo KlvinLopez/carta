@@ -5,6 +5,7 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { crearPeticion, PLAZO_MS } from '../entrada/servicio';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { diferido } from '../orden/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
@@ -25,7 +26,7 @@ const llamaronHace = (m: Mesa, ms: number) => m.entrada.fijarLlamada(new Date(m.
 /** La cifra que se ve en la hoja, sin lo que oye el lector. */
 const cuentaEn = (hoja: HTMLElement) => hoja.querySelector('[data-cuenta]')?.textContent ?? null;
 /** «2:00» de hace un instante: mientras se abre la hoja pasa algún segundo. */
-const DOS_MINUTOS = /^Mesero avisado · otra llamada en (2:00|1:5[789])$/;
+const DOS_MINUTOS = /^Otra llamada en (2:00|1:5[789])$/;
 const segundosEn = (hoja: HTMLElement) => {
   const [m, s] = /(\d+):(\d\d)$/.exec(cuentaEn(hoja)!)!.slice(1).map(Number);
   return m! * 60 + s!;
@@ -67,7 +68,7 @@ describe('toda la mesa ve que el mesero ya está avisado', () => {
     const m = await montarMesa(RUTA);
     llamaronHace(m, -60_000);
     await avanzar(400);
-    expect(cuentaEn(await abrirCampana(m.u))).toBe('Mesero avisado · otra llamada en 3:00');
+    expect(cuentaEn(await abrirCampana(m.u))).toBe('Otra llamada en 3:00');
   });
 
   // @ac AC-50.15
@@ -110,7 +111,7 @@ describe('toda la mesa ve que el mesero ya está avisado', () => {
     await avanzar(30_000);
     m.entrada.fijarDesfase(-4_000);
     await otraLectura(m);
-    expect(cuentaEn(hoja)).toMatch(/otra llamada en 2:(29|30)$/);
+    expect(cuentaEn(hoja)).toMatch(/^Otra llamada en 2:(29|30)$/);
   });
 
   // @ac AC-50.15
@@ -123,7 +124,7 @@ describe('toda la mesa ve que el mesero ya está avisado', () => {
     expect(claves(m)[1]).toBe(claves(m)[0]);
     await within(hoja).findByRole('button', { name: /^Mesero avisado/ });
     await avanzar(400);
-    expect(cuentaEn(hoja)).toMatch(/otra llamada en (3:00|2:59)$/);
+    expect(cuentaEn(hoja)).toMatch(/^Otra llamada en (3:00|2:59)$/);
   });
 
   // @ac AC-50.15
@@ -132,7 +133,7 @@ describe('toda la mesa ve que el mesero ya está avisado', () => {
     const hoja = await llamarAlMesero(m.u);
     m.entrada.fijarLlamada(null);
     await avanzar(400);
-    expect(cuentaEn(hoja)).toMatch(/otra llamada en (3:00|2:59)$/);
+    expect(cuentaEn(hoja)).toMatch(/^Otra llamada en (3:00|2:59)$/);
   });
 });
 
@@ -162,7 +163,7 @@ describe('«No sabemos si…» se aclara cuando la mesa enseña la llamada (T-4.
     respuesta.rechazar(sinRed());
     await avanzar(400);
     expect(within(hoja).queryByRole('alert')).toBeNull();
-    expect(cuentaEn(hoja)).toMatch(/otra llamada en (3:00|2:59)$/);
+    expect(cuentaEn(hoja)).toMatch(/^Otra llamada en (3:00|2:59)$/);
   });
 
   // @ac AC-50.15
@@ -207,5 +208,98 @@ describe('«No sabemos si…» se aclara cuando la mesa enseña la llamada (T-4.
     await otraLectura(m);
     expect(await within(hoja).findByRole('alert')).toHaveTextContent('no sabemos si tu mesero recibió el aviso');
     expect(llamar(hoja)).toBeEnabled();
+  });
+});
+
+describe('la cifra que se ve no sube (T-4.151)', () => {
+  // @ac AC-50.15
+  it('con la respuesta 3 s tarde en las dos peticiones, la mesa no la alarga', async () => {
+    const m = await montarMesa(RUTA);
+    const soltar = m.orden.retener('llamarMesero');
+    const hoja = await llamarAlMesero(m.u);
+    await avanzar(3_000); // la ida: el servidor la apunta 3 s después del toque
+    const soltarEstado = m.entrada.retener('estado');
+    soltar();
+    await avanzar(400);
+    const vistas = [segundosEn(hoja)];
+    await avanzar(3_000); // y la mesa que la trae también llega 3 s tarde
+    soltarEstado();
+    for (let i = 0; i < 10; i += 1) {
+      await avanzar(100);
+      vistas.push(segundosEn(hoja));
+    }
+    expect(vistas).toEqual([...vistas].sort((a, b) => b - a));
+    expect(vistas[0]).toBeLessThanOrEqual(177);
+  });
+
+  // @ac AC-50.15
+  it.each([
+    ['17 s después es la misma llamada: no brinca', 17, [149, 150]],
+    ['23 s después es otra: se alarga', 23, [172, 173]],
+  ])('una que acaba %s', async (_caso, segundos, esperado) => {
+    const m = await montarMesa(RUTA, { orden: { alLlamar: () => undefined } });
+    const hoja = await llamarAlMesero(m.u);
+    await within(hoja).findByRole('button', { name: /^Mesero avisado/ });
+    await avanzar(30_000); // quedan 150 s
+    llamaronHace(m, (30 - segundos) * 1000);
+    await avanzar(400);
+    expect(esperado).toContain(segundosEn(hoja));
+  });
+
+  // @ac AC-50.15
+  it('una llamada nueva que llega justo al acabar la anterior se cuenta', async () => {
+    const m = await montarMesa(RUTA);
+    llamaronHace(m, 170_000);
+    await avanzar(400);
+    const hoja = await abrirCampana(m.u);
+    // La de antes ya venció y todavía no se ha repintado: la nueva llega en ese mismo pintado.
+    vi.setSystemTime(Date.now() + 20_000);
+    m.entrada.fijarLlamada();
+    await avanzar(1_500);
+    expect(llamar(hoja)).toBeNull();
+    expect(segundosEn(hoja)).toBeGreaterThan(170);
+  });
+
+  // @ac AC-50.15
+  it('llamó antes de que se leyera la mesa y la respuesta se perdió: la llamada vigente aclara la duda', async () => {
+    let soltar!: () => void;
+    const m = await montarMesa(RUTA, { preparar: ({ entrada }) => (soltar = entrada.retener('estado')) });
+    m.orden.perderRespuesta('llamarMesero', errorSimulado(0, 'SIN_RED', 'x'));
+    const hoja = await llamarAlMesero(m.u);
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent('no sabemos si tu mesero recibió el aviso');
+    llamaronHace(m, 100_000); // alguien más había llamado: su espera acaba antes de que la duda caduque sola
+    soltar();
+    await avanzar(1_000);
+    await within(hoja).findByRole('button', { name: /^Mesero avisado/ });
+    await avanzar(81_000); // sin la cuenta atrás que lo tape, el aviso no vuelve
+    expect(llamar(hoja)).toBeEnabled();
+    expect(within(hoja).queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/tu mesero recibió el aviso/)).toBeNull();
+  });
+
+  // @ac AC-50.15
+  it.each([
+    ['a tiempo', PLAZO_MS - 1_000, true],
+    ['después de que el teléfono durmió', PLAZO_MS + 1_000, false],
+  ])('una respuesta leída %s dice la hora del servidor: %s ms', async (_caso, tarde, conHora) => {
+    const pedir = crearPeticion(async () => {
+      vi.setSystemTime(Date.now() + tarde);
+      return new Response('{}', { headers: { 'Content-Type': 'application/json', Date: new Date().toUTCString() } });
+    });
+    const r = await pedir('GET', '/sesion', (x): x is object => typeof x === 'object');
+    expect(r!.fecha != null).toBe(conHora);
+  });
+});
+
+describe('el renglón mientras dura la espera', () => {
+  // @ac AC-50.15
+  it('dice «Mesero avisado» y debajo cuánto falta, y sigue midiendo lo de llamar', async () => {
+    const m = await montarMesa(RUTA);
+    const hoja = await llamarAlMesero(m.u);
+    const renglon = await within(hoja).findByRole('button', { name: 'Mesero avisado. Otra llamada en 3 minutos.' });
+    expect(within(renglon).getByText('Mesero avisado')).not.toHaveTextContent('Otra llamada');
+    expect(cuentaEn(hoja)).toMatch(/^Otra llamada en (3:00|2:59)$/);
+    const medidas = [...renglon.querySelectorAll<HTMLElement>('[data-medida]')].map((n) => n.dataset.medida);
+    expect(medidas).toEqual(['Llamar al mesero', 'Suena en el teléfono del personal']);
   });
 });

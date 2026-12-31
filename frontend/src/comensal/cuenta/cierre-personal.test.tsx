@@ -902,6 +902,7 @@ describe('con la cuenta cerrada', () => {
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED'));
     await llamarAlMesero(m.u);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión: no sabemos si tu mesero recibió el aviso.');
+    await avanzar(600); // el aviso puede correr el botón: un toque pegado no cuenta
     await m.u.click(await llamar());
     await enfriando();
     expect(screen.queryByRole('alert')).toBeNull();
