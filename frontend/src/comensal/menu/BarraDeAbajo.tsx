@@ -5,6 +5,7 @@ import type { CuentaComensal } from '../cuenta/servicioCuenta';
 import type { SesionEstado } from '../entrada/servicio';
 import { BarraUnirme } from '../llave/BarraUnirme';
 import { BarraOrden } from '../orden/BarraOrden';
+import { textoDeAviso } from '../orden/textos';
 import type { ControladorOrden } from '../orden/useOrden';
 
 export interface PropsBarraDeAbajo {
@@ -26,11 +27,24 @@ export interface PropsBarraDeAbajo {
   onMiCuenta: () => void;
 }
 
-/** La barra del menú: una sola a la vez, según lo que toca. (`estado` la espera T-4.149, que la rehace.) */
-export function BarraDeAbajo({ controlador, sinMesa, cuentaCerrada, cuenta, memoria, refBoton, onMiMesa, onMiCuenta }: PropsBarraDeAbajo) {
+/** La barra del menú: una sola a la vez, según lo que toca (AC-50.7). */
+export function BarraDeAbajo({ controlador, estado, sinMesa, cuentaCerrada, cuenta, memoria, refBoton, onMiMesa, onMiCuenta }: PropsBarraDeAbajo) {
+  // Sin mesa, la página de la orden se llama «Mi orden»: se manda a la que hay.
+  const suyo = controlador.avisoDeLaOrden;
+  const aviso = !suyo ? null : sinMesa && suyo.tipo === 'con_nota' ? 'Ese platillo lleva una nota. Quítalo desde «Mi orden».' : textoDeAviso(suyo);
   if (sinMesa) {
-    return <BarraUnirme numeroMesa={sinMesa.numeroMesa} cantidad={controlador.cantidad} subtotal={controlador.orden?.subtotal ?? null} refOrden={refBoton} onVerOrden={onMiMesa} onUnirme={sinMesa.onUnirme} />;
+    return (
+      <BarraUnirme
+        aviso={aviso}
+        numeroMesa={sinMesa.numeroMesa}
+        cantidad={controlador.cantidad + controlador.adelanto.piezas}
+        subtotal={(controlador.orden?.subtotal ?? 0) + controlador.adelanto.centavos / 100}
+        refOrden={refBoton}
+        onVerOrden={onMiMesa}
+        onUnirme={sinMesa.onUnirme}
+      />
+    );
   }
-  if (cuentaCerrada) return <BarraCuenta cuenta={cuenta} refBoton={refBoton} onAbrir={onMiCuenta} />;
-  return <BarraOrden controlador={controlador} memoria={memoria} refBoton={refBoton} onAbrir={onMiMesa} />;
+  if (cuentaCerrada) return <BarraCuenta aviso={aviso} cuenta={cuenta} refBoton={refBoton} onAbrir={onMiCuenta} />;
+  return <BarraOrden aviso={aviso} controlador={controlador} estado={estado} memoria={memoria} refBoton={refBoton} onAbrir={onMiMesa} />;
 }

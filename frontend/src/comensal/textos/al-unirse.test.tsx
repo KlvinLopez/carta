@@ -15,6 +15,7 @@ import { avanzar, montarMesa } from '../orden/utilesPrueba';
 import { ESPERA_TRAS_LLEGAR_MS } from './AlUnirse';
 import { crearPedirTextos } from './servicioTextos';
 import { ContextoTextos, crearTextosDelComensal } from './textosDelComensal';
+import { BARRA } from '../mesa/utilesPrueba';
 
 const RENGLONES = 'Renglones de prueba con sus condiciones y quién lo ve.';
 
@@ -94,7 +95,7 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(entrar);
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(vistos).toEqual(['ensenado']);
     expect(s.guardado()).toBe('3');
     expect(screen.queryByRole('button', { name: 'Leer el aviso' })).toBeNull(); // no se le enseña otra vez en la mesa
@@ -140,7 +141,7 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(entrar);
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(s.guardado()).toBe('3');
   });
 
@@ -156,7 +157,7 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     expect(screen.getAllByText('Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.')).toHaveLength(1);
     await m.u.type(campo, CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: BARRA })).toBeInTheDocument();
   });
 
   // @ac AC-49.8
@@ -170,7 +171,7 @@ describe('las cuatro formas de unirse dicen lo mismo antes de tocar el botón (A
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión.');
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: BARRA })).toBeInTheDocument();
   });
 
   // @ac AC-49.8
@@ -261,7 +262,7 @@ describe('unirse nunca espera a los textos (AC-49.11)', () => {
     expect(vistos).toEqual(['no_se_sabe']);
     await act(async () => s.contestar(TEXTOS_PUBLICADOS));
     await act(async () => soltar());
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(s.guardado()).toBeNull();
     expect(await screen.findByRole('button', { name: 'Leer el aviso' })).toBeInTheDocument();
   });
@@ -278,7 +279,7 @@ describe('unirse nunca espera a los textos (AC-49.11)', () => {
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     expect(renglones()).toBeNull();
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(textos.leer().aviso.estado).toBe('no_se_sabe');
     await avanzar(60_000);
     expect(buscar.mock.calls.length).toBeGreaterThan(1);
@@ -303,7 +304,7 @@ describe('unirse nunca espera a los textos (AC-49.11)', () => {
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.click(entrar);
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(s.guardado()).toBe('3');
   });
 
@@ -348,7 +349,7 @@ describe('sin publicar, las cuatro son las de hoy (AC-49.5)', () => {
     const m = await montarVisita({ textos: s.textos, entrada: { variante: 'comoda' } });
     m.entrada.abrirVentanaComoda(true);
     await m.u.click(await botonUnirme());
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(screen.queryByRole('region', { name: 'Aviso de privacidad' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Leer el aviso' })).toBeNull();
   });

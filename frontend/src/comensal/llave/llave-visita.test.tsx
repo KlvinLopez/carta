@@ -5,7 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
-import { verMiOrden } from '../mesa/utilesPrueba';
+import { BARRA, verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -98,7 +98,7 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
     await m.u.type(within(dialogo).getByLabelText('Las seis cifras de la entrada'), '482 913');
     expect(entrar).toBeEnabled();
     await m.u.click(entrar);
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: BARRA })).toBeInTheDocument();
     const [llamada] = llamadasA(m, 'unirse');
     expect(llamada!.argumentos[0]).toMatchObject({ codigo: CODIGO_SEMILLA, cifras: CIFRAS, orden: [{ platillo_id: PLATILLO_A, cantidad: 2 }] });
     expect(m.entrada.subidos()).toEqual([{ platillo_id: PLATILLO_A, cantidad: 2 }]);
@@ -132,7 +132,7 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
     await m.u.click(await botonUnirme());
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(llamadasA(m, 'unirse')[0]!.argumentos[0]).toMatchObject({ minutosMenu: 6 });
   });
 
@@ -158,7 +158,7 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
     expect(campo).toHaveValue('');
     await m.u.type(campo, CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     const claves = llamadasA(m, 'unirse').map((l) => l.argumentos[1]);
     expect(claves).toHaveLength(2);
     expect(claves[0]).not.toBe(claves[1]);
@@ -181,7 +181,7 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
     await escribir();
     await waitFor(() => expect(llamadasA(m, 'unirse')).toHaveLength(2));
     await escribir(); // éste entra
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     const claves = llamadasA(m, 'unirse').map((l) => l.argumentos[1]);
     expect(claves).toHaveLength(3);
     expect(new Set(claves).size).toBe(1); // el mismo intento repetido
@@ -224,7 +224,7 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
     await screen.findByText(/Esta mesa ya está completa/);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     const claves = llamadasA(m, 'unirse').map((l) => l.argumentos[1]);
     expect(claves[0]).not.toBe(claves[1]); // el rechazo fue definitivo: es otro intento
   });
@@ -236,7 +236,7 @@ describe('la variante cómoda y fuera de horario (AC-42.13, AC-42.26)', () => {
     const m = await montarVisita({ entrada: { variante: 'comoda' } });
     m.entrada.abrirVentanaComoda(true);
     await m.u.click(await botonUnirme());
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(llamadasA(m, 'unirse')[0]!.argumentos[0]).toMatchObject({ codigo: CODIGO_SEMILLA });
     expect(llamadasA(m, 'unirse')[0]!.argumentos[0]).not.toHaveProperty('cifras', expect.anything());
   });
@@ -286,6 +286,6 @@ describe('la variante cómoda y fuera de horario (AC-42.13, AC-42.26)', () => {
     await m.u.click(await botonUnirme());
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
   });
 });

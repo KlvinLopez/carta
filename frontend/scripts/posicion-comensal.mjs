@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
+import { BARRA, abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'posicion-comensal'));
@@ -198,10 +198,10 @@ createRoot(document.getElementById('app')!).render(
       await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
       await pagina.waitForTimeout(1000);
       const desvio = Math.round(((await topDe(45)) - antes) * 10) / 10;
-      const foco = await pagina.evaluate(() => document.activeElement?.textContent?.startsWith('Mi orden') ?? false);
-      resultados.push(`132 platillos · ${caso}: la página bajó ${Math.round(bajo)} px, desvío del menú ${desvio} px, foco ${foco ? 'en «Mi orden»' : 'NO en «Mi orden»'}`);
+      const foco = await pagina.evaluate((forma) => new RegExp(forma).test(document.activeElement?.textContent ?? ''), BARRA.source);
+      resultados.push(`132 platillos · ${caso}: la página bajó ${Math.round(bajo)} px, desvío del menú ${desvio} px, foco ${foco ? 'en la barra' : 'NO en la barra'}`);
       if (Math.abs(desvio) > TOLERANCIA_PX) fallos.push(`${caso}: el menú volvió ${desvio} px movido`);
-      if (!foco) fallos.push(`${caso}: el foco no volvió a «Mi orden»`);
+      if (!foco) fallos.push(`${caso}: el foco no volvió a la barra`);
     }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });

@@ -227,6 +227,82 @@
   gap: var(--esp-2);
   margin-top: var(--esp-1);
 }
+/* El alto del «+» queda reservado aunque no lo haya (agotado, orden confirmada): la lista no se mueve al cambiar. */
+.platilloEtiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: var(--esp-2);
+}
+.pieDeFila {
+  min-height: 44px;
+}
+.platilloDatos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+/* «+», «−» y «Ver» van encima del botón que abre el platillo (`z-index: 1` en `Tarjeta`). */
+.contador {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.contadorBoton,
+.contadorHueco {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.contadorBoton {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.contadorBoton i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--crema-alta);
+  color: var(--vino);
+  transition: background var(--duracion-corta);
+}
+.contadorBoton:active i {
+  transform: scale(0.94);
+}
+.lleva i {
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+}
+.contadorNumero {
+  min-width: 1.5em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ver {
+  position: relative;
+  z-index: 2;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 var(--esp-5);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-baja);
+  color: var(--vino);
+  font: 600 0.9375rem var(--fuente-cuerpo);
+  cursor: pointer;
+}
 .precio {
   font-family: var(--fuente-cuerpo);
   font-weight: 600; /* precios en DM Sans SemiBold */

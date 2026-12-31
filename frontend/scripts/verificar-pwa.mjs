@@ -103,8 +103,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  abrirNavegador, abrirPerfil, campana, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
-  saltar, SLUG, unirseEnPantalla, WEBKIT,
+  BARRA,
+  abrirNavegador,
+  abrirPerfil,
+  campana,
+  ComensalHttp,
+  decir,
+  esperar as espera,
+  esperarA,
+  irALaMesa,
+  limpio,
+  MI_MESA,
+  paginaAbierta,
+  pedir,
+  PersonalDeGuion,
+  prepararServidor,
+  resumirMotor,
+  saltar,
+  SLUG,
+  unirseEnPantalla,
+  WEBKIT,
 } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { conTextos, leerTextosPublicados } from './textos-publicados.mjs';
@@ -1264,7 +1282,7 @@ async function main() {
       /** «Mi mesa», con el teclado por lo mismo. */
       const aMiMesa = async () => {
         await alMenu();
-        await p.getByRole('button', { name: /^Mi orden/ }).first().press('Enter');
+        await p.getByRole('button', { name: BARRA }).first().press('Enter');
         await flecha.waitFor({ timeout: 20_000 });
       };
       const tamanos = [
@@ -1782,7 +1800,7 @@ async function main() {
       };
       const enSuMenu = async () => {
         await p.reload({ waitUntil: 'load' });
-        return (await sigue(p, p.getByRole('button', { name: /^Mi orden/ }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
+        return (await sigue(p, p.getByRole('button', { name: BARRA }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
       };
       comprobar('recargar en /m/mesa/menu lo deja en su mesa', await enSuMenu());
       const otra = await conQr.newPage();
@@ -1853,7 +1871,7 @@ async function main() {
       const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
       const esElSuyo = (g) => Boolean(suEspejo?.miembro && suEspejo.sesion) && suEspejo.slug === SLUG && ['miembro', 'sesion', 'slug'].every((c) => g?.[c] === suEspejo[c]);
       const enLaSuya = async (pagina) =>
-        (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: /^Mi orden/ }))) &&
+        (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: BARRA }))) &&
         (await deOtra(pagina)) === 0 && esElSuyo(await espejo());
 
       // Lo guardado y el historial dicen los dos que aquélla es su mesa (la pestaña de quien estaba allí): ésa sí se pinta. Va
@@ -2208,7 +2226,7 @@ async function main() {
         await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
         await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
         await p.close();
-        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
+        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: BARRA, dedo: 150 });
         // @ac AC-04.3
         comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
       } finally {

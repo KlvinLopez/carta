@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Boton, Ilustracion } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
@@ -10,6 +10,7 @@ import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
 import type { ControladorOrden } from '../orden/useOrden';
 import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
+import { cuantosLlevo } from './cuantosLlevo';
 import {
   ETIQUETAS_COMUNES,
   cumpleFiltros,
@@ -37,8 +38,8 @@ export interface PropsMenuVista {
   /** La campana del encabezado (`llamar/Campana`); sin ella (todavía sólo se mira el menú) no hay a quién llamar (A14). */
   campana?: ReactNode;
   /**
-   * Lo usará el «+» de cada tarjeta (T-4.149): mi orden o, sin mesa, lo armado en este teléfono; por qué ahora no se agrega
-   * (`null`: sí se puede), y si mi cuenta ya se cerró.
+   * Para el «+» de cada tarjeta: mi orden o, sin mesa, lo armado en este teléfono; por qué ahora no se agrega (`null`: sí
+   * se puede), y si mi cuenta ya se cerró.
    */
   pedir?: { controlador: ControladorOrden; noSeAgrega: string | null; cuentaCerrada: boolean };
   /** Fuera del horario del restaurante (AC-42.26): se dice, el menú sigue a la vista y una llave vale igual. */
@@ -98,7 +99,7 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
   return [...new Set([...comunes, ...presentes, ...elegidos])];
 }
 
-function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, onAjustes, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
+function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, onAjustes, pedir, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
   const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar: porPreguntarDe, cierres } = controlador;
@@ -148,6 +149,18 @@ function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, on
     }
     return frases;
   }, [indice, descartados, porPreguntarDe]);
+
+  // AC-50.3: con la orden confirmada, la cuenta cerrada o sin red y sin mesa no hay «+». Agotado, lo decide la tarjeta.
+  const seAgrega = pedir !== undefined && pedir.noSeAgrega === null && !pedir.cuentaCerrada && pedir.controlador.orden?.estado !== 'confirmada';
+  const cuantos = seAgrega ? cuantosLlevo(pedir.controlador) : null;
+  // La tarjeta es `memo`: recibe funciones que no cambian, aunque `pedir` y `onAbrir` sean otros en cada pintado.
+  const pedirRef = useRef(pedir);
+  pedirRef.current = pedir;
+  const abrirRef = useRef(onAbrir);
+  abrirRef.current = onAbrir;
+  const abrir = useCallback((id: string) => abrirRef.current?.(id), []);
+  const onMas = useCallback((id: string, precio: number) => void pedirRef.current?.controlador.agregarUno(id, precio), []);
+  const onMenos = useCallback((id: string, precio: number) => void pedirRef.current?.controlador.quitarUno(id, precio), []);
 
   function aplicar(nuevos: Filtros) {
     setHojaAbierta(false);
@@ -263,7 +276,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, on
           <ul className={estilos.carrusel}>
             {destacados.map((p) => (
               <li key={p.id} className={estilos.itemDestacado}>
-                <TarjetaPlatillo platillo={p} variante="destacado" onAbrir={onAbrir} prioridad />
+                <TarjetaPlatillo platillo={p} variante="destacado" onAbrir={onAbrir && abrir} prioridad />
               </li>
             ))}
           </ul>
@@ -288,7 +301,15 @@ function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, on
           <ul className={estilos.lista}>
             {c.platillos.map((p) => (
               <li key={p.id}>
-                <TarjetaPlatillo platillo={p} onAbrir={onAbrir} prioridad={p.id === idPrimeraFoto} porPreguntar={porPreguntar.get(p.id)} />
+                <TarjetaPlatillo
+                  platillo={p}
+                  onAbrir={onAbrir && abrir}
+                  prioridad={p.id === idPrimeraFoto}
+                  porPreguntar={porPreguntar.get(p.id)}
+                  enOrden={cuantos?.get(p.id) ?? 0}
+                  onMas={cuantos ? onMas : undefined}
+                  onMenos={cuantos ? onMenos : undefined}
+                />
               </li>
             ))}
           </ul>

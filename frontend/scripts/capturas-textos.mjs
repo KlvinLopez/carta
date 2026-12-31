@@ -15,7 +15,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirMiMesa, abrirNavegador, ComensalHttp, decir, esperar, PersonalDeGuion, prepararServidor } from './comun.mjs';
+import { BARRA, abrirMiMesa, abrirNavegador, ComensalHttp, decir, esperar, PersonalDeGuion, prepararServidor } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { DATOS_LEGALES_DE_PRUEBA } from './verificar-todo.mjs';
 
@@ -110,7 +110,7 @@ try {
     await foto('unirme-error');
     await campo.fill(cifras);
     await boton('Entrar a la mesa').click();
-    await boton(/^Mi orden/).waitFor();
+    await boton(BARRA).waitFor();
     await soltarFoco(p);
     await foto('en-la-mesa');
     await agregarGuacamole(t);
@@ -141,7 +141,7 @@ try {
     await boton(/^Unirme a la mesa/).click();
     await p.getByLabel('Las seis cifras de la entrada').fill(cifras);
     await boton('Entrar a la mesa').click();
-    await boton(/^Mi orden/).waitFor();
+    await boton(BARRA).waitFor();
     await ComensalHttp.sentar(servidor, personal, mesa);
     await p.getByText(/^Entró/).waitFor();
     llegan();

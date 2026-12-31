@@ -23,6 +23,7 @@ import { CIFRAS, SECRETO } from '../llave/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import { diferido } from '../orden/utilesPrueba';
 import { marcaDeMesa } from './espejo';
+import { BARRA } from '../mesa/utilesPrueba';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -71,7 +72,7 @@ function abrirLaPagina() {
   );
 }
 
-const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
+const enLaMesa = () => screen.findByRole('button', { name: BARRA });
 const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
 /** Logo y nombre del restaurante en la bienvenida. */
 const marca = () => document.querySelector('.marca')!;
@@ -307,7 +308,7 @@ describe('sin red, quien entró con el QR del mesero ve su carta (AC-42.1, AC-42
     expect(avisos()).toContainEqual(expect.stringMatching(/^Sin conexión\./));
     expect(pantallaSinNada()).toBeNull();
     expect(pedidas.mock.calls.map(([slug]) => slug)).toEqual(['la-ceiba']);
-    expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: BARRA })).toBeNull();
     if (agregar) {
       await u.click(agregar);
       expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. Podrás agregarlo cuando vuelva la red.');

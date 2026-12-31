@@ -624,7 +624,7 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
     mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 30));
     await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
     await avanzar(0);
-    expect(await barra()).toHaveTextContent(/^Mi cuenta$/);
+    expect(await barra()).toHaveTextContent(/^Mi cuenta →$/);
   });
 
   // @ac AC-29.5
@@ -744,7 +744,7 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
     const { mesa } = await cierroYElAvisoLlegaAntes();
     await alMenu(mesa.u);
     await avanzar(0);
-    expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta$/);
+    expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta →$/);
   });
 
   // @ac AC-29.5

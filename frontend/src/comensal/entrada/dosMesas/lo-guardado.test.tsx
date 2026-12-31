@@ -13,6 +13,7 @@ import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
 import { marcaDeMesa } from '../espejo';
 import { abrirPestana, avisarDelEspejo, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conPlatillo, dosMesas, enLaMesa, ESPEJO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas } from './utilesPrueba';
+import { BARRA } from '../../mesa/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -321,7 +322,7 @@ describe('lo de la mesa que se dejó no se queda en el teléfono (AC-10.3)', () 
     conNotaSinMandar(d.la3);
     conNotaSinMandar(d.la5);
     d.pasarA(d.la5);
-    await tocar(u, /^Mi orden/)();
+    await tocar(u, BARRA)();
     await avanzar(700);
     await tocar(u, /^Confirmar mi orden/)();
     await titulo('Ya estás en la mesa 5 de La Ceiba');

@@ -75,7 +75,7 @@ test('las acciones del visitante son las de un teléfono: nada de selectores, di
 test('el personaje no sabe nada de Carta más que lo que sabría esa persona', () => {
   // Palabras de la casa, y los botones tal como se llaman en la pantalla (con su mayúscula).
   const palabras = /\b(llave|comandas?|validar|comensal(es)?|entrada)\b|\/(staff|admin|m)\b/i;
-  const botones = /Dar entrada|Mesa limpia|\bAtender\b|\bServida\b|Mi orden|Unirme|Pedidos/;
+  const botones = /Dar entrada|Mesa limpia|\bAtender\b|\bServida\b|Mi orden|Mi mesa|Unirme|Pedidos/;
   for (const [nombre, personaje] of Object.entries(PERSONAJES)) {
     const texto = `${instrucciones(personaje)}\n${personaje.primero}`;
     assert.doesNotMatch(texto, palabras, nombre);

@@ -11,7 +11,7 @@ import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { crearAlmacenArmado } from '../armado/almacenArmado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, montarVisita } from '../llave/utilesPrueba';
 import { abrirMiOrden, almacenamientoEnMemoria, avanzar, montarMesa } from './utilesPrueba';
-import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -127,7 +127,7 @@ describe('lo armado antes de unirse', () => {
     const { almacen } = almacenArmadoDePrueba();
     armarDosGuacamoles(almacen);
     const m = await montarVisita({ almacenArmado: almacen });
-    await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: BARRA }));
     const hoja = await paginaAbierta(MI_MESA);
     const texto = '🌶'.repeat(140);
     escribir(campo(hoja), texto);
@@ -162,7 +162,7 @@ describe('algo que no es texto en las notas guardadas se descarta', () => {
     armarDosGuacamoles(almacen);
     conSiete(memoria, 'carta:armado:v1');
     const m = await montarVisita({ almacenArmado: almacen });
-    await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: BARRA }));
     expect(campo(await paginaAbierta(MI_MESA))).toHaveValue('');
   });
 });

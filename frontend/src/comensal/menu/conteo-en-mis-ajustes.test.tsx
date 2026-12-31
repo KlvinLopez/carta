@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearColaAnalitica, type EventoAnalitica, type OpcionesEnvio } from '../analitica/cola';
 import { montarVisita, unirseConCifras } from '../llave/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
-import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 function colaDeVerdad() {
   const enviar = vi.fn(async (_e: EventoAnalitica[], _o: OpcionesEnvio) => undefined);
@@ -106,7 +106,7 @@ describe('ya en la mesa', () => {
     const m = await montarMesa(undefined, { analitica: c.cola });
     await avanzar(10_000);
     c.enviar.mockClear();
-    await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(screen.getByRole('button', { name: BARRA }));
     await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Mis ajustes' }));
     await m.u.click(await interruptor());
     act(() => {

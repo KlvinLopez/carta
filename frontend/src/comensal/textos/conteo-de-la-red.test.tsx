@@ -18,6 +18,7 @@ import { almacenArmadoDePrueba, botonUnirme, CIFRAS, montarVisita, SECRETO } fro
 import { almacenamientoEnMemoria, avanzar } from '../orden/utilesPrueba';
 import { ESPERA_TRAS_LLEGAR_MS } from './AlUnirse';
 import { ContextoTextos } from './textosDelComensal';
+import { BARRA } from '../mesa/utilesPrueba';
 
 const DE_HOY = {
   nombre: 'Contar cómo uso el menú',
@@ -214,7 +215,7 @@ describe('apagarlo no cambia lo que se le enseñó', () => {
     await avanzar(ESPERA_TRAS_LLEGAR_MS);
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     await avanzar(1_000);
     expect(s.guardado()).toBe('3');
     expect(screen.queryByRole('button', { name: 'Leer el aviso' })).toBeNull();

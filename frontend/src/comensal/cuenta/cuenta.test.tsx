@@ -8,7 +8,7 @@ import { crearServicioCuentaSimulado, MIEMBRO_CUENTA } from '../../mocks/servici
 import type { SesionEstado } from '../entrada/servicio';
 import { useCuenta } from './useCuenta';
 import { abrirMiOrden, avanzar, diferido, montarMesa } from '../orden/utilesPrueba';
-import { alMenu, hayPagina, paginaAbierta, pasaElFreno, regresar } from '../mesa/utilesPrueba';
+import { BARRA, alMenu, hayPagina, paginaAbierta, pasaElFreno, regresar } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -55,7 +55,7 @@ describe('cerrar mi cuenta y el desglose', () => {
     await regresar(u);
     expect(hayPagina()).toBeNull();
     expect(await screen.findByRole('button', { name: 'Mi cuenta · $552.00' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: BARRA })).toBeNull();
   });
 
   // @ac AC-37.10

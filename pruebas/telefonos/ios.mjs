@@ -13,11 +13,12 @@ const comillas = (texto) => `"${String(texto).replaceAll('\\', '\\\\').replaceAl
 export const boton = (texto) => `type == "XCUIElementTypeButton" AND label == ${comillas(texto)}`;
 export const botonQueEmpieza = (texto) => `type == "XCUIElementTypeButton" AND label BEGINSWITH ${comillas(texto)}`;
 export const textoQueDice = (texto) => `label CONTAINS ${comillas(texto)}`;
-/** Lo mismo que entiende `android.mjs`: `{ boton }`, `{ empieza }`, `{ campo }` o `{ texto }`; un predicado pasa tal cual. */
+/** Lo mismo que entiende `android.mjs`: `{ boton }`, `{ empieza }`, `{ barra }`, `{ campo }` o `{ texto }`; un predicado pasa tal cual. */
 export function predicado(que) {
   if (typeof que === 'string') return que;
   // Para VoiceOver, un enlace no es «botón», y un botón que se queda apretado (`aria-pressed`) es «interruptor».
   const botonOEnlace = 'type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"}';
+  if (que.barra) return `${botonOEnlace} AND label MATCHES '(Mi mesa|Orden confirmada|Sin pedir en esta ronda|[0-9]+ platillos?)( ?[·→].*)?'`;
   if (que.boton) return `${botonOEnlace} AND label == ${comillas(que.boton)}`;
   if (que.empieza) return `${botonOEnlace} AND label BEGINSWITH ${comillas(que.empieza)}`;
   if (que.campo) return `type IN {"XCUIElementTypeTextField", "XCUIElementTypeSecureTextField", "XCUIElementTypeTextView"} AND label CONTAINS ${comillas(que.campo)}`;

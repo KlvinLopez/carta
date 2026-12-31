@@ -138,7 +138,7 @@ const PANTALLAS = {
   'control-suelta': async () => telefono.abrir(`${frente.carta}/letra-suelta`),
   'mi-orden': async () => {
     await telefono.abrir(`${frente.carta}/m/${codigo}/menu`);
-    await telefono.buscar({ empieza: 'Mi orden' }, { plazo: 60_000 });
+    await telefono.buscar({ barra: true }, { plazo: 60_000 });
     await abrirMiMesa(telefono);
     await telefono.buscar({ boton: 'Cerrar mi cuenta' });
   },

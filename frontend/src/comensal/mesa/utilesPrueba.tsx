@@ -18,6 +18,8 @@ export async function paginaAbierta(nombre: string | RegExp): Promise<HTMLElemen
   return pagina;
 }
 export const MI_MESA = /^(Mi mesa|Mi orden)$/;
+/** El botón de la barra de abajo que lleva a «Mi mesa» o, sin mesa, a lo armado: su texto es su nombre (AC-50.7). */
+export const BARRA = /^(Mi mesa|Orden confirmada|Sin pedir en esta ronda|\d+ platillos?)( ·|$)/;
 export const MI_CUENTA = /^(Cerrar mi cuenta|Mi cuenta|Pagar otra cuenta)$/;
 /** «Ver mi orden», del detalle de un platillo, a «Mi mesa» (o «Mi orden»). */
 export async function verMiOrden(u: Usuario) {
