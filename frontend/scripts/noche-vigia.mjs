@@ -199,6 +199,8 @@ export function crearRevisor({ vigia }) {
   const vistas = new Map();
   /** `pantalla` → `{regla: elementos}`, sólo de las que axe llegó a mirar. */
   const contados = new Map();
+  /** Cuántos textos miró axe en cada pantalla: cero es que no la miró. */
+  const textosPorPantalla = new Map();
   const graves = [];
   const yaConocidos = [];
 
@@ -211,11 +213,25 @@ export function crearRevisor({ vigia }) {
     const revision = async () => {
       if (!(await pagina.evaluate(() => Boolean(window.axe)))) await pagina.evaluate(fuente);
       return pagina.evaluate(async () => {
-        const { violations } = await window.axe.run(document, { resultTypes: ['violations'] });
-        return violations.map((v) => ({ regla: v.id, impacto: v.impact, nodos: v.nodes.length, ejemplo: v.nodes[0]?.target.join(' ') ?? '' }));
+        // Con una página o una hoja abierta, `<html>` lleva `overflow: hidden`. Si el menú de atrás está desplazado, axe da por
+        // oculto lo que va encima, no lo mira y no lo dice: se quita sólo mientras revisa.
+        const raices = [document.documentElement, document.body];
+        const previos = raices.map((r) => [r.style.getPropertyValue('overflow'), r.style.getPropertyPriority('overflow')]);
+        raices.forEach((r) => r.style.setProperty('overflow', 'visible', 'important'));
+        try {
+          const { violations, passes, incomplete } = await window.axe.run(document, { resultTypes: ['violations', 'passes', 'incomplete'] });
+          const textos = [violations, passes, incomplete].flat().filter((v) => v.id === 'color-contrast').reduce((n, v) => n + v.nodes.length, 0);
+          return { textos, violaciones: violations.map((v) => ({ regla: v.id, impacto: v.impact, nodos: v.nodes.length, ejemplo: v.nodes[0]?.target.join(' ') ?? '' })) };
+        } finally {
+          raices.forEach((r, i) => (previos[i][0] ? r.style.setProperty('overflow', ...previos[i]) : r.style.removeProperty('overflow')));
+        }
       });
     };
-    const problemas = (await conPlazo(revision(), PLAZO_AXE_MS, `axe en «${pantalla}»`)).filter((v) => v.impacto === 'serious' || v.impacto === 'critical');
+    const { textos, violaciones } = await conPlazo(revision(), PLAZO_AXE_MS, `axe en «${pantalla}»`);
+    // Toda pantalla tiene algún texto: con ninguno, axe no la miró, y «sin problemas» no querría decir nada.
+    if (textos === 0) graves.push(`[${vigia.pasoActual()}] ${pantalla} (${quien}): axe no revisó el contraste de ningún texto, así que no la miró · captura ${vigia.capturar(pagina, `accesibilidad-${pantalla}`)}`);
+    textosPorPantalla.set(pantalla, textos);
+    const problemas = violaciones.filter((v) => v.impacto === 'serious' || v.impacto === 'critical');
     contados.set(pantalla, new Map(problemas.map((p) => [p.regla, p.nodos])));
     for (const problema of problemas) {
       const anotado = CONOCIDOS.find((c) => c.regla === problema.regla && c.pantalla === pantalla && problema.nodos <= c.hasta);
@@ -233,7 +249,7 @@ export function crearRevisor({ vigia }) {
     });
   }
 
-  return { revisar, arreglados, pantallas: () => [...vistas.keys()], graves, conocidos: yaConocidos };
+  return { revisar, arreglados, pantallas: () => [...vistas.keys()], textos: () => [...textosPorPantalla], graves, conocidos: yaConocidos };
 }
 
 /** Por qué no se puede guardar en `ruta`, o `null`. Se mira antes de empezar: al final ya no habría veredicto que salvar. */
