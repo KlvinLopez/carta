@@ -88,7 +88,12 @@ export async function abrirLaNota(telefono) {
  */
 export async function traerALaVista(telefono, empieza) {
   await telefono.mirar((t) => {
-    const nombre = (b) => (b.getAttribute('aria-label') ?? b.textContent).trim();
+    // Sin lo que va `aria-hidden`, como lo lee un lector de pantalla (T-4.151).
+    const nombre = (b) => {
+      const copia = b.cloneNode(true);
+      for (const n of copia.querySelectorAll('[aria-hidden="true"]')) n.remove();
+      return (b.getAttribute('aria-label') ?? copia.textContent).trim();
+    };
     [...document.querySelectorAll('main[data-pagina] button')].find((b) => nombre(b).startsWith(t))?.scrollIntoView({ block: 'center' });
   }, empieza);
   await esperar(600);
