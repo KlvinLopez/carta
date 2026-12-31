@@ -291,13 +291,18 @@ describe('el pie', () => {
 
   // @ac AC-50.11
   it('confirmar dice el total; después, a quién se espera y «Cambiar orden», que vuelve a armar', async () => {
-    const { u, hoja, gente, orden } = await conLaMesa();
+    const m = await conLaMesa();
+    const { u, hoja, gente, orden } = m;
     const confirmar = boton(hoja, CONFIRMAR);
     await u.click(confirmar);
     const cambiar = await within(hoja).findByRole('button', { name: 'Cambiar orden' });
     const espera = within(hoja).getByText(new RegExp(`^Esperando a ${gente[0]!.alias} y ${gente[1]!.alias}…$`));
     expect(espera).toHaveAttribute('role', 'status');
     expect(hayBoton(hoja, /^Confirmar/)).toBeNull();
+    // Confirma una de las dos: se espera sólo a la otra, con su nombre.
+    m.entrada.fijarMiembro(gente[0]!.id, { estado: 'listo', items: [] });
+    expect(await within(hoja).findByText(`Esperando a ${gente[1]!.alias}…`)).toBeInTheDocument();
+    await pasaElFreno();
     await tocar(u, cambiar);
     expect(await within(hoja).findByRole('button', { name: CONFIRMAR })).toBeInTheDocument();
     expect(orden.llamadas.filter((l) => l.metodo === 'deshacer')).toHaveLength(1);
