@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { REPETIR_LECTURA_MS } from "../../compartido/eventos/canal";
+import { iniciarSondeo, type Sondeo } from "../../compartido/eventos/sondeo";
 import { ErrorApi } from "../../compartido/http";
 import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
+import type { Relectura } from "../entrada/useEntrada";
+import { AZAR_DEL_REINTENTO_SOLO } from "../menu/useReintentoSolo";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
@@ -31,6 +35,10 @@ export type AvisoOrden =
   /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
   | { tipo: "con_platillos" }
   | { tipo: "generico" }
+  /** Al ir a confirmar, la mesa trajo otra cosa que lo que se veía: ya está pintada, y no se confirmó (T-4.160). */
+  | { tipo: "no_al_dia" }
+  /** No se confirmó: un cambio quizá quedó y la mesa no contesta. */
+  | { tipo: "sin_saber" }
   /** AC-10.4: el precio de lo que ya estaba en la orden cambió. */
   | {
       tipo: "precio";
@@ -55,8 +63,8 @@ export interface PropsUseOrden {
   mesaCerrada?: boolean;
   /** Las escrituras de la orden, que `useEntrada` mira para no pintar una lectura vieja. Sin mesa, no hace falta. */
   escrituras?: Escrituras;
-  /** Pide la mesa otra vez: un 404 al quitar dice que lo que se ve ya es viejo (T-4.140). Sin mesa, no hace falta. */
-  releer?: () => Promise<unknown>;
+  /** Lee la mesa y dice qué trajo: lo que se ve ya es viejo (T-4.140) o no se sabe si un cambio quedó (T-4.160). Sin mesa, no hace falta. */
+  releer?: () => Promise<Relectura>;
 }
 
 /** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
@@ -70,6 +78,16 @@ const piezasDe = (o: MiOrden | null, platilloId: string): number =>
 // Sin los caracteres invisibles (`Cf`) que el servidor quita al guardar: comparar con ellos daría por perdido lo guardado.
 const comparable = (nota: string | null | undefined): string => (nota ?? "").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean => comparable(a) === comparable(b);
+
+/** No llegó respuesta, o la que llegó no dice si quedó. Un 4xx es un «no», también el 429. */
+const pudoQuedar = (e: unknown): boolean => !(e instanceof ErrorApi) || e.estado < 400 || e.estado === 408 || e.estado >= 500;
+
+/** Lo que la persona ve de su orden, con cada nota como está en su campo. */
+const loQueSeVe = (o: MiOrden | null, notas: NotasEscritas): string =>
+  JSON.stringify(o && [o.estado, o.items.map((i) => [i.id, i.cantidad, comparable(notaALaVista(i, notas)), i.precio_unitario])]);
+
+/** Lo que tarda «Confirmar» en volver a valer tras pintar otra orden: un toque pegado al cambio no la confirma (supuesto). */
+const ESPERA_TRAS_PINTAR_OTRA_MS = 600;
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
 
@@ -259,6 +277,7 @@ export function useOrden({
     setRondaYaEnviada(false);
     setNotasPerdidas([]);
     notasEnDuda.current.clear();
+    sinLeer.current = false;
     terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
@@ -375,18 +394,68 @@ export function useOrden({
     },
     [poner],
   );
+  const recibir = useCallback(
+    (nueva: MiOrden | null) => {
+      // B1: con una acción en vuelo el aviso no se descarta (no vuelve a llegar hasta el siguiente cambio de la mesa): se
+      // guarda y se aplica cuando la última acción termina. El canal gana a la respuesta: un aviso se emite después de un
+      // `commit` y su lectura es posterior a él, así que como mínimo es tan nuevo como la escritura que acaba de responder.
+      if (enVuelo.current > 0) canalPendiente.current = { orden: nueva };
+      else aplicarCanal(nueva);
+    },
+    [aplicarCanal],
+  );
   useEffect(() => {
-    if (huellaMesa === null) return;
-    // B1: con una acción en vuelo el aviso no se descarta (no vuelve a llegar hasta el siguiente cambio de la mesa): se
-    // guarda y se aplica cuando la última acción termina. El canal gana a la respuesta: un aviso se emite después de un
-    // `commit` y su lectura es posterior a él, así que como mínimo es tan nuevo como la escritura que acaba de responder.
-    if (enVuelo.current > 0) {
-      canalPendiente.current = { orden: deLaMesa };
-      return;
-    }
-    aplicarCanal(deLaMesa);
+    if (huellaMesa !== null) recibir(deLaMesa);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `huellaMesa` es la huella de `deLaMesa`
   }, [huellaMesa]);
+
+  /** Un cambio que no se sabe si quedó y que ninguna lectura ni respuesta ha aclarado: antes de confirmar se lee la mesa. */
+  const sinLeer = useRef(false);
+  const porLeer = useRef<Sondeo | null>(null);
+  /** Hasta cuándo no vale «Confirmar», tras pintar otra orden al ir a confirmar. */
+  const confirmarDesde = useRef(0);
+  const yaSeSabe = useCallback(() => {
+    sinLeer.current = false;
+    porLeer.current?.detener();
+  }, []);
+  /**
+   * Lee la mesa y pinta mi orden aunque sea la misma que dio la última vez: el efecto de arriba no la repite, y dos cambios que
+   * se anulan (−1 y +1) dejan justo ésa. Dos veces: la primera puede salir de una copia de hasta 0.25 s, de antes del cambio.
+   * Devuelve el fallo; `null`, contestó o ya no hace falta.
+   */
+  const leerMiOrden = useCallback(
+    async (signal?: AbortSignal): Promise<Relectura | null> => {
+      const sesion = ultimaSesion.current;
+      const yaNo = () => signal?.aborted || terminada.current || sesion !== ultimaSesion.current;
+      for (let repetida = false; ; repetida = true) {
+        if (yaNo()) return null;
+        const leida = await releer?.();
+        if (!leida || yaNo()) return null;
+        if (!leida.estado) return leida;
+        if (leida.estado.mi_orden !== undefined) recibir(leida.estado.mi_orden);
+        if (repetida) break;
+        await new Promise((r) => setTimeout(r, REPETIR_LECTURA_MS));
+      }
+      yaSeSabe();
+      setAviso((a) => (a?.tipo === "sin_saber" ? null : a));
+      return null;
+    },
+    [releer, recibir, yaSeSabe],
+  );
+  /** Tras una acción que no se sabe si quedó, se lee la mesa hasta que conteste (T-4.160). */
+  const volverALeer = useCallback(() => {
+    porLeer.current?.detener();
+    porLeer.current = iniciarSondeo({
+      azar: AZAR_DEL_REINTENTO_SOLO,
+      retryAfterComoMinimo: true,
+      leer: async (_etag, signal) => {
+        const fallo = await leerMiOrden(signal);
+        return fallo ? { tipo: "fallo", reintentarEnS: fallo.reintentarEnS } : { tipo: "detenida" };
+      },
+    });
+  }, [leerMiOrden]);
+  // Al pasar a otra mesa, al cerrarse ésta o al irse la pantalla, no se pregunta más.
+  useEffect(() => () => porLeer.current?.detener(), [sesionId, mesaCerrada]);
 
   const fallar = useCallback(
     (error: unknown, sobrePlatillo = false) => {
@@ -461,7 +530,7 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar, entera = () => true }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden; entera?: () => boolean } = {}): Promise<boolean> => {
       // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
       const sola = enVuelo.current === 0;
       enVuelo.current += 1;
@@ -475,6 +544,7 @@ export function useOrden({
       const turno = cola.current.then(async () => {
         const comprobar = quedo?.(servidorRef.current);
         let salio = false;
+        let enDuda = false;
         try {
           if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
           const nueva = await llamar();
@@ -489,6 +559,7 @@ export function useOrden({
           clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
+          if (entera()) yaSeSabe(); // la respuesta trae la orden entera, también lo que estaba en duda
           if (enVuelo.current === 1) {
             poner(nueva);
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
@@ -497,6 +568,7 @@ export function useOrden({
           return true;
         } catch (error) {
           if (terminada.current) return false;
+          enDuda = pudoQuedar(error);
           if (!confirmando) fallosDeCambio.current += 1;
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
@@ -515,13 +587,18 @@ export function useOrden({
             if (pendiente && !(escrituras && salio)) aplicarCanal(pendiente.orden);
           }
           terminar?.();
+          if (enDuda && releer) {
+            // La duda de «Confirmar» y de «No voy a pedir» no detiene al siguiente toque: repite su clave.
+            if (reinicia) sinLeer.current = true;
+            volverALeer();
+          }
         }
       });
       cola.current = turno;
       if (!confirmando) ultimoCambio.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, escrituras],
+    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, escrituras, releer, volverALeer, yaSeSabe],
   );
 
   const agregar = useCallback(
@@ -638,6 +715,7 @@ export function useOrden({
       };
       return accion(llamar, sinEl(ordenRef.current) ?? undefined, {
         sobrePlatillo: true,
+        entera: () => !yaNoEstaba,
         // Sin orden viva tampoco está: quitar lo último puede hacer salir la ronda de los demás.
         quedo: () => (ahora) => !ahora?.items.some((i) => i.id === itemId),
       }).then((ok) => {
@@ -686,8 +764,13 @@ export function useOrden({
    * que ya va en camino responda (si algo falla no se sigue), que ninguna nota pase del tope y que lo escrito esté guardado,
    * también lo que se escriba mientras tanto, hasta `MAX_VUELTAS` (AC-10.6). `notaLarga` es el ítem que hay que corregir.
    * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó.
+   *
+   * Con un cambio que no se sabe si quedó, primero se lee la mesa: sólo se sigue si trae lo que se veía al tocar (T-4.160).
    */
   const prepararConfirmacion = useCallback(async (): Promise<{ lista: boolean; notaLarga?: string }> => {
+    if (performance.now() < confirmarDesde.current) return { lista: false };
+    const habiaDuda = sinLeer.current;
+    const visto = loQueSeVe(ordenRef.current, notasRef.current);
     const antes = fallosDeCambio.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
     const noLista = () => {
@@ -702,6 +785,22 @@ export function useOrden({
     const porMandar = () => porGuardar().filter((p) => ultima.current.get(p.id) !== p.texto && ordenRef.current?.items.some((i) => i.id === p.id));
     setEnCierre((n) => n + 1);
     try {
+      if (habiaDuda) {
+        await esperarCambios();
+        if (fallo()) return noLista();
+        if (sinLeer.current && (await leerMiOrden())) {
+          porComprobar.current = null;
+          setAviso((a) => a ?? { tipo: "sin_saber" });
+          return { lista: false };
+        }
+        if (fallo()) return noLista();
+        if (loQueSeVe(servidorRef.current, notasRef.current) !== visto) {
+          confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
+          // Si lo que cambió fue un precio, ya está dicho cuál (AC-10.4); si ya no se está armando, no hay nada que revisar.
+          if (servidorRef.current?.estado === "armando") setAviso((a) => (a?.tipo === "precio" ? a : { tipo: "no_al_dia" }));
+          return { lista: false };
+        }
+      }
       for (let vuelta = 0; ; vuelta++) {
         await esperarCambios();
         if (fallo()) return noLista();
@@ -720,7 +819,7 @@ export function useOrden({
     } finally {
       setEnCierre((n) => n - 1);
     }
-  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar]);
+  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar, leerMiOrden]);
 
   const confirmar = useCallback(async () => {
     const actual = ordenRef.current;
@@ -730,7 +829,7 @@ export function useOrden({
     }
     if (notaQueNoCabe() !== null) return false;
     // Sin nada pendiente sale al instante (un doble toque lleva la misma clave).
-    if (cambiosEnVuelo.current > 0 || porGuardar().length > 0) {
+    if (cambiosEnVuelo.current > 0 || porGuardar().length > 0 || sinLeer.current || performance.now() < confirmarDesde.current) {
       if (!(await prepararConfirmacion()).lista) return false;
       // Con lo que quedó: quitar lo último pudo dejarla vacía, o hacer salir la ronda.
       const quedo = servidorRef.current;
@@ -750,7 +849,8 @@ export function useOrden({
     setEnCierre((n) => n + 1);
     const ok = await accion(() => servicio.noVoyAPedir(clave), undefined, {
       reinicia: false,
-      quedo: () => (ahora) => ahora === null || (ahora.estado === "confirmada" && ahora.items.length === 0),
+      // Sin orden sólo prueba algo si antes la había: quien no tenía ninguna sigue sin ella porque no quedó (T-4.160).
+      quedo: (antes) => (ahora) => (ahora === null ? antes !== null : ahora.estado === "confirmada" && ahora.items.length === 0),
       // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otro intento en el siguiente toque.
       alFallar: (error) => {
         if (!esTransitorio(error)) claveNoVoy.current = null;

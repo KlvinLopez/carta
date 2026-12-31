@@ -232,6 +232,66 @@ describe('useEntrada.releer', () => {
   });
 });
 
+describe('la lectura que dice qué trajo (T-4.160)', () => {
+  type Leida = Awaited<ReturnType<Hook['result']['current']['leerMesa']>>;
+  function leer(h: Hook) {
+    let pendiente!: Promise<Leida>;
+    act(() => {
+      pendiente = h.result.current.leerMesa();
+    });
+    return pendiente;
+  }
+
+  // @ac AC-10.3
+  it('no se conforma con la versión que se ve, y si otra lectura la pintó mientras tanto, se pide otra', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const leida = leer(h);
+    expect(lecturas[1]!.etag).toBeNull();
+    expect(lecturas[1]!.esperada).toMatch(/^"[0-9A-Za-z_-]{1,64}"$/); // la forma que admite el servidor
+    await act(async () => lecturas[0]!.responder('v1')); // la del canal
+    await act(async () => lecturas[1]!.responder('v0'));
+    expect(pintado(h)).toEqual({ mesa: 'v1', orden: 'v1' });
+    await act(async () => lecturas.at(-1)!.responder('v2'));
+    expect(await leida).toEqual({ estado: deLaVersion('v2'), reintentarEnS: null });
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v2' });
+  });
+
+  // @ac AC-10.3
+  it('si lo que se pintó mientras tanto es lo mismo que trae, vale: no se pide otra', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const leida = leer(h);
+    await act(async () => lecturas[0]!.responder('v1'));
+    await act(async () => lecturas[1]!.responder('v1'));
+    expect((await leida).estado).toEqual(deLaVersion('v1'));
+    expect(lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-10.3
+  it('la que salió antes de que terminara una escritura de mi orden no se da por buena: se pide otra', async () => {
+    const { h, lecturas } = await enLaMesa();
+    await act(async () => lecturas[0]!.responder('v1'));
+    const leida = leer(h);
+    const terminar = h.result.current.escrituras.empezar();
+    await act(async () => lecturas[1]!.responder('de antes'));
+    expect(lecturas).toHaveLength(2);
+    await act(async () => terminar());
+    await act(async () => lecturas[2]!.responder('v2'));
+    expect((await leida).estado).toEqual(deLaVersion('v2'));
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v2' });
+  });
+
+  // @ac AC-10.3
+  it('lo de otra mesa no se da por leído, y un fallo dice cuánto pide esperar el servidor', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const deOtra = leer(h);
+    await act(async () => lecturas[1]!.traer(estadoCon('De otra', 's-2')));
+    expect(await deOtra).toEqual({ estado: null, reintentarEnS: null });
+    const fallida = leer(h);
+    await act(async () => lecturas.at(-1)!.fallar(new ErrorApi(503, 'SERVICIO_OCUPADO', 'm', {}, 'req', 7)));
+    expect(await fallida).toEqual({ estado: null, reintentarEnS: 7 });
+  });
+});
+
 describe('el nombre (T-4.52)', () => {
   async function abrirNombre(sim: ReturnType<typeof crearServicioEntradaSimulado>) {
     render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={sim.servicio} />);

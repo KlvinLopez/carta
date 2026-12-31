@@ -26,6 +26,17 @@ const REENTRADAS_MAXIMAS = 1;
 export const PASOS_MAXIMOS = 5;
 export const PASOS_VENTANA_MS = 60_000;
 
+/** Una versión que ningún worker tiene: el servidor contesta con la base o con una copia de menos de 0.25 s (`PUERTA_VERSION_S`). */
+const VERSION_DE_NINGUNA = '"la-de-ahora"';
+/** Cuántas veces seguidas repite `leerMesa` una lectura que se cruzó con otra cosa. Supuesto. */
+const MAX_RELECTURAS = 5;
+
+/** Lo que trajo una lectura de `leerMesa`: el estado, o `null` si no se pudo, con lo que el servidor pidió esperar. */
+export interface Relectura {
+  estado: SesionEstado | null;
+  reintentarEnS: number | null;
+}
+
 export interface DatosMesa {
   sesion: SesionResumen;
   yo: MiembroRespuesta;
@@ -663,11 +674,45 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio, escrituras, pasarALaDelPase, anotarRestaurante]);
 
+  /**
+   * Como `releer`, para quien necesita saber qué trajo **esa** lectura (T-4.160): pide lo de ahora y no lo que se ve, que puede ser
+   * lo viejo; y si se cruza con otra cosa se repite en vez de tirarse, salvo que el canal haya pintado esa misma versión.
+   */
+  const leerMesa = useCallback(async (): Promise<Relectura> => {
+    try {
+      for (let vuelta = 0; vuelta < MAX_RELECTURAS && vivo.current; vuelta++) {
+        const versionAlias = cambiosAlias.current;
+        const escritas = escrituras.terminadas();
+        const antes = lecturas.current;
+        const r = await servicio.estado(null, new AbortController().signal, VERSION_DE_NINGUNA);
+        if (!vivo.current || r.sinCambios || !canalVivo.current) break;
+        const { estado, etag } = r;
+        if (canalVivo.current.sesion !== estado.id) {
+          pasarALaDelPase(estado);
+          break;
+        }
+        if (escrituras.enCurso() || escrituras.terminadas() !== escritas) {
+          await escrituras.quietas();
+          continue;
+        }
+        if (cambiosAlias.current !== versionAlias || (lecturas.current !== antes && versionPintada.current !== etag)) continue;
+        anotarRestaurante(estado);
+        setVista((v) => (v.fase === 'lista' && v.sesion.id === estado.id ? { ...v, sesion: conRestaurante(v.sesion, estado.restaurante), estado } : v));
+        versionPintada.current = etag;
+        canalVivo.current.canal.pintada(etag);
+        return { estado, reintentarEnS: null };
+      }
+      return { estado: null, reintentarEnS: null };
+    } catch (error) {
+      return { estado: null, reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+    }
+  }, [servicio, escrituras, pasarALaDelPase, anotarRestaurante]);
+
   /** Lo toca la persona: el tope de pasar de mesa vuelve a cero. */
   const reintentar = useCallback(() => {
     if (pasoRef.current) pasoRef.current.cuenta.horas = [];
     return entrar();
   }, [entrar]);
 
-  return { vista, escrituras, releer, reintentar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  return { vista, escrituras, releer, leerMesa, reintentar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

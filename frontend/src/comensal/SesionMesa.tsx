@@ -184,7 +184,7 @@ function MesaMontada({ codigo, pase, paso, trasPasar = false, historialAjeno = f
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
     mesaCerrada,
     escrituras: entrada.escrituras,
-    releer: entrada.releer,
+    releer: entrada.leerMesa,
   });
   // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
