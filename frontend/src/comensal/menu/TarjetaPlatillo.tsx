@@ -49,7 +49,7 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
   // Con el último se va el «−»: si tenía el foco, pasa al «+». Se mira al pintar, cuando el botón todavía está.
   const perderaElFoco = enOrden === 0 && refMenos.current !== null && document.activeElement === refMenos.current;
   useLayoutEffect(() => {
-    if (perderaElFoco) refMas.current?.focus();
+    if (perderaElFoco) refMas.current?.focus({ preventScroll: true });
   });
   const sePide = !agotado && variante === 'fila';
   const conControl = sePide && onMas !== undefined;

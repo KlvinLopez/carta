@@ -371,7 +371,8 @@ export function useOrden({
   }, [yaContesto, sesionId, almacen]);
 
   // Otra sesión: lo guardado de la anterior no se carga.
-  useEffect(() => {
+  // Antes de pintar: un pintado sin lo guardado deja la barra sin lo armado, y quien toque «Unirme» ahí se une sin ello.
+  useLayoutEffect(() => {
     if (!sesionId) return;
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
@@ -596,13 +597,15 @@ export function useOrden({
    * «Confirmar» y «No voy a pedir») la primera espera: la línea suele resolverlo antes.
    */
   const porLeer = useRef<Sondeo | null>(null);
+  const relecturas = useRef(0);
   /** La lectura ya es de fiar y el cambio no está: se dice. Si después aparece, el aviso se quita solo (`porComprobar`). */
   const juzgar = useCallback((leida: MiOrden | null) => {
     const esperado = dejado.current;
     if (!esperado) return;
     dejado.current = null;
     // Si la orden ya es otra (salió la ronda), no se sabe qué fue del cambio: la pantalla dice lo que hay.
-    const otra = !leida || leida.id !== esperado.orden;
+    // Sin orden de antes (el primer toque de la ronda) no hay «otra»: si no se creó, el cambio no quedó.
+    const otra = esperado.orden !== undefined && leida?.id !== esperado.orden;
     if (!otra) porComprobar.current = esperado.quedo;
     setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? (otra ? null : { tipo: "generico" }) : a));
   }, []);
@@ -611,6 +614,7 @@ export function useOrden({
     if (!conDuda) sinLeer.current = true;
     porLeer.current?.detener();
     const sesion = ultimaSesion.current;
+    const turno = ++relecturas.current; // la de antes puede seguir en camino: no juzga ni cierra la duda de ahora
     porLeer.current = iniciarSondeo({
       azar: AZAR_DEL_REINTENTO_SOLO,
       retryAfterComoMinimo: true,
@@ -620,6 +624,7 @@ export function useOrden({
         // Dos veces: la primera puede salir de una copia de hasta 0.25 s, de antes de la acción (`PUERTA_VERSION_S`).
         for (let repetida = false; ; repetida = true) {
           const { estado, reintentarEnS } = await releer();
+          if (turno !== relecturas.current) return { tipo: "detenida" };
           if (terminada.current || sesion !== ultimaSesion.current) break;
           if (!estado) return { tipo: "fallo", reintentarEnS };
           if (estado.mi_orden === undefined) break;
@@ -1211,6 +1216,7 @@ export function useOrden({
           setAviso({ tipo: "no_al_dia" });
           return { lista: false, noAlDia: true };
         }
+        juzgar(leida.mi_orden ?? null); // la relectura de fondo ya no corre: lo dice ésta, que leyó dos veces
       }
       for (let vuelta = 0; ; vuelta++) {
         await esperarCambios();
@@ -1230,7 +1236,7 @@ export function useOrden({
     } finally {
       setEnCierre((n) => n - 1);
     }
-  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar, leerMiOrden]);
+  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar, leerMiOrden, juzgar]);
 
   const confirmar = useCallback(async () => {
     // Con un «+» o un «−» en camino la página aún enseña otra cantidad: nadie confirma la que no vio (AC-50.5).

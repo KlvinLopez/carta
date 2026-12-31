@@ -163,7 +163,7 @@ describe('la mesa', () => {
   });
 
   // @ac AC-50.5
-  it('lo que no se pudo guardar se dice sobre la barra y el número vuelve; al leer la mesa, el aviso se va', async () => {
+  it('lo que no se pudo guardar se dice sobre la barra y el número vuelve; al leer la mesa, ya se dice que no se hizo', async () => {
     const m = await enElMenu();
     await barra(/^Mi mesa/);
     const soltar = m.entrada.retener('estado');
@@ -174,7 +174,7 @@ describe('la mesa', () => {
     await barra(/^Mi mesa/);
     await act(async () => soltar());
     await avanzar(1000);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos completar la acción. Inténtalo de nuevo.');
     expect(numero(G)).toBe('');
   });
 
@@ -321,21 +321,27 @@ describe('mientras «Unirme» va en camino no se agrega', () => {
     await m.u.click(await botonUnirme());
     return { m, soltar };
   }
+  /** Como `uniendose`, con la mesa dejando entrar sin código: la persona entra al soltar. */
+  async function entrando(almacen?: ReturnType<typeof almacenArmadoDePrueba>) {
+    const r = await uniendose(almacen);
+    r.m.entrada.abrirVentanaComoda(true);
+    return r;
+  }
 
   // @ac AC-50.4
   it('no hay «+» que se pierda; al entrar regresa, con lo armado ya en la mesa', async () => {
-    const { m, soltar } = await uniendose();
+    const { m, soltar } = await entrando();
     expect(conMas()).toHaveLength(0);
     await act(async () => soltar());
     await avanzar(1000);
     expect(conMas().length).toBeGreaterThan(0);
-    expect(numero(G)).toBe('1');
+    expect(m.entrada.subidos()).toHaveLength(1); // lo armado subió con la persona
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
   });
 
   /** El platillo de las tostadas abierto, con «Unirme» en camino, y «Agregar» ya tocado. */
-  async function agregandoDesdeElPlatillo(almacenArmado?: ReturnType<typeof almacenArmadoDePrueba>) {
-    const { m, soltar } = await uniendose(almacenArmado);
+  async function agregandoDesdeElPlatillo(almacenArmado?: ReturnType<typeof almacenArmadoDePrueba>, unir = uniendose) {
+    const { m, soltar } = await unir(almacenArmado);
     await m.u.click(screen.getAllByRole('button', { name: new RegExp(`^(?!Agregar |Quitar ).*${T}`) })[0]!);
     await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     expect(screen.queryByText('Agregado a tu orden')).toBeNull();
@@ -351,12 +357,26 @@ describe('mientras «Unirme» va en camino no se agrega', () => {
   };
 
   // @ac AC-50.4
+  it('un segundo toque en «Unirme» no hace nada: ni hoja ni «+» antes de tiempo', async () => {
+    const { m, soltar } = await entrando();
+    await m.u.click(await botonUnirme());
+    await avanzar(500);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(conMas()).toHaveLength(0);
+    expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(m.entrada.subidos()).toHaveLength(1);
+  });
+
+  // @ac AC-50.4
   it('«Agregar» del platillo abierto espera, y lo agrega ya en la mesa', async () => {
-    const { m, terminar } = await agregandoDesdeElPlatillo();
+    const { m, terminar } = await agregandoDesdeElPlatillo(undefined, entrando);
     await terminar();
     expect(screen.getByText('Agregado a tu orden')).toBeTruthy();
     await alVolver(m);
-    expect(numero(G)).toBe('1');
+    expect(m.entrada.subidos()).toHaveLength(1);
+    expect(m.orden.llamadas.filter((l) => l.metodo === 'agregar')).toHaveLength(1);
     expect(numero(T)).toBe('1');
   });
 

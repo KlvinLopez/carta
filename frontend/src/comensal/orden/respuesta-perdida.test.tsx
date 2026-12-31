@@ -34,9 +34,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 /** El teléfono con dos guacamoles ya leídos; `releer` contesta lo del servidor salvo lo que la prueba le meta en `fallos`. */
-function telefono() {
+function telefono(inicial: MiOrden | null = DOS) {
   const s = crearServicioOrdenSimulado();
-  s.fijar(DOS);
+  if (inicial) s.fijar(inicial);
   const fallos: Relectura[] = [];
   const releer = vi.fn(async (): Promise<Relectura> => fallos.shift() ?? { estado: estadoCon(s.orden()), reintentarEnS: null });
   const almacen = crearAlmacenOrden();
@@ -55,8 +55,10 @@ function telefono() {
   const confirmar = () => result.current.confirmar();
   const preparar = () => result.current.prepararConfirmacion(['cerrar']);
   const aviso = () => result.current.aviso;
+  const agregarUno = () => result.current.agregarUno(PLATILLO_A, 145);
+  const escribir = (texto: string) => act(() => result.current.escribirNota(DOS.items[0]!.id, texto));
   const nota = (notas: string) => act(async () => void (await result.current.cambiar(DOS.items[0]!.id, { notas })));
-  return { nota, s, releer, fallos, cambiar, idaYVuelta, cantidad, confirmar, preparar, aviso, desmontar: montado.unmount };
+  return { agregarUno, escribir, nota, s, releer, fallos, cambiar, idaYVuelta, cantidad, confirmar, preparar, aviso, desmontar: montado.unmount };
 }
 
 describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
@@ -247,6 +249,68 @@ describe('cuando algo aclara la duda y cambia lo que se veía', () => {
     expect(t.releer).not.toHaveBeenCalled();
     await avanzar(8_000);
     expect(t.releer).toHaveBeenCalled();
+  });
+});
+
+describe('lo que se dice cuando la lectura ya es de fiar', () => {
+  // @ac AC-50.5
+  it('el primer «+» de la ronda, sin orden de antes, que no llegó: se dice que no se hizo', async () => {
+    const t = telefono(null);
+    t.fallos.push({ estado: null, reintentarEnS: null });
+    t.s.fallarUnaVez('agregar', SIN_RED());
+    await act(async () => void (await t.agregarUno()));
+    await avanzar(60_000);
+    expect(textoDeAviso(t.aviso()!)).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+  });
+
+  /** «+» que no llegó, con la relectura de fondo sin contestar; después el servidor se recupera. */
+  async function sinLlegar() {
+    const t = telefono();
+    t.fallos.push({ estado: null, reintentarEnS: null });
+    t.s.fallarUnaVez('cambiar', errorSimulado(503, 'SERVICIO_OCUPADO', 'x'));
+    await t.cambiar(3);
+    await avanzar(500);
+    return t;
+  }
+  const alIrAConfirmar = async (t: ReturnType<typeof telefono>, hacer: () => Promise<unknown>) => {
+    await act(async () => void (await Promise.all([hacer(), vi.advanceTimersByTimeAsync(500)])));
+    await avanzar(120_000);
+    return t.aviso() && textoDeAviso(t.aviso()!);
+  };
+
+  // @ac AC-50.5
+  it('si quien lee es «Confirmarlos y cerrar», el «No sabemos…» no se queda pegado', async () => {
+    const t = await sinLlegar();
+    expect(await alIrAConfirmar(t, t.preparar)).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+  });
+
+  // @ac AC-50.5
+  it('tampoco si «Confirmar» se detiene en una nota que no cabe', async () => {
+    const t = await sinLlegar();
+    t.escribir('x'.repeat(200));
+    expect(await alIrAConfirmar(t, t.preparar)).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+  });
+
+  // @ac AC-50.5
+  it('la relectura de una duda que quedó atrás no juzga la de ahora', async () => {
+    const t = telefono();
+    let soltar!: (r: Relectura) => void;
+    const primera = new Promise<Relectura>((r) => (soltar = r));
+    t.fallos.push(primera as never);
+    t.s.perderRespuesta('cambiar', errorSimulado(500, 'ERROR_INTERNO', 'x'));
+    await t.cambiar(3);
+    await avanzar(8000); // la primera relectura ya salió y sigue en camino
+    // Otra duda: la suya tampoco contesta todavía.
+    t.fallos.push({ estado: null, reintentarEnS: null });
+    t.s.fallarUnaVez('cambiar', SIN_RED());
+    await t.cambiar(4);
+    await act(async () => soltar({ estado: estadoCon(DOS), reintentarEnS: null }));
+    await avanzar(500);
+    expect(textoDeAviso(t.aviso()!)).not.toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+    // Y la duda sigue abierta: «Confirmar» lee antes.
+    const antes = t.releer.mock.calls.length;
+    await act(async () => void (await Promise.all([t.confirmar(), vi.advanceTimersByTimeAsync(500)])));
+    expect(t.releer.mock.calls.length).toBeGreaterThan(antes);
   });
 });
 

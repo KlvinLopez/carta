@@ -391,7 +391,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
   const alUnirme = async () => {
-    if (vista.fase !== 'viendo') return;
+    // Un segundo toque mientras «Unirme» viaja no hace nada: contesta el primero.
+    if (vista.fase !== 'viendo' || uniendose) return;
     // Con un campo que corregir a la vista no se sigue: se va a él.
     const larga = armado.notaQueNoCabe();
     if (larga !== null) return irALaNota(larga);
