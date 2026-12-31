@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 
 const NO_ESTA = '«Guacamole de la casa» ya no está en tu orden.';
 const NO_ESTA_NI_SU_NOTA = '«Guacamole de la casa» ya no está en tu orden, y la nota que escribiste no se guardó.';
@@ -32,6 +32,7 @@ async function conDosPlatillos(opciones: Parameters<typeof montarMesa>[1] = {}) 
   });
   const hoja = await abrirMiOrden(m.u);
   await within(hoja).findByText('Guacamole de la casa');
+  await abrirCantidadYNota(m.u, hoja, 'Guacamole de la casa');
   const [guacamole, tostadas] = m.orden.orden()!.items.map((i) => i.id) as [string, string];
   return { ...m, hoja, guacamole, tostadas };
 }
@@ -53,7 +54,7 @@ describe('un 404 al cambiar un platillo', () => {
     await quitadoEnOtraPestana(m);
     await m.u.click(uno(m));
     expect((await alerta(m)).textContent).toBe(NO_ESTA);
-    expect(within(m.hoja).queryByRole('group', { name: 'Cantidad de Guacamole de la casa' })).toBeNull();
+    expect(within(m.hoja).queryByRole('button', { name: 'Cantidad y nota de Guacamole de la casa' })).toBeNull();
     expect(screen.queryByText(NO_DISPONIBLE)).toBeNull();
   });
 
@@ -86,7 +87,7 @@ describe('un 404 al cambiar un platillo', () => {
     await quitadoEnOtraPestana(m);
     const soltar = m.entrada.retener('estado');
     fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
-    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    fireEvent.click(within(m.hoja).getByRole('button', { name: CONFIRMAR }));
     await avanzar(1_000);
     expect(m.orden.llamadas.some((l) => l.metodo === 'cambiar')).toBe(true);
     expect(within(m.hoja).queryByRole('alert')).toBeNull();
@@ -111,10 +112,10 @@ describe('un 404 al cambiar un platillo', () => {
     const m = await conDosPlatillos();
     await quitadoEnOtraPestana(m);
     fireEvent.change(nota(m), { target: { value: 'sin cebolla' } });
-    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    fireEvent.click(within(m.hoja).getByRole('button', { name: CONFIRMAR }));
     await waitFor(async () => expect((await alerta(m)).textContent).toBe(NO_ESTA_NI_SU_NOTA));
     expect(m.orden.clavesConfirmar()).toHaveLength(0);
-    await waitFor(() => expect(within(m.hoja).getByRole('button', { name: 'Confirmar mi orden' })).toBeEnabled());
+    await waitFor(() => expect(within(m.hoja).getByRole('button', { name: CONFIRMAR })).toBeEnabled());
   });
 
   // @ac AC-10.2
@@ -183,12 +184,15 @@ describe('un 404 al cambiar un platillo', () => {
   // @ac AC-10.6
   it('dos con su nota sin guardar que se quitan a la vez: se dicen los dos', async () => {
     const m = await conDosPlatillos({ entrada: { linea: { modo: 'normal' } } });
+    // Dos veces: al salir del campo y al plegarlo para abrir el del otro platillo.
     m.orden.fallarUnaVez('cambiar', errorSimulado(0, 'SIN_RED', 'x'));
-    const [una, otra] = within(m.hoja).getAllByLabelText(/^Nota/);
-    fireEvent.change(una!, { target: { value: 'Alergia al cacahuate' } });
-    fireEvent.blur(una!);
+    m.orden.fallarUnaVez('cambiar', errorSimulado(0, 'SIN_RED', 'x'));
+    fireEvent.change(nota(m), { target: { value: 'Alergia al cacahuate' } });
+    fireEvent.blur(nota(m));
     await alerta(m);
-    fireEvent.change(otra!, { target: { value: 'Sin sal' } });
+    fireEvent.click(within(m.hoja).getByRole('button', { name: /^Cantidad y nota de Tostadas/ }));
+    await avanzar(100);
+    fireEvent.change(nota(m), { target: { value: 'Sin sal' } });
     for (const { id } of m.orden.orden()!.items) await m.orden.servicio.quitar(id);
     m.entrada.fijarMiOrden(m.orden.orden());
     await waitFor(async () =>

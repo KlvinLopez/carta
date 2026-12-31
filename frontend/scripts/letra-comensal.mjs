@@ -5,7 +5,7 @@
  *
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
-import { abrirAgregar, abrirCampana, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+import { abrirAgregar, abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
 import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
@@ -126,6 +126,7 @@ export function escenariosDelComensal(servidor, textos) {
       await pagina.getByText('Agregado a tu orden').waitFor();
       await boton('Volver al menú').click();
       const miOrden = await abrirMiMesa(pagina);
+      await abrirCantidadYNota(miOrden);
       await miOrden.getByLabel('Nota para la cocina').fill('Sin cebolla y con el chile aparte, por favor');
       await miOrden.getByLabel('Nota para la cocina').blur();
     });
@@ -308,7 +309,9 @@ export function escenariosDelComensal(servidor, textos) {
     await pagina.getByText('Agregado a tu orden').waitFor();
 
     await pantalla('mi mesa, armándose', async () => {
-      const nota = (await miMesa()).getByLabel('Nota para la cocina').first();
+      const mia = await miMesa();
+      await abrirCantidadYNota(mia);
+      const nota = mia.getByLabel('Nota para la cocina');
       await nota.fill('Sin cebolla y con el chile aparte, por favor');
       await nota.blur();
     });
@@ -319,7 +322,7 @@ export function escenariosDelComensal(servidor, textos) {
     });
     await pantalla('mi mesa, confirmada', async () => {
       await confirmarMiOrden(await miMesa());
-      await boton('Deshacer confirmación').waitFor();
+      await boton('Cambiar orden').waitFor();
     });
     await largo.confirmar();
     await peor.confirmar();
@@ -681,7 +684,9 @@ export function escenariosDelComensal(servidor, textos) {
     await agregarEn(g, 8, 'Guacamole de la casa');
     await pantalla('la nota para la cocina, con los textos', async () => {
       await tarjeta();
-      await (await abrirMiMesa(pagina)).getByText(/^La leen tu mesa y el personal\. ./).waitFor();
+      const mia = await abrirMiMesa(pagina);
+      await abrirCantidadYNota(mia);
+      await mia.getByText(/^La leen tu mesa y el personal\. ./).waitFor();
     });
     await pantalla('el aviso que llegó tarde, entero', async () => {
       // Leído una vez no vuelve a salir: se olvida para poder abrirlo de nuevo.

@@ -79,6 +79,9 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - Es `comensal/mesa/Pagina.tsx`: su propio `<main>`, el encabezado con `data-salida` fuera de lo que se desliza, lo que se desliza y, si hay, el pie (`<PieDePagina>`). El menú de debajo se queda montado e inerte.
 - Es una dirección: la abre `usePaginas`, la cierran la flecha y «atrás», y recargar la vuelve a enseñar. La flecha **regresa** a lo que ya estaba en el historial; no lo apila otra vez.
 - Lo que llega solo y mueve la página llama a `useSeMueveSola(clave)`. El pie cuenta: al aparecer tapa lo que había ahí.
+- **La clave es `undefined` mientras lo que vigila no está a la vista** (T-4.148): sin orden todavía la frase del pie valía `''`, y pasar de ahí a `undefined` detenía 600 ms la página sin mover nada; se comía «No voy a pedir» tras un fallo.
+- **Un botón que se apaga mientras algo va en camino pierde el foco**: `comensal/orden/useFocoQueVuelve.ts` se lo devuelve.
+- **Un botón invisible que cubre su renglón lleva `data-cubre`**, o `verificar-textos` da por tapado lo de debajo.
 - El teclado y el fondo que no se mueve son los de las hojas (`compartido/teclado.ts`, `compartido/componentes/detenerLaPagina.ts`): no se escriben otra vez.
 
 ## Detrás de una hoja, nada se mueve (T-4.107)

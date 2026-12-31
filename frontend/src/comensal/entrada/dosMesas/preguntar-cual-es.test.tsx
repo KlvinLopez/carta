@@ -15,6 +15,7 @@ import { marcaDeMesa } from '../espejo';
 import { PASOS_MAXIMOS } from '../useEntrada';
 import { abrirCuenta, abrirLaCampana, abrirOrden, AHORA_EN_LA_5, avisarDelEspejo, aviso, boton, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, ESPEJO, loDe, NO_SE_HIZO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
 import { alMenu, hayPagina, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
+import { CONFIRMAR } from '../../orden/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -277,10 +278,10 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     await abrirOrden(u);
     if (repetido) {
       d.la3.orden.fallarUnaVez('confirmar', SIN_RED());
-      await tocar(u, /^Confirmar mi orden/)();
+      await tocar(u, CONFIRMAR)();
       await avanzar(600);
     }
-    await detrasDeUnMas(d, u, tocar(u, /^Confirmar mi orden/));
+    await detrasDeUnMas(d, u, tocar(u, CONFIRMAR));
     expect(d.la3.orden.salidas.filter((s) => s.metodo === 'confirmar')).toHaveLength(repetido ? 1 : 0);
     expect(aviso()).toContain(AHORA_EN_LA_5);
     expect(aviso().includes(NO_SE_HIZO)).toBe(!repetido);
@@ -389,7 +390,7 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     await avanzar(5_000);
     await abrirOrden(u);
     d.pasarA(d.la5);
-    await tocar(u, /^Confirmar mi orden/)();
+    await tocar(u, CONFIRMAR)();
     await enLaMesa(5);
     expect(aviso()).toContain(`${AHORA_EN_LA_5} ${NO_SE_HIZO}`);
   });
@@ -734,7 +735,7 @@ describe('el aviso (AC-34.7)', () => {
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
     d.pasarA(d.la5);
-    await tocar(u, 'Confirmar mi orden')();
+    await tocar(u, CONFIRMAR)();
     await enLaMesa(5);
     const miOrden = await screen.findByRole('button', { name: /^Mi orden/ });
     fireEvent.click(miOrden, { detail: 1 });
@@ -850,7 +851,7 @@ describe('contra la API de antes, que no compara (AC-34.7)', () => {
     await tocar(u, MAS)();
     await avanzar(100);
     expect(d.la3.orden.orden()?.items[0]?.cantidad).toBe(2);
-    await tocar(u, 'Confirmar mi orden')();
+    await tocar(u, CONFIRMAR)();
     await avanzar(100);
     expect(d.la3.orden.salidas.at(-1)).toEqual({ metodo: 'confirmar', sesion: d.la3.entrada.sesion() });
     expect(d.la3.orden.orden()?.estado).not.toBe('armando');

@@ -5,7 +5,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado'
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
 import { marcaDeMesa } from './entrada/espejo';
 import { CADUCIDAD_ORDEN_MS } from './orden/almacenOrden';
-import { avanzar, montarMesa } from './orden/utilesPrueba';
+import { abrirCantidadYNota, avanzar, montarMesa } from './orden/utilesPrueba';
 import { MI_MESA, paginaAbierta, verMiOrden } from './mesa/utilesPrueba';
 
 const copias = () => Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'));
@@ -23,6 +23,7 @@ async function conOrdenGuardada(opciones: Parameters<typeof montarMesa>[1] = {})
   await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
   const hoja = await verMiOrden(m.u);
+  await abrirCantidadYNota(m.u, hoja);
   await m.u.type(within(hoja).getByLabelText('Nota para la cocina'), 'sin cebolla');
   await m.u.tab();
   expect(copias()).toHaveLength(1);

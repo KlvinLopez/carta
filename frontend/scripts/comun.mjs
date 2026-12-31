@@ -829,7 +829,26 @@ export async function contestarAvisos(pagina, { cuantos = 0, plazo = 5_000 } = {
   while ((await botones.count()) > 0) await botones.first().click();
   await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
 }
-export const confirmarMiOrden = (raiz) => raiz.getByRole('button', { name: 'Confirmar mi orden' }).click();
+// «Mi orden» se arma en «Mi mesa» (T-4.148). El botón dice el total, o «Sólo faltas tú» si nadie más detiene la orden; la cantidad,
+// «Quitar» y la nota de un platillo están detrás de «Cantidad y nota».
+export const CONFIRMAR = /^(Confirmar mi orden|Confirmar\. Sólo faltas tú)/;
+/** Confirma como una persona: el pie que acaba de salir no atiende toques 600 ms. */
+export async function confirmarMiOrden(raiz) {
+  const boton = raiz.getByRole('button', { name: CONFIRMAR });
+  await boton.waitFor();
+  await new Promise((r) => setTimeout(r, ESPERA_DE_LA_PAGINA_MS));
+  await boton.click();
+}
+/**
+ * Abre «Cantidad y nota» del platillo que se llama así, o del primero; si ya está abierta, la deja. Un toque recién movida la
+ * página no cuenta: se toca hasta que abre, como una persona.
+ */
+export async function abrirCantidadYNota(raiz, nombre) {
+  const de = raiz.getByRole('button', nombre ? { name: `Cantidad y nota de ${nombre}`, exact: true } : { name: /^Cantidad y nota de / }).first();
+  await de.waitFor();
+  const abrio = await esperarA(async () => (await de.getAttribute('aria-expanded')) === 'true' || (await de.click(), false), { plazo: 10_000, paso: ESPERA_DE_LA_PAGINA_MS });
+  if (!abrio) throw new Error('«Cantidad y nota» no abrió.');
+}
 /** La hoja de la campana, abierta. */
 export async function abrirCampana(pagina) {
   await campana(pagina).last().click();

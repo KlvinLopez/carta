@@ -11,7 +11,7 @@ import type { SesionEstado } from '../entrada/servicio';
 import { crearAlmacenOrden } from './almacenOrden';
 import { crearEscrituras } from './escrituras';
 import { recalcular, useOrden } from './useOrden';
-import { montarMesa } from './utilesPrueba';
+import { montarMesa, abrirCantidadYNota } from './utilesPrueba';
 import { verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
@@ -127,6 +127,7 @@ describe('en la pantalla, con dos pestañas', () => {
     entrada.fijarMiOrden(orden.orden());
 
     const hoja = await verMiOrden(u);
+    await abrirCantidadYNota(u, hoja);
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     expect(await within(hoja).findByText('Tostadas de atún')).toBeInTheDocument();
     expect(within(hoja).queryByText('Guacamole de la casa')).toBeNull();

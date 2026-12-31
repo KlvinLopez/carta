@@ -14,7 +14,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirMiMesa, abrirNavegador, ComensalHttp, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
+import { abrirMiMesa, abrirNavegador, ComensalHttp, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
 
 if (!process.argv[2]) {
   decir('Falta la carpeta: node frontend/scripts/capturas-lo-que-pidio.mjs <carpeta>');
@@ -133,8 +133,8 @@ try {
   await yo.agregar('Chile en nogada');
   await miMesa(yo);
   await retratar(yo, '01-mi-orden-armando', { hay: ['0 de 2 listos', 'Confirmar mi orden'], no: ['Lo tuyo'] });
-  await yo.boton('Confirmar mi orden').click();
-  await retratar(yo, '02-mi-orden-confirmada', { hay: ['1 de 2 listos', 'Deshacer confirmación'], no: ['Lo tuyo'] });
+  await confirmarMiOrden(yo.pagina);
+  await retratar(yo, '02-mi-orden-confirmada', { hay: ['1 de 2 listos', 'Cambiar orden'], no: ['Lo tuyo'] });
   await otro.agregar(platillo('Flan de cajeta'));
   await otro.confirmar();
   await retratar(yo, '03-mi-orden-enviada', { hay: ['Ronda 1:', 'Enviada al mesero', 'Lo tuyo'], no: [CONTADOR, /Flan de cajeta/] });
@@ -181,8 +181,8 @@ try {
   await yo.boton('Pedir otra vez').click();
   await yo.agregar('Churros');
   await miMesa(yo);
-  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', 'Confirmar mi orden', 'Lo tuyo'] });
-  await yo.boton('Confirmar mi orden').click();
+  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', /^Confirmar/, 'Lo tuyo'] });
+  await confirmarMiOrden(yo.pagina);
   await retratar(yo, '08-mi-orden-ronda-2', { hay: ['Ronda 2:', /1 × Churros/], no: [CONTADOR] });
   await otro.agregar(platillo('Churros'), 2);
   await otro.confirmar();
@@ -205,7 +205,7 @@ try {
   const solo = await telefono(4);
   await solo.agregar('Guacamole de la casa');
   await miMesa(solo);
-  await solo.boton('Confirmar mi orden').click();
+  await confirmarMiOrden(solo.pagina);
   await retratar(solo, '13-mi-orden-sola-persona', { hay: ['Ronda 1:', 'Lo tuyo'], no: [CONTADOR] });
   const d4 = await detalle(4);
   await delPersonal(`/miembros/${d4.miembros[0].id}/cuenta/cerrar`, { sesion_id: d4.mesa.sesion_id });
@@ -216,7 +216,7 @@ try {
   const chico = await telefono(5);
   await chico.agregar('Guacamole de la casa');
   await miMesa(chico);
-  await chico.boton('Confirmar mi orden').click();
+  await confirmarMiOrden(chico.pagina);
   await chico.encima.getByText('Lo tuyo').waitFor();
   await chico.pagina.setViewportSize({ width: 320, height: 568 });
   // Una red lenta (desde antes de cargar): se abre «Mi mesa» antes de que llegue la lectura adelantada.

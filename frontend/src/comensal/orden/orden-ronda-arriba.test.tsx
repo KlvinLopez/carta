@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from './utilesPrueba';
 import { MI_MESA, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
@@ -26,7 +26,7 @@ async function conUnPlatillo() {
   await mesa.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
   const hoja = await verMiOrden(mesa.u);
-  await within(hoja).findByRole('button', { name: 'Confirmar mi orden' });
+  await within(hoja).findByRole('button', { name: CONFIRMAR });
   /** Lo que se desliza: el contenido, o la hoja entera cuando queda muy poco a la vista (`data-teclado="bajo"`). */
   const contenido = hoja.querySelector(':scope > header + *') as HTMLElement;
   return { ...mesa, hoja, contenido };
@@ -42,8 +42,8 @@ async function saleLaRonda({ orden, entrada, hoja }: Mesa) {
 }
 
 async function confirmar({ u, hoja }: Mesa) {
-  await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
-  await within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+  await u.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
+  await within(hoja).findByRole('button', { name: 'Cambiar orden' });
 }
 
 describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {

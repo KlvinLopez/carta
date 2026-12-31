@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
+import { abrirCantidadYNota, abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
 import { crearAlmacenCierre } from './almacenCierre';
 import { laCerroElPersonal } from './quienCerro';
 import type { CuentaComensal } from './servicioCuenta';
@@ -353,6 +353,7 @@ describe('lo que había encima se cierra', () => {
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
     await screen.findByRole('button', { name: /^Mi orden · 1/ });
     const orden = await abrirMiOrden(m.u);
+    await abrirCantidadYNota(m.u, orden);
     await m.u.type(within(orden).getByLabelText('Nota para la cocina'), 'sin cebo');
     m.cuenta.cerrarPorPersonal('Marisol');
     await abierta();
@@ -745,7 +746,7 @@ describe('«no se pidió» sólo cuando es cierto', () => {
     await screen.findByText('Agregado a tu orden');
     const orden = await verMiOrden(m.u);
     await m.u.click(within(orden).getByRole('button', { name: /^Confirmar mi orden/ }));
-    await within(orden).findByRole('button', { name: 'Deshacer confirmación' });
+    await within(orden).findByRole('button', { name: 'Cambiar orden' });
     m.cuenta.cerrarPorPersonal('Ernesto');
     await quien('Ernesto');
     await avanzar(200);

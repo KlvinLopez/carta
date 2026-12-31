@@ -11,7 +11,7 @@ import type { SesionEstado } from '../entrada/servicio';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { MiOrden, ServicioOrden } from './servicioOrden';
 import { useOrden } from './useOrden';
-import { avanzar, abrirMiOrden, diferido, montarMesa } from './utilesPrueba';
+import { avanzar, abrirMiOrden, diferido, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { alMenu, hayPagina, paginaAbierta } from '../mesa/utilesPrueba';
 
 const DOS = {
@@ -37,19 +37,30 @@ async function conPlatillos(platillos: string[] = [PLATILLO_A], opciones: Parame
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { orden: { catalogo }, ...opciones });
   for (const p of platillos) await m.orden.servicio.agregar(p, 1, null);
   const hoja = await abrirMiOrden(m.u);
-  await within(hoja).findAllByRole('group', { name: `Cantidad de ${catalogo[platillos.at(-1)! as keyof typeof catalogo].nombre}` });
+  await within(hoja).findAllByRole('button', { name: `Cantidad y nota de ${catalogo[platillos.at(-1)! as keyof typeof catalogo].nombre}` });
+  await abrirCantidadYNota(m.u, hoja);
   return { ...m, hoja };
 }
 
 const campos = (hoja: HTMLElement) => within(hoja).getAllByRole<HTMLInputElement>('textbox', { name: 'Nota para la cocina' });
 const campo = (hoja: HTMLElement) => campos(hoja)[0]!;
+/** Abre «Cantidad y nota» del platillo `i`. Hay un solo campo a la vez y plegar el otro guarda lo suyo (T-4.148). */
+const abrirDe = (hoja: HTMLElement, i = 0) => {
+  const b = within(hoja).getAllByRole('button', { name: /^Cantidad y nota de / })[i]!;
+  if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b);
+};
+/** El campo del platillo `i`, abriéndolo. */
+const campoDe = (hoja: HTMLElement, i: number) => (abrirDe(hoja, i), campo(hoja));
 const escribir = (el: HTMLElement, texto: string) => fireEvent.change(el, { target: { value: texto } });
-const boton = (hoja: HTMLElement, name: string) => within(hoja).getByRole('button', { name });
-const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(boton(hoja, 'Confirmar mi orden'));
-const mas = (hoja: HTMLElement, i = 0) => fireEvent.click(within(hoja).getAllByRole('button', { name: /^Agregar uno de / })[i]!);
+const boton = (hoja: HTMLElement, name: string | RegExp) => within(hoja).getByRole('button', { name });
+const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(boton(hoja, CONFIRMAR));
+const mas = (hoja: HTMLElement, i = 0) => {
+  abrirDe(hoja, i);
+  fireEvent.click(within(hoja).getByRole('button', { name: /^Agregar uno de / }));
+};
 /** «+», «−» y «Quitar» del primer platillo. */
 const botonesDeOrden = (hoja: HTMLElement) => [/^Agregar uno de /, /^Quitar uno de /, /^Quitar$/].map((name) => within(hoja).getAllByRole('button', { name })[0]!);
-const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Cambiar orden' });
 const notas = (m: Pick<Mesa, 'orden'>) => m.orden.orden()?.items.map((i) => i.notas);
 const de = (m: Pick<Mesa, 'orden'>, metodo: string) => m.orden.llamadas.filter((l) => l.metodo === metodo);
 /** Lo que se anuncia, sin el texto del botón que lo cierra. */
@@ -88,9 +99,10 @@ async function confirmarEnOtraPestana(m: Mesa & { hoja: HTMLElement }) {
 }
 async function deshacer(m: Mesa & { hoja: HTMLElement }) {
   await avanzar(1000);
-  fireEvent.click(boton(m.hoja, 'Deshacer confirmación'));
-  await within(m.hoja).findByRole('button', { name: 'Confirmar mi orden' });
+  fireEvent.click(boton(m.hoja, 'Cambiar orden'));
+  await within(m.hoja).findByRole('button', { name: CONFIRMAR });
   await avanzar(1000);
+  abrirDe(m.hoja); // confirmada, «Cantidad y nota» quedó plegada
 }
 
 describe('con la nota en duda, volver a lo guardado se vuelve a mandar (AC-10.6)', () => {
@@ -277,7 +289,9 @@ describe('«Confirmarlos y cerrar mi cuenta» congela la orden sólo mientras vi
   const volverAMiOrden = async (m: Mesa) => {
     await alMenu(m.u);
     await waitFor(() => expect(hayPagina()).toBeNull());
-    return abrirMiOrden(m.u);
+    const hoja = await abrirMiOrden(m.u);
+    await abrirCantidadYNota(m.u, hoja);
+    return hoja;
   };
   /** El cierre del servidor espera a la prueba; con «confirmar», primero confirma lo que tiene (como el de verdad). */
   function retenerCierre(m: Mesa, cual: 'confirmar' | null) {
@@ -413,24 +427,24 @@ describe('lo escrito mientras se guardan las notas también se guarda (AC-10.6)'
     escribir(campos(m.hoja)[0]!, 'sin cebolla');
     tocarConfirmar(m.hoja);
     await waitFor(() => expect(abiertas).toHaveLength(1));
-    escribir(campos(m.hoja)[1]!, 'y'.repeat(141));
+    escribir(campoDe(m.hoja, 1), 'y'.repeat(141));
     await abiertas[0]!.ok();
     await avanzar(500);
     expect(abiertas).toHaveLength(1);
     expect(de(m, 'confirmar')).toHaveLength(0);
     expect(screen.queryByText(GENERICO)).toBeNull();
-    expect(campos(m.hoja)[1]).toHaveValue('y'.repeat(141));
+    expect(campo(m.hoja)).toHaveValue('y'.repeat(141));
   });
 
   // @ac AC-10.6
   it('quitar un platillo mientras tanto no manda su nota ni detiene la confirmación', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
     const soltar = m.orden.retener('cambiar');
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
-    escribir(campos(m.hoja)[1]!, 'sin mayonesa');
+    escribir(campo(m.hoja), 'sin cebolla');
+    escribir(campoDe(m.hoja, 1), 'sin mayonesa'); // plegar la primera ya la mandó
     tocarConfirmar(m.hoja);
     await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
-    fireEvent.click(within(m.hoja).getAllByRole('button', { name: 'Quitar' })[1]!);
+    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Quitar' }));
     await act(async () => soltar());
     await avanzar(500);
     expect(alertas()).toEqual([]);
@@ -521,22 +535,23 @@ describe('el aviso de nota perdida dice lo que sigue perdido (AC-10.6)', () => {
   // @ac AC-10.6
   it('dos platillos que se llaman igual: guardar la nota de uno no calla la del otro', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B], {}, IGUALES);
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
-    escribir(campos(m.hoja)[1]!, 'sin mayonesa');
+    escribir(campo(m.hoja), 'sin cebolla');
+    m.orden.fallarUnaVez('cambiar', caida()); // la de la primera no se guarda al plegarla
+    escribir(campoDe(m.hoja, 1), 'sin mayonesa');
     await confirmarEnOtraPestana(m);
     await deshacer(m);
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
-    fireEvent.blur(campos(m.hoja)[0]!);
+    escribir(campoDe(m.hoja, 0), 'sin cebolla');
+    fireEvent.blur(campo(m.hoja));
     await waitFor(() => expect(alertas()).toEqual([UNA_PERDIDA]));
   });
 
   // @ac AC-10.6
   it('dos notas que se pierden en momentos distintos salen las dos', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
+    escribir(campo(m.hoja), 'sin cebolla');
     await confirmarEnOtraPestana(m);
     await deshacer(m);
-    escribir(campos(m.hoja)[1]!, 'sin mayonesa');
+    escribir(campoDe(m.hoja, 1), 'sin mayonesa');
     await confirmarEnOtraPestana(m);
     expect(alertas()).toEqual(['Las últimas notas de Guacamole de la casa y Tostadas de atún no se guardaron. Díselas a tu mesero.']);
   });

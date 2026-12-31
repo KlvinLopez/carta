@@ -10,7 +10,7 @@ import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import type { MiOrden } from './servicioOrden';
-import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { llamarAlMesero } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -44,7 +44,7 @@ async function enMiOrden(platillos: string[] = []): Promise<Mesa> {
   for (const p of platillos) await m.orden.servicio.agregar(p, 1, null);
   m.entrada.fijarMiOrden(m.orden.orden());
   const hoja = await abrirMiOrden(m.u);
-  if (platillos.length > 0) await within(hoja).findByRole('button', { name: 'Confirmar mi orden' });
+  if (platillos.length > 0) await within(hoja).findByRole('button', { name: CONFIRMAR });
   return { ...m, hoja };
 }
 const elCanalLoEnsena = (m: Mesa) => m.entrada.fijarMiOrden(m.orden.orden());
@@ -54,7 +54,7 @@ async function llamar(m: Mesa) {
   await m.u.keyboard('{Escape}');
 }
 const yaAvisado = (m: Mesa) => within(m.hoja).findByText(/^Mesero avisado\. Otra llamada en/);
-const boton = (m: Mesa, name: string) => within(m.hoja).getByRole('button', { name });
+const boton = (m: Mesa, name: string | RegExp) => within(m.hoja).getByRole('button', { name });
 const claves = (m: Mesa, metodo: string) => m.orden.llamadas.filter((l) => l.metodo === metodo).map((l) => l.argumentos[0]);
 const aviso = (m: Mesa) => within(m.hoja).findByRole('alert');
 const seCalla = (m: Mesa) => waitFor(() => expect(within(m.hoja).queryByRole('alert')).toBeNull());
@@ -88,11 +88,11 @@ describe.each(PERDIDAS)('la respuesta se pierde %s', (_como, error, sinRed) => {
   it('confirmar: no dice que no se hizo, y tocar otra vez es el mismo intento', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar', error());
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     esUnaDuda(await aviso(m), sinRed);
     expect((await aviso(m)).textContent).toBe(DUDAS.confirmar[sinRed ? 'sinRed' : 'conRed']);
     expect(m.orden.orden()!.estado).toBe('confirmada');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     expect(await within(m.hoja).findByText(/Tu orden está confirmada/)).toBeInTheDocument();
     expect(claves(m, 'confirmar')).toHaveLength(2);
     expect(claves(m, 'confirmar')[1]).toBe(claves(m, 'confirmar')[0]);
@@ -134,7 +134,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar: con la orden ya confirmada en la mesa, sin mandar nada más', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     elCanalLoEnsena(m);
     expect(await within(m.hoja).findByText(/Tu orden está confirmada/)).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.cambiarPrecio(PLATILLO_A, 160);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     esUnaDuda(await aviso(m), true);
     elCanalLoEnsena(m);
     await within(m.hoja).findByText(/Tu orden está confirmada/);
@@ -159,7 +159,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar: con la ronda ya en la cocina', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     m.entrada.fijarMiOrden(null);
     m.entrada.fijarComandas([COMANDA]);
@@ -171,7 +171,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar: un cambio de la mesa que no es ése la deja', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.fallarUnaVez('confirmar', errorSimulado(0, 'SIN_RED', 'x')); // no llegó
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     m.entrada.sentarOtro();
     await avanzar(200);
@@ -182,9 +182,10 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar con otra acción todavía en camino: también se va', async () => {
     const m = await enMiOrden([PLATILLO_A, PLATILLO_B]);
     const soltar = m.orden.retener('cambiar');
+    await abrirCantidadYNota(m.u, m.hoja, 'Tostadas de atún');
     await m.u.click(boton(m, 'Agregar uno de Tostadas de atún'));
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     soltar();
     esUnaDuda(await aviso(m), true);
     elCanalLoEnsena(m);
@@ -219,15 +220,15 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('lo que la mesa ya enseñó no se repite: deshecho en otra pestaña, confirmar es otro intento', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     elCanalLoEnsena(m);
     await within(m.hoja).findByText(/Tu orden está confirmada/);
     await m.orden.servicio.deshacer();
     elCanalLoEnsena(m);
-    await within(m.hoja).findByRole('button', { name: 'Confirmar mi orden' });
+    await within(m.hoja).findByRole('button', { name: CONFIRMAR });
     await avanzar(700); // el botón que acaba de cambiar no atiende un toque pegado
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await within(m.hoja).findByText(/Tu orden está confirmada/);
     expect(claves(m, 'confirmar')[1]).not.toBe(claves(m, 'confirmar')[0]);
     expect(m.orden.orden()!.estado).toBe('confirmada');
@@ -255,7 +256,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar: si la ronda salió y en otra pestaña ya se arma otra orden, la duda no es de ésa', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     m.orden.cerrarRonda();
     await m.orden.servicio.agregar(PLATILLO_B, 1, null);
@@ -263,7 +264,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
     await within(m.hoja).findByText('Tostadas de atún');
     await seCalla(m);
     await avanzar(700);
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await within(m.hoja).findByText(/Tu orden está confirmada/);
     expect(m.orden.orden()!.estado).toBe('confirmada'); // con la clave de la otra, el servidor habría repetido aquella respuesta
   });
@@ -272,7 +273,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
   it('confirmar: si en otra pestaña se quitó todo, no pide confirmar otra vez', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await aviso(m);
     await m.orden.servicio.deshacer();
     await m.orden.servicio.quitar(m.orden.orden()!.items[0]!.id);
@@ -315,7 +316,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
  * eso a la vista, la ronda esperaba para siempre a quien creía que ya había confirmado.
  */
 describe.each([
-  { que: 'confirmar', metodo: 'confirmar', rotulo: 'Confirmar mi orden', platillos: [PLATILLO_A], hecho: /Tu orden está confirmada/, deshecho: 'Tu confirmación se deshizo. Confirma tu orden otra vez.' },
+  { que: 'confirmar', metodo: 'confirmar', rotulo: CONFIRMAR, platillos: [PLATILLO_A], hecho: /Tu orden está confirmada/, deshecho: 'Tu confirmación se deshizo. Confirma tu orden otra vez.' },
   { que: '«No voy a pedir»', metodo: 'noVoyAPedir', rotulo: 'No voy a pedir', platillos: [], hecho: /Listo: no vas a pedir/, deshecho: 'Tu «No voy a pedir» se deshizo. Tócalo otra vez.' },
 ] as const)('$que: un 200 a una clave en duda no dice cómo está la orden ahora; lo dice la mesa', ({ metodo, rotulo, platillos, hecho, deshecho }) => {
   async function enDuda(): Promise<Mesa> {
@@ -494,7 +495,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await aviso(m);
     await avanzar(100_000);
     m.orden.fallarUnaVez('confirmar', errorSimulado(0, 'SIN_RED', 'x'));
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await within(m.hoja).findByText(DUDAS.confirmar.sinRed);
     await avanzar(90_000);
     expect((await aviso(m)).textContent).toBe(DUDAS.confirmar.sinRed);
@@ -508,7 +509,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await aviso(m);
     await avanzar(100_000);
     m.orden.fallarUnaVez('confirmar', errorSimulado(422, 'VALIDACION', 'x'));
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     await within(m.hoja).findByText(/No pudimos/);
     await avanzar(90_000);
     expect(await aviso(m)).toHaveTextContent(/No pudimos/);
@@ -545,7 +546,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('que ya se hubiera llamado tampoco la borra', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     const antes = (await aviso(m)).textContent;
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'x', 60));
     await llamar(m);
@@ -557,7 +558,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('avisar al mesero no borra la duda de una orden sin confirmar', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('confirmar');
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     const antes = (await aviso(m)).textContent;
     await llamar(m);
     await yaAvisado(m);
@@ -577,7 +578,7 @@ describe('un «no» del servidor sigue siendo un no', () => {
   it.each(NOES)('confirmar con %s', async (_codigo, error, texto) => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.fallarUnaVez('confirmar', error());
-    await m.u.click(boton(m, 'Confirmar mi orden'));
+    await m.u.click(boton(m, CONFIRMAR));
     expect(await aviso(m)).toHaveTextContent(texto);
     expect(await aviso(m)).not.toHaveTextContent(/no sabemos/i);
   });

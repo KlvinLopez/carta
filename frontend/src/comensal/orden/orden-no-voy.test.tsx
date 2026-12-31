@@ -6,7 +6,7 @@ import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { SesionEstado } from '../entrada/servicio';
 import { LoQueSePide } from '../mesa/LoQueSePide';
 import type { ControladorOrden } from './useOrden';
-import { abrirMiOrden, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, montarMesa, CONFIRMAR } from './utilesPrueba';
 import { pasaElFreno, verMiOrden } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -24,10 +24,10 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     const m = await montarMesa(RUTA);
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(within(hoja).getByRole('button', { name: 'No voy a pedir' }));
-    expect(await within(hoja).findByText(/Listo: no vas a pedir en esta ronda/)).toBeInTheDocument();
+    expect(await within(hoja).findByText(/Listo: no vas a pedir en esta orden/)).toBeInTheDocument();
     // No es «orden vacía»: ni el aviso de agregar un platillo, ni el subtotal, ni «Confirmar».
     expect(within(hoja).queryByText(/Todavía no has agregado nada/)).toBeNull();
-    expect(within(hoja).queryByRole('button', { name: 'Confirmar mi orden' })).toBeNull();
+    expect(within(hoja).queryByRole('button', { name: CONFIRMAR })).toBeNull();
     expect(m.orden.orden()).toMatchObject({ estado: 'confirmada', items: [] });
     // Sin cuerpo y con una clave de idempotencia.
     expect(claves(m)).toHaveLength(1);
@@ -55,7 +55,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     const hoja = await verMiOrden(m.u);
-    expect(within(hoja).getByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: CONFIRMAR })).toBeInTheDocument();
     expect(within(hoja).queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
   });
 
@@ -133,7 +133,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     m.entrada.fijarMiembro(otro.id, { estado: 'listo', items: [] });
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
-    expect(await within(hoja).findByText('No va a pedir en esta ronda.')).toBeInTheDocument();
+    expect(await within(hoja).findByText('No va a pedir en esta orden.')).toBeInTheDocument();
   });
 });
 

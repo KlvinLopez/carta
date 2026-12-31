@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
-import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../../compartido/componentes';
+import { ESPERA_TRAS_CRECER_MS } from '../mesa/esperas';
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioOrden } from './servicioOrden';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
-import { abrirCampana, hayPagina, MI_MESA, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
+import { abrirCampana, hayPagina, MI_MESA, paginaAbierta, tocar, verMiOrden } from '../mesa/utilesPrueba';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
 const RUTA_B = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_B}`;
@@ -47,6 +47,7 @@ describe('agregar desde el detalle', () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     await agregarDesdeDetalle(u);
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     const campo = await screen.findByLabelText('Nota para la cocina');
     expect(campo).not.toHaveAttribute('maxlength'); // lo que no cabe no se corta: se dice (T-4.97)
     await u.type(campo, 'Sin cebolla');
@@ -66,6 +67,7 @@ describe('mi orden', () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     await agregarDesdeDetalle(u);
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     expect(await screen.findByTestId('subtotal')).toHaveTextContent('$145.00');
     const soltar = orden.retener('cambiar');
     await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
@@ -81,12 +83,15 @@ describe('mi orden', () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     await agregarDesdeDetalle(u);
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     orden.fallarUnaVez('quitar', errorSimulado(503, 'SERVICIO_NO_DISPONIBLE'));
     await u.click(await screen.findByRole('button', { name: 'Quitar' }));
     await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert');
     expect(screen.getByTestId('subtotal')).toHaveTextContent('$145.00');
-    await u.click(screen.getByRole('button', { name: 'Quitar' }));
-    await waitFor(() => expect(screen.queryByTestId('subtotal')).toHaveTextContent('$0.00'));
+    await tocar(u, screen.getByRole('button', { name: 'Quitar' })); // el pie volvió solo: pasado su freno
+    // Vacía ya no hay total que enseñar: queda la tarjeta (maqueta de la Spec 012).
+    await waitFor(() => expect(screen.getByText('Tu orden está vacía')).toBeInTheDocument());
+    expect(screen.queryByTestId('subtotal')).toBeNull();
   });
 
   // @ac AC-10.4
@@ -94,6 +99,7 @@ describe('mi orden', () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     await agregarDesdeDetalle(u);
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await screen.findByTestId('subtotal');
     orden.cambiarPrecio(PLATILLO_A, 160);
     await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
@@ -159,12 +165,13 @@ describe('confirmar', () => {
   // @ac AC-11.1
   it('confirmar manda un Idempotency-Key, deja la orden confirmada y la guardada local se borra', async () => {
     const { u, orden } = await conUnPlatillo();
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     expect(await screen.findByText(/Tu orden está confirmada/)).toBeInTheDocument();
     expect(orden.orden()!.estado).toBe('confirmada');
     expect(orden.clavesConfirmar()).toHaveLength(1);
     expect(orden.clavesConfirmar()[0]).toMatch(/\S{8,}/);
     // Confirmada ya no se edita: no hay pasos ni notas.
+    expect(screen.queryByRole('button', { name: /^Cantidad y nota de / })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Quitar' })).toBeNull();
   });
 
@@ -172,9 +179,9 @@ describe('confirmar', () => {
   it('un reintento tras un corte usa la misma clave de idempotencia', async () => {
     const { u, orden } = await conUnPlatillo();
     orden.fallarUnaVez('confirmar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     await screen.findByRole('alert');
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     await screen.findByText(/Tu orden está confirmada/);
     expect(orden.clavesConfirmar()).toHaveLength(2);
     expect(orden.clavesConfirmar()[0]).toBe(orden.clavesConfirmar()[1]);
@@ -183,34 +190,34 @@ describe('confirmar', () => {
   // @ac AC-11.2
   it('con la orden vacía no se confirma y se explica por qué, sin tocar el servidor', async () => {
     const { u, orden } = await conUnPlatillo();
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await u.click(screen.getByRole('button', { name: 'Quitar' }));
-    await waitFor(() => expect(screen.getByTestId('subtotal')).toHaveTextContent('$0.00'));
-    const antes = orden.llamadas.length;
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Agrega al menos un platillo');
-    expect(orden.llamadas).toHaveLength(antes);
+    // La explicación es la tarjeta, y no hay con qué confirmar (AC-50.11).
+    expect(await screen.findByText('Tu orden está vacía')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: CONFIRMAR })).toBeNull();
+    expect(orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
   });
 
   // @ac AC-11.3
   it('mientras no salga la comanda se puede deshacer la confirmación', async () => {
     const { u, orden } = await conUnPlatillo();
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
-    const deshacer = await screen.findByRole('button', { name: 'Deshacer confirmación' });
-    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS + 1); // el botón que cambió de acción ignora los toques un instante (T-4.11)
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
+    const deshacer = await screen.findByRole('button', { name: 'Cambiar orden' });
+    await avanzar(ESPERA_TRAS_CRECER_MS + 1); // el botón que cambió de acción ignora los toques 600 ms (T-4.11 y AC-50.26)
     await u.click(deshacer);
-    expect(await screen.findByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: CONFIRMAR })).toBeInTheDocument();
     expect(orden.orden()!.estado).toBe('armando');
   });
 
   // T-4.11 (ronda de revisión): «Confirmar» y «Deshacer» son el mismo botón en el mismo sitio.
   it('un toque justo después de confirmar no ejecuta «Deshacer»; uno pasado el enfriamiento sí', async () => {
     const { u, orden } = await conUnPlatillo();
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
-    const boton = await screen.findByRole('button', { name: 'Deshacer confirmación' });
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
+    const boton = await screen.findByRole('button', { name: 'Cambiar orden' });
     expect(boton).not.toBeDisabled(); // no parece deshabilitado
     await u.click(boton); // el segundo toque de un doble toque
     expect(orden.orden()!.estado).toBe('confirmada');
-    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS - 100);
+    await avanzar(ESPERA_TRAS_CRECER_MS - 100);
     await u.click(boton);
     expect(orden.orden()!.estado).toBe('confirmada');
     await avanzar(150);

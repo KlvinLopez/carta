@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import {
-  abrirCampana, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, irALaMesa, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
+  abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, irALaMesa, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
   resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase, volverAlMenu,
 } from './comun.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
@@ -217,9 +217,17 @@ async function agregar(c, platillo) {
 
 /** Lo que «Mi mesa» dice que voy a pedir: `{platillo: cantidad}`. */
 async function leerOrden(hoja) {
-  await hoja.locator('[aria-label^="Cantidad de "]').first().waitFor();
-  return hoja.locator('[aria-label^="Cantidad de "]').evaluateAll((grupos) =>
-    Object.fromEntries(grupos.map((g) => [g.getAttribute('aria-label').slice('Cantidad de '.length), Number(g.querySelector('[aria-live]').textContent)])),
+  const mios = 'button[aria-label^="Cantidad y nota de "]';
+  await hoja.locator(mios).first().waitFor();
+  // La cantidad se lee del renglón, sin abrir nada: «2 × Pozole», y con uno solo, sólo el nombre.
+  return hoja.locator(mios).evaluateAll((botones) =>
+    Object.fromEntries(
+      botones.map((boton) => {
+        const li = boton.closest('li');
+        const ver = li.querySelector('[aria-label$=": ver el platillo"]')?.getAttribute('aria-label');
+        return [boton.getAttribute('aria-label').slice('Cantidad y nota de '.length), Number((ver ?? li.textContent).match(/^(\d+) × /)?.[1] ?? 1)];
+      }),
+    ),
   );
 }
 
@@ -229,13 +237,13 @@ async function leerOrden(hoja) {
  * instante la orden sin ese platillo; la siguiente lo corrige. Se lee la página entera: lo que sobre también cuenta.
  */
 async function leerLoPedido(c, hoja) {
-  for (const nombre of c.porVer ?? []) await hoja.getByLabel(`Cantidad de ${nombre}`, { exact: true }).waitFor();
+  for (const nombre of c.porVer ?? []) await hoja.getByRole('button', { name: `Cantidad y nota de ${nombre}`, exact: true }).waitFor();
   const orden = await leerOrden(hoja);
   c.porVer?.clear();
   return orden;
 }
 
-const yaConfirmada = (hoja) => boton(hoja, 'Deshacer confirmación').or(hoja.getByText('Tu ronda ya salió. ¿Quieres algo más?')).first();
+const yaConfirmada = (hoja) => boton(hoja, 'Cambiar orden').or(hoja.getByText('Tu ronda ya salió. ¿Quieres algo más?')).first();
 
 async function cerrarHoja(p, hoja, nombre) {
   await boton(hoja, nombre).click();
@@ -249,7 +257,7 @@ async function confirmar(c, { antes, despues } = {}) {
     const orden = await leerLoPedido(c, miMesa);
     await revisar(p, 'comensal: mi mesa', c.quien);
     await antes?.(p, miMesa);
-    await boton(miMesa, 'Confirmar mi orden').click();
+    await confirmarMiOrden(miMesa);
     await despues?.(p, miMesa);
     await yaConfirmada(miMesa).waitFor();
     c.confirmado.push(orden);
@@ -808,10 +816,11 @@ async function noche() {
           vigia.esperar({ quien: c.quien, metodo: 'POST', ruta: '/api/v1/p/orden/confirmar', estado: 409, motivo: `tropiezo: se agotó ${agotado}` });
           await de(c, `confirmar con ${agotado} agotado`, async (p) => {
             const miMesa = await abrirMiMesa(p);
-            await boton(miMesa, 'Confirmar mi orden').click();
+            await confirmarMiOrden(miMesa);
             const aviso = miMesa.getByRole('alert').first();
             await aviso.waitFor();
             conAgotado.set(c.id, (await aviso.textContent()).trim());
+            await abrirCantidadYNota(miMesa, agotado);
             await boton(miMesa.locator('li').filter({ hasText: agotado }), 'Quitar').click();
             await miMesa.getByText(agotado).waitFor({ state: 'hidden' });
             c.porVer.delete(agotado);
@@ -825,11 +834,11 @@ async function noche() {
             p.on('request', contar);
             const miMesa = await abrirMiMesa(p);
             const orden = await leerLoPedido(c, miMesa);
-            await boton(miMesa, 'Confirmar mi orden').dblclick();
+            await boton(miMesa, CONFIRMAR).dblclick();
             await yaConfirmada(miMesa).waitFor();
             // Lo que se comprueba es que algo **no** pasa (ni segunda petición ni deshacer): aquí sí se espera un rato fijo.
             await esperar(2000);
-            dobleBien = dobles === 1 && !(await boton(miMesa, 'Confirmar mi orden').isVisible());
+            dobleBien = dobles === 1 && !(await boton(miMesa, CONFIRMAR).isVisible());
             c.confirmado.push(orden);
             await volverAlMenu(p);
             p.off('request', contar);
@@ -878,14 +887,14 @@ async function noche() {
           },
           { times: 1 },
         );
-        await boton(miMesa, 'Confirmar mi orden').click();
+        await confirmarMiOrden(miMesa);
         // El aviso «Sin conexión» puede salir antes, por una lectura cortada: primero, que la confirmación haya llegado.
         await conPlazoDeNoche(cortada, 'La confirmación que se iba a perder');
         await miMesa.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor();
         await c.contexto.setOffline(false);
         // Todavía no ha podido leer cómo quedó: toca otra vez, con la misma clave.
         const repetida = respuestaDe(p, (url) => url.endsWith(ruta));
-        await boton(miMesa, 'Confirmar mi orden').click();
+        await boton(miMesa, CONFIRMAR).click();
         await repetida;
         await p.unroute(LECTURAS, sinSenal);
         await yaConfirmada(miMesa).waitFor();

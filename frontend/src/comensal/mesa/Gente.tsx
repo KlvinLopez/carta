@@ -1,63 +1,100 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { Avatar, Rebota } from '../../compartido/componentes';
+import { Avatar, Palomita, Rebota, useCambios } from '../../compartido/componentes';
+import { nombresDeLaMesa } from '../cuenta/nombres';
 import { HojaAlias } from '../entrada/HojaAlias';
 import type { SesionEstado } from '../entrada/servicio';
 import type { ResultadoAlias } from '../entrada/useEntrada';
+import { aQuienSeEspera, hayQueContar } from './aQuienSeEspera';
 import { Trazo } from './BotonRedondo';
 import estilos from './Gente.module.css';
 import { useSeMueveSola } from './Pagina';
 
+type Miembro = SesionEstado['miembros'][number];
+
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ['armando', 'listo', 'cuenta_cerrada', 'pagada', 'flotante'];
-
-/** AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0. */
-const hayQueContar = (estado: SesionEstado): boolean => (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
+// El servidor ya no manda a los retirados en `miembros` (T-3.2); este filtro es sólo defensa ante un estado desconocido.
+export const enLaMesa = (estado: SesionEstado): Miembro[] => estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
 
 export interface PropsGente {
   estado: SesionEstado;
-  /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
-  onAbrirPlatillo?: (platilloId: string) => void;
   /** «Agregar a alguien» (AC-42.5): una llave de dos minutos para una persona. */
   onAgregar?: () => void;
   /** Tocar mi círculo: cambiar mi nombre, que antes sólo se podía desde la bienvenida. */
   onCambiarAlias?: (alias: string) => Promise<ResultadoAlias>;
+  /** La persona cuya orden se ve en lugar de la mía, o `null`. */
+  elegido: string | null;
+  onElegir: (miembroId: string | null) => void;
+  /** Dónde sale su orden (`mesa/LoQueSePide.tsx`). */
+  idPanel: string;
+}
+
+/** Un círculo con el nombre y, de quien ya confirmó, su palomita. */
+function Cara({ miembro, nombre }: { miembro: Miembro; nombre: string }) {
+  const listo = miembro.estado === 'listo';
+  const cambios = useCambios(listo);
+  return (
+    <>
+      <span className={estilos.circulo} aria-hidden="true">
+        <Avatar nombre={miembro.alias} color={miembro.color_avatar} tamano="medio" />
+        {listo && (
+          <span className={estilos.listo} data-testid="palomita-de-listo">
+            <Palomita className={estilos.palomita} animada={cambios > 0} />
+          </span>
+        )}
+      </span>
+      <span className={estilos.nombre}>{nombre}</span>
+    </>
+  );
 }
 
 /**
- * «N de M listos», un círculo por persona y, al final, el de agregar a alguien. Tocar a otra persona enseña su orden platillo por
- * platillo, sin nada que cambiar (AC-09.1, F3-1).
+ * La fila de la gente, con palomita en quien ya confirmó, y debajo la barra con «N de M listos» y quién falta. Tocar a otra
+ * persona enseña su orden en el lugar de la mía (AC-50.10).
  */
-export function Gente({ estado, onAbrirPlatillo, onAgregar, onCambiarAlias }: PropsGente) {
-  const [elegido, setElegido] = useState<string | null>(null);
+export function Gente({ estado, onAgregar, onCambiarAlias, elegido, onElegir, idPanel }: PropsGente) {
   const [conMiNombre, setConMiNombre] = useState(false);
-  const idLista = useId();
+  const idListo = useId();
   const contar = hayQueContar(estado);
   useSeMueveSola(contar);
-  // El servidor ya no manda a los retirados en `miembros` (T-3.2); este filtro es sólo defensa ante un estado desconocido.
-  const visibles = estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
+  // Lo que mide cambia solo (alguien entra, un nombre largo, quién falta en dos renglones): lo de abajo se mueve.
+  const seccion = useRef<HTMLElement>(null);
+  const [alto, setAlto] = useState<number>();
+  useLayoutEffect(() => setAlto(seccion.current?.offsetHeight));
+  useSeMueveSola(alto);
+  const visibles = enLaMesa(estado);
   const yo = visibles.find((m) => m.id === estado.yo) ?? null;
   const enFila = yo ? [yo, ...visibles.filter((m) => m !== yo)] : visibles;
-  const otro = visibles.find((m) => m.id === elegido) ?? null;
+  const viendoOtro = visibles.some((m) => m.id === elegido && m !== yo);
+  const nombres = nombresDeLaMesa(estado.miembros);
+  const { frase: faltan } = aQuienSeEspera(estado);
+  const porcentaje = estado.total_miembros > 0 ? (estado.listos * 100) / estado.total_miembros : 0;
   return (
-    <section aria-label="La mesa" className={estilos.seccion}>
-      {contar && (
-        <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
-          {estado.listos} de {estado.total_miembros} listos
-        </Rebota>
-      )}
+    <section ref={seccion} aria-label="La mesa" className={estilos.seccion}>
       <div className={estilos.fila} role="group" aria-label="Comensales en la mesa">
         {enFila.map((m) => {
+          const descripcion = m.estado === 'listo' ? `${idListo}-${m.id}` : undefined;
           const cara = (
             <>
-              <span className={estilos.circulo} aria-hidden="true">
-                <Avatar nombre={m.alias} color={m.color_avatar} tamano="medio" anillo={m.estado === 'listo'} atenuado={m.estado !== 'listo'} />
-              </span>
-              <span className={estilos.nombre}>{m === yo ? 'Tú' : m.alias}</span>
+              <Cara miembro={m} nombre={m === yo ? 'Tú' : nombres.get(m.id)!} />
+              {descripcion && (
+                <span id={descripcion} className={estilos.soloLectores}>
+                  Ya confirmó su orden.
+                </span>
+              )}
             </>
           );
           return m === yo ? (
-            <button key={m.id} type="button" className={estilos.persona} aria-label={`Tú, ${m.alias}. Cambiar mi nombre`} onClick={() => setConMiNombre(true)}>
+            <button
+              key={m.id}
+              type="button"
+              className={estilos.persona}
+              data-elegida={viendoOtro ? undefined : ''}
+              aria-label={`Tú, ${m.alias}. ${viendoOtro ? 'Ver mi orden' : 'Cambiar mi nombre'}`}
+              aria-describedby={descripcion}
+              onClick={() => (viendoOtro ? onElegir(null) : setConMiNombre(true))}
+            >
               {cara}
             </button>
           ) : (
@@ -65,10 +102,12 @@ export function Gente({ estado, onAbrirPlatillo, onAgregar, onCambiarAlias }: Pr
               key={m.id}
               type="button"
               className={estilos.persona}
+              data-elegida={elegido === m.id ? '' : undefined}
               aria-pressed={elegido === m.id}
-              aria-controls={idLista}
-              aria-label={`Ver la orden de ${m.alias}`}
-              onClick={() => setElegido((x) => (x === m.id ? null : m.id))}
+              aria-controls={idPanel}
+              aria-label={`Ver la orden de ${nombres.get(m.id)}`}
+              aria-describedby={descripcion}
+              onClick={() => onElegir(elegido === m.id ? null : m.id)}
             >
               {cara}
             </button>
@@ -83,36 +122,20 @@ export function Gente({ estado, onAbrirPlatillo, onAgregar, onCambiarAlias }: Pr
           </button>
         )}
       </div>
-      <div id={idLista} aria-live="polite">
-        {otro && otro !== yo && (
-          <div className={estilos.consulta}>
-            <h2 className={estilos.consultaTitulo}>La orden de {otro.alias}</h2>
-            {otro.items && otro.items.length > 0 ? (
-              <ul className={estilos.consultaLista}>
-                {otro.items.map((i, n) => (
-                  <li key={`${i.platillo_id}-${n}`}>
-                    {/* Abrir el detalle no edita nada: es sólo ver el platillo (AC-09.1, AC-09.2). */}
-                    {onAbrirPlatillo ? (
-                      <button type="button" className={estilos.consultaPlatillo} aria-label={`${i.cantidad} × ${i.nombre}: ver el platillo`} onClick={() => onAbrirPlatillo(i.platillo_id)}>
-                        {i.cantidad} × {i.nombre}
-                      </button>
-                    ) : (
-                      <span>
-                        {i.cantidad} × {i.nombre}
-                      </span>
-                    )}
-                    {i.notas ? <span className={estilos.detalle}> · {i.notas}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={estilos.detalle}>
-                {otro.estado === 'listo' ? (otro.items ? 'No va a pedir en esta ronda.' : 'Ya confirmó su orden.') : 'Todavía no agrega nada.'}
-              </p>
-            )}
+      {contar && (
+        <div className={estilos.avance}>
+          <svg className={estilos.barra} data-avance="" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            {/* Se estira con `transform`, que anima sin recalcular el trazado (regla 19 del movimiento). */}
+            <rect x="0" y="0" height="10" width="100" transform={`scale(${porcentaje / 100} 1)`} />
+          </svg>
+          <div className={estilos.cuenta}>
+            <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
+              {estado.listos} de {estado.total_miembros} listos
+            </Rebota>
+            {faltan && <p className={estilos.faltan}>{faltan}</p>}
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {onCambiarAlias && yo && <HojaAlias abierta={conMiNombre} aliasActual={yo.alias} onCerrar={() => setConMiNombre(false)} onGuardar={onCambiarAlias} />}
     </section>
   );

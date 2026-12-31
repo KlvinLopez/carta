@@ -74,7 +74,7 @@ try {
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await abrirMiMesa(telefono);
-    await telefono.tocar({ boton: 'Confirmar mi orden' });
+    await telefono.tocar({ empieza: 'Confirmar' });
     await telefono.buscar(PEDIR);
   });
   // Dónde queda «Pedir otra vez» con todo leído: ahí va el dedo.

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { vi } from 'vitest';
@@ -176,6 +176,20 @@ export async function montarMesa(
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
   await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
   return paginaAbierta(MI_MESA);
+}
+
+/** El botón del pie que confirma: con su total y, si sólo falta esta persona, diciéndolo (T-4.148). */
+export const CONFIRMAR = /^Confirmar(\. Sólo faltas tú| mi orden)/;
+
+/**
+ * Abre «Cantidad y nota» de un platillo de mi orden (la cantidad, «Quitar» y la nota viven ahí desde T-4.148); sin `nombre`, el
+ * primero. Ya abierto, no hace nada.
+ */
+export async function abrirCantidadYNota(u: ReturnType<typeof userEvent.setup>, donde: HTMLElement, nombre?: string) {
+  const botones = await within(donde).findAllByRole('button', { name: nombre ? `Cantidad y nota de ${nombre}` : /^Cantidad y nota de / });
+  const boton = botones[0]!;
+  if (boton.getAttribute('aria-expanded') !== 'true') await u.click(boton);
+  return boton;
 }
 
 export { screen, waitFor };

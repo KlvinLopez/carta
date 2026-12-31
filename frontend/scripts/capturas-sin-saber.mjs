@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirCampana, abrirMiMesa, abrirNavegador, ComensalHttp, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import { abrirCampana, abrirCantidadYNota, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-sin-saber');
 const deAntes = Boolean(process.argv[3]);
@@ -125,7 +125,7 @@ try {
   const uno = await telefono(1);
   await uno.agregar('Guacamole de la casa');
   await uno.abrirOrden();
-  await dosPerdidas(uno, 'comensal-confirmar', '/orden/confirmar', () => uno.encima.getByRole('button', { name: 'Confirmar mi orden' }).click(), NO_SABEMOS_LA_ORDEN);
+  await dosPerdidas(uno, 'comensal-confirmar', '/orden/confirmar', () => confirmarMiOrden(uno.encima), NO_SABEMOS_LA_ORDEN);
   comprobar('comensal-confirmar: al volver la red se quita solo', await seVa(uno.pagina, NO_SABEMOS_LA_ORDEN));
   comprobar('comensal-confirmar: repetirlo no la mandó dos veces', numero(`select count(*) from comanda where ${DE_LA_MESA(1)}`) === 1);
 
@@ -175,6 +175,7 @@ try {
     const orden = await seis.agregar('Flan de cajeta');
     const item = orden.items.find((i) => i.nombre === 'Flan de cajeta');
     if ((await seis.encima.count()) === 0) await seis.abrirOrden();
+    await abrirCantidadYNota(seis.encima, 'Flan de cajeta');
     const campo = seis.encima.locator(`[data-nota="${item.id}"]`);
     await campo.waitFor();
     if (conNota) await campo.fill('Sin nuez');
@@ -193,9 +194,10 @@ try {
     let orden;
     for (const nombre of nombres) orden = await seis.agregar(nombre);
     const items = nombres.map((nombre) => orden.items.find((i) => i.nombre === nombre));
-    await seis.pagina.route((url) => url.pathname.endsWith(`/orden/items/${items[0].id}`), sinRed, { times: 1 });
-    for (const { id } of items) {
-      await seis.encima.locator(`[data-nota="${id}"]`).waitFor();
+    // La del primero no sale: con un campo abierto a la vez, abrir el segundo la guarda.
+    await seis.pagina.route((url) => url.pathname.endsWith(`/orden/items/${items[0].id}`), (ruta) => (ruta.request().method() === 'PATCH' ? sinRed(ruta) : ruta.continue()));
+    for (const { id, nombre } of items) {
+      await abrirCantidadYNota(seis.encima, nombre);
       await seis.encima.locator(`[data-nota="${id}"]`).fill('Sin nuez');
     }
     for (const { id } of items) await seis.enSuNombre('DELETE', `orden/items/${id}`);
@@ -204,7 +206,7 @@ try {
 
   // Quedó, y en otra pestaña se deshizo sin que ésta la viera hecha: el 200 al segundo toque es el de entonces.
   for (const [n, prefijo, fin, rotulo, duda, deshecha, pide] of [
-    [7, 'comensal-confirmacion-deshecha', '/orden/confirmar', 'Confirmar mi orden', NO_SABEMOS_LA_ORDEN, 'Tu confirmación se deshizo. Confirma tu orden otra vez.', true],
+    [7, 'comensal-confirmacion-deshecha', '/orden/confirmar', CONFIRMAR, NO_SABEMOS_LA_ORDEN, 'Tu confirmación se deshizo. Confirma tu orden otra vez.', true],
     [8, 'comensal-no-voy-a-pedir-deshecho', '/orden/no-voy-a-pedir', 'No voy a pedir', NO_SABEMOS_SI_NO_VAS, 'Tu «No voy a pedir» se deshizo. Tócalo otra vez.', false],
   ]) {
     await ComensalHttp.sentar(servidor, personal, mesas[n - 1]); // con otra persona la ronda no sale
@@ -225,7 +227,7 @@ try {
     comprobar(`${prefijo}: la primera sí quedó`, suEstado() === 'confirmada', suEstado());
     await t.enSuNombre('POST', 'orden/deshacer');
     await soltar();
-    await t.encima.getByText('Subtotal').waitFor(); // la orden vacía ya se leyó, y su botón aparece abajo: también cuenta como moverse
+    await t.encima.getByRole('heading', { name: 'Mi orden' }).waitFor(); // la orden vacía ya se leyó, y su botón aparece abajo: también cuenta como moverse
     await tocar();
     await retratar(t.pagina, prefijo, deshecha);
     comprobar(`${prefijo}: es lo que dice la base`, suEstado() === 'armando', suEstado());

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, montarMesa } from './utilesPrueba';
-import { verMiOrden } from '../mesa/utilesPrueba';
+import { abrirMiOrden, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
+import { verMiOrden, tocar } from '../mesa/utilesPrueba';
 
 const FRASE = 'La leen tu mesa y el personal.';
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
@@ -46,8 +46,13 @@ describe('la nota para la cocina dice quién la lee', () => {
     await orden.servicio.agregar(PLATILLO_A, 1, null);
     await orden.servicio.agregar(PLATILLO_B, 1, null);
     const hoja = await abrirMiOrden(u);
-    await within(hoja).findByRole('group', { name: /Cantidad de Guacamole/ });
-    comprobarCampos(hoja, 2);
+    // Un campo a la vez (T-4.148): cada platillo lleva el suyo, con su propio id.
+    await abrirCantidadYNota(u, hoja, 'Guacamole de la casa');
+    comprobarCampos(hoja, 1);
+    const primera = within(hoja).getByRole('textbox', { name: 'Nota para la cocina' }).getAttribute('aria-describedby');
+    await abrirCantidadYNota(u, hoja, 'Tostadas de atún');
+    comprobarCampos(hoja, 1);
+    expect(within(hoja).getByRole('textbox', { name: 'Nota para la cocina' }).getAttribute('aria-describedby')).not.toBe(primera);
   });
 
   // @ac AC-10.5
@@ -60,6 +65,7 @@ describe('la nota para la cocina dice quién la lee', () => {
     expect(within(hoja).getByRole('button', { name: 'Unirme a la mesa 7' })).toBeInTheDocument();
     expect(orden.llamadas).toHaveLength(0);
     expect(entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(0);
+    await abrirCantidadYNota(u, hoja);
     comprobarCampos(hoja, 1);
   });
 
@@ -68,13 +74,14 @@ describe('la nota para la cocina dice quién la lee', () => {
     const { u, orden, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { entrada: { ocupados: 1 } });
     await orden.servicio.agregar(PLATILLO_A, 1, 'soy alérgica al limón');
     const hoja = await abrirMiOrden(u);
-    await u.click(await within(hoja).findByRole('button', { name: 'Confirmar mi orden' }));
-    await within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+    await u.click(await within(hoja).findByRole('button', { name: CONFIRMAR }));
+    await within(hoja).findByRole('button', { name: 'Cambiar orden' });
     const otro = entrada.miembros()[0]!;
     entrada.fijarMiembro(otro.id, { estado: 'armando', items: [{ platillo_id: PLATILLO_B, nombre: 'Flan napolitano', cantidad: 1, notas: 'Sin caramelo' }] });
-    await u.click(within(hoja).getByRole('button', { name: `Ver la orden de ${otro.alias}` }));
-    await within(hoja).findByText(/Sin caramelo/);
     expect(within(hoja).getByText(/soy alérgica al limón/)).toBeInTheDocument();
+    expect(within(hoja).queryByText(FRASE, { exact: false })).toBeNull();
+    await tocar(u, within(hoja).getByRole('button', { name: `Ver la orden de ${otro.alias}` }));
+    await within(hoja).findByText(/Sin caramelo/);
     expect(within(hoja).queryByText(FRASE, { exact: false })).toBeNull();
   });
 });
