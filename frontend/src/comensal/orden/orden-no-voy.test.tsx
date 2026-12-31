@@ -24,7 +24,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     const m = await montarMesa(RUTA);
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(within(hoja).getByRole('button', { name: 'No voy a pedir' }));
-    expect(await within(hoja).findByText(/Listo: no vas a pedir en esta ronda/)).toBeInTheDocument();
+    expect(await within(hoja).findByText(/Listo: no vas a pedir en esta orden/)).toBeInTheDocument();
     // No es «orden vacía»: ni el aviso de agregar un platillo, ni el subtotal, ni «Confirmar».
     expect(within(hoja).queryByText(/Todavía no has agregado nada/)).toBeNull();
     expect(within(hoja).queryByRole('button', { name: CONFIRMAR })).toBeNull();
@@ -133,7 +133,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     m.entrada.fijarMiembro(otro.id, { estado: 'listo', items: [] });
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
-    expect(await within(hoja).findByText('No va a pedir en esta ronda.')).toBeInTheDocument();
+    expect(await within(hoja).findByText('No va a pedir en esta orden.')).toBeInTheDocument();
   });
 });
 

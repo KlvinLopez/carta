@@ -5,6 +5,7 @@ import { ESPERA_TRAS_CRECER_MS } from '../mesa/esperas';
 import { PieDePagina, useSeMueveSola } from '../mesa/Pagina';
 import estilos from './Orden.module.css';
 import { pesos } from './textos';
+import { useFocoQueVuelve } from './useFocoQueVuelve';
 import type { ControladorOrden } from './useOrden';
 
 export interface PropsPieDeLaOrden {
@@ -26,6 +27,7 @@ export function PieDeLaOrden({ controlador, estado, previa, onNotaLarga }: Props
   // Una orden confirmada y vacía es «No voy a pedir»: su «Deshacer» va junto a lo que dice (`MisPlatillos`). Vacía, sin botón.
   const hayPie = previa ? armando : Boolean(orden?.items.length) && (armando || orden?.estado === 'confirmada');
   useSeMueveSola(hayPie); // al llegar tapa lo que había ahí abajo
+  const foco = useFocoQueVuelve(controlador.enCierre);
   const otros = estado ? aQuienSeEspera(estado).otros : null;
   const espera = armando || !hayPie ? '' : otros ? `Esperando a ${otros}…` : 'Tu orden está confirmada. Esperamos a los demás para enviarla al mesero.';
   useSeMueveSola(armando ? undefined : espera); // quien confirma cambia la frase de encima del botón
@@ -65,6 +67,7 @@ export function PieDeLaOrden({ controlador, estado, previa, onNotaLarga }: Props
               else void controlador.confirmar();
             }}
             disabled={controlador.enCierre}
+            {...foco}
             data-alterna="confirmar"
           >
             <Rotulo>{rotulo}</Rotulo>

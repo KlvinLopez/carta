@@ -9,6 +9,7 @@ import { MAX_NOTA, notaALaVista, sobranEnLaNota, notaParaEnviar } from "./nota";
 import estilos from "./Orden.module.css";
 import { Renglon } from "./Renglon";
 import { pesos } from "./textos";
+import { useFocoQueVuelve } from "./useFocoQueVuelve";
 import type { ControladorOrden } from "./useOrden";
 
 type Item = NonNullable<ControladorOrden["orden"]>["items"][number];
@@ -39,6 +40,7 @@ function guardarNota(controlador: ControladorOrden, item: Item) {
 /** Mi orden: el total junto al título y los platillos con su foto; la cantidad y la nota, al tocar. El botón de confirmar va en el pie. */
 export function MisPlatillos({ controlador, refSeccion, puedeNoPedir, onPedir, delMenu, onAbrirPlatillo, abierto, onAbierto, sinMesa }: PropsMisPlatillos) {
   const { orden } = controlador;
+  const foco = useFocoQueVuelve(controlador.enCierre);
   const armando = orden?.estado === "armando";
   const confirmada = orden?.estado === "confirmada";
   const items = orden && (armando || confirmada) ? orden.items : [];
@@ -63,10 +65,10 @@ export function MisPlatillos({ controlador, refSeccion, puedeNoPedir, onPedir, d
         // Una orden confirmada y vacía es «No voy a pedir»: se pinta «listo», no «orden vacía».
         <div className={estilos.tarjetaBaja}>
           <p className={estilos.estado} role="status">
-            Listo: no vas a pedir en esta ronda. Esperamos a los demás para enviarla al mesero.
+            Listo: no vas a pedir en esta orden.
           </p>
           {/* AC-11.3: como una confirmación, se puede deshacer mientras no salga la comanda. */}
-          <button type="button" className={estilos.enlace} onClick={() => void controlador.deshacer()} disabled={controlador.enCierre}>
+          <button type="button" className={estilos.enlace} {...foco} onClick={() => void controlador.deshacer()} disabled={controlador.enCierre}>
             Deshacer
           </button>
         </div>
@@ -92,7 +94,7 @@ export function MisPlatillos({ controlador, refSeccion, puedeNoPedir, onPedir, d
               Explorar el menú
             </Boton>
             {puedeNoPedir && (
-              <button type="button" className={estilos.enlace} onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
+              <button type="button" className={estilos.enlace} {...foco} onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
                 No voy a pedir
               </button>
             )}

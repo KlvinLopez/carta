@@ -25,7 +25,7 @@ export function OrdenDeOtro({ persona, nombre, contando, delMenu, onAbrirPlatill
     ? 'Lo que ya salió sólo lo ve cada quien.'
     : listo
       ? persona.items
-        ? 'No va a pedir en esta ronda.'
+        ? 'No va a pedir en esta orden.'
         : 'Ya confirmó su orden.'
       : 'Todavía no agrega nada.';
   return (

@@ -275,6 +275,32 @@ describe('el pie', () => {
   });
 
   // @ac AC-50.11
+  it('apagarse y encenderse no le quita el foco a «Confirmar», aunque el navegador se lo quite al apagarlo', async () => {
+    const { u, hoja, orden } = await conLaMesa();
+    orden.fallarUnaVez('confirmar', errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.'));
+    const soltar = orden.retener('confirmar');
+    const confirmar = boton(hoja, CONFIRMAR);
+    act(() => confirmar.focus());
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect(confirmar).toBeDisabled());
+    // jsdom deja el foco en un botón apagado; Chromium lo manda a `body`.
+    act(() => confirmar.blur());
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => soltar());
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    expect(confirmar).toHaveFocus();
+  });
+
+  // @ac AC-50.11
+  it('quien confirma con el teclado queda en «Mi orden», que dice lo que pasó', async () => {
+    const { u, hoja } = await conLaMesa();
+    act(() => boton(hoja, CONFIRMAR).focus());
+    await u.keyboard('{Enter}');
+    await within(hoja).findByRole('button', { name: 'Cambiar orden' });
+    await waitFor(() => expect(mia(hoja)).toHaveFocus());
+  });
+
+  // @ac AC-50.11
   it('dos personas con el mismo nombre se distinguen como en el resto de la mesa', async () => {
     const m = await conLaMesa();
     const [a, b] = [m.gente[0]!, m.gente[1]!];
