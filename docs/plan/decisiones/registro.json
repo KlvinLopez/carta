@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-31",
-  "actualizado_texto": "31 de diciembre de 2026: ya probaste la baja con el enlace del correo y las dos cuentas desde tu laptop, y todo salió bien. El teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). El sonido que elegiste ya va en la v0.3.0. No queda ninguna pregunta por contestar en esta página. Antes de publicar te toca P6, unos ajustes en tus cuentas; y antes del primer restaurante real, la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
-  "edicion": "2026-12-31-4",
+  "actualizado_texto": "31 de diciembre de 2026: ya oíste la película, y probaste la baja con el enlace del correo y las dos cuentas desde tu laptop: todo bien. El teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). El sonido que elegiste ya va en la v0.3.0. No queda ninguna pregunta por contestar en esta página. Antes de publicar te toca P6, unos ajustes en tus cuentas; y antes del primer restaurante real, la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
+  "edicion": "2026-12-31-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -2828,16 +2828,6 @@
       "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6"
     },
     {
-      "id": "D6", "seccion": "por_hacer",
-      "titulo": "La película de los planos, terminada antes del piloto",
-      "tu_respuesta": "Antes del piloto.",
-      "decision": "Terminar la película antes del piloto.",
-      "quien": "Las frases ya están regrabadas (25 y 29 de diciembre). Falta que la oigas. Antes de cualquier uso comercial se vuelven a grabar todas con un plan de pago.",
-      "tu_parte": "Oír la película entera (5:36) y decir si el ritmo, la música y la frase de 0:50 van: paso {P24}. Las dos frases nuevas ya las dejaste.",
-      "cuando": "Antes del piloto",
-      "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; 04 §11, fila del 25 de diciembre de T-4.75"
-    },
-    {
       "id": "E1", "seccion": "por_hacer",
       "titulo": "Lo que lleva cada platillo",
       "corto": "Lo que lleva cada platillo",
@@ -3289,6 +3279,19 @@
       "fecha": "2026-12-26"
     },
     {
+      "id": "D6", "seccion": "hecho",
+      "titulo": "La película de los planos, terminada antes del piloto",
+      "tu_respuesta": "Antes del piloto. El 31 de diciembre la oíste entera: «película lista».",
+      "decision": "Quedó como está: 5 minutos y 36 segundos, con 23 frases regrabadas y las dos frases nuevas.",
+      "quien": "La terminó T-4.75.",
+      "problema": [
+        "Las voces se grabaron con el plan gratuito de ElevenLabs, que no permite uso comercial. Antes de enseñarla para vender Carta a un restaurante se vuelven a grabar todas con un plan de pago. El más barato que lo permite cuesta 6 dólares al mes y alcanza de sobra: la película gasta unos 4,800 créditos y ese plan trae 30,000."
+      ],
+      "fecha": "2026-12-31",
+      "pr": "https://github.com/KlvinLopez/carta/pull/263",
+      "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; elevenlabs.io/pricing, consultado el 31 de diciembre de 2026; 04 §11, fila del 25 de diciembre de T-4.75"
+    },
+    {
       "id": "B64", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Una pantalla que se quedó en la mesa de antes",
       "titulo": "Lo que alguien toca en una pestaña de la mesa de antes no se hace, y se le dice",
@@ -3734,21 +3737,6 @@
         "Los demás son del restaurante o de la fecha de publicación. Déjalos así: se llenan al firmar el piloto.",
         "Mándale el Word. Que empiece por la hoja, que son cuatro páginas: ahí contesta. No me mandes a mí los datos que llenaste.",
         "Cuando conteste, pégame sus respuestas, sin tus datos personales, y corrijo los textos."
-      ]
-    },
-    {
-      "id": "P24",
-      "tanda": "laptop",
-      "corto": "oír la película de Carta",
-      "titulo": "Oír la película de Carta con las voces nuevas",
-      "tiempo": "8 min",
-      "con": "Laptop con sonido o audífonos",
-      "por_que": "La película quedó completa, con 23 frases regrabadas, y falta oírla entera. Si una voz suena rara o la música estorba, sólo se nota oyéndola.",
-      "sirve": "Con tu visto bueno, la película queda lista para enseñarla antes del piloto.",
-      "pasos": [
-        "Abre [la página de los planos](https://claude.ai/artifact/9totXBNjt4uNLtc6NnDuis), sube el volumen y toca **Ver con sonido**. Dura 5 minutos y 36 segundos.",
-        "Fíjate en 0:50, donde una frase podría sonar a susurro, y en si la música y el ritmo acompañan. Las dos frases nuevas, 1:36 y 1:45, ya las dejaste como están.",
-        "Si todo va bien, escribe en el chat: «película lista». Si algo no te gusta, escribe el minuto y qué cambiarías."
       ]
     },
     {
