@@ -557,10 +557,11 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
   const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
-  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar», y la nota que no cabe se corrige en «Mi mesa». */
+  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar»; lo que hay que corregir o revisar se ve en «Mi mesa». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
-    const { lista, notaLarga: larga } = await orden.prepararConfirmacion(['cerrar']);
+    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(['cerrar']);
     if (larga !== undefined) irALaNota(larga);
+    else if (noAlDia) paginas.abrir('orden'); // «Mi cuenta» no enseña los platillos
     return lista;
   };
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);

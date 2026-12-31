@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { Relectura, SesionEstado } from '../entrada/servicio';
-import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, MI_CUENTA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { MiOrden } from './servicioOrden';
 import { textoDeAviso } from './textos';
@@ -55,7 +55,8 @@ function telefono() {
   const confirmar = () => result.current.confirmar();
   const preparar = () => result.current.prepararConfirmacion(['cerrar']);
   const aviso = () => result.current.aviso;
-  return { s, releer, fallos, cambiar, idaYVuelta, cantidad, confirmar, preparar, aviso, desmontar: montado.unmount };
+  const nota = (notas: string) => act(async () => void (await result.current.cambiar(DOS.items[0]!.id, { notas })));
+  return { nota, s, releer, fallos, cambiar, idaYVuelta, cantidad, confirmar, preparar, aviso, desmontar: montado.unmount };
 }
 
 describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
@@ -192,6 +193,63 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
   });
 });
 
+describe('cuando algo aclara la duda y cambia lo que se veía', () => {
+  /** Un cambio en duda cuya relectura se queda esperando: se ve 2 y el servidor tiene `quedo ? 3 : 2`. */
+  async function esperandoLaLectura(quedo: boolean) {
+    const t = telefono();
+    let soltar!: () => void;
+    t.fallos.push(new Promise<Relectura>((listo) => (soltar = () => listo({ estado: estadoCon(t.s.orden()), reintentarEnS: null }))) as never);
+    if (quedo) t.s.perderRespuesta('cambiar');
+    else t.s.fallarUnaVez('cambiar', SIN_RED());
+    await t.cambiar(3);
+    const tocar = async () => {
+      await act(async () => void (await t.confirmar()));
+      return t.s.llamadas.filter((l) => l.metodo === 'confirmar').length;
+    };
+    return { ...t, tocar, llega: () => act(async () => soltar()) };
+  }
+
+  // @ac AC-50.5
+  it('la lectura de fondo cambia la cantidad: un toque a los 300 ms no confirma y uno a los 700 sí', async () => {
+    const t = await esperandoLaLectura(true);
+    await t.llega();
+    expect(t.cantidad()).toBe(3);
+    await avanzar(300);
+    expect(await t.tocar()).toBe(0);
+    await avanzar(400);
+    expect(await t.tocar()).toBe(1);
+  });
+
+  // @ac AC-50.5
+  it('la lectura de fondo trae lo mismo: se confirma sin esperar', async () => {
+    const t = await esperandoLaLectura(false);
+    await t.llega();
+    await avanzar(300);
+    expect(await t.tocar()).toBe(1);
+  });
+
+  // @ac AC-50.5
+  it('la respuesta de otra acción (la nota al salir del campo) cambia la cantidad: tampoco un toque pegado', async () => {
+    const t = await esperandoLaLectura(true);
+    await t.nota('sin sal');
+    expect(t.cantidad()).toBe(3);
+    expect(await t.tocar()).toBe(0);
+    await avanzar(700);
+    expect(await t.tocar()).toBe(1);
+  });
+
+  // @ac AC-50.5
+  it('la escritura contesta 503 con su espera: no se lee antes', async () => {
+    const t = telefono();
+    t.s.fallarUnaVez('cambiar', errorSimulado(503, 'SERVICIO_OCUPADO', 'x', 30));
+    await t.cambiar(3);
+    await avanzar(29_000);
+    expect(t.releer).not.toHaveBeenCalled();
+    await avanzar(8_000);
+    expect(t.releer).toHaveBeenCalled();
+  });
+});
+
 describe('en «Mi mesa», con la línea de avisos', () => {
   // @ac AC-50.1
   it.each([
@@ -213,5 +271,28 @@ describe('en «Mi mesa», con la línea de avisos', () => {
     await avanzar(5000);
     expect(m.orden.orden()?.items[0]?.cantidad).toBe(2);
     expect(cantidad()).toContain('2');
+  });
+
+  // @ac AC-50.5
+  it('«Confirmarlos y cerrar» con otra cantidad en la mesa lleva a «Mi mesa», sin confirmar ni cerrar', async () => {
+    const m = await montarMesa(undefined, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 } });
+    await m.u.click(screen.getByRole('button', { name: BARRA }));
+    await paginaAbierta(MI_MESA);
+    const soltar = m.entrada.retener('estado');
+    m.orden.perderRespuesta('cambiar');
+    await m.u.click(screen.getByRole('button', { name: `Agregar uno de ${G}` }));
+    await avanzar(600);
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await paginaAbierta(MI_CUENTA);
+    await avanzar(1000);
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await m.u.click(await screen.findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
+    await act(async () => soltar());
+    await avanzar(1000);
+    await paginaAbierta(MI_MESA);
+    expect(screen.getByRole('group', { name: `Cantidad de ${G}` }).textContent).toContain('3');
+    expect(screen.getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toBeTruthy();
+    expect(m.orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
+    expect(m.orden.orden()?.estado).toBe('armando');
   });
 });

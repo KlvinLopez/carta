@@ -71,8 +71,9 @@ export function falloDeLaLlamada(error: unknown): FalloDeLlamada {
   return clase === 'sin_conexion' ? 'sin_red' : 'sin_saber';
 }
 
-/** Lo que se ve de una orden: si dos dan la misma, confirmar una es confirmar la otra. */
-const huellaDeOrden = (o: MiOrden | null) => JSON.stringify(o && [o.id, o.estado, o.items.map((i) => [i.id, i.cantidad, i.notas ?? "", i.precio_unitario])]);
+/** Lo que se ve de una orden, con lo escrito en sus notas: si dos dan la misma, confirmar una es confirmar la otra. */
+const huellaDeOrden = (o: MiOrden | null, notas: NotasEscritas) =>
+  JSON.stringify(o && [o.id, o.estado, o.items.map((i) => [i.id, i.cantidad, notaParaEnviar(notaALaVista(i, notas)), i.precio_unitario])]);
 /** Lo que no atiende «Confirmar» después de pintarse otra orden bajo el dedo. */
 const ESPERA_TRAS_PINTAR_OTRA_MS = 600;
 /** La acción pudo quedar hecha: no llegó respuesta, o llegó una que no dice ni que sí ni que no. */
@@ -460,9 +461,17 @@ export function useOrden({
       .map((i) => ({ id: i.id, nombre: i.nombre }));
   }, []);
 
+  /** Hay un cambio en duda que ninguna lectura ha resuelto: antes de confirmar se lee la mesa. */
+  const sinLeer = useRef(false);
+  /** Tras pintarse otra orden que la que se veía, un toque pegado al cambio no la confirma. */
+  const confirmarDesde = useRef(0);
+
   const poner = useCallback(
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
+      // Lo que aclare la duda (una lectura, la respuesta de otra acción) puede cambiar lo que se ve bajo el dedo.
+      if (sinLeer.current && huellaDeOrden(ordenRef.current, notasRef.current) !== huellaDeOrden(nueva, notasRef.current))
+        confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
       anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
       clavesDeAgregar.current.ver(nueva);
@@ -586,10 +595,6 @@ export function useOrden({
    * «Confirmar» y «No voy a pedir») la primera espera: la línea suele resolverlo antes.
    */
   const porLeer = useRef<Sondeo | null>(null);
-  /** Hay un cambio en duda que ninguna lectura ha resuelto: antes de confirmar se lee la mesa. */
-  const sinLeer = useRef(false);
-  /** Tras pintar otra orden al ir a confirmar, un toque pegado al cambio no la confirma. */
-  const confirmarDesde = useRef(0);
   /** La lectura ya es de fiar y el cambio no está: se dice. Si después aparece, el aviso se quita solo (`porComprobar`). */
   const juzgar = useCallback((leida: MiOrden | null) => {
     const esperado = dejado.current;
@@ -600,7 +605,7 @@ export function useOrden({
     if (!otra) porComprobar.current = esperado.quedo;
     setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? (otra ? null : { tipo: "generico" }) : a));
   }, []);
-  const volverALeer = useCallback((conDuda: boolean) => {
+  const volverALeer = useCallback((conDuda: boolean, pedidoS: number | null) => {
     if (!releer || terminada.current) return;
     if (!conDuda) sinLeer.current = true;
     porLeer.current?.detener();
@@ -608,7 +613,8 @@ export function useOrden({
     porLeer.current = iniciarSondeo({
       azar: AZAR_DEL_REINTENTO_SOLO,
       retryAfterComoMinimo: true,
-      primeraLecturaTrasCada: conDuda,
+      primeraLecturaTrasCada: conDuda || pedidoS !== null,
+      pedidoAlEmpezarS: pedidoS,
       leer: async () => {
         // Dos veces: la primera puede salir de una copia de hasta 0.25 s, de antes de la acción (`PUERTA_VERSION_S`).
         for (let repetida = false; ; repetida = true) {
@@ -735,6 +741,7 @@ export function useOrden({
         const comprobar = quedo?.(servidorRef.current);
         let salio = false;
         let enDuda = false;
+        let pedidoS: number | null = null;
         try {
           if (terminada.current) {
             if (seFue.current) sinSalir?.(espera);
@@ -755,7 +762,6 @@ export function useOrden({
           anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
           const seFueron = seFueronConNota(nueva);
           servidorRef.current = nueva;
-          sinLeer.current = false; // la respuesta trae la orden entera
           dejado.current = null;
           setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? null : a));
           clavesDeAgregar.current.ver(nueva);
@@ -765,6 +771,7 @@ export function useOrden({
           // Detrás sólo hay toques del menú, que no pintaron nada por adelantado: se pinta cada respuesta.
           if (enVuelo.current === 1 || enVuelo.current === menuEnVuelo.current) {
             poner(nueva);
+            sinLeer.current = false; // la respuesta trae la orden entera
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
           }
           decirQueNoEstan(seFueron, true);
@@ -773,9 +780,12 @@ export function useOrden({
         } catch (error) {
           if (terminada.current || sesion !== ultimaSesion.current) return false;
           enDuda = pudoQuedar(error);
+          if (error instanceof ErrorApi) pedidoS = error.reintentarEn;
           if (!confirmando) fallosDeCambio.current += 1;
           const yaDicho = alFallar?.(error) === true;
           if (enVuelo.current === 1) {
+            // Desde ya es «lo que se ve»: una lectura puede llegar antes de que se pinte.
+            ordenRef.current = servidorRef.current;
             setOrden(servidorRef.current);
             soltarHechos();
           }
@@ -795,7 +805,7 @@ export function useOrden({
             if (pendiente && !(escrituras && salio)) aplicarCanal(pendiente.orden);
           }
           terminar?.();
-          if (enDuda) volverALeer(seComprueba !== undefined); // ya sin ésta en curso: `releer` espera a que no quede ninguna
+          if (enDuda) volverALeer(seComprueba !== undefined, pedidoS); // ya sin ésta en curso: `releer` espera a que no quede ninguna
         }
       });
       cola.current = turno;
@@ -1154,14 +1164,14 @@ export function useOrden({
    * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó. `espera`: lo que se tocó y sale
    * después de esto, por si la pantalla pasa antes a otra mesa.
    */
-  const prepararConfirmacion = useCallback(async (espera: EnEspera): Promise<{ lista: boolean; notaLarga?: string }> => {
-    if (performance.now() < confirmarDesde.current) return { lista: false };
+  const prepararConfirmacion = useCallback(async (espera: EnEspera): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: true }> => {
+    if (performance.now() < confirmarDesde.current) return { lista: false, noAlDia: true };
     const antes = fallosDeCambio.current;
     const sinSalir = alQuedarSinSalirRef.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
     // Con un cambio en duda, lo primero es que lo que se ve sea lo que hay: guardar una nota antes ya lo cambiaría.
     const dudaAlTocar = sinLeer.current;
-    const visto = huellaDeOrden(ordenRef.current);
+    const visto = huellaDeOrden(ordenRef.current, notasRef.current);
     const noLista = () => {
       // «Confirmar» esperaba a que respondiera otro cambio y la pantalla pasó a otra mesa.
       if (seFue.current) sinSalir?.(espera);
@@ -1177,7 +1187,7 @@ export function useOrden({
     setEnCierre((n) => n + 1);
     try {
       if (dudaAlTocar) {
-        const esLaVista = (e: SesionEstado) => huellaDeOrden(e.mi_orden ?? null) === visto;
+        const esLaVista = (e: SesionEstado) => huellaDeOrden(e.mi_orden ?? null, notasRef.current) === visto;
         const leida = await leerMiOrden(esLaVista);
         if (leida === null) {
           // No contestó: no se intentó nada, así que se queda el aviso que hay, y sin él, el de la duda.
@@ -1191,7 +1201,7 @@ export function useOrden({
           confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
           dejado.current = null;
           setAviso({ tipo: "no_al_dia" });
-          return { lista: false };
+          return { lista: false, noAlDia: true };
         }
       }
       for (let vuelta = 0; ; vuelta++) {
