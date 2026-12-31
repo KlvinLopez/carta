@@ -1,0 +1,108 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import type { Relectura, SesionEstado } from '../entrada/servicio';
+import { crearAlmacenOrden } from './almacenOrden';
+import type { MiOrden } from './servicioOrden';
+import { textoDeAviso } from './textos';
+import { useOrden } from './useOrden';
+import { avanzar } from './utilesPrueba';
+
+const estadoCon = (mi_orden: MiOrden | null) => ({ id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0, mi_orden }) as unknown as SesionEstado;
+const SIN_RED = () => errorSimulado(0, 'SIN_RED', 'Sin conexión.');
+beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+afterEach(() => vi.useRealTimers());
+
+function telefono() {
+  const s = crearServicioOrdenSimulado();
+  const lectura = { falla: false };
+  const releer = vi.fn(async (): Promise<Relectura> => ({ estado: lectura.falla ? null : estadoCon(s.orden()), reintentarEnS: null }));
+  const almacen = crearAlmacenOrden();
+  const vistos: (string | null)[] = [];
+  const { result, rerender } = renderHook((p: { estado: SesionEstado }) => {
+    const c = useOrden({ ...p, sesionId: 'S', servicio: s.servicio, almacen, releer });
+    vistos.push(c.aviso ? textoDeAviso(c.aviso) : null);
+    return c;
+  }, { initialProps: { estado: estadoCon(s.orden()) } });
+  return { s, lectura, releer, result, rerender, vistos };
+}
+
+describe('adv', () => {
+  it('A1: primer «+» de la ronda (sin orden viva), la petición no llega: no se dice que no se hizo', async () => {
+    const t = telefono();
+    t.lectura.falla = true;
+    t.s.fallarUnaVez('agregar', SIN_RED());
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    console.log('tras el fallo:', t.result.current.aviso, t.result.current.orden);
+    t.lectura.falla = false; // vuelve la red
+    await avanzar(60_000);
+    console.log('tras releer:', t.result.current.aviso, t.result.current.orden, 'servidor', t.s.orden());
+  });
+
+  it('A2 control: con orden viva sí lo dice', async () => {
+    const t = telefono();
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_B, 100)));
+    t.lectura.falla = true;
+    t.s.fallarUnaVez('agregar', SIN_RED());
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    t.lectura.falla = false;
+    await avanzar(60_000);
+    console.log('control:', t.result.current.aviso);
+  });
+
+  it('A3: primer «Agregar» desde el detalle (no es toque del menú): qué dice', async () => {
+    const t = telefono();
+    t.lectura.falla = true;
+    t.s.fallarUnaVez('agregar', SIN_RED());
+    await act(async () => void (await t.result.current.agregar(PLATILLO_A, 1)));
+    console.log('detalle tras el fallo:', t.result.current.aviso);
+    t.lectura.falla = false;
+    await avanzar(60_000);
+    console.log('detalle tras releer:', t.result.current.aviso);
+  });
+});
+
+describe('adv C: el aviso que se queda', () => {
+  it('C1: «−» que no llegó + «Confirmarlos y cerrar» antes de que la relectura conteste', async () => {
+    const t = telefono();
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    t.lectura.falla = true; // 503 un rato
+    t.s.fallarUnaVez('cambiar', errorSimulado(503, 'SERVICIO_OCUPADO', 'x'));
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    await avanzar(500);
+    t.lectura.falla = false; // el servidor se recupera
+    let r: unknown;
+    await act(async () => void ([r] = await Promise.all([t.result.current.prepararConfirmacion(['cerrar']), vi.advanceTimersByTimeAsync(500)])));
+    console.log('C1 preparar:', r, 'aviso:', t.result.current.aviso, 'servidor', t.s.orden()?.items.map((i)=>i.cantidad), 'llamadas', t.s.llamadas.map((l)=>l.metodo).join());
+    const n = t.releer.mock.calls.length;
+    await avanzar(120_000);
+    // lecturas del canal
+    for (let i = 0; i < 3; i++) await act(async () => t.rerender({ estado: { ...estadoCon(t.s.orden()), listos: i } as SesionEstado }));
+    console.log('C1 tras 2 min y lecturas:', t.result.current.aviso, 'relecturas de más:', t.releer.mock.calls.length - n);
+    // lo que hace el cierre de cuenta: la orden se cierra
+    await act(async () => t.rerender({ estado: estadoCon(null) }));
+    console.log('C1 con la orden ya cerrada:', t.result.current.aviso, t.result.current.avisoDeLaOrden, 'orden', t.result.current.orden);
+    await act(async () => t.rerender({ estado: estadoCon(t.s.orden()) }));
+    console.log('C1 vuelve la orden:', t.result.current.aviso);
+  });
+});
+
+describe('adv E: «Confirmar» con nota que no cabe y duda', () => {
+  it('E1', async () => {
+    const t = telefono();
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    const id = t.result.current.orden!.items[0]!.id;
+    t.lectura.falla = true;
+    t.s.fallarUnaVez('cambiar', errorSimulado(503, 'SERVICIO_OCUPADO', 'x'));
+    await act(async () => void (await t.result.current.agregarUno(PLATILLO_A, 145)));
+    act(() => t.result.current.escribirNota(id, 'x'.repeat(200)));
+    await avanzar(500);
+    t.lectura.falla = false;
+    let r: unknown;
+    await act(async () => void ([r] = await Promise.all([t.result.current.prepararConfirmacion(['confirmar', null]), vi.advanceTimersByTimeAsync(500)])));
+    await avanzar(120_000);
+    console.log('E1 preparar:', r, 'aviso 2 min después:', t.result.current.aviso);
+  });
+});

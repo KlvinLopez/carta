@@ -1,0 +1,78 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import type { Relectura, SesionEstado } from '../entrada/servicio';
+import { cuantosLlevo } from '../menu/cuantosLlevo';
+import { crearAlmacenOrden } from './almacenOrden';
+import { crearEscrituras } from './escrituras';
+import type { MiOrden, ServicioOrden } from './servicioOrden';
+import { useOrden } from './useOrden';
+import { avanzar } from './utilesPrueba';
+
+const estadoCon = (mi_orden: MiOrden | null) => ({ id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0, mi_orden }) as unknown as SesionEstado;
+beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+afterEach(() => vi.useRealTimers());
+
+let semilla = 1;
+const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647);
+
+it('fuzz: tras calmarse, tarjeta, «Mi mesa» y servidor coinciden y nada queda atorado', async () => {
+  const malos: string[] = [];
+  for (let caso = 1; caso <= 400; caso++) {
+    semilla = caso * 7919 + 1;
+    window.localStorage.clear();
+    const s = crearServicioOrdenSimulado();
+    const traza: string[] = [];
+    const envolver = (metodo: 'agregar' | 'cambiar' | 'quitar') => (...a: unknown[]) => new Promise<MiOrden>((res, rej) => {
+      const r = azar();
+      const demora = Math.floor(azar() * 400);
+      setTimeout(async () => {
+        const falla = r < 0.15 ? 'sin_llegar' : r < 0.3 ? 'perdida' : r < 0.35 ? 'no' : '';
+        traza.push(`${metodo}:${falla || 'ok'}`);
+        if (falla === 'sin_llegar') return rej(errorSimulado(0, 'SIN_RED', 'x'));
+        if (falla === 'no') return rej(errorSimulado(409, 'CUENTA_CERRADA', 'x'));
+        try {
+          const v = await (s.servicio[metodo] as (...x: unknown[]) => Promise<MiOrden>)(...a);
+          if (falla === 'perdida') rej(errorSimulado(500, 'ERROR_INTERNO', 'x')); else res(v);
+        } catch (e) { rej(e); }
+      }, demora);
+    });
+    const servicio = { ...s.servicio, agregar: envolver('agregar'), cambiar: envolver('cambiar'), quitar: envolver('quitar') } as ServicioOrden;
+    const escrituras = crearEscrituras();
+    // Como `useEntrada.releer`: la que se cruza con una escritura se tira y se pide otra.
+    const releer = async (): Promise<Relectura> => {
+      for (let v = 0; v < 5; v++) {
+        const antes = escrituras.terminadas();
+        if (azar() < 0.25) return { estado: null, reintentarEnS: null };
+        const o = s.orden();
+        await new Promise((r) => setTimeout(r, Math.floor(azar() * 150)));
+        if (escrituras.enCurso() || escrituras.terminadas() !== antes) { await escrituras.quietas(); continue; }
+        return { estado: estadoCon(o), reintentarEnS: null };
+      }
+      return { estado: null, reintentarEnS: null };
+    };
+    const almacen = crearAlmacenOrden();
+    const h = renderHook(() => useOrden({ estado: estadoCon(null), sesionId: 'S', servicio, almacen, releer, escrituras }));
+    const pasos: string[] = [];
+    for (let i = 0; i < 2 + Math.floor(azar() * 7); i++) {
+      const id = azar() < 0.6 ? PLATILLO_A : PLATILLO_B;
+      const mas = azar() < 0.65;
+      pasos.push((mas ? '+' : '-') + (id === PLATILLO_A ? 'A' : 'B'));
+      act(() => void (mas ? h.result.current.agregarUno(id, 145) : h.result.current.quitarUno(id, 145)));
+      await avanzar(Math.floor(azar() * 500));
+    }
+    await avanzar(5000);
+    await avanzar(200_000);
+    const c = h.result.current;
+    const de = (o: MiOrden | null, id: string) => (o?.items ?? []).filter((x) => x.platillo_id === id).reduce((t, x) => t + x.cantidad, 0);
+    const tarjeta = cuantosLlevo(c);
+    for (const id of [PLATILLO_A, PLATILLO_B]) {
+      const t = tarjeta.get(id) ?? 0, m = de(c.orden, id), sv = de(s.orden(), id);
+      if (t !== sv || m !== sv) malos.push(`caso ${caso} ${pasos.join(' ')} [${traza.join(' ')}]: ${id === PLATILLO_A ? 'A' : 'B'} tarjeta ${t} mesa ${m} servidor ${sv} aviso ${c.aviso?.tipo}`);
+    }
+    if (c.enCierre || c.adelanto.piezas !== 0 || c.ocupado) malos.push(`caso ${caso} atorado enCierre=${c.enCierre} adelanto=${c.adelanto.piezas}`);
+    h.unmount();
+  }
+  console.log('malos', malos.length, '\n' + malos.slice(0, 8).join('\n'));
+}, 280_000);
