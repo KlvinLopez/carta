@@ -843,7 +843,7 @@ try {
     for (const [modo, preparar] of Object.entries(t453)) {
       const etiqueta = modo + ' ' + ancho + '×' + alto;
       await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=t453-' + modo);
-      await pagina.getByRole('button', { name: /^Mi (orden|cuenta)/ }).first().waitFor();
+      await pagina.getByRole('button', { name: BARRA }).or(pagina.getByRole('button', { name: /^Mi cuenta/ })).first().waitFor();
       await preparar();
       await pagina.waitForTimeout(600);
       // Lo que se ve en el teléfono y, si se desliza, lo que queda debajo.
