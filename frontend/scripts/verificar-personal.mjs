@@ -952,7 +952,8 @@ async function main() {
     };
 
     // Quien mira llega por «Cerrar mi cuenta»: no se la dejan cerrar, y tiene las dos salidas.
-    await abrirMiMesa(mira);
+    await (await abrirMiMesa(mira)).getByRole('button', { name: /^Yo pago la de / }).waitFor();
+    await espera(ESPERA_DE_LA_PAGINA_MS); // si llegó con la página abierta, la movió
     const porCerrar = await abrirMiCuenta(mira);
     await porCerrar.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
     const sinCerrarTodavia = (await porCerrar.getByRole('button', { name: 'Cerrar mi cuenta' }).count()) === 0;

@@ -722,6 +722,7 @@ try {
     }, veces);
     await tocarPagar();
     await pagina.getByText(/^No nos llegó la respuesta/).waitFor();
+    await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS); // la página acaba de cambiar sola
   };
   /** Se deja de pagar sin saber y la petición de antes llega después: el servidor la aplica. */
   const yLaDeAntesLlega = async () => {
@@ -770,7 +771,6 @@ try {
     'mesa-sin-respuesta-tarjeta': async () => {
       await confirmar();
       await sinRespuesta();
-      await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS); // la página acaba de cambiar sola
       await pagina.getByRole('button', { name: 'Volver', exact: true }).click();
       await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
     },
