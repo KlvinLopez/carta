@@ -506,6 +506,26 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 
 <!-- /tabla:deslizada -->
 
+### La vuelta final de la v0.3.0
+
+Del 31 de diciembre, sobre `21223605` ([corrida](https://github.com/KlvinLopez/carta/actions/runs/53033570343)): 34 de 35 pruebas en verde y una en rojo, «Carta Avisos y su ícono» en el iPhone. Los 13 controles cayeron en lo que debían. El trabajo de los 42 minutos se pidió aparte y salió en verde (§2). Ningún rojo fue de Carta.
+
+**El rojo.** La primera vez, Safari saca solo un consejo («Accede a tus marcadores, el menú Compartir…»). Salió justo antes del toque a «…» y se lo comió: el menú no abrió y el guion no encontró «Compartir». La página de Carta estaba entera.
+
+Las repeticiones, con el mismo código:
+
+- [La primera](https://github.com/KlvinLopez/carta/actions/runs/53038813826), entera en verde.
+- [La segunda](https://github.com/KlvinLopez/carta/actions/runs/53041011737) pasó «…» y falló más adelante. «Activar» ya estaba pintado, pero Appium le seguía preguntando a Safari, que ya no corría («is not running, possibly crashed»).
+
+**El arreglo del guion:** espera a que Safari termine de cargar, cierra el consejo y vuelve a tocar «…» si el menú no abrió. Se probó en [otra corrida](https://github.com/KlvinLopez/carta/actions/runs/53043289206) con los dos trabajos que ponen un ícono. En los dos el ícono quedó puesto, y en el de Avisos el consejo salió y el guion lo cerró. Los dos acabaron en rojo más adelante:
+
+- **Carta Avisos,** en el mismo sitio que la segunda repetición. Es un límite de la herramienta, no de Carta, y queda sin arreglar.
+- **El ícono del personal:** el navegador canceló el toque en «Entrar» del PIN (`pointercancel` y `touchcancel`, sin `click` y sin petición). Es el rastro de «Toques que no hicieron nada», más arriba. No se repitió: con el mismo código de Carta, ese trabajo había llegado al final en la vuelta, con sólo el rojo ya conocido del ícono (T-4.71).
+
+Las tablas de §3 no llevan la corrida del arreglo: habría cambiado la fila completa del ícono del personal por una a medias.
+
+**Lo que esta vuelta no tocó.** Ningún trabajo recarga la página a media sesión, corta la red justo al agregar ni desliza mientras el menú carga. Los casos de T-4.121, T-4.140, T-4.144, T-4.145 y T-4.160 no los comprobó ningún teléfono de esta vuelta.
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
