@@ -98,7 +98,7 @@
  */
 import {
   abrirIntermediario, abrirMiCuenta, abrirMiMesa, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, confirmarMiOrden, desviarLecturas, enSuMemoria,
-  esperar as espera, esperarA, hastaQueSeAsiente, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
+  esperar as espera, esperarA, hastaQueSeAsiente, limpio, MI_MESA, ESPERA_DE_LA_PAGINA_MS, paginaAbierta, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
   sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, volverAlMenu, WEBKIT,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
@@ -879,7 +879,9 @@ async function main() {
     const sinDetalle = await cliente.waitForFunction(() => !location.pathname.includes('/platillo/'), null, { timeout: 5000 }).then(() => true, () => false);
     const foco = await cliente.evaluate(() => document.activeElement?.textContent ?? '');
     const unaSola = (await cliente.locator('main[data-pagina]').count()) === 1 && (await cliente.getByRole('dialog').count()) === 0;
-    // «Atrás» la cierra, y no regresa al platillo que tapó: ya no se abre sola.
+    // «Atrás» la cierra, y no regresa al platillo que tapó: ya no se abre sola. Con tiempo de leerla: a quien sale al instante,
+    // porque ya iba saliendo, se le vuelve a abrir.
+    await espera(ESPERA_DE_LA_PAGINA_MS);
     await cliente.goBack();
     await espera(500);
     const atras = !new URL(cliente.url()).pathname.includes('/platillo/') && !new URL(cliente.url()).pathname.endsWith('/cuenta');

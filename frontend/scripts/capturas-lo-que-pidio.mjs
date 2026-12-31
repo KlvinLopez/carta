@@ -117,6 +117,7 @@ try {
     }
     await t.pagina.evaluate(() => document.documentElement.style.removeProperty('font-size'));
     await t.pagina.setViewportSize({ width: 390, height: 844 });
+    await t.pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS); // «Entró…» se encogió con la letra, y su hueco no atiende
   };
 
   const miMesa = async (t) => {
