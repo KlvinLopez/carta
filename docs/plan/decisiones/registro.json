@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-31",
-  "actualizado_texto": "31 de diciembre de 2026: ya oíste la película, y probaste la baja con el enlace del correo y las dos cuentas desde tu laptop: todo bien. El teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). El sonido que elegiste ya va en la v0.3.0. No queda ninguna pregunta por contestar en esta página. Antes de publicar te toca P6, unos ajustes en tus cuentas; y antes del primer restaurante real, la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
+  "actualizado_texto": "31 de diciembre de 2026: ya oíste la película, probaste la baja con el enlace del correo y repasamos los ajustes de tus cuentas. Restaurar un respaldo (P9) ya se puede hacer con tu laptop y un solo teléfono. El teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). No queda ninguna pregunta por contestar en esta página. Antes de publicar falta una prueba mía en teléfonos simulados; y antes del primer restaurante real, la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
   "edicion": "2026-12-31-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -3745,7 +3745,7 @@
       "corto": "restaurar un respaldo",
       "titulo": "Restaurar un respaldo de verdad y ensayar cómo se recupera staging",
       "tiempo": "40 min un día y una tarde de 3 horas otro",
-      "con": "Laptop y dos teléfonos",
+      "con": "Laptop y un teléfono",
       "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Que se abre con tu llave, y que la guía para recuperar producción sirve en el panel de verdad, sólo lo puedes probar tú: yo no tengo tu llave y no debo tenerla.",
       "sirve": "Hace falta antes del primer restaurante real. La restauración, después, una vez al mes.",
       "pasos": [
@@ -3763,7 +3763,8 @@
         "En tu gestor de contraseñas busca la llave privada de age, la que guardaste cuando se crearon los respaldos. Guárdala igual, en tu carpeta de usuario, con el nombre llave-age.txt. Nunca la pegues en un chat.",
         {"parte": "B · La tarde anterior (10 min)"},
         "Escríbeme «mañana es el ensayo»: mientras dura, nadie más usa staging.",
-        "En el restaurante de prueba de staging: autoriza un teléfono como aparato del personal y entra con un PIN. Con otro teléfono entra a una mesa y manda un pedido. Deja los dos abiertos: es lo que debe volver.",
+        "**Tu laptop hace de teléfono del mesero.** En tu navegador de siempre (no en una ventana privada) entra a [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. El botón dice «teléfono», pero autoriza el navegador donde lo tocas. Entra con el PIN de alguien del personal.",
+        "**Tu teléfono es el comensal.** En la laptop toca una mesa libre → **Dar entrada**, y escanea con el teléfono el QR que sale. Manda un pedido. Deja abiertas las dos cosas, la pestaña de la laptop y la del teléfono: es lo que debe volver. Si después la laptop pide el PIN otra vez, es normal: dura 12 horas.",
         "Pasada la siguiente hora en punto: Cloudflare → **R2 Object Storage** → **carta-privado-staging** → carpeta **respaldos** → **staging**. Apunta el día y la hora del archivo más nuevo, así: 2026-12-27T03. Ese archivo dura 48 horas.",
         {"parte": "C · La restauración (30 min)"},
         {
@@ -3792,20 +3793,8 @@
       ]
     },
     {
-      "id": "P6",
-      "tanda": "final",
-      "corto": "los ajustes de tus cuentas",
-      "titulo": "Unos ajustes en tus cuentas, antes de publicar",
-      "tiempo": "15 min",
-      "con": "Navegador",
-      "por_que": "Son ajustes de tus cuentas, y esta página sale de un repositorio público: por eso los pasos no están escritos aquí.",
-      "sirve": "Va antes de {P5}.",
-      "pasos": ["Escríbeme «dame los ajustes de mis cuentas» y te los paso uno por uno en el chat."]
-    },
-    {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
