@@ -18,7 +18,7 @@ import { almacenPropinaEnMemoria, avanzar, conectarServidores } from '../../orde
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../../textos/textosDelComensal';
 import { marcaDeMesa } from '../espejo';
 import type { ServicioEntrada } from '../servicio';
-import { abrirCampana, hayPagina, MI_CUENTA, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
+import { BARRA, abrirCampana, hayPagina, MI_CUENTA, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
 
 /** Lo que `SesionMesa` recibe en cada prueba: su archivo la sustituye por ésta con `vi.mock`. */
 export const props: { actuales: Record<string, unknown> } = { actuales: {} };
@@ -196,7 +196,7 @@ export function abrirPestana(d: DosMesas, ruta: string, estado: unknown = null) 
 /** Una pestaña en la mesa 3, con todo en orden: su cookie, su espejo y su línea son de ella. */
 export async function pestanaEnLa3(d: DosMesas, ruta = '/m/mesa/menu', estado: unknown = null) {
   const u = abrirPestana(d, ruta, estado);
-  await screen.findByRole('button', { name: /^(Mi orden|Mi cuenta)/ });
+  await screen.findByRole('button', { name: /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?|Mi cuenta)( ·|$)/ });
   await avanzar(100);
   return u;
 }
@@ -219,7 +219,7 @@ export const boton = async (nombre: string | RegExp) => {
 };
 export const tocar = (u: Persona, nombre: string | RegExp) => async () => u.click(await boton(nombre));
 export const abrirOrden = async (u: Persona) => {
-  await u.click(await boton(/^Mi orden/));
+  await u.click(await boton(BARRA));
   await paginaAbierta(MI_MESA);
   await avanzar(700); // lo recién abierto no responde a un toque pegado
   // La cantidad y «Quitar» viven en «Cantidad y nota» (T-4.148): se abre la del primer platillo, que no manda nada.

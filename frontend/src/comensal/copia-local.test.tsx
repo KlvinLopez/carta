@@ -6,7 +6,7 @@ import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
 import { marcaDeMesa } from './entrada/espejo';
 import { CADUCIDAD_ORDEN_MS } from './orden/almacenOrden';
 import { abrirCantidadYNota, avanzar, montarMesa } from './orden/utilesPrueba';
-import { MI_MESA, paginaAbierta, verMiOrden } from './mesa/utilesPrueba';
+import { MI_MESA, paginaAbierta, verMiOrden, BARRA } from './mesa/utilesPrueba';
 
 const copias = () => Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'));
 const ESPEJO = 'carta:invitado:v1';
@@ -134,7 +134,7 @@ describe('el primero en llegar gana', () => {
   // @ac AC-29.5
   it('un 403 tardío de «cerrar mi cuenta» no pisa «La mesa se cerró» que ya dijo el canal', async () => {
     const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { entrada: { linea: { modo: 'normal' } } });
-    const hojaOrden = await screen.findByRole('button', { name: /^Mi orden/ });
+    const hojaOrden = await screen.findByRole('button', { name: BARRA });
     await m.u.click(hojaOrden);
     const orden = await paginaAbierta(MI_MESA);
     await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));

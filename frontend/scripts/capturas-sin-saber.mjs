@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirCampana, abrirCantidadYNota, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import { abrirCampana, abrirCantidadYNota, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla, BARRA } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-sin-saber');
 const deAntes = Boolean(process.argv[3]);
@@ -91,7 +91,7 @@ try {
     await pagina.goto(`${servidor.origen}/m/${mesas[n - 1].codigo}/menu`);
     await boton('Ver Guacamole de la casa').waitFor();
     await unirseEnPantalla(pagina, (await personal.darEntrada(n)).cifras);
-    await boton(/^Mi orden/).waitFor();
+    await boton(BARRA).waitFor();
     const enSuNombre = (metodo, ruta, cuerpo) =>
       pagina.evaluate(([m, r, c]) => fetch(`/api/v1/p/${r}`, { method: m, headers: { 'Content-Type': 'application/json' }, body: c && JSON.stringify(c) }).then((x) => (x.status === 204 ? null : x.json())), [metodo, ruta, cuerpo]);
     const agregar = (nombre) => enSuNombre('POST', 'orden/items', { platillo_id: platillo(nombre), cantidad: 1 });
@@ -151,7 +151,7 @@ try {
   const deLaCuatro = (await personal.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_numero === 4);
   for (const paso of ['atender', 'servir']) await personal.http.pedir('POST', `/comandas/${deLaCuatro.id}/${paso}`);
   await cuatro.pagina.reload();
-  await cuatro.boton(/^Mi orden/).waitFor();
+  await cuatro.boton(BARRA).waitFor();
   await cuatro.abrirOrden();
   await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
   await cuatro.encima.getByRole('region', { name: 'Desglose' }).waitFor();

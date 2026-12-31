@@ -98,16 +98,16 @@ describe('un 404 al quitar', () => {
 
   // @ac AC-10.2
   it.each([
-    ['503', 503, 'SERVICIO_OCUPADO', 'generico'],
-    ['sin red', 0, 'SIN_RED', 'sin_conexion'],
-    ['403', 403, 'ORDEN_BLOQUEADA', 'bloqueada'],
-  ])('otro fallo (%s) sigue como siempre: vuelve el platillo, se dice y no se pide nada', async (_caso, estado, codigo, aviso) => {
+    ['503', 503, 'SERVICIO_OCUPADO', 'sin_saber_numero', true],
+    ['sin red', 0, 'SIN_RED', 'sin_conexion', true],
+    ['403', 403, 'ORDEN_BLOQUEADA', 'bloqueada', false],
+  ])('otro fallo (%s) vuelve el platillo y se dice; sólo si no se sabe si quedó se lee la mesa', async (_caso, estado, codigo, aviso, lee) => {
     const t = await telefono();
     t.s.fallarUnaVez('quitar', errorSimulado(estado, codigo, 'x'));
     expect(await act(() => t.result.current.quitar(t.ids[0]!))).toBe(false);
     expect(t.result.current.aviso?.tipo).toBe(aviso);
     expect(nombres(t)).toHaveLength(2);
-    expect(t.releer).not.toHaveBeenCalled();
+    expect(t.releer.mock.calls.length > 0).toBe(lee);
   });
 });
 

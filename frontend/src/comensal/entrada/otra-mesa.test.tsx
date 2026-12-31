@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
+import { BARRA } from '../mesa/utilesPrueba';
 
 /** AC-34.1 (T-4.16): «ya estás en la mesa 7» con «Seguir», «Cambiarme a esta mesa» o «Llamar a mi mesero». El cambio: `cambio-de-mesa.test.tsx`. */
 const RUTA_OCHO = '/m/codigo-de-la-mesa-ocho-aaaa';
@@ -275,7 +276,7 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     const { u, entrada, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
     orden.fallarUnaVez('llamarMesero', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: BARRA })).toBeInTheDocument();
     expect(entrada.llamadas.filter((l) => l.metodo === 'entrar')).toHaveLength(2);
   });
 

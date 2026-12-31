@@ -60,7 +60,7 @@ async function recargar() {
   // Recién cargada, Chrome todavía acomoda la ventana y la pantalla entra: un toque ahí no le llega a la página (run 52667504485).
   await esperar(2000);
 }
-const abrirla = () => tocarHasta(telefono, { empieza: 'Mi orden' }, () => telefono.hay(PEDIR));
+const abrirla = () => tocarHasta(telefono, { barra: true }, () => telefono.hay(PEDIR));
 const loPedido = () => telefono.mirar((p) => Boolean(document.querySelector('main[data-pagina]')?.innerText.includes(p)), PLATILLO);
 
 try {

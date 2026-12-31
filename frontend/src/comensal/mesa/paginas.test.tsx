@@ -10,7 +10,7 @@ import { abrirCantidadYNota, abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from
 import { espiarDesplazamiento } from '../platillo/utilesPrueba';
 import { abrirCerrarMiCuenta, dejarCuenta } from '../cuenta/utilesPrueba';
 import { ESPERA_TRAS_CRECER_MS } from './esperas';
-import { hayPagina, paginaAbierta, pasaElFreno, tocar, verMiOrden } from './utilesPrueba';
+import { BARRA, hayPagina, paginaAbierta, pasaElFreno, tocar, verMiOrden } from './utilesPrueba';
 
 // T-4.147: «Mi mesa» y «Mi cuenta» son páginas encima del menú. Lo que guarda el historial, en `usePaginas.test.tsx`; el teclado,
 // el dedo y quién recibe el toque se miden en un navegador (`posicion-comensal.mjs`, `verificar-pwa.mjs`, `pruebas/telefonos/`).
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 type Mesa = Awaited<ReturnType<typeof montarMesa>>;
-const barra = () => screen.findByRole('button', { name: /^Mi orden/ });
+const barra = () => screen.findByRole('button', { name: BARRA });
 const flecha = (nombre = 'Volver al menú') => screen.getByRole('button', { name: nombre });
 const campana = () => screen.getByRole('button', { name: /^Pedir algo al mesero/ });
 const elMenu = () => screen.queryByRole('heading', { level: 1, name: 'La Ceiba' });
@@ -369,8 +369,11 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
       esperarMesa: false,
       preparar: ({ cuenta }) => void cuenta.servicio.cerrar(null, null),
     });
-    expect(await screen.findByRole('button', { name: /^Mi cuenta/ })).toBeInTheDocument();
-    await waitFor(() => expect(hayPagina()).toBeNull());
+    // Las dos cosas a la vez: «Mi mesa», antes de irse, también tiene un botón «Mi cuenta».
+    await waitFor(() => {
+      expect(hayPagina()).toBeNull();
+      expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toBeInTheDocument();
+    });
     expect(elMenu()).toBeInTheDocument();
   });
 

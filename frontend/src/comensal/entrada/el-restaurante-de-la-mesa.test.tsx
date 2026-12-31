@@ -29,7 +29,7 @@ import type { SesionMesa } from '../SesionMesa';
 import { ESPERA_TRAS_CAMBIAR_MS } from './CambioDeMesa';
 import { marcaDeMesa } from './espejo';
 import { VERSION_DE_NINGUNA, type EntrarRespuesta, type ServicioEntrada, type SesionEstado } from './servicio';
-import { hayPagina, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, hayPagina, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -233,7 +233,7 @@ async function salirDeLaMesa(u: Persona) {
 
 /** Recién cambiada de mesa la pantalla no responde a un toque, que iba a la de antes (AC-34.7). */
 const pasoElFreno = () => avanzar(ESPERA_TRAS_CAMBIAR_MS);
-const enLaMesa = () => screen.findByRole('button', { name: /^Mi orden/ });
+const enLaMesa = () => screen.findByRole('button', { name: BARRA });
 const bienvenida = () => screen.findByRole('heading', { name: 'Estás en la mesa 7' });
 const cartaDeLaCeiba = () => screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
 const marca = () => document.querySelector('.marca')!;
@@ -807,7 +807,7 @@ describe('el historial no prueba de qué mesa es (AC-01.4)', () => {
     await cartaDeLaCeiba();
     await pasan(120);
     expect(screen.queryByText(/^Mesa \d+$/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Mi orden/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: BARRA })).toBeNull();
     expect(new Set(s.pedidas)).toEqual(new Set(['la-ceiba']));
     expect(seVio()).toEqual([]);
     expect(espejo()).toEqual(bueno);

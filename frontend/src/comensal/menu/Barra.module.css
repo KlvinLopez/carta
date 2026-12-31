@@ -1,4 +1,4 @@
-/* La barra fija de abajo del menú: «Mi orden», «Mi cuenta» o, sin mesa, «Mi orden» y «Unirme». Áreas táctiles ≥ 44 px. */
+/* La barra fija de abajo del menú: lo que toca («Mi mesa», «Mi cuenta» o, sin mesa, lo armado y «Unirme»). Áreas táctiles ≥ 44 px. */
 .barra {
   position: fixed;
   left: 0;
@@ -6,17 +6,34 @@
   bottom: 0;
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: var(--esp-2) var(--esp-3);
   padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
 }
 .barra > * {
   pointer-events: auto;
 }
-/* Con dos botones, el segundo baja si no cabe. */
+/* Con dos botones, el segundo baja si no cabe, y entonces los dos van a lo ancho. */
 .conDos {
-  flex-wrap: wrap;
-  gap: var(--esp-3);
+  row-gap: var(--esp-3);
+}
+.conDos > button {
+  flex: 1 1 14rem;
+  max-width: 30rem;
+}
+/* Lo que no se pudo guardar, encima de la barra (AC-50.5). */
+.aviso {
+  flex: 0 1 30rem;
+  width: 100%;
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--carbon);
+  color: var(--sobre-vino);
+  font-size: 0.9375rem;
+  box-shadow: var(--sombra-flotante);
 }
 /* Reserva su alto para que el último platillo no quede tapado. No es ancla (T-4.121): con el menú cargando es lo único que
    sigue cuando llega, y Chrome lo seguiría hasta el final. */
@@ -38,12 +55,42 @@
   font: 600 1rem var(--fuente-cuerpo);
   box-shadow: var(--sombra-flotante);
 }
-.botonAncho {
+/* A lo ancho: a la izquierda qué es y a la derecha el importe o el paso; si no caben, el segundo baja. */
+.botonLleno {
   composes: boton;
-  min-width: 56%;
+  flex: 0 1 30rem;
+  width: 100%;
+  min-height: 52px;
+  padding: var(--esp-3) var(--esp-5);
+  /* Con la letra grande el texto baja de renglón: ni se centra a medias ni el botón se vuelve un óvalo. */
+  border-radius: 28px;
+  text-align: left;
+  line-height: 1.25;
+}
+.botonQuieto {
+  composes: botonLleno;
+  background: var(--crema-alta);
+  color: var(--carbon);
 }
 .botonClaro {
-  composes: boton;
+  composes: botonLleno;
   background: var(--crema);
   color: var(--vino);
+}
+.renglon,
+.renglon > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2px var(--esp-3);
+  width: 100%;
+}
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

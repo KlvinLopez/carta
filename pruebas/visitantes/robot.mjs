@@ -59,7 +59,7 @@ export async function correrRobot({ mundo, mcp, personaje }) {
     await tocar(p.getByLabel('Las seis cifras de la entrada'));
     await llamar('escribir', { texto: cifras });
     await tocar(boton('Entrar a la mesa', p.getByRole('dialog')));
-    await aguardar(hay(boton('Mi orden')), 'estar en la mesa');
+    await aguardar(hay(boton(/^Mi mesa · /)), 'estar en la mesa');
     const antes = await p.evaluate(() => window.scrollY);
     await llamar('deslizar', { direccion: 'abajo' });
     if (!((await p.evaluate(() => window.scrollY)) > antes)) throw new Error('El robot deslizó y la pantalla no se movió.');

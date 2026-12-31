@@ -71,7 +71,7 @@ export const ABRE_LA_PAGINA_MS = 800;
 
 /** «Mi mesa», desde la barra de abajo del menú. */
 export async function abrirMiMesa(telefono) {
-  await telefono.tocar({ empieza: 'Mi orden' });
+  await telefono.tocar({ barra: true });
   await telefono.buscar(AL_MENU);
   await esperar(ABRE_LA_PAGINA_MS);
 }

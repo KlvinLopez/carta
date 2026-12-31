@@ -16,6 +16,7 @@ import { crearServicioOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
 import AreaComensal from '../Area';
 import type { SesionMesa } from '../SesionMesa';
 import { CIFRAS, SECRETO } from './utilesPrueba';
+import { BARRA } from '../mesa/utilesPrueba';
 
 const simulados = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -55,13 +56,13 @@ async function llegarDeLaLlave(estado: { noSubieron?: string[]; notaLarga?: stri
   // La forma en que el enrutador guarda el estado de una entrada del historial.
   window.history.replaceState({ usr: { entrada: pase, ...estado }, key: 'llegada', idx: 0 }, '', '/m/mesa');
   pintar();
-  await screen.findByRole('button', { name: /^Mi orden/ });
+  await screen.findByRole('button', { name: BARRA });
 }
 
 const recargar = async () => {
   cleanup();
   pintar();
-  await screen.findByRole('button', { name: /^Mi orden/ });
+  await screen.findByRole('button', { name: BARRA });
 };
 const estadoDelHistorial = () => (window.history.state as { usr: Record<string, unknown> }).usr;
 

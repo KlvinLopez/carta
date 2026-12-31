@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirCampana, abrirMiMesa, abrirNavegador, CONFIRMAR, volverAlMenu } from './comun.mjs';
+import { abrirCampana, abrirMiMesa, abrirNavegador, CONFIRMAR, volverAlMenu, BARRA } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-movimiento'));
@@ -200,7 +200,7 @@ if (p === 'personal' || p === 'personal-pin') {
   {
     const { ctx, pagina } = await abrir(false);
     await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=comensal`);
-    await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+    await pagina.getByRole('button', { name: BARRA }).waitFor();
     await pagina.waitForTimeout(1200);
 
     const revisar = (id, r, { bucleEnControl = false } = {}) => {
@@ -235,7 +235,7 @@ if (p === 'personal' || p === 'personal-pin') {
     revisar('aviso-agregado', await correr(pagina, 'aviso-agregado', () => pagina.getByRole('button', { name: /^Agregar · / }).click(), { animacion: /agregado-entra/ }));
     await pagina.waitForFunction(() => [...window.__animaciones.keys()].some((k) => /agregado-sale/.test(k)), null, { timeout: 4000 }).then(() => bien('aviso-agregado: sale en 150 ms (agregado-sale)'), () => falla('aviso-agregado: no salió solo'));
     await pagina.getByRole('button', { name: 'Volver' }).first().click();
-    await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+    await pagina.getByRole('button', { name: BARRA }).waitFor();
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('numero-rebota', await correr(pagina, 'numero-rebota', async () => {
       await pagina.getByRole('button', { name: 'Ver Guacamole de la casa' }).first().click();
@@ -350,7 +350,7 @@ if (p === 'personal' || p === 'personal-pin') {
   {
     const { ctx, pagina } = await abrir(true);
     await pagina.goto(`${origen}/node_modules/.guiones/movimiento/captura-movimiento.html?p=comensal`);
-    await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+    await pagina.getByRole('button', { name: BARRA }).waitFor();
     await pagina.waitForTimeout(600);
     const fila = (estado) => ({ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado, creada_en: '2026-11-30T20:15:00Z' });
     await pagina.evaluate((f) => window.__sim.entrada.fijarComandas([f]), fila('atendida'));

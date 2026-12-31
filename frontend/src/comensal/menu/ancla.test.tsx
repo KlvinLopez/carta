@@ -20,9 +20,9 @@ function archivosCss(carpeta: string): string[] {
 const reglas = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), cuerpo: m[2]! }));
 
 const BARRAS = [
-  ['mirando el menú', () => <BarraUnirme numeroMesa={1} cantidad={0} subtotal={null} onVerOrden={() => {}} onUnirme={() => {}} />],
-  ['en la mesa', () => <BarraOrden controlador={{ cantidad: 0, orden: null } as unknown as ControladorOrden} onAbrir={() => {}} />],
-  ['con la cuenta cerrada', () => <BarraCuenta cuenta={null} onAbrir={() => {}} />],
+  ['mirando el menú', () => <BarraUnirme numeroMesa={1} cantidad={0} subtotal={0} aviso={null} onVerOrden={() => {}} onUnirme={() => {}} />],
+  ['en la mesa', () => <BarraOrden controlador={{ cantidad: 0, orden: null, adelanto: { piezas: 0, centavos: 0 } } as unknown as ControladorOrden} estado={null} aviso={null} onAbrir={() => {}} />],
+  ['con la cuenta cerrada', () => <BarraCuenta cuenta={null} aviso={null} onAbrir={() => {}} />],
 ] as const;
 
 describe('el menú no salta si alguien desliza mientras carga', () => {

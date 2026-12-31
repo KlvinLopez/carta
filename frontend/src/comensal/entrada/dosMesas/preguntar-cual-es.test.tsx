@@ -14,7 +14,7 @@ import { ESPERA_TRAS_CAMBIAR_MS } from '../CambioDeMesa';
 import { marcaDeMesa } from '../espejo';
 import { PASOS_MAXIMOS } from '../useEntrada';
 import { abrirCuenta, abrirLaCampana, abrirOrden, AHORA_EN_LA_5, avisarDelEspejo, aviso, boton, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, ESPEJO, loDe, NO_SE_HIZO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
-import { alMenu, hayPagina, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
+import { alMenu, hayPagina, MI_MESA, paginaAbierta, BARRA } from '../../mesa/utilesPrueba';
 import { CONFIRMAR } from '../../orden/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
@@ -737,7 +737,7 @@ describe('el aviso (AC-34.7)', () => {
     d.pasarA(d.la5);
     await tocar(u, CONFIRMAR)();
     await enLaMesa(5);
-    const miOrden = await screen.findByRole('button', { name: /^Mi orden/ });
+    const miOrden = await screen.findByRole('button', { name: BARRA });
     fireEvent.click(miOrden, { detail: 1 });
     expect(hayPagina()).toBeNull();
     expect(aviso()).toContain(NO_SE_HIZO);

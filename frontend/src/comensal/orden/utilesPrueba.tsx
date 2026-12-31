@@ -16,7 +16,7 @@ import { SesionMesa } from '../SesionMesa';
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import type { AlmacenCierre } from '../cuenta/almacenCierre';
-import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 
 /** Un `Storage` mínimo en memoria. */
@@ -167,14 +167,14 @@ export async function montarMesa(
       </ContextoTextos.Provider>
     </MemoryRouter>,
   );
-  if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });
+  if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: BARRA });
   /** `navegar(-1)` es «atrás» del teléfono. */
   return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista, navegar: (pasos: number) => void navegar(pasos) };
 }
 
 /** De la barra a «Mi mesa» (o a «Mi orden», sin mesa). */
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
-  await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+  await u.click(await screen.findByRole('button', { name: BARRA }));
   return paginaAbierta(MI_MESA);
 }
 

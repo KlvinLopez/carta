@@ -25,8 +25,32 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import {
-  abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, irALaMesa, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
-  resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase, volverAlMenu,
+  BARRA,
+  abrirCampana,
+  abrirMiCuenta,
+  abrirMiMesa,
+  abrirNavegador,
+  ComensalHttp,
+  ESPERA_DE_LA_PAGINA_MS,
+  esperar,
+  esperarA,
+  irALaMesa,
+  limpio,
+  MOTOR,
+  pedir,
+  PersonalDeGuion,
+  PIN_DESARROLLO,
+  prepararServidor,
+  RAIZ,
+  resumirMotor,
+  secreto,
+  SLUG,
+  unirseEnPantalla,
+  urlDeLaBase,
+  volverAlMenu,
+  abrirCantidadYNota,
+  CONFIRMAR,
+  confirmarMiOrden,
 } from './comun.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 import { aparatosYPinesEnClaro, compararCobros, compararComanda, compararConsumo, compararPlatillos, compararPropinas, compararVistas, leerComanda, propinaDelPlan } from './noche-cuenta.mjs';
@@ -211,7 +235,7 @@ async function agregar(c, platillo) {
     await p.getByText('Agregado a tu orden').waitFor();
     (c.porVer ??= new Set()).add(platillo);
     await boton(p, 'Volver al menú').first().click();
-    await boton(p, /^Mi orden/).waitFor();
+    await boton(p, BARRA).waitFor();
   });
 }
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { REPETIR_LECTURA_MS } from "../../compartido/eventos/canal";
+import { iniciarSondeo, type Sondeo } from "../../compartido/eventos/sondeo";
 import { ErrorApi } from "../../compartido/http";
 import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, dijoQueNo, esTransitorio } from "../entrada/errores";
 import type { EnEspera } from "../entrada/mesaQueSeVe";
 import type { Relectura, SesionEstado } from "../entrada/servicio";
+import { AZAR_DEL_REINTENTO_SOLO } from "../menu/useReintentoSolo";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
@@ -18,8 +20,11 @@ import type {
   ServicioOrden,
 } from "./servicioOrden";
 
+/** Lo dejó un «+» o un «−» en duda: se quita con la primera lectura de la mesa, que ya pone el número (AC-50.5). */
+type SeQuitaAlLeer = { seQuitaAlLeer?: true };
+
 export type AvisoOrden =
-  | { tipo: "sin_conexion" }
+  | ({ tipo: "sin_conexion" } & SeQuitaAlLeer)
   | { tipo: "limite" }
   | { tipo: "bloqueada" }
   | { tipo: "cuenta_cerrada" }
@@ -28,6 +33,12 @@ export type AvisoOrden =
   | { tipo: "fuera_del_menu"; renglones: { id: string; nombre: string }[] }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
+  /** Se iba a confirmar con un cambio en duda y la mesa traía otra cosa que la que se veía (AC-50.5). */
+  | { tipo: "no_al_dia" }
+  /** «−» desde el menú cuando lo que queda del platillo lleva nota: quitarlo ahí la perdería (Spec 012, lectura 15). */
+  | { tipo: "con_nota" }
+  /** Un «+» o un «−» del menú que no se sabe si quedó, sin que haya sido la red (AC-50.5): no dice que no se hizo. */
+  | ({ tipo: "sin_saber_numero" } & SeQuitaAlLeer)
   /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
   | { tipo: "tope_de_piezas" }
   /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
@@ -60,6 +71,11 @@ export function falloDeLaLlamada(error: unknown): FalloDeLlamada {
   return clase === 'sin_conexion' ? 'sin_red' : 'sin_saber';
 }
 
+/** Lo que se ve de una orden, con lo escrito en sus notas: si dos dan la misma, confirmar una es confirmar la otra. */
+const huellaDeOrden = (o: MiOrden | null, notas: NotasEscritas) =>
+  JSON.stringify(o && [o.id, o.estado, o.items.map((i) => [i.id, i.cantidad, notaParaEnviar(notaALaVista(i, notas)), i.precio_unitario])]);
+/** Lo que no atiende «Confirmar» después de pintarse otra orden bajo el dedo. */
+const ESPERA_TRAS_PINTAR_OTRA_MS = 600;
 /** La acción pudo quedar hecha: no llegó respuesta, o llegó una que no dice ni que sí ni que no. */
 const pudoQuedar = (error: unknown): boolean => ["sin_conexion", "generico"].includes(claseDeError(error)) && !dijoQueNo(error);
 
@@ -86,6 +102,22 @@ function sigueSinHacerse({ que, ordenId }: { que: Cierre; ordenId: string | null
   if (que === "confirmar") return orden?.estado === "armando" && orden.id === ordenId && orden.items.length > 0;
   return primeraRonda && (orden === null || (orden.estado === "armando" && orden.items.length === 0));
 }
+
+/** Un «+» o un «−» del menú, desde que se toca hasta que la orden pintada ya lo trae. */
+type Toque = { platilloId: string; delta: 1 | -1; centavos: number; hecho: boolean; anulado: boolean };
+
+/** Lo que va en camino desde el menú: se suma a `orden` para el número de la tarjeta y la barra, nunca a sus renglones. */
+export interface Adelanto {
+  porPlatillo: ReadonlyMap<string, number>;
+  piezas: number;
+  centavos: number;
+}
+
+/** Lo que un toque del menú pide al servidor, decidido cuando le llega su turno. */
+type Plan = { tipo: "agregar" } | { tipo: "cambiar"; item: ItemDeOrden } | { tipo: "quitar"; item: ItemDeOrden };
+
+/** El mismo tope por renglón que el servidor. */
+const MAX_POR_RENGLON = 99;
 
 export interface PropsUseOrden {
   sesionId: string | null;
@@ -123,6 +155,7 @@ const comparable = (nota: string | null | undefined): string => (nota ?? "").rep
 const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean => comparable(a) === comparable(b);
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
+const sinItem = (o: MiOrden | null, itemId: string): MiOrden | null => o && recalcular(o, o.items.filter((i) => i.id !== itemId));
 
 /** Recalcula en el teléfono para que el subtotal se mueva al instante (AC-10.2); el servidor tiene la última palabra. */
 export function recalcular(orden: MiOrden, items: ItemDeOrden[]): MiOrden {
@@ -242,6 +275,8 @@ export function useOrden({
   }, []);
   /** Por qué no salió la última llamada al mesero, para quien la hizo fuera de la orden (la hoja de la cuenta). */
   const [falloDeLlamada, setFalloDeLlamada] = useState<FalloDeLlamada | null>(null);
+  /** El aviso que puso una llamada que no salió: la campana lo dice donde se llamó, así que la barra del menú no lo repite. */
+  const [avisoDeLlamada, setAvisoDeLlamada] = useState<AvisoOrden | null>(null);
   /** Hasta cuándo otro toque es la misma llamada, si no se supo si le llegó: después, «no le llega dos veces» sería falso. */
   const [dudaDeLlamadaHasta, setDudaDeLlamadaHasta] = useState<number | null>(null);
   /** Hay una confirmación o un deshacer en vuelo (B3: guardar una nota no deshabilita «Confirmar»). */
@@ -277,10 +312,24 @@ export function useOrden({
   /** Lo que esta persona quiso quitar: si se va con una nota a medio escribir, no hay nada que decirle. */
   const quitados = useRef(new Set<string>());
   const enVuelo = useRef(0);
+  /** De lo que va en la cola, cuánto es del menú: ésas no pintan nada por adelantado en `orden`. */
+  const menuEnVuelo = useRef(0);
+  const toquesRef = useRef<Toque[]>([]);
+  const [toques, setToques] = useState<Toque[]>([]);
+  const dejarToques = useCallback((t: Toque[]) => {
+    toquesRef.current = t;
+    setToques(t);
+  }, []);
+  /** Lo ya contestado deja de ir adelantado en el mismo pintado en que `orden` lo trae. */
+  const soltarHechos = useCallback(() => {
+    if (toquesRef.current.some((t) => t.hecho)) dejarToques(toquesRef.current.filter((t) => !t.hecho));
+  }, [dejarToques]);
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
   /** Puesto sólo mientras se ve un «inténtalo de nuevo» por una acción que quizá sí llegó (T-4.69). */
   const porComprobar = useRef<YaQuedo | null>(null);
+  /** Un cambio en duda que la relectura tiene que confirmar: cómo queda la orden si se hizo, y en qué orden era (AC-50.5). */
+  const dejado = useRef<{ quedo: YaQuedo; orden: string | undefined } | null>(null);
   /** Lo último que confirmó el servidor: a eso se vuelve si una acción falla (nunca al optimista de otra). */
   const servidorRef = useRef<MiOrden | null>(orden);
   /** Las acciones sobre la orden salen una tras otra: la respuesta más lenta no pisa a la más nueva. */
@@ -322,7 +371,8 @@ export function useOrden({
   }, [yaContesto, sesionId, almacen]);
 
   // Otra sesión: lo guardado de la anterior no se carga.
-  useEffect(() => {
+  // Antes de pintar: un pintado sin lo guardado deja la barra sin lo armado, y quien toque «Unirme» ahí se une sin ello.
+  useLayoutEffect(() => {
     if (!sesionId) return;
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
@@ -339,11 +389,12 @@ export function useOrden({
     setRondaYaEnviada(false);
     setNotasPerdidas([]);
     notasEnDuda.current.clear();
+    dejarToques([]);
     terminada.current = false;
     intento.current = null;
     decirPorConfirmar(null);
     claveLlamada.current = null;
-  }, [sesionId, almacen, anotarPorPedir, dejarNotas, decirPorConfirmar]);
+  }, [sesionId, almacen, anotarPorPedir, dejarNotas, decirPorConfirmar, dejarToques]);
 
   // La pantalla se fue (T-4.145: `/m/mesa` se monta otra vez al pasar de mesa): lo que quedó en la cola era de su orden y la
   // cookie puede ser ya de otra. El efecto de arriba la enciende de nuevo si React la vuelve a montar (StrictMode).
@@ -364,7 +415,8 @@ export function useOrden({
     servidorRef.current = null;
     setOrden(null);
     dejarNotas({});
-  }, [mesaCerrada, almacen, dejarNotas]);
+    dejarToques([]);
+  }, [mesaCerrada, almacen, dejarNotas, dejarToques]);
 
   /**
    * La orden deja de armarse (confirmada, o ya sin orden porque la ronda salió) y lo escrito que no llegó se va con ella:
@@ -410,13 +462,23 @@ export function useOrden({
       .map((i) => ({ id: i.id, nombre: i.nombre }));
   }, []);
 
+  /** Hay un cambio en duda que ninguna lectura ha resuelto: antes de confirmar se lee la mesa. */
+  const sinLeer = useRef(false);
+  /** Tras pintarse otra orden que la que se veía, un toque pegado al cambio no la confirma. */
+  const confirmarDesde = useRef(0);
+
   const poner = useCallback(
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
+      // Lo que aclare la duda (una lectura, la respuesta de otra acción) puede cambiar lo que se ve bajo el dedo.
+      if (sinLeer.current && huellaDeOrden(ordenRef.current, notasRef.current) !== huellaDeOrden(nueva, notasRef.current))
+        confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
       anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
       clavesDeAgregar.current.ver(nueva);
+      ordenRef.current = nueva; // lo que se compare antes del siguiente pintado es con esto
       setOrden(nueva);
+      soltarHechos();
       anotarPorPedir(nueva);
       // Lo escrito se va con su platillo, con la orden confirmada o cuando el servidor ya lo tiene tal cual.
       const siguen: NotasEscritas = {};
@@ -430,7 +492,7 @@ export function useOrden({
         almacen.guardar(sesionId, nueva, siguen);
       else almacen.borrar(sesionId);
     },
-    [sesionId, almacen, anotarPorPedir, dejarNotas, anotarNotasPerdidas],
+    [sesionId, almacen, anotarPorPedir, dejarNotas, anotarNotasPerdidas, soltarHechos],
   );
 
   /** Guarda lo escrito junto a la copia de la orden, si la hay (una orden que se arma). */
@@ -471,11 +533,22 @@ export function useOrden({
       if (terminada.current) return;
       const cambios = preciosCambiados(ordenRef.current, nueva);
       const seFueron = seFueronConNota(nueva);
+      const antes = servidorRef.current;
+      const otra = nueva?.id !== antes?.id || nueva?.estado !== antes?.estado;
       poner(nueva);
+      // Con un cambio en duda, una lectura que aún no lo trae puede ser de antes: lo juzga la repetida (`volverALeer`).
+      const esperado = dejado.current;
+      const yaEsta = esperado?.quedo(nueva) === true;
+      if (yaEsta) dejado.current = null;
+      setAviso((a) => {
+        if ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer && (!esperado || yaEsta)) return null;
+        // «Ya no se puede cambiar» deja de ser verdad cuando se puede pedir otra vez: ronda nueva o «Deshacer».
+        return a?.tipo === "bloqueada" && otra && nueva?.estado !== "confirmada" ? null : a;
+      });
       // El servidor enseña que lo que se dio por fallido sí quedó: el aviso ya no es verdad (T-4.69).
       if (porComprobar.current?.(nueva)) {
         porComprobar.current = null;
-        setAviso((a) => (a?.tipo === "sin_conexion" || a?.tipo === "generico" ? null : a));
+        setAviso((a) => (a?.tipo === "sin_conexion" || a?.tipo === "generico" || a?.tipo === "sin_saber_numero" ? null : a));
       }
       if (cambios.length > 0) setAviso({ tipo: "precio", cambios, confirmada: nueva?.estado === "confirmada" });
       decirQueNoEstan(seFueron, true);
@@ -517,6 +590,58 @@ export function useOrden({
     [releer, recibir],
   );
 
+  /**
+   * Tras una acción que no se sabe si quedó, lo que se ve puede no ser lo del servidor, y la mesa puede no decirlo nunca: un
+   * cambio que anula al anterior (−1 y +1) la deja como la última vez que se aplicó, o contesta 304 (T-4.149). Se lee sin
+   * versión, también si falla, hasta que conteste; y se pinta sea o no la de antes. Con `conDuda` (ya queda dicho que no se sabe,
+   * «Confirmar» y «No voy a pedir») la primera espera: la línea suele resolverlo antes.
+   */
+  const porLeer = useRef<Sondeo | null>(null);
+  const relecturas = useRef(0);
+  /** La lectura ya es de fiar y el cambio no está: se dice. Si después aparece, el aviso se quita solo (`porComprobar`). */
+  const juzgar = useCallback((leida: MiOrden | null) => {
+    const esperado = dejado.current;
+    if (!esperado) return;
+    dejado.current = null;
+    // Si la orden ya es otra (salió la ronda), no se sabe qué fue del cambio: la pantalla dice lo que hay.
+    // Sin orden de antes (el primer toque de la ronda) no hay «otra»: si no se creó, el cambio no quedó.
+    const otra = esperado.orden !== undefined && leida?.id !== esperado.orden;
+    if (!otra) porComprobar.current = esperado.quedo;
+    setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? (otra ? null : { tipo: "generico" }) : a));
+  }, []);
+  const volverALeer = useCallback((conDuda: boolean, pedidoS: number | null) => {
+    if (!releer || terminada.current) return;
+    if (!conDuda) sinLeer.current = true;
+    porLeer.current?.detener();
+    const sesion = ultimaSesion.current;
+    const turno = ++relecturas.current; // la de antes puede seguir en camino: no juzga ni cierra la duda de ahora
+    porLeer.current = iniciarSondeo({
+      azar: AZAR_DEL_REINTENTO_SOLO,
+      retryAfterComoMinimo: true,
+      primeraLecturaTrasCada: conDuda || pedidoS !== null,
+      pedidoAlEmpezarS: pedidoS,
+      leer: async () => {
+        // Dos veces: la primera puede salir de una copia de hasta 0.25 s, de antes de la acción (`PUERTA_VERSION_S`).
+        for (let repetida = false; ; repetida = true) {
+          const { estado, reintentarEnS } = await releer();
+          if (turno !== relecturas.current) return { tipo: "detenida" };
+          if (terminada.current || sesion !== ultimaSesion.current) break;
+          if (!estado) return { tipo: "fallo", reintentarEnS };
+          if (estado.mi_orden === undefined) break;
+          recibir(estado.mi_orden);
+          if (repetida) {
+            juzgar(estado.mi_orden);
+            break;
+          }
+          await new Promise((r) => setTimeout(r, REPETIR_LECTURA_MS));
+        }
+        sinLeer.current = false;
+        return { tipo: "detenida" };
+      },
+    });
+  }, [releer, recibir, juzgar]);
+  useEffect(() => () => porLeer.current?.detener(), []);
+
   const fallar = useCallback(
     (error: unknown, { sobrePlatillo = false, llamada = false }: { sobrePlatillo?: boolean; llamada?: boolean } = {}) => {
       const clase = claseDeError(error);
@@ -525,22 +650,29 @@ export function useOrden({
       // El pase ya es de otra mesa (AC-34.7): lo dice y lo resuelve la entrada. Lo encolado era de ésta y no sale.
       if (clase === "mesa_cambiada") {
         terminada.current = true;
+        dejarToques([]);
         return;
       }
       if (clase === "cerrada") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
         dejarNotas({});
+        dejarToques([]);
         setOrden(null);
         alCerrarseRef.current?.();
         return;
       }
       const codigo = error instanceof ErrorApi ? error.codigo : "";
+      const decir = (a: AvisoOrden) => {
+        setAviso(a);
+        if (llamada) setAvisoDeLlamada(a);
+      };
       // Retirado o flotante: no es una credencial vencida ni un aviso; la pantalla «ya no estás en la mesa» se encarga.
       if (clase === "fuera_de_la_mesa") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
         dejarNotas({});
+        dejarToques([]);
         servidorRef.current = null;
         setOrden(null);
         alSalirDeLaMesaRef.current?.();
@@ -567,16 +699,16 @@ export function useOrden({
       const fuera = codigo === "PLATILLO_NO_DISPONIBLE" && error instanceof ErrorApi ? error.detalles.item_ids : undefined;
       if (Array.isArray(fuera)) {
         const renglones = (servidorRef.current?.items ?? []).filter((i) => fuera.includes(i.id)).map((i) => ({ id: i.id, nombre: i.nombre }));
-        setAviso({ tipo: "fuera_del_menu", renglones });
-      } else if (llamada && pudoQuedar(error)) setAviso({ tipo: "sin_saber", que: "llamar", sinRed: clase === "sin_conexion", ordenId: null });
-      else if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
-      else if (clase === "limite") setAviso({ tipo: "limite" });
-      else if (clase === "credencial") setAviso({ tipo: "credencial" });
-      else if (clase === "tope_de_piezas") setAviso({ tipo: "tope_de_piezas" });
-      else if (codigo === "ORDEN_CON_PLATILLOS") setAviso({ tipo: "con_platillos" });
-      else if (codigo === "ORDEN_BLOQUEADA") setAviso({ tipo: "bloqueada" });
+        decir({ tipo: "fuera_del_menu", renglones });
+      } else if (llamada && pudoQuedar(error)) decir({ tipo: "sin_saber", que: "llamar", sinRed: clase === "sin_conexion", ordenId: null });
+      else if (clase === "sin_conexion") decir({ tipo: "sin_conexion" });
+      else if (clase === "limite") decir({ tipo: "limite" });
+      else if (clase === "credencial") decir({ tipo: "credencial" });
+      else if (clase === "tope_de_piezas") decir({ tipo: "tope_de_piezas" });
+      else if (codigo === "ORDEN_CON_PLATILLOS") decir({ tipo: "con_platillos" });
+      else if (codigo === "ORDEN_BLOQUEADA") decir({ tipo: "bloqueada" });
       else if (codigo === "CUENTA_CERRADA")
-        setAviso({ tipo: "cuenta_cerrada" });
+        decir({ tipo: "cuenta_cerrada" });
       // «Ya no está disponible» vale sólo para acciones sobre un platillo o un ítem; un 404 de confirmar, deshacer o
       // llamar al mesero es otra cosa (p. ej. una ruta que aún no existe) y da el aviso genérico.
       else if (
@@ -584,10 +716,10 @@ export function useOrden({
         (codigo === "PLATILLO_NO_DISPONIBLE" ||
           (error instanceof ErrorApi && error.estado === 404))
       )
-        setAviso({ tipo: "no_disponible" });
-      else setAviso({ tipo: "generico" });
+        decir({ tipo: "no_disponible" });
+      else decir({ tipo: "generico" });
     },
-    [sesionId, almacen, dejarNotas, anotarNotasPerdidas],
+    [sesionId, almacen, dejarNotas, anotarNotasPerdidas, dejarToques],
   );
 
   /**
@@ -596,26 +728,37 @@ export function useOrden({
    * (cualquier cambio de la orden lo vuelve otra confirmación). `espera` dice qué es, por si no llega a salir. Con `seComprueba` la respuesta no se pinta: lo dirá la mesa.
    */
   const accion = useCallback(
-    (espera: EnEspera, llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar, seComprueba }: { reinicia?: boolean; /** `true`: ya se encarga de decirlo. */ alFallar?: (error: unknown) => boolean | void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden; seComprueba?: () => boolean } = {}): Promise<boolean> => {
+    (espera: EnEspera, llamar: () => Promise<MiOrden | null>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar, seComprueba, delMenu = false, omitir, alQuedar }: { reinicia?: boolean; /** `true`: ya se encarga de decirlo. */ alFallar?: (error: unknown) => boolean | void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden; seComprueba?: () => boolean; delMenu?: boolean; /** Al llegar su turno: `true`, no hay nada que pedir. */ omitir?: () => boolean; /** Salió bien y aún no se pinta. */ alQuedar?: () => void } = {}): Promise<boolean> => {
       // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
       const sola = enVuelo.current === 0;
       const sesion = ultimaSesion.current;
       const sinSalir = alQuedarSinSalirRef.current; // el de la mesa en que se tocó
       enVuelo.current += 1;
+      if (delMenu) menuEnVuelo.current += 1;
       if (!confirmando) cambiosEnVuelo.current += 1;
       const terminar = escrituras?.empezar();
       setOcupado(true);
       porComprobar.current = null;
+      dejado.current = null;
       // Los agotados que nombró confirmar siguen a la vista mientras se quitan uno por uno (T-4.69).
       setAviso((a) => (a?.tipo === "fuera_del_menu" && a.renglones.length > 0 && !confirmando ? a : null));
       if (optimista) setOrden(optimista);
       const turno = cola.current.then(async () => {
         const comprobar = quedo?.(servidorRef.current);
         let salio = false;
+        let enDuda = false;
+        let pedidoS: number | null = null;
         try {
           if (terminada.current) {
             if (seFue.current) sinSalir?.(espera);
             return false; // ya no es de esta persona: nada sale al servidor
+          }
+          if (omitir?.()) {
+            if (enVuelo.current === 1) {
+              setOrden(servidorRef.current);
+              soltarHechos();
+            }
+            return false;
           }
           const nueva = await llamar();
           if (terminada.current || sesion !== ultimaSesion.current) return false; // se enteró mientras esperaba: ni se pinta ni se guarda
@@ -625,11 +768,16 @@ export function useOrden({
           anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
           const seFueron = seFueronConNota(nueva);
           servidorRef.current = nueva;
+          dejado.current = null;
+          setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? null : a));
           clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
-          if (enVuelo.current === 1) {
+          alQuedar?.();
+          // Detrás sólo hay toques del menú, que no pintaron nada por adelantado: se pinta cada respuesta.
+          if (enVuelo.current === 1 || enVuelo.current === menuEnVuelo.current) {
             poner(nueva);
+            sinLeer.current = false; // la respuesta trae la orden entera
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
           }
           decirQueNoEstan(seFueron, true);
@@ -637,15 +785,23 @@ export function useOrden({
           return true;
         } catch (error) {
           if (terminada.current || sesion !== ultimaSesion.current) return false;
+          enDuda = pudoQuedar(error);
+          if (error instanceof ErrorApi) pedidoS = error.reintentarEn;
           if (!confirmando) fallosDeCambio.current += 1;
           const yaDicho = alFallar?.(error) === true;
-          if (enVuelo.current === 1) setOrden(servidorRef.current);
+          if (enVuelo.current === 1) {
+            // Desde ya es «lo que se ve»: una lectura puede llegar antes de que se pinte.
+            ordenRef.current = servidorRef.current;
+            setOrden(servidorRef.current);
+            soltarHechos();
+          }
           if (!yaDicho) fallar(error, { sobrePlatillo });
           const clase = claseDeError(error);
           if (sola && enVuelo.current === 1 && (clase === "sin_conexion" || clase === "generico")) porComprobar.current = comprobar ?? null;
           return false;
         } finally {
           enVuelo.current -= 1;
+          if (delMenu) menuEnVuelo.current -= 1;
           if (!confirmando) cambiosEnVuelo.current -= 1;
           if (enVuelo.current === 0) {
             setOcupado(false);
@@ -655,13 +811,23 @@ export function useOrden({
             if (pendiente && !(escrituras && salio)) aplicarCanal(pendiente.orden);
           }
           terminar?.();
+          if (enDuda) volverALeer(seComprueba !== undefined, pedidoS); // ya sin ésta en curso: `releer` espera a que no quede ninguna
         }
       });
       cola.current = turno;
       if (!confirmando) ultimoCambio.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento],
+    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento, soltarHechos, volverALeer],
+  );
+
+  /** Un cambio de cantidad sin saberse si quedó: se dice así, y la relectura dirá si hay que decir que no se hizo. */
+  const decirDuda = useCallback(
+    (error: unknown, quedo: YaQuedo) => {
+      if (releer) dejado.current = { quedo, orden: servidorRef.current?.id };
+      setAviso({ tipo: claseDeError(error) === "sin_conexion" ? "sin_conexion" : "sin_saber_numero", seQuitaAlLeer: true });
+    },
+    [releer],
   );
 
   const agregar = useCallback(
@@ -735,6 +901,10 @@ export function useOrden({
         sobrePlatillo: true,
         alFallar: (error) => {
           if (nota !== undefined && esTransitorio(error)) notasEnDuda.current.add(itemId);
+          if (cambios.cantidad !== undefined && pudoQuedar(error)) {
+            decirDuda(error, (o) => o?.items.find((i) => i.id === itemId)?.cantidad === cambios.cantidad);
+            return true;
+          }
           if (!(error instanceof ErrorApi) || error.estado !== 404) return false;
           sinAclarar = { id: itemId, nombre: previa?.items.find((i) => i.id === itemId)?.nombre ?? null };
           aclarando.current += 1;
@@ -769,7 +939,7 @@ export function useOrden({
       notasEnCamino.current.set(itemId, { texto: nota, turno });
       return turno;
     },
-    [accion, servicio, dejarNotas, guardarCopiaDeNotas, aclarar],
+    [accion, servicio, dejarNotas, guardarCopiaDeNotas, aclarar, decirDuda],
   );
 
   /** El primer ítem de la orden cuya nota no cabe: con uno así no se confirma, ni se cierra, ni se sube (AC-10.1). */
@@ -789,26 +959,32 @@ export function useOrden({
       }),
     [],
   );
+  const pedirQuitar = useCallback(
+    async (itemId: string, yaNoEstaba: () => void) => {
+      try {
+        return await servicio.quitar(itemId);
+      } catch (error) {
+        // Ya no está, que es lo que se quería: el navegador mandó dos veces el `DELETE`, o se quitó en otra pestaña (T-4.140).
+        if (!(error instanceof ErrorApi) || error.estado !== 404) throw error;
+        yaNoEstaba();
+        return sinItem(servidorRef.current, itemId);
+      }
+    },
+    [servicio],
+  );
+
   const quitar = useCallback(
     (itemId: string) => {
       if (congeladaRef.current > 0) return Promise.resolve(false);
       quitados.current.add(itemId);
-      const sinEl = (o: MiOrden | null) => o && recalcular(o, o.items.filter((i) => i.id !== itemId));
       let yaNoEstaba = false;
-      const llamar = async () => {
-        try {
-          return await servicio.quitar(itemId);
-        } catch (error) {
-          // Ya no está, que es lo que se quería: el navegador mandó dos veces el `DELETE`, o se quitó en otra pestaña (T-4.140).
-          if (!(error instanceof ErrorApi) || error.estado !== 404) throw error;
-          yaNoEstaba = true;
-          return sinEl(servidorRef.current);
-        }
-      };
-      return accion(["quitar", itemId], llamar, sinEl(ordenRef.current) ?? undefined, {
+      const llamar = () => pedirQuitar(itemId, () => (yaNoEstaba = true));
+      return accion(["quitar", itemId], llamar, sinItem(ordenRef.current, itemId) ?? undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
-          if (!pudoQuedar(error)) quitados.current.delete(itemId); // sigue en la orden, con su nota
+          if (!pudoQuedar(error)) return void quitados.current.delete(itemId); // sigue en la orden, con su nota
+          decirDuda(error, (o) => !o?.items.some((i) => i.id === itemId));
+          return true;
         },
         // Sin orden viva tampoco está: quitar lo último puede hacer salir la ronda de los demás.
         quedo: () => (ahora) => !ahora?.items.some((i) => i.id === itemId),
@@ -818,8 +994,109 @@ export function useOrden({
         return ok;
       });
     },
-    [accion, servicio, releer],
+    [accion, pedirQuitar, releer, decirDuda],
   );
+
+  /** Mis renglones de un platillo sin nota, guardada o a medio escribir: los únicos que el menú sube, baja o quita. */
+  const sinNota = useCallback((platilloId: string): ItemDeOrden[] => {
+    const o = servidorRef.current;
+    if (o?.estado !== "armando" && o?.estado !== "confirmada") return [];
+    return o.items.filter((i) => i.platillo_id === platilloId && !i.notas && !notaParaEnviar(notaALaVista(i, notasRef.current)));
+  }, []);
+
+  /**
+   * Un «+» o un «−» de la tarjeta (AC-50.1). Sale en la misma cola y **decide en su turno** con lo último que confirmó el
+   * servidor: «+» sube el renglón sin nota o, si no hay, lo crea; «−» baja del último sin nota o lo quita. Mientras, el número
+   * va adelantado (`adelanto`) sin crear renglones. Si uno no sale, los de detrás que partían de él tampoco.
+   */
+  const tocarEnElMenu = useCallback(
+    (platilloId: string, delta: 1 | -1, precio: number): Promise<boolean> => {
+      if (terminada.current || congeladaRef.current > 0) return Promise.resolve(false);
+      if (delta < 0) {
+        const enCamino = toquesRef.current.reduce((t, x) => (x.platilloId === platilloId && !x.hecho ? t + x.delta : t), 0);
+        if (sinNota(platilloId).reduce((t, i) => t + i.cantidad, 0) + enCamino <= 0) {
+          if (piezasDe(servidorRef.current, platilloId) + enCamino > 0) setAviso({ tipo: "con_nota" });
+          return Promise.resolve(false);
+        }
+      }
+      const toque: Toque = { platilloId, delta, centavos: centavos(precio), hecho: false, anulado: false };
+      dejarToques([...toquesRef.current, toque]);
+      const soltar = () => dejarToques(toquesRef.current.filter((t) => t !== toque));
+      let plan: Plan = { tipo: "agregar" };
+      let clave: ReturnType<ReturnType<typeof crearClavesDeAgregar>["para"]> | null = null;
+      let yaNoEstaba = false;
+      let sinAclarar: PorAclarar | null = null;
+      /** Cuántas había al salir: con eso se sabe si una lectura trae el cambio. */
+      let habia = 0;
+      const omitir = () => {
+        if (toque.anulado) return true;
+        habia = piezasDe(servidorRef.current, platilloId);
+        const suyos = [...sinNota(platilloId)].reverse();
+        const item = delta > 0 ? suyos.find((i) => i.cantidad < MAX_POR_RENGLON) : suyos[0];
+        if (!item) {
+          if (delta > 0) return false; // `plan` ya dice «agregar»
+          if (habia > 0) setAviso({ tipo: "con_nota" });
+          soltar();
+          return true;
+        }
+        plan = delta < 0 && item.cantidad === 1 ? { tipo: "quitar", item } : { tipo: "cambiar", item };
+        return false;
+      };
+      const llamar = () => {
+        if (plan.tipo === "cambiar") return servicio.cambiar(plan.item.id, { cantidad: plan.item.cantidad + delta });
+        if (plan.tipo === "quitar") {
+          quitados.current.add(plan.item.id);
+          return pedirQuitar(plan.item.id, () => (yaNoEstaba = true));
+        }
+        clave = clavesDeAgregar.current.para(platilloId, 1, null);
+        return servicio.agregar(platilloId, 1, null, clave.clave);
+      };
+      const salida = accion(delta > 0 ? ["agregar", platilloId, 1, null] : ["quitar", platilloId], llamar, undefined, {
+        sobrePlatillo: true,
+        delMenu: true,
+        omitir,
+        alQuedar: () => (toque.hecho = true),
+        quedo: (antes) => (ahora) => (piezasDe(ahora, platilloId) - piezasDe(antes, platilloId)) * delta >= 1,
+        alFallar: (error) => {
+          if (clave) clavesDeAgregar.current.fallo(clave, error);
+          if (delta > 0 && error instanceof ErrorApi && error.codigo === "CUENTA_CERRADA") setPerdidos((n) => n + 1);
+          if (plan.tipo === "quitar" && !pudoQuedar(error)) quitados.current.delete(plan.item.id);
+          // Cuántas dejó la persona de cada platillo, antes de soltar los toques que ya no van a salir.
+          const dejadas = new Map<string, number>();
+          for (const t of toquesRef.current) if (!t.hecho) dejadas.set(t.platilloId, (dejadas.get(t.platilloId) ?? piezasDe(servidorRef.current, t.platilloId)) + t.delta);
+          // Lo de detrás partía de éste. Si el «no» es de este platillo, lo de los demás sigue.
+          const soloSuyo = error instanceof ErrorApi && (error.estado === 404 || error.codigo === "PLATILLO_NO_DISPONIBLE" || error.codigo === "TOPE_DE_PIEZAS");
+          dejarToques(
+            toquesRef.current.filter((t) => {
+              if (t.hecho || (soloSuyo && t.platilloId !== platilloId)) return true;
+              t.anulado = true;
+              return false;
+            }),
+          );
+          if (plan.tipo === "cambiar" && error instanceof ErrorApi && error.estado === 404) {
+            sinAclarar = { id: plan.item.id, nombre: plan.item.nombre };
+            aclarando.current += 1;
+            return true;
+          }
+          if (pudoQuedar(error)) {
+            decirDuda(error, (o) => [...dejadas].every(([id, n]) => piezasDe(o, id) === n));
+            return true;
+          }
+          return false;
+        },
+      });
+      // Fuera de la acción: `releer` espera a que no quede ninguna escritura en curso.
+      void salida.then(() => {
+        if (terminada.current) return;
+        if (yaNoEstaba) void releer?.();
+        if (sinAclarar) void aclarar(sinAclarar);
+      });
+      return salida;
+    },
+    [accion, servicio, sinNota, dejarToques, pedirQuitar, releer, aclarar, decirDuda],
+  );
+  const agregarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, 1, precio), [tocarEnElMenu]);
+  const quitarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, -1, precio), [tocarEnElMenu]);
 
   /** Lo que la mesa dice de un intento en duda que el servidor acaba de contestar: hecho, o deshecho desde entonces. */
   const comprobar = useCallback(
@@ -890,13 +1167,24 @@ export function useOrden({
    * Lo que hace falta antes de confirmar la orden, con «Confirmar mi orden» y con «Confirmarlos y cerrar mi cuenta»: que lo
    * que ya va en camino responda (si algo falla no se sigue), que ninguna nota pase del tope y que lo escrito esté guardado,
    * también lo que se escriba mientras tanto, hasta `MAX_VUELTAS` (AC-10.6). `notaLarga` es el ítem que hay que corregir.
+   *
+   * Quien no tiene los platillos a la vista pasa en `vista` lo que decía `comoSeVe` al taparlos: si ya es otra, `noAlDia`.
    * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó. `espera`: lo que se tocó y sale
    * después de esto, por si la pantalla pasa antes a otra mesa.
    */
-  const prepararConfirmacion = useCallback(async (espera: EnEspera): Promise<{ lista: boolean; notaLarga?: string }> => {
+  const prepararConfirmacion = useCallback(async (espera: EnEspera, vista?: string): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: true }> => {
+    if (vista !== undefined && servidorRef.current?.estado === "armando" && vista !== huellaDeOrden(ordenRef.current, notasRef.current)) {
+      // Si lo que cambió fue un precio, ya está dicho cuál (AC-10.4).
+      setAviso((a) => (a?.tipo === "precio" ? a : { tipo: "no_al_dia" }));
+      return { lista: false, noAlDia: true };
+    }
+    if (performance.now() < confirmarDesde.current) return { lista: false };
     const antes = fallosDeCambio.current;
     const sinSalir = alQuedarSinSalirRef.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
+    // Con un cambio en duda, lo primero es que lo que se ve sea lo que hay: guardar una nota antes ya lo cambiaría.
+    const dudaAlTocar = sinLeer.current;
+    const visto = huellaDeOrden(ordenRef.current, notasRef.current);
     const noLista = () => {
       // «Confirmar» esperaba a que respondiera otro cambio y la pantalla pasó a otra mesa.
       if (seFue.current) sinSalir?.(espera);
@@ -911,6 +1199,25 @@ export function useOrden({
     const porMandar = () => porGuardar().filter((p) => ultima.current.get(p.id) !== p.texto && ordenRef.current?.items.some((i) => i.id === p.id));
     setEnCierre((n) => n + 1);
     try {
+      if (dudaAlTocar) {
+        const esLaVista = (e: SesionEstado) => huellaDeOrden(e.mi_orden ?? null, notasRef.current) === visto;
+        const leida = await leerMiOrden(esLaVista);
+        if (leida === null) {
+          // No contestó: no se intentó nada, así que se queda el aviso que hay, y sin él, el de la duda.
+          if (seFue.current) sinSalir?.(espera);
+          if (!terminada.current) setAviso((a) => a ?? { tipo: "sin_saber_numero", seQuitaAlLeer: true });
+          return { lista: false };
+        }
+        sinLeer.current = false;
+        porLeer.current?.detener();
+        if (!esLaVista(leida)) {
+          confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
+          dejado.current = null;
+          setAviso({ tipo: "no_al_dia" });
+          return { lista: false, noAlDia: true };
+        }
+        juzgar(leida.mi_orden ?? null); // la relectura de fondo ya no corre: lo dice ésta, que leyó dos veces
+      }
       for (let vuelta = 0; ; vuelta++) {
         await esperarCambios();
         if (fallo()) return noLista();
@@ -929,9 +1236,12 @@ export function useOrden({
     } finally {
       setEnCierre((n) => n - 1);
     }
-  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar]);
+  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar, leerMiOrden, juzgar]);
 
   const confirmar = useCallback(async () => {
+    // Con un «+» o un «−» en camino la página aún enseña otra cantidad: nadie confirma la que no vio (AC-50.5).
+    if (toquesRef.current.length > 0) return false;
+    if (performance.now() < confirmarDesde.current) return false;
     const actual = ordenRef.current;
     if (!actual || actual.items.length === 0) {
       setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
@@ -939,7 +1249,7 @@ export function useOrden({
     }
     if (notaQueNoCabe() !== null) return false;
     // Sin nada pendiente sale al instante (un doble toque lleva la misma clave).
-    if (cambiosEnVuelo.current > 0 || porGuardar().length > 0) {
+    if (cambiosEnVuelo.current > 0 || porGuardar().length > 0 || sinLeer.current) {
       if (!(await prepararConfirmacion(["confirmar", intento.current?.que === "confirmar" ? intento.current.clave : null])).lista) return false;
       // Con lo que quedó: quitar lo último pudo dejarla vacía, o hacer salir la ronda.
       const quedo = servidorRef.current;
@@ -953,7 +1263,7 @@ export function useOrden({
   }, [notaQueNoCabe, porGuardar, prepararConfirmacion, cerrarOrden]);
 
   /** «No voy a pedir» (AC-11.5): confirma una orden vacía; cuenta como lista en la ronda 1. */
-  const noVoyAPedir = useCallback(() => cerrarOrden("no_voy"), [cerrarOrden]);
+  const noVoyAPedir = useCallback(() => (toquesRef.current.length > 0 ? Promise.resolve(false) : cerrarOrden("no_voy")), [cerrarOrden]);
 
   const deshacer = useCallback(async () => {
     setEnCierre((n) => n + 1);
@@ -1039,12 +1349,25 @@ export function useOrden({
     [orden],
   );
 
+  const adelanto = useMemo<Adelanto>(() => {
+    const porPlatillo = new Map<string, number>();
+    for (const t of toques) porPlatillo.set(t.platilloId, (porPlatillo.get(t.platilloId) ?? 0) + t.delta);
+    return { porPlatillo, piezas: toques.reduce((s, t) => s + t.delta, 0), centavos: toques.reduce((s, t) => s + t.delta * t.centavos, 0) };
+  }, [toques]);
+
   return {
     orden,
     cantidad,
+    adelanto,
+    agregarUno,
+    quitarUno,
     ocupado,
-    enCierre: enCierre > 0,
-    aviso: aviso ?? porConfirmar,
+    // También con un toque del menú en camino, que apaga «Confirmar mi orden» y «No voy a pedir».
+    enCierre: enCierre > 0 || toques.length > 0,
+    // El de la nota es sólo de la barra del menú: dentro de «Mi mesa» la nota está a la vista.
+    aviso: (aviso?.tipo === "con_nota" ? null : aviso) ?? porConfirmar,
+    /** Lo que dice la barra del menú: lo de la orden, no lo de una llamada al mesero. */
+    avisoDeLaOrden: aviso !== null && aviso !== avisoDeLlamada ? aviso : porConfirmar,
     dudasResueltas,
     descartarAviso: () => setAviso(null),
     porPedir,
@@ -1059,6 +1382,8 @@ export function useOrden({
     confirmando: congelada > 0,
     congelar,
     prepararConfirmacion,
+    /** Lo que se ve de la orden ahora, para quien la tapa («Mi cuenta»). */
+    comoSeVe: () => huellaDeOrden(ordenRef.current, notasRef.current),
     notasPerdidas: notasPerdidas.map((p) => p.nombre),
     olvidarNotasPerdidas: () => setNotasPerdidas([]),
     confirmar,

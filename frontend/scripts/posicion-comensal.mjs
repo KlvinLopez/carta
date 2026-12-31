@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
+import { BARRA, abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'posicion-comensal'));
@@ -60,10 +60,16 @@ import { crearServicioCuentaSimulado } from '../../../src/mocks/servicioCuentaSi
 
 const n = Number(new URLSearchParams(location.search).get('n') ?? 132);
 const menu = crearMenuGrande(n, Math.ceil(n / 4));
+// Para medir alturas: el primer platillo con etiqueta, el segundo sin ella y el tercero agotado y con etiqueta.
+const primeros = menu.categorias[0]!.platillos;
+primeros[0]!.etiquetas = ['vegetariano'];
+primeros[2]!.etiquetas = ['vegetariano'];
+primeros[2]!.disponible = false;
 history.replaceState(null, '', '/m/' + CODIGO_SEMILLA + '/menu');
 const sesion = crearServicioEntradaSimulado();
 const entrada = sesion.servicio;
-const orden = crearServicioOrdenSimulado({ alCambiar: (o) => sesion.fijarMiOrden(o) });
+const catalogo = Object.fromEntries(menu.categorias.flatMap((c) => c.platillos.map((p) => [p.id, { nombre: p.nombre, precio: Number(p.precio) }])));
+const orden = crearServicioOrdenSimulado({ catalogo, alCambiar: (o) => sesion.fijarMiOrden(o) });
 const cuenta = crearServicioCuentaSimulado({});
 const menuSim = crearServicioMenuSimulado({ menu }).servicio;
 const platillo = crearServicioPlatilloSimulado({ menu }).servicio;
@@ -110,6 +116,44 @@ createRoot(document.getElementById('app')!).render(
   const topDe = (indice) => tarjetas().nth(indice).evaluate((el) => el.getBoundingClientRect().top);
   const enfocadaEs = (nombre) => pagina.evaluate((n) => document.activeElement?.getAttribute('aria-label') === n, nombre);
 
+  // T-4.149: una tarjeta mide lo mismo con «+», con «− 1 +» y con la orden confirmada, lleve etiqueta o no: si no, al
+  // confirmar o al salir la ronda todo el menú se corre bajo el dedo.
+  for (const [ancho, alto, letra] of [[390, 844, 100], [320, 568, 200], [390, 844, 200], [320, 568, 150], [412, 915, 200]]) {
+    const caso = `alturas a ${ancho} px y letra al ${letra} %`;
+    const alturas = async () => {
+      await pagina.setViewportSize({ width: ancho, height: alto });
+      await pagina.evaluate((v) => document.documentElement.style.setProperty('font-size', `${v}%`, 'important'), letra);
+      const medidas = [];
+      for (const i of [0, 1, 2]) {
+        await tarjetas().nth(i).scrollIntoViewIfNeeded();
+        await pagina.waitForTimeout(300);
+        medidas.push(await tarjetas().nth(i).evaluate((e) => Math.round(e.getBoundingClientRect().height)));
+      }
+      await pagina.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      return medidas.join(', ');
+    };
+    await abrirMenu(132);
+    const mas = (i) => tarjetas().nth(i).getByRole('button', { name: /^Agregar / });
+    await mas(0).waitFor();
+    const conMas = await alturas();
+    for (const i of [0, 1]) {
+      await mas(i).scrollIntoViewIfNeeded();
+      await mas(i).tap();
+      await tarjetas().nth(i).getByRole('button', { name: /^Quitar uno de / }).waitFor();
+    }
+    const conNumero = await alturas();
+    await (await abrirMiMesa(pagina)).getByRole('button', { name: /^Confirmar mi orden/ }).tap();
+    await pagina.getByRole('button', { name: /^Deshacer confirmación/ }).waitFor();
+    await pagina.getByRole('button', { name: 'Volver al menú' }).first().tap();
+    await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
+    if ((await pagina.getByRole('button', { name: /^Agregar / }).count()) !== 0) fallos.push(`${caso}: con la orden confirmada sigue habiendo «+», así que no se probó`);
+    const confirmada = await alturas();
+    console.log(`${caso}: con «+» ${conMas} · con «− 1 +» ${conNumero} · confirmada ${confirmada}`);
+    if (conNumero !== conMas) fallos.push(`${caso}: con «− 1 +» las tarjetas miden ${conNumero} y con «+» ${conMas}`);
+    if (confirmada !== conMas) fallos.push(`${caso}: con la orden confirmada miden ${confirmada} y con «+» ${conMas}`);
+  }
+
   const casos = [
     { n: 132, indices: [5, 45, 100] },
     { n: 222, indices: [5, 45, 100, 200] },
@@ -128,7 +172,7 @@ createRoot(document.getElementById('app')!).render(
         const total = await tarjetas().count();
         const i = como === 'busqueda' ? Math.min(indice, Math.floor(total / 3)) : indice;
         const antes = await llevarTarjetaA400(i);
-        nombre = await tarjetas().nth(i).getByRole('button').getAttribute('aria-label');
+        nombre = await tarjetas().nth(i).locator('button[data-cubre]').getAttribute('aria-label');
         await tarjetas().nth(i).tap();
         await pagina.getByRole('heading', { level: 1, name: nombre.replace(/^Ver /, '') }).waitFor();
         await pagina.waitForTimeout(300);
@@ -198,10 +242,10 @@ createRoot(document.getElementById('app')!).render(
       await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
       await pagina.waitForTimeout(1000);
       const desvio = Math.round(((await topDe(45)) - antes) * 10) / 10;
-      const foco = await pagina.evaluate(() => document.activeElement?.textContent?.startsWith('Mi orden') ?? false);
-      resultados.push(`132 platillos · ${caso}: la página bajó ${Math.round(bajo)} px, desvío del menú ${desvio} px, foco ${foco ? 'en «Mi orden»' : 'NO en «Mi orden»'}`);
+      const foco = await pagina.evaluate((forma) => new RegExp(forma).test(document.activeElement?.textContent ?? ''), BARRA.source);
+      resultados.push(`132 platillos · ${caso}: la página bajó ${Math.round(bajo)} px, desvío del menú ${desvio} px, foco ${foco ? 'en la barra' : 'NO en la barra'}`);
       if (Math.abs(desvio) > TOLERANCIA_PX) fallos.push(`${caso}: el menú volvió ${desvio} px movido`);
-      if (!foco) fallos.push(`${caso}: el foco no volvió a «Mi orden»`);
+      if (!foco) fallos.push(`${caso}: el foco no volvió a la barra`);
     }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });

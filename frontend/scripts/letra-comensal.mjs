@@ -5,7 +5,7 @@
  *
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
-import { abrirAgregar, abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG } from './comun.mjs';
+import { abrirAgregar, abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG, BARRA } from './comun.mjs';
 import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
@@ -180,7 +180,7 @@ export function escenariosDelComensal(servidor, textos) {
     await menu();
     const { cifras } = await personal.darEntrada(numero);
     await unirseEnPantalla(g.pagina, cifras);
-    await g.boton(/^Mi orden/).waitFor();
+    await g.boton(BARRA).waitFor();
     return codigo;
   };
   /** El personal atiende (y si se pide, sirve) las comandas de esa mesa. */

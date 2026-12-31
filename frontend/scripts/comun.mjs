@@ -786,6 +786,12 @@ export async function irALaMesa(pagina) {
 /** La campana del encabezado: sólo la ve quien ya está en la mesa, en el menú y en las páginas. */
 export const campana = (raiz) => raiz.getByRole('button', { name: /^Pedir algo al mesero/ });
 export const MI_MESA = /^(Mi mesa|Mi orden)$/;
+/**
+ * El botón de la barra de abajo del menú que lleva a «Mi mesa» o, sin mesa, a lo armado. Dice lo que toca (AC-50.7), así
+ * que su nombre cambia: «Mi mesa · 3 personas», «2 platillos · $490.00 · revisar», «Orden confirmada · Falta Carla»…
+ * Es el único sitio de los guiones que lo sabe.
+ */
+export const BARRA = /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?)( ·|$)/;
 export const MI_CUENTA = /^(Cerrar mi cuenta|Mi cuenta|Pagar otra cuenta)$/;
 /** Una página recién abierta, o que se movió sola, no atiende toques 600 ms (`mesa/esperas.ts`): se espera como una persona. */
 export const ESPERA_DE_LA_PAGINA_MS = 700;
@@ -799,7 +805,7 @@ export async function paginaAbierta(pagina, nombre, { plazo = 20_000 } = {}) {
 }
 /** De la barra del menú a «Mi mesa» (sin mesa, «Mi orden»). */
 export async function abrirMiMesa(pagina) {
-  await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
+  await pagina.getByRole('button', { name: BARRA }).first().click();
   return paginaAbierta(pagina, MI_MESA);
 }
 /** De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». */
