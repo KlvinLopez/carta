@@ -5,7 +5,7 @@ import { validador } from '../../admin/gestion/utilesContrato';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, cuerpoDeError, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { claseDeError } from './errores';
 import { espejoLocal } from './espejo';
-import { crearServicioEntrada } from './servicio';
+import { crearServicioEntrada, PLAZO_MS } from './servicio';
 
 const json = (cuerpo: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'Content-Type': 'application/json' }, ...init });
@@ -295,5 +295,39 @@ describe('espejo local', () => {
     } finally {
       Object.defineProperty(window, 'localStorage', original);
     }
+  });
+});
+
+describe('la hora del servidor de cada lectura', () => {
+  const unEstado = async () => {
+    const sim = crearServicioEntradaSimulado();
+    await sim.servicio.entrar(CODIGO_SEMILLA);
+    return ((await sim.servicio.estado(null)) as { estado: object }).estado;
+  };
+
+  // @ac AC-50.15
+  it.each<[string, Record<string, string>, number | null]>([
+    ['con Date', { Date: 'Wed, 30 Dec 2026 20:00:00 GMT' }, Date.parse('2026-12-30T20:00:00Z')],
+    ['sin Date', {}, null],
+    ['con un Date que no se entiende', { Date: 'ayer' }, null],
+  ])('estado la trae, %s', async (_caso, cabeceras, fecha) => {
+    const estado = await unEstado();
+    const servicio = crearServicioEntrada((async () => json(estado, { headers: { 'Content-Type': 'application/json', ...cabeceras } })) as typeof fetch);
+    expect(await servicio.estado(null)).toMatchObject({ sinCambios: false, fecha });
+  });
+
+  // @ac AC-50.15
+  it.each([
+    ['a tiempo', PLAZO_MS - 1_000, true],
+    ['después de que el teléfono durmió', PLAZO_MS + 1_000, false],
+  ])('una respuesta leída %s la trae o no (tardó %s ms)', async (_caso, tarde, conHora) => {
+    const estado = await unEstado();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const servicio = crearServicioEntrada((async () => {
+      vi.setSystemTime(Date.now() + tarde);
+      return json(estado, { headers: { 'Content-Type': 'application/json', Date: new Date().toUTCString() } });
+    }) as typeof fetch);
+    const r = await servicio.estado(null);
+    expect(!r.sinCambios && r.fecha != null).toBe(conHora);
   });
 });

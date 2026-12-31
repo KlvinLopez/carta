@@ -99,7 +99,7 @@
  *      queda de más (se cuentan renglones y piezas en la base; el control, sin la clave, sí deja dos); y lo que no se guardó
  *      se dice sobre la barra sin tapar el «+» del último platillo.
  *   y. (T-4.151, AC-50.15) Beto llama con la red lenta y su cifra nunca sube; Ana, con el reloj del teléfono
- *      10 minutos adelantado, lee «Mesero avisado» y cuánto falta; y una llamada cuya respuesta se pierde termina en «Mesero avisado», sin «No sabemos si…».
+ *      10 minutos adelantado, lee «Mesero avisado» y cuánto falta, en un renglón que no cambia de alto; y una llamada cuya respuesta se pierde termina en «Mesero avisado», sin «No sabemos si…».
  *   q. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
  *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
  *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
@@ -112,6 +112,7 @@ import { join } from 'node:path';
 import {
   BARRA,
   abrirCampana,
+  abrirMiMesa,
   abrirNavegador,
   abrirPerfil,
   campana,
@@ -157,7 +158,7 @@ let corridos = 0;
  * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
  * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
  */
-const PASOS = { '1/2': 179, '2/2': 96 };
+const PASOS = { '1/2': 179, '2/2': 97 };
 if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
@@ -1787,6 +1788,22 @@ async function main() {
       comprobar('control: el reloj del teléfono de Ana va 10 minutos adelantado', (await ana.evaluate(() => Date.now())) - Date.now() > 590_000);
       const hojaDeAna = await abrirCampana(ana);
       comprobar('antes de que nadie llame, Ana puede llamar', await hojaDeAna.getByRole('button', { name: 'Llamar al mesero' }).isEnabled());
+      /** El alto del renglón de llamar a 390 px y a 320 px con la letra al 200 %. */
+      const altosDelRenglon = async () => {
+        const alto = async () => {
+          await espera(300);
+          return (await hojaDeAna.getByRole('region', { name: 'Llamar al mesero' }).boundingBox()).height;
+        };
+        const antes = ana.viewportSize();
+        const enGrande = await alto();
+        await ana.setViewportSize({ width: 320, height: 693 });
+        await ana.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        const conLetra = await alto();
+        await ana.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        await ana.setViewportSize(antes);
+        return [enGrande, conLetra];
+      };
+      const altosAntes = await altosDelRenglon();
       // Con 1.5 s de ida y de vuelta, la mesa trae su llamada con un final posterior al que contó su toque.
       let retrasadas = 0;
       const conRetraso = async (ruta) => {
@@ -1816,6 +1833,9 @@ async function main() {
       const leyo = await esperarA(async () => /^Otra llamada en 2:[45]\d$/.test((await cuenta.first().textContent({ timeout: 500 })) ?? ''), { plazo: 20_000 });
       // @ac AC-50.15
       comprobar('Ana lee «Mesero avisado» y «Otra llamada en 2:…» con la hora del servidor, sin haber llamado', leyo && (await hojaDeAna.getByText('Mesero avisado', { exact: true }).count()) === 1, (await cuenta.allTextContents()).join(' | ') || 'no dice nada');
+      const altosDespues = await altosDelRenglon();
+      // @ac AC-50.15
+      comprobar('el renglón mide lo mismo antes y después de avisar, a 390 px y a 320 con la letra al 200 %', altosAntes[1] > altosAntes[0] + 20 && altosAntes.every((alto, i) => Math.abs(alto - altosDespues[i]) < 1), `antes ${altosAntes.map(Math.round)}, después ${altosDespues.map(Math.round)}`);
       // @ac AC-50.15
       comprobar('y su botón de llamar ya no se puede tocar', (await hojaDeAna.getByRole('button', { name: 'Llamar al mesero' }).count()) === 0 && (await hojaDeAna.getByRole('button', { name: /^Mesero avisado/ }).isDisabled()));
 
@@ -1826,8 +1846,12 @@ async function main() {
       const avisado = await esperarA(async () => (await hojaDeCarla.getByRole('button', { name: /^Mesero avisado/ }).count()) === 1, { plazo: 20_000 });
       comprobar('control: la llamada de Carla llegó al servidor y su respuesta se perdió', cortadas > 0 && llamadas(otra) === 1, `${cortadas} cortadas, ${llamadas(otra)} llamadas`);
       await espera(1_000); // la petición cortada ya terminó de fallar
+      // La hoja esconde el aviso de duda mientras corre la cuenta: se mira en «Mi mesa».
+      await carla.keyboard.press('Escape');
+      await hojaDeCarla.waitFor({ state: 'detached' });
+      await (await abrirMiMesa(carla)).waitFor();
       // @ac AC-50.15
-      comprobar('la llamada sin respuesta termina en «Mesero avisado», sin «No sabemos si…»', avisado && (await carla.getByText(/tu mesero recibió el aviso/).count()) === 0, (await carla.getByRole('alert').allTextContents()).join(' | '));
+      comprobar('la llamada sin respuesta termina en «Mesero avisado», y ni «Mi mesa» dice «No sabemos si…»', avisado && (await carla.getByText(/tu mesero recibió el aviso/).count()) === 0, (await carla.getByRole('alert').allTextContents()).join(' | '));
     } finally {
       proxy.estado.alMandar = null;
       for (const contexto of contextos) await contexto.close();

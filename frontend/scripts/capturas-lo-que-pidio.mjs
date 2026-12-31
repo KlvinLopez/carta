@@ -8,9 +8,9 @@
  *
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
  * 390 px con la letra al 100 % y a 320 px al 200 %, de la página entera. Además dice cuántas lecturas de la cuenta hizo el
- * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 320×568 y con la red lenta,
- * comprueba que, donde estaba «Cerrar mi cuenta» antes de que lleguen los renglones, no queda otro botón y que la campana
- * la abre.
+ * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 375×568 y con la red lenta,
+ * comprueba que, con la campana abierta antes de que lleguen los renglones, el toque que iba a «Pedir algo más» no cae en el
+ * «Cerrar mi cuenta» que sale en su sitio.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -219,40 +219,38 @@ try {
   await miMesa(chico);
   await confirmarMiOrden(chico.pagina);
   await chico.encima.getByText('Lo tuyo').waitFor();
-  await chico.pagina.setViewportSize({ width: 320, height: 568 });
-  // Una red lenta (desde antes de cargar): se abre «Mi mesa» antes de que llegue la lectura adelantada.
+  // 375 px y no 320: ahí la frase del pie parte en dos líneas y en ese punto queda ella, no un botón.
+  await chico.pagina.setViewportSize({ width: 375, height: 568 });
+  // Una red lenta (desde antes de cargar): la campana se abre antes de que llegue la lectura de la cuenta.
   await chico.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
     await new Promise((r) => setTimeout(r, 3000));
     await ruta.continue();
   });
-  const cajaDe = (name) => chico.encima.getByRole('button', { name, exact: true }).boundingBox();
-  /** Abre «Mi mesa» sin los renglones, con «Mis ajustes» a la vista; `apuntar` corre ahí, y luego se espera a que lleguen. */
-  const alLlegarLosRenglones = async (apuntar) => {
-    await chico.menu();
-    await miMesa(chico);
-    await chico.encima.getByRole('button', { name: 'Mis ajustes' }).scrollIntoViewIfNeeded();
-    if ((await chico.encima.getByText('Lo tuyo').count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
-    const punto = await apuntar();
-    await chico.encima.getByText('Lo tuyo').waitFor();
-    return punto;
-  };
-  const debajo = ({ x, y }) => chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', { x, y });
-  // Al llegar los renglones, «Cerrar mi cuenta» deja «Mi mesa» y pasa a la campana (B67): donde estaba no queda otro botón, así
-  // que el toque que iba a él no hace nada.
-  const cerrar = await alLlegarLosRenglones(() => cajaDe('Cerrar mi cuenta'));
-  const punto = { x: 160, y: Math.round(cerrar.y + cerrar.height / 2) };
-  if ((await chico.encima.getByRole('button', { name: 'Cerrar mi cuenta', exact: true }).count()) > 0) throw new Error('Con la ronda enviada, «Cerrar mi cuenta» sigue en «Mi mesa»');
-  const ahora = await debajo(punto);
-  if (ahora !== '') throw new Error(`En ${punto.y} quedó «${ahora}»: un toque apuntado a «Cerrar mi cuenta» caería ahí`);
+  await chico.menu();
+  await miMesa(chico);
+  const hoja = await abrirCampana(chico.pagina);
+  const pedir = hoja.getByRole('button', { name: 'Pedir algo más' });
+  const cerrar = hoja.getByRole('button', { name: 'Cerrar mi cuenta' });
+  await chico.pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
+  if ((await cerrar.count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
+  const antes = await pedir.boundingBox();
+  await cerrar.waitFor();
+  // La hoja crece hacia arriba: «Cerrar mi cuenta» sale donde estaba «Pedir algo más».
+  const ahora = await cerrar.boundingBox();
+  const [arriba, abajo] = [Math.max(antes.y, ahora.y), Math.min(antes.y + antes.height, ahora.y + ahora.height)];
+  if (abajo - arriba < 4) throw new Error(`«Cerrar mi cuenta» (${ahora.y}) no llega a donde estaba «Pedir algo más» (${antes.y}): el caso no se reproduce`);
+  const punto = { x: 160, y: Math.round((arriba + abajo) / 2) };
+  const debajo = await chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', punto);
+  if (debajo !== 'Cerrar mi cuenta') throw new Error(`En ${punto.y} hay «${debajo}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
   const enLaCuenta = () => chico.pagina.evaluate(() => location.pathname.endsWith('/cuenta'));
   await chico.pagina.mouse.click(punto.x, punto.y);
   await chico.pagina.waitForTimeout(1000);
-  if (await enLaCuenta()) throw new Error('El toque donde estaba «Cerrar mi cuenta» abrió la cuenta');
-  decir(`  320×568: donde estaba «Cerrar mi cuenta» (${punto.x},${punto.y}) no queda ningún botón`);
-  // El control: la cuenta sigue a un toque, en la campana.
-  await (await abrirCampana(chico.pagina)).getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-  if (!(await esperarA(enLaCuenta))) throw new Error('El control: desde la campana debía abrirse la cuenta');
-  decir('  y desde la campana se abre la cuenta (el control)');
+  if ((await enLaCuenta()) || (await hoja.count()) === 0) throw new Error('El toque apuntado a «Pedir algo más» abrió otra cosa');
+  decir(`  375×568: el toque en ${punto.x},${punto.y}, apuntado a «Pedir algo más» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
+  // El control: pasado el rato, el mismo punto sí abre la cuenta.
+  await chico.pagina.mouse.click(punto.x, punto.y);
+  if (!(await esperarA(enLaCuenta))) throw new Error('El control: un segundo después, el mismo toque debía abrir la cuenta');
+  decir('  y un segundo después, el mismo toque abre la cuenta (el control)');
   await chico.contexto.close();
 
   decir(`${capturas} capturas en ${salida}`);

@@ -632,13 +632,13 @@ async def test_toda_la_mesa_ve_cuando_se_llamo_y_no_quien(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     ana, beto = await comensales(cliente, mesa.codigo_publico, 2)
-    etag, antes = await _vista(cliente, ana)
+    _, antes = await _vista(cliente, ana)
     assert antes["llamada_en"] is None
     assert (await llamar(cliente, beto)).status_code == 201
-    nuevo, despues = await _vista(cliente, ana)
+    # El ETag no se compara: llamar es actividad y ya lo cambia por `ultima_accion_en`.
+    _, despues = await _vista(cliente, ana)
     (fila,) = await _llamadas(sesion)
     assert datetime.fromisoformat(despues["llamada_en"]) == fila.creada_en
-    assert nuevo != etag
     assert (await _vista(cliente, beto))[1]["llamada_en"] == despues["llamada_en"]
     # Sólo la hora: de la llamada no viaja nada más.
     assert str(fila.id) not in json.dumps(despues)
