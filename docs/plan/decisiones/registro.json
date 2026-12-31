@@ -3761,9 +3761,10 @@
           "copia": "R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com\nR2_ACCESS_KEY_ID=<Access Key ID>\nR2_SECRET_ACCESS_KEY=<Secret Access Key>\nR2_BUCKET_PRIVADO=carta-privado-staging"
         },
         "En tu gestor de contraseñas busca la llave privada de age, la que guardaste cuando se crearon los respaldos. Guárdala igual, en tu carpeta de usuario, con el nombre llave-age.txt. Nunca la pegues en un chat.",
-        {"parte": "B · La tarde anterior (10 min)"},
-        "Escríbeme «mañana es el ensayo»: mientras dura, nadie más usa staging.",
-        "**Tu laptop hace de teléfono del mesero.** En tu navegador de siempre (no en una ventana privada) entra a [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. El botón dice «teléfono», pero autoriza el navegador donde lo tocas. Entra con el PIN de alguien del personal.",
+        {"parte": "B · Lo que debe volver (10 min; la tarde anterior, o el mismo día antes de una hora en punto)"},
+        "Escríbeme «mañana es el ensayo», o «hoy es el ensayo»: mientras dura, nadie más usa staging.",
+        "El restaurante de prueba necesita un platillo con precio, una mesa y una persona con PIN. Si le falta algo, en [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin): **Menú**, **Mesas** → **Agregar mesas**, y **Personal** → **Agregar persona**.",
+        "**Tu laptop hace de teléfono del mesero.** En tu navegador de siempre (no en una ventana privada), en ese mismo panel → **Personal** → **Usar este teléfono** → **Sí, usarlo**. El botón dice «teléfono», pero autoriza el navegador donde lo tocas. Entra con el PIN de esa persona.",
         "**Tu teléfono es el comensal.** En la laptop toca una mesa libre → **Dar entrada**, y escanea con el teléfono el QR que sale. Manda un pedido. Deja abiertas las dos cosas, la pestaña de la laptop y la del teléfono: es lo que debe volver. Si después la laptop pide el PIN otra vez, es normal: dura 12 horas.",
         "Pasada la siguiente hora en punto: Cloudflare → **R2 Object Storage** → **carta-privado-staging** → carpeta **respaldos** → **staging**. Apunta el día y la hora del archivo más nuevo, así: 2026-12-27T03. Ese archivo dura 48 horas.",
         {"parte": "C · La restauración (30 min)"},
