@@ -112,6 +112,9 @@
   font-weight: 600;
 }
 .faltan {
+  /* Un nombre de 24 letras sin espacios se parte; sin `min-width: 0` la frase empuja la página a lo ancho. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   margin-left: auto;
   color: var(--carbon-suave);

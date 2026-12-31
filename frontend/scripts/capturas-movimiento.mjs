@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirCampana, abrirMiMesa, abrirNavegador, volverAlMenu } from './comun.mjs';
+import { abrirCampana, abrirMiMesa, abrirNavegador, CONFIRMAR, volverAlMenu } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-movimiento'));
@@ -239,11 +239,11 @@ if (p === 'personal' || p === 'personal-pin') {
     // 3. Confirmar: el mismo botón cambia de rótulo y aparece la palomita.
     await abrirMiMesa(pagina);
     await pagina.evaluate(() => window.__animaciones.clear());
-    revisar('rotulo-y-palomita', await correr(pagina, 'rotulo-y-palomita', () => pagina.getByRole('button', { name: 'Confirmar mi orden' }).click(), { animacion: /entra|traza/ }));
+    revisar('rotulo-y-palomita', await correr(pagina, 'rotulo-y-palomita', () => pagina.getByRole('button', { name: CONFIRMAR }).click(), { animacion: /entra|traza/ }));
     const trazo = await pagina.evaluate(() => window.__animaciones.has('traza') || [...window.__animaciones.keys()].some((k) => /traza/.test(k)));
     if (!trazo) falla('palomita: no se dibujó el trazo');
     const rotulo = await pagina.evaluate(() => [...window.__animaciones.keys()].some((k) => /entra$/.test(k) || /_entra_/.test(k)));
-    if (!rotulo) falla('rótulo: «Confirmar mi orden» → «Deshacer confirmación» no animó');
+    if (!rotulo) falla('rótulo: «Confirmar mi orden» → «Cambiar orden» no animó');
 
     // 4. Llamar al mesero, desde la campana: el anillo late junto al texto de la espera (no sobre el botón).
     await abrirCampana(pagina);

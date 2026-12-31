@@ -89,6 +89,12 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+/* 44 px de alto sin crecer la tarjeta: lo que gana por relleno lo devuelve por margen. Más arriba que abajo, donde está
+   «Cantidad y nota». */
+button.nombre {
+  margin-block: -18px -6px;
+  padding-block: 18px 6px;
+}
 /* Todo el renglón abre el platillo, no sólo su nombre. */
 button.nombre::after {
   content: '';

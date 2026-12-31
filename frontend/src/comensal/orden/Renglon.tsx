@@ -34,7 +34,7 @@ export function Renglon({ nombre, cantidad, platilloId, delMenu, precio, nota, a
         </span>
         <div className={estilos.texto}>
           {onAbrir ? (
-            <button type="button" className={estilos.nombre} aria-label={`${cantidad} × ${nombre}: ver el platillo`} onClick={() => onAbrir(platilloId)}>
+            <button type="button" data-cubre className={estilos.nombre} aria-label={`${cantidad} × ${nombre}: ver el platillo`} onClick={() => onAbrir(platilloId)}>
               {visible}
             </button>
           ) : (
