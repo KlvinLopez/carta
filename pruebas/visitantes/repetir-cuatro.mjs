@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
-import { abrirNavegador, ClienteHttp, ComensalHttp, decir, esperar, esperarA, MI_MESA, paginaAbierta, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, secreto, unirseEnPantalla } from '../../frontend/scripts/comun.mjs';
+import { abrirNavegador, ClienteHttp, ComensalHttp, confirmarMiOrden, decir, esperar, esperarA, MI_MESA, paginaAbierta, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, secreto, unirseEnPantalla } from '../../frontend/scripts/comun.mjs';
 import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 
 import { autorizarAparato, consultas, OPCIONES_LOCALES } from './mundo.mjs';
@@ -128,9 +128,9 @@ try {
       return textos;
     };
     await mirar('armando');
-    await boton(pagina, 'Confirmar mi orden').click();
+    await confirmarMiOrden(pagina);
     if (otros.length > 0) {
-      await boton(pagina, 'Deshacer confirmación').waitFor();
+      await boton(pagina, 'Cambiar orden').waitFor();
       await mirar('confirmó, falta la otra persona');
       for (const otro of otros) {
         await otro.agregar(c.platillos()[2]);

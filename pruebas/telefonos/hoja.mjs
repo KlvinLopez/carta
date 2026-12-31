@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
-import { abrirMiMesa, abrirTelefono, escanear, pasosDe, traerALaVista, unirseConElQr } from './telefono.mjs';
+import { abrirLaNota, abrirMiMesa, abrirTelefono, escanear, pasosDe, traerALaVista, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
@@ -58,7 +58,7 @@ const mide = () =>
       cerrar: caja(dialogo.querySelector('header button, [aria-label^="Cerrar"]')),
       nota: caja(dialogo.querySelector('input[data-nota], input')),
       gente: caja(dialogo.querySelector('[aria-label="Comensales en la mesa"]')),
-      confirmar: boton('Confirmar mi orden'),
+      confirmar: boton('Confirmar'),
       pie: caja(dialogo.querySelector('[data-pie]')),
     };
   });
@@ -372,6 +372,7 @@ async function enCarta() {
     abrir: async () => {
       await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
       await abrirMiMesa(telefono);
+      await abrirLaNota(telefono);
       await esperar(400);
     },
     cerrar: cerrarla('Volver al menú'),

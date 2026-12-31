@@ -75,6 +75,13 @@ export async function abrirMiMesa(telefono) {
   await telefono.buscar(AL_MENU);
   await esperar(ABRE_LA_PAGINA_MS);
 }
+/** «Cantidad y nota» del primer platillo de «Mi mesa», si no está abierta: ahí vive la nota (T-4.148). */
+export async function abrirLaNota(telefono) {
+  if (await telefono.mirar(() => Boolean(document.querySelector('main[data-pagina] input[data-nota]')))) return;
+  await traerALaVista(telefono, 'Cantidad y nota');
+  await telefono.tocar({ empieza: 'Cantidad y nota' });
+  await esperar(600);
+}
 /**
  * Sube o baja la página hasta dejar en medio el botón de «Mi mesa» o «Mi cuenta» que empieza así. `tocar` mide contra la
  * pantalla y no contra la página: uno que asoma detrás del botón de abajo recibiría el toque ese otro.

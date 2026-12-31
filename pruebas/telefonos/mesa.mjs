@@ -34,7 +34,7 @@ let perdidos = 0;
 const confirma = async () => {
   const salieron = () => frente.peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/orden/confirmar')).length;
   const antes = salieron();
-  perdidos += (await tocarHasta(comensal, { boton: 'Confirmar mi orden' }, () => salieron() > antes)) - 1;
+  perdidos += (await tocarHasta(comensal, { empieza: 'Confirmar' }, () => salieron() > antes)) - 1;
 };
 const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
 const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
