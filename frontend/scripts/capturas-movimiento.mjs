@@ -269,9 +269,15 @@ if (p === 'personal' || p === 'personal-pin') {
       window.__sim.entrada.fijarMiembro(m.id, { estado: 'listo', items: [] });
     }), { animacion: /rebota/, cuadros: 6 }));
 
-    // 6. Rondas: «En preparación» (brillo indeterminado) y «Servida» (rebota y confeti).
+    // 6. Rondas: en la cocina (brillo indeterminado) y servida (rebota y confeti).
     const fila = (estado) => ({ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado, creada_en: '2026-11-30T20:15:00Z' });
-    await pagina.evaluate((f) => window.__sim.entrada.fijarComandas([f]), fila('abierta'));
+    // La orden sale, como en el servidor: mi orden deja de estar viva. Recién salida se enseña el aviso (T-4.152).
+    await pagina.evaluate((f) => {
+      window.__sim.orden.cerrarRonda();
+      window.__sim.entrada.fijarComandas([f]);
+    }, fila('abierta'));
+    await pagina.waitForTimeout(800);
+    await pagina.getByRole('button', { name: 'Ver cómo va mi orden' }).click();
     await pagina.waitForTimeout(800);
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('en-preparacion', await correr(pagina, 'en-preparacion', () => pagina.evaluate((f) => window.__sim.entrada.fijarComandas([f]), fila('atendida')), { animacion: /cocina/, infinita: true, cuadros: 6 }));

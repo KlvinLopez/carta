@@ -488,7 +488,7 @@ export function escenariosDelComensal(servidor, textos) {
     const miMesa = await abrirMiMesa(g.pagina);
     // Lo pedido puede llegar justo ahora y mover la página, que entonces ignora los toques 600 ms (T-4.131): se toca otra
     // vez, como una persona. Sólo en «Mi mesa»: la página de la cuenta tiene otro botón con ese nombre, que sí la cierra.
-    const cerrar = miMesa.getByRole('button', { name: 'Cerrar mi cuenta' });
+    const cerrar = miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }).last(); // con la comida entregada, el del pie
     const laCuentaAbierta = g.pagina.getByRole('main', { name: 'Cerrar mi cuenta' });
     const desglose = laCuentaAbierta.getByRole('region', { name: 'Desglose' });
     // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la página lo ignoró o si no abrió nada (T-4.137).

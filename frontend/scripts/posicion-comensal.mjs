@@ -144,7 +144,7 @@ createRoot(document.getElementById('app')!).render(
     }
     const conNumero = await alturas();
     await (await abrirMiMesa(pagina)).getByRole('button', { name: /^Confirmar mi orden/ }).tap();
-    await pagina.getByRole('button', { name: /^Deshacer confirmación/ }).waitFor();
+    await pagina.getByRole('button', { name: /^Cambiar orden/ }).waitFor();
     await pagina.getByRole('button', { name: 'Volver al menú' }).first().tap();
     await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
     if ((await pagina.getByRole('button', { name: /^Agregar / }).count()) !== 0) fallos.push(`${caso}: con la orden confirmada sigue habiendo «+», así que no se probó`);

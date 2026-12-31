@@ -808,10 +808,13 @@ export async function abrirMiMesa(pagina) {
   await pagina.getByRole('button', { name: BARRA }).first().click();
   return paginaAbierta(pagina, MI_MESA);
 }
-/** De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». */
+/**
+ * De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». Con la comida entregada el botón del
+ * pie (el último) es el que manda (T-4.152).
+ */
 export async function abrirMiCuenta(pagina) {
   const miMesa = pagina.getByRole('main', { name: MI_MESA });
-  await ((await miMesa.count()) > 0 ? miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }) : pagina.getByRole('button', { name: /^Mi cuenta/ })).click();
+  await ((await miMesa.count()) > 0 ? miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }).last() : pagina.getByRole('button', { name: /^Mi cuenta/ })).click();
   return paginaAbierta(pagina, MI_CUENTA);
 }
 /** La flecha, hasta el menú: de la cuenta se pasa por «Mi mesa» si se llegó desde ahí. */
