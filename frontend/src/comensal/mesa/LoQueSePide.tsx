@@ -5,6 +5,7 @@ import { nombresDeLaMesa } from '../cuenta/nombres';
 import type { SesionEstado } from '../entrada/servicio';
 import type { DelMenu } from '../menu/delMenu';
 import { MisPlatillos } from '../orden/MisPlatillos';
+import estilos from '../orden/Orden.module.css';
 import { OrdenDeOtro } from '../orden/OrdenDeOtro';
 import { PieDeLaOrden, type PropsPieDeLaOrden } from '../orden/PieDeLaOrden';
 import type { ControladorOrden } from '../orden/useOrden';
@@ -109,7 +110,7 @@ export function LoQueSePide({ controlador, estado, previa, children, cuentaCerra
       {estado && <Gente estado={estado} elegido={elegido} onElegir={setElegido} idPanel={idPanel} {...gente} />}
       {children}
       {estado && (
-        <div id={idPanel} aria-live="polite">
+        <div id={idPanel} className={estilos.panel} aria-live="polite">
           {otro && (
             <OrdenDeOtro
               key={otro.id}

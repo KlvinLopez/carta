@@ -278,6 +278,8 @@ button.nombre::after {
   text-align: center;
   overflow-wrap: break-word;
 }
+/* Vacíos siguen para el lector de pantalla, sin ocupar hueco en la columna. */
+.panel:empty,
 .espera:empty {
   position: absolute;
   width: 1px;

@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
-  margin: 0 calc(-1 * var(--esp-5));
+  /* De «N de M listos» a lo que sigue van 16 px, como en la maqueta; la página separa 20. */
+  margin: 0 calc(-1 * var(--esp-5)) calc(-1 * var(--esp-1));
 }
 /* La sección ocupa la página de orilla a orilla, para que la fila se deslice hasta ahí; lo demás guarda el margen. */
 .seccion > :not(.fila) {
@@ -26,7 +27,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--esp-1);
+  /* Lo que sobresale el anillo de quien está elegido: el nombre no lo toca. */
+  gap: 6px;
   /* Tan ancha como la palabra más larga del nombre, que así no se parte (con `grid` se queda en el mínimo). */
   width: min-content;
   min-width: clamp(76px, 4.6rem, 104px);
@@ -48,6 +50,10 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
+}
+/* El borde Crema de `Avatar` separa figuras apiladas; aquí no hay, y le quitaba 4 px al color. */
+.circulo > span > span {
+  border: 0;
 }
 .persona[data-elegida] .circulo {
   box-shadow:

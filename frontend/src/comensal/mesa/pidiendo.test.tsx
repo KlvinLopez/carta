@@ -225,6 +225,30 @@ describe('la orden de otra persona', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  // @ac AC-50.10
+  it('si sale la orden de la mesa mientras la veo, se vuelve a la mía', async () => {
+    const { u, hoja, entrada, beto } = await conSusEnchiladas();
+    await tocar(u, boton(hoja, `Ver la orden de ${beto.alias}`));
+    entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
+    await waitFor(() => expect(within(hoja).queryByRole('heading', { name: `La orden de ${beto.alias}` })).toBeNull());
+    expect(boton(hoja, /^Tú, /)).toHaveAttribute('data-elegida');
+    expect(boton(hoja, `Ver la orden de ${beto.alias}`)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  // @ac AC-50.29
+  it('viendo la suya, «Confirmar» con una nota mía que no cabe regresa a mi orden y abre ese campo', async () => {
+    const { u, hoja, beto, orden } = await conSusEnchiladas();
+    await abrirCantidadYNota(u, hoja, 'Guacamole de la casa');
+    fireEvent.change(campoNota(hoja)!, { target: { value: 'a'.repeat(143) } });
+    await tocar(u, boton(hoja, `Ver la orden de ${beto.alias}`));
+    expect(campoNota(hoja)).toBeNull();
+    await tocar(u, boton(hoja, /^Confirmar mi orden/));
+    expect(within(hoja).queryByRole('heading', { name: `La orden de ${beto.alias}` })).toBeNull();
+    expect(campoNota(hoja)).toHaveFocus();
+    expect(campoNota(hoja)).toHaveValue('a'.repeat(143));
+    expect(orden.llamadas.filter((l) => l.metodo === 'confirmar' || l.metodo === 'cambiar')).toHaveLength(0);
+  });
+
   // @ac AC-50.26
   it('si cambia su orden, un toque inmediato no cuenta', async () => {
     const { u, hoja, entrada, beto } = await conSusEnchiladas();
