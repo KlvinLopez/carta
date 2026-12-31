@@ -1605,6 +1605,10 @@ async function main() {
       };
 
       const chicoSin = await enChico();
+      // Sin recargar, WebKit deja en las tarjetas fuera de la vista tamaños de la letra grande, y se ven «moverse» al tocar.
+      await p.reload({ waitUntil: 'load' });
+      await campana(p).waitFor({ timeout: 20_000 });
+      await mas(uno).waitFor({ timeout: 20_000 });
       await mas(uno).evaluate((e) => e.scrollIntoView({ block: 'center' }));
       await espera(500);
       const antes = await sitio();
