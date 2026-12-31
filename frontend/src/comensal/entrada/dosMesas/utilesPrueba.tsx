@@ -222,6 +222,9 @@ export const abrirOrden = async (u: Persona) => {
   await u.click(await boton(/^Mi orden/));
   await paginaAbierta(MI_MESA);
   await avanzar(700); // lo recién abierto no responde a un toque pegado
+  // La cantidad y «Quitar» viven en «Cantidad y nota» (T-4.148): se abre la del primer platillo, que no manda nada.
+  const cantidadYNota = screen.queryAllByRole('button', { name: /^Cantidad y nota de / })[0];
+  if (cantidadYNota) await u.click(cantidadYNota);
 };
 /** «Llamar al mesero» vive en la hoja de la campana. */
 export const abrirLaCampana = async (u: Persona) => void (await abrirCampana(u));

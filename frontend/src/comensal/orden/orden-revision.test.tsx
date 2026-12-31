@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { textoFueraDelMenu } from './textos';
 import { abrirCampana, alMenu, hayPagina, MI_MESA, verMiOrden } from '../mesa/utilesPrueba';
 
@@ -41,7 +41,7 @@ describe('un 410 de la orden cierra la mesa', () => {
     const { u, orden } = await conOrden();
     await verMiOrden(u);
     orden.fallarUnaVez('confirmar', errorSimulado(410, 'SESION_CERRADA'));
-    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(await screen.findByRole('button', { name: CONFIRMAR }));
     expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
   });
 
@@ -58,6 +58,7 @@ describe('un 410 de la orden cierra la mesa', () => {
   it('si el 410 llega por el canal, la copia local con notas libres también se borra', async () => {
     const { u, entrada } = await conOrden();
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await u.type(await screen.findByLabelText('Nota para la cocina'), 'soy celíaco');
     await u.tab();
     await waitFor(() => expect(hayOrdenGuardada()).toBe(true));
@@ -74,7 +75,7 @@ describe('confirmar una orden que ya salió', () => {
     const { u, entrada, orden } = await conOrden();
     await verMiOrden(u);
     orden.fallarUnaVez('confirmar', errorSimulado(409, 'SESION_YA_ENVIADA', 'Ya salió.'));
-    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(await screen.findByRole('button', { name: CONFIRMAR }));
     await waitFor(() => expect(hayOrdenGuardada()).toBe(false));
     expect(screen.queryByRole('alert')).toBeNull();
     orden.cerrarRonda();
@@ -107,8 +108,9 @@ describe('nota y confirmar', () => {
   it('escribir una nota y tocar «Confirmar» guarda primero la nota y confirma con ella', async () => {
     const { u, orden } = await conOrden();
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await u.type(await screen.findByLabelText('Nota para la cocina'), 'sin cebolla');
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' })); // el blur y el click, en ese orden
+    await u.click(screen.getByRole('button', { name: CONFIRMAR })); // el blur y el click, en ese orden
     await screen.findByText(/Tu orden está confirmada/);
     const metodos = orden.llamadas.map((l) => l.metodo);
     expect(metodos.indexOf('cambiar')).toBeGreaterThan(-1);
@@ -122,12 +124,13 @@ describe('aviso de precio al confirmar', () => {
   it('si el precio cambió con la orden armándose dice «Revisa tu orden antes de confirmar»; si cambió al confirmar, que se confirmó con el nuevo', async () => {
     const { u, orden } = await conOrden();
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await screen.findByTestId('subtotal');
     orden.cambiarPrecio(PLATILLO_A, 150);
     await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
     expect(await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert')).toHaveTextContent('Revisa tu orden antes de confirmar');
     orden.cambiarPrecio(PLATILLO_A, 160);
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     expect(await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert')).toHaveTextContent('Tu orden se confirmó con el precio nuevo');
   });
 });
@@ -139,9 +142,10 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   it('dice cuál y qué hacer, y la orden sigue para quitarlo', async () => {
     const { u, orden } = await conOrden();
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await screen.findByTestId('subtotal');
     orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     const hoja = screen.getByRole('main', { name: MI_MESA });
     expect(await within(hoja).findByRole('alert')).toHaveTextContent(
       '«Guacamole de la casa» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.',
@@ -161,7 +165,7 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     };
     try {
       orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
-      await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+      await u.click(screen.getByRole('button', { name: CONFIRMAR }));
       const alerta = await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert');
       expect(traidos).toContainEqual([alerta, { block: 'nearest' }]);
     } finally {
@@ -174,16 +178,18 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     const { u, orden } = await conOrden();
     await orden.servicio.agregar(PLATILLO_B, 1, null);
     const hoja = await verMiOrden(u);
-    await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
+    await within(hoja).findByRole('button', { name: 'Cantidad y nota de Tostadas de atún' });
     orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
-    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
     await within(hoja).findByRole('alert');
-    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await abrirCantidadYNota(u, hoja, 'Guacamole de la casa');
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await waitFor(() =>
       expect(within(hoja).getByRole('alert')).toHaveTextContent(
         '«Tostadas de atún» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.',
       ),
     );
+    await abrirCantidadYNota(u, hoja);
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
   });
@@ -204,9 +210,9 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     await orden.servicio.agregar(PLATILLO_B, 1, null);
     await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
     const hoja = await verMiOrden(u);
-    await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
+    await within(hoja).findByRole('button', { name: 'Cantidad y nota de Tostadas de atún' });
     orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
-    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
     expect(await within(hoja).findByRole('alert')).toHaveTextContent(
       '«Guacamole de la casa» y «Tostadas de atún» ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.',
     );
@@ -216,9 +222,10 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
   it('si el teléfono no tiene ese renglón lo dice sin nombre, no «No pudimos completar la acción»', async () => {
     const { u, orden } = await conOrden();
     await verMiOrden(u);
+    await abrirCantidadYNota(u, screen.getByRole('main', { name: MI_MESA }));
     await screen.findByTestId('subtotal');
     orden.fallarUnaVez('confirmar', fueraDelMenu(['00000000-0000-4000-8000-0000000fffff']));
-    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(screen.getByRole('button', { name: CONFIRMAR }));
     expect(await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert')).toHaveTextContent(
       'Un platillo de tu orden ya no está disponible. Quítalo o cámbialo por otro y confirma de nuevo.',
     );
@@ -232,11 +239,12 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     const { u, orden } = await conOrden();
     await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
     const hoja = await verMiOrden(u);
-    await waitFor(() => expect(within(hoja).getAllByRole('button', { name: 'Quitar' })).toHaveLength(2));
+    await waitFor(() => expect(within(hoja).getAllByRole('button', { name: /^Cantidad y nota de / })).toHaveLength(2));
     orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
-    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
     await within(hoja).findByRole('alert');
-    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await abrirCantidadYNota(u, hoja);
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
     expect(orden.orden()!.items.map((i) => i.notas)).toEqual(['sin chile']);
   });
@@ -267,7 +275,7 @@ describe('un 404 fuera de un platillo', () => {
     await screen.findByText('Agregado a tu orden');
     await verMiOrden(u);
     orden.fallarUnaVez('confirmar', errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.'));
-    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(await screen.findByRole('button', { name: CONFIRMAR }));
     expect(await within(screen.getByRole('main', { name: MI_MESA })).findByRole('alert')).toHaveTextContent('No pudimos completar la acción');
   });
 });
@@ -299,12 +307,12 @@ describe('avisos y estados', () => {
   it('con la ronda ya enviada no hay «Deshacer confirmación»', async () => {
     const { u, entrada, orden } = await conOrden();
     await verMiOrden(u);
-    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
-    expect(await screen.findByRole('button', { name: 'Deshacer confirmación' })).toBeInTheDocument();
+    await u.click(await screen.findByRole('button', { name: CONFIRMAR }));
+    expect(await screen.findByRole('button', { name: 'Cambiar orden' })).toBeInTheDocument();
     orden.cerrarRonda();
     entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
     expect(await screen.findByText('Enviada al mesero')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer confirmación' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cambiar orden' })).toBeNull());
   });
 
   // @ac AC-12.3
@@ -371,7 +379,7 @@ describe('foco y rondas anunciadas', () => {
   it('al confirmar el foco no cae al body: pasa a la sección de mi orden', async () => {
     const { u } = await conOrden();
     await verMiOrden(u);
-    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(await screen.findByRole('button', { name: CONFIRMAR }));
     await screen.findByText(/Tu orden está confirmada/);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Mi orden' })));
   });

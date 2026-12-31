@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { armarDosGuacamoles, almacenArmadoDePrueba, montarVisita, unirseConCifras } from '../llave/utilesPrueba';
-import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
+import { abrirCantidadYNota, abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from '../orden/utilesPrueba';
 import { espiarDesplazamiento } from '../platillo/utilesPrueba';
 import { abrirCerrarMiCuenta, dejarCuenta } from '../cuenta/utilesPrueba';
 import { ESPERA_TRAS_CRECER_MS } from './esperas';
@@ -74,7 +74,7 @@ describe('AC-50.8 · «Mi mesa» es una página', () => {
     const m = await montarMesa(MENU);
     await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
     await m.u.click(await barra());
-    const confirmar = await screen.findByRole('button', { name: 'Confirmar mi orden' });
+    const confirmar = await screen.findByRole('button', { name: CONFIRMAR });
     await m.u.click(confirmar);
     expect(m.orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
     // Con el teclado o un lector (`detail` 0) nadie apunta a un sitio de la pantalla.
@@ -252,6 +252,7 @@ describe('AC-50.25 · con un aviso de la mesa a la vista', () => {
     const m = await montarMesa(MENU, { entrada: { conUnidoEn: true } });
     await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
     const pagina = await abrirMiOrden(m.u);
+    await abrirCantidadYNota(m.u, pagina);
     act(() => m.entrada.fijarMiembro(m.entrada.sentarOtro().id, { alias: 'Beto' }));
     await screen.findByText('Entró Beto');
     await pasaElFreno();
@@ -326,7 +327,7 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
   // @ac AC-29.2
   it('al salir la ronda el foco va a «Tu ronda ya salió», también si la comanda llega después que la orden', async () => {
     const { m, pagina } = await conUnPlatillo();
-    const confirmar = within(pagina).getByRole('button', { name: 'Confirmar mi orden' });
+    const confirmar = within(pagina).getByRole('button', { name: CONFIRMAR });
     act(() => confirmar.focus());
     await act(async () => m.orden.cerrarRonda());
     await avanzar(100);
@@ -352,7 +353,7 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
     await act(async () => suelta());
     const miCuenta = await within(pagina).findByRole('button', { name: 'Mi cuenta' });
     expect(within(pagina).getByText('Tu cuenta está cerrada.')).toBeInTheDocument();
-    expect(within(pagina).queryByRole('button', { name: /Pedir otra vez|Ver el menú|Cerrar mi cuenta|No voy a pedir|Confirmar/ })).toBeNull();
+    expect(within(pagina).queryByRole('button', { name: /Pedir otra vez|Ver el menú|Explorar el menú|Cerrar mi cuenta|No voy a pedir|Confirmar/ })).toBeNull();
     expect(within(pagina).getByRole('button', { name: 'Mis ajustes' })).toBeInTheDocument();
     // Ocupa el lugar de «Pedir otra vez»: un toque que iba a éste no la abre.
     fireEvent.click(miCuenta, { detail: 1 });
@@ -389,7 +390,7 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
     const m = await montarMesa(MENU);
     const pagina = await abrirMiOrden(m.u);
     await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null))); // desde otra pestaña
-    const confirmar = await within(pagina).findByRole('button', { name: 'Confirmar mi orden' });
+    const confirmar = await within(pagina).findByRole('button', { name: CONFIRMAR });
     const confirmados = () => m.orden.llamadas.filter((l) => l.metodo === 'confirmar').length;
     fireEvent.click(confirmar, { detail: 1 });
     await avanzar(50);

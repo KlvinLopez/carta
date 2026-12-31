@@ -10,7 +10,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { crearAlmacenArmado } from '../armado/almacenArmado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, montarVisita } from '../llave/utilesPrueba';
-import { abrirMiOrden, almacenamientoEnMemoria, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, almacenamientoEnMemoria, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -26,15 +26,15 @@ async function conPlatillo(nota: string | null = null, opciones: Parameters<type
   const m = await montarMesa(RUTA, opciones);
   await m.orden.servicio.agregar(PLATILLO_A, 1, nota);
   const hoja = await abrirMiOrden(m.u);
-  await within(hoja).findByRole('group', { name: 'Cantidad de Guacamole de la casa' });
+  await abrirCantidadYNota(m.u, hoja, 'Guacamole de la casa');
   return { ...m, hoja };
 }
 
 const campos = (hoja: HTMLElement) => within(hoja).getAllByRole<HTMLInputElement>('textbox', { name: 'Nota para la cocina' });
 const campo = (hoja: HTMLElement) => campos(hoja)[0]!;
 const escribir = (el: HTMLElement, texto: string) => fireEvent.change(el, { target: { value: texto } });
-const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
-const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
+const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Cambiar orden' });
 type Mesa = Awaited<ReturnType<typeof montarMesa>>;
 const de = (m: Pick<Mesa, 'orden'>, metodo: string) => m.orden.llamadas.filter((l) => l.metodo === metodo);
 const notas = (m: Pick<Mesa, 'orden'>) => m.orden.orden()?.items.map((i) => i.notas);
@@ -55,11 +55,14 @@ describe('lo escrito, en el teléfono y al reintentar', () => {
     const m = await conPlatillo();
     escribir(campo(m.hoja), 'sin ceb');
     await m.orden.servicio.agregar(PLATILLO_B, 1, null);
-    await within(m.hoja).findByRole('group', { name: 'Cantidad de Tostadas de atún' });
+    await within(m.hoja).findByRole('button', { name: 'Cantidad y nota de Tostadas de atún' });
     cleanup();
     const otra = await montarMesa(RUTA, { sims: { entrada: m.entrada, orden: m.orden } });
     const hoja = await abrirMiOrden(otra.u);
-    await waitFor(() => expect(campos(hoja).map((c) => c.value)).toEqual(['sin ceb', '']));
+    await within(hoja).findByText('«sin ceb»'); // plegada también se lee, y dice que no se ha guardado
+    expect(within(hoja).getByText('Sin guardar').closest('li')).toHaveTextContent('Guacamole de la casa');
+    await abrirCantidadYNota(otra.u, hoja, 'Guacamole de la casa');
+    expect(campo(hoja)).toHaveValue('sin ceb');
   });
 
   // @ac AC-10.3
@@ -129,6 +132,7 @@ describe('lo armado antes de unirse', () => {
     const m = await montarVisita({ almacenArmado: almacen });
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
     const hoja = await paginaAbierta(MI_MESA);
+    await abrirCantidadYNota(m.u, hoja);
     const texto = '🌶'.repeat(140);
     escribir(campo(hoja), texto);
     fireEvent.blur(campo(hoja));
@@ -152,7 +156,9 @@ describe('algo que no es texto en las notas guardadas se descarta', () => {
     expect(claves).toHaveLength(1);
     conSiete(window.localStorage, claves[0]!);
     const otra = await montarMesa(RUTA, { sims: { entrada: m.entrada, orden: m.orden } });
-    expect(campo(await abrirMiOrden(otra.u))).toHaveValue('sin nuez');
+    const suMesa = await abrirMiOrden(otra.u);
+    await abrirCantidadYNota(otra.u, suMesa);
+    expect(campo(suMesa)).toHaveValue('sin nuez');
   });
 
   // @ac AC-10.3
@@ -163,7 +169,9 @@ describe('algo que no es texto en las notas guardadas se descarta', () => {
     conSiete(memoria, 'carta:armado:v1');
     const m = await montarVisita({ almacenArmado: almacen });
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-    expect(campo(await paginaAbierta(MI_MESA))).toHaveValue('');
+    const hoja = await paginaAbierta(MI_MESA);
+    await abrirCantidadYNota(m.u, hoja);
+    expect(campo(hoja)).toHaveValue('');
   });
 });
 

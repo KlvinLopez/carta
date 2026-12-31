@@ -11,7 +11,7 @@ import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { ordenParaSubir } from '../armado/servicioArmado';
 import { notaParaEnviar } from './nota';
 import CASOS from './notasDePrueba.json';
-import { avanzar, abrirMiOrden, montarMesa } from './utilesPrueba';
+import { avanzar, abrirMiOrden, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { MI_MESA, alMenu, hayPagina, paginaAbierta } from '../mesa/utilesPrueba';
 
 const PLATILLO_C = '00000000-0000-4000-8000-000000001003';
@@ -35,17 +35,28 @@ async function conPlatillos(platillos: string[] = [PLATILLO_A], opciones: Parame
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { orden: { catalogo: CATALOGO }, ...opciones });
   for (const p of platillos) await m.orden.servicio.agregar(p, 1, null);
   const hoja = await abrirMiOrden(m.u);
-  await within(hoja).findByRole('group', { name: `Cantidad de ${CATALOGO[platillos.at(-1)! as keyof typeof CATALOGO].nombre}` });
+  await within(hoja).findByRole('button', { name: `Cantidad y nota de ${CATALOGO[platillos.at(-1)! as keyof typeof CATALOGO].nombre}` });
+  await abrirCantidadYNota(m.u, hoja);
   return { ...m, hoja };
 }
 
 const campos = (hoja: HTMLElement) => within(hoja).getAllByRole<HTMLInputElement>('textbox', { name: 'Nota para la cocina' });
 const campo = (hoja: HTMLElement) => campos(hoja)[0]!;
+/** Abre «Cantidad y nota» del platillo `i`. Hay un solo campo a la vez y plegar el otro guarda lo suyo (T-4.148). */
+const abrirDe = (hoja: HTMLElement, i = 0) => {
+  const b = within(hoja).getAllByRole('button', { name: /^Cantidad y nota de / })[i]!;
+  if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b);
+};
+/** El campo del platillo `i`, abriéndolo. */
+const campoDe = (hoja: HTMLElement, i: number) => (abrirDe(hoja, i), campo(hoja));
 const escribir = (el: HTMLElement, texto: string) => fireEvent.change(el, { target: { value: texto } });
-const boton = (hoja: HTMLElement, name: string) => within(hoja).getByRole('button', { name });
-const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(boton(hoja, 'Confirmar mi orden'));
-const quitar = (hoja: HTMLElement, i = 0) => fireEvent.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[i]!);
-const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Deshacer confirmación' });
+const boton = (hoja: HTMLElement, name: string | RegExp) => within(hoja).getByRole('button', { name });
+const tocarConfirmar = (hoja: HTMLElement) => fireEvent.click(boton(hoja, CONFIRMAR));
+const quitar = (hoja: HTMLElement, i = 0) => {
+  abrirDe(hoja, i);
+  fireEvent.click(within(hoja).getByRole('button', { name: 'Quitar' }));
+};
+const confirmada = (hoja: HTMLElement) => within(hoja).findByRole('button', { name: 'Cambiar orden' });
 const notas = (m: Pick<Mesa, 'orden'>) => m.orden.orden()?.items.map((i) => i.notas);
 const de = (m: Pick<Mesa, 'orden'>, metodo: string) => m.orden.llamadas.filter((l) => l.metodo === metodo);
 const caida = () => errorSimulado(503, 'SERVICIO_OCUPADO', 'x');
@@ -190,8 +201,8 @@ describe('la duda sobre una nota se acaba (AC-10.6)', () => {
     await act(async () => void (await m.orden.servicio.confirmar('otra-pestaña')));
     await confirmada(m.hoja);
     await avanzar(1000); // el botón recién cambiado no responde al toque
-    await m.u.click(boton(m.hoja, 'Deshacer confirmación'));
-    await within(m.hoja).findByRole('button', { name: 'Confirmar mi orden' });
+    await m.u.click(boton(m.hoja, 'Cambiar orden'));
+    await within(m.hoja).findByRole('button', { name: CONFIRMAR });
     await avanzar(1000);
     tocarConfirmar(m.hoja);
     await confirmada(m.hoja);
@@ -221,8 +232,10 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
   // @ac AC-10.6
   it('la ronda salió y ya no hay orden: avisa con los dos nombres', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
-    escribir(campos(m.hoja)[1]!, 'sin mayonesa');
+    escribir(campo(m.hoja), 'sin cebolla');
+    m.orden.fallarUnaVez('cambiar', caida()); // la de la primera no se guarda al plegarla
+    escribir(campoDe(m.hoja, 1), 'sin mayonesa');
+    await avanzar(50);
     await act(async () => m.orden.cerrarRonda());
     expect(await screen.findByText('Las últimas notas de Guacamole de la casa y Tostadas de atún no se guardaron. Díselas a tu mesero.')).toBeInTheDocument();
   });
@@ -242,9 +255,9 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
   // @ac AC-10.6
   it('de un platillo que la persona quitó no se dice nada', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
-    escribir(campos(m.hoja)[0]!, 'sin cebolla');
+    escribir(campo(m.hoja), 'sin cebolla');
     quitar(m.hoja, 0);
-    await waitFor(() => expect(campos(m.hoja)).toHaveLength(1));
+    await waitFor(() => expect(within(m.hoja).getAllByRole('button', { name: /^Cantidad y nota de / })).toHaveLength(1));
     await act(async () => m.orden.cerrarRonda());
     await avanzar(100);
     expect(screen.queryByText(/no se guard/)).toBeNull();
@@ -360,7 +373,7 @@ describe('«Confirmar» espera primero lo que va en la cola (AC-10.6)', () => {
     await within(m.hoja).findByRole('alert');
     await avanzar(50);
     expect(de(m, 'confirmar')).toHaveLength(0);
-    expect(campos(m.hoja)).toHaveLength(2);
+    expect(within(m.hoja).getAllByRole('button', { name: /^Cantidad y nota de / })).toHaveLength(2);
   });
 
   // @ac AC-10.6
@@ -398,6 +411,7 @@ describe('«Confirmar» espera primero lo que va en la cola (AC-10.6)', () => {
     const segunda = m.orden.retener('cambiar');
     quitar(m.hoja, 0);
     tocarConfirmar(m.hoja);
+    fireEvent.click(within(m.hoja).getByRole('button', { name: 'Cantidad y nota de Tostadas de atún' }));
     fireEvent.click(within(within(m.hoja).getByRole('group', { name: 'Cantidad de Tostadas de atún' })).getAllByRole('button')[1]!);
     await act(async () => primera());
     await avanzar(50);
@@ -494,21 +508,22 @@ describe('el foco no salta de más (AC-10.1)', () => {
   // @ac AC-10.1
   it('corregida la nota y habiendo salido por «Mis ajustes», al volver a «Mi orden» no lleva al campo', async () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B], { cuenta: { pendientesSinConfirmar: 1 } });
-    escribir(campos(m.hoja)[1]!, 'y'.repeat(141));
+    escribir(campoDe(m.hoja, 1), 'y'.repeat(141));
     await m.u.click(boton(m.hoja, 'Cerrar mi cuenta'));
     const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
     const hoja = await paginaAbierta(MI_MESA);
-    await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
-    escribir(campos(hoja)[1]!, 'corta');
+    await waitFor(() => expect(document.activeElement).toBe(campo(hoja)));
+    expect(campo(hoja).closest('li')).toHaveTextContent('Tostadas de atún');
+    escribir(campo(hoja), 'corta');
     await m.u.click(within(hoja).getByRole('button', { name: 'Mis ajustes' }));
     const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
     await m.u.click(within(ajustes).getByRole('button', { name: /^Cerrar/ }));
     await alMenu(m.u);
     const otra = await abrirMiOrden(m.u);
     await avanzar(100);
-    expect(campos(otra)).not.toContain(document.activeElement);
+    expect(within(otra).queryByRole('textbox', { name: 'Nota para la cocina' })).toBeNull(); // nada se abrió solo
   });
 });
 
@@ -524,6 +539,7 @@ describe('lo que cambia mientras «Confirmar» prepara el envío (AC-10.6)', () 
     escribir(campo(m.hoja), 'sin sal');
     tocarConfirmar(m.hoja);
     await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
+    abrirDe(m.hoja, 1); // la otra: su «Quitar» y su «+»
     let soltarOtro!: () => void;
     await act(async () => {
       // La nota ya salió; lo que se retiene desde aquí es el toque en el otro platillo.
@@ -539,7 +555,7 @@ describe('lo que cambia mientras «Confirmar» prepara el envío (AC-10.6)', () 
     await within(m.hoja).findByRole('alert');
     await avanzar(300);
     expect(de(m, 'confirmar')).toHaveLength(0);
-    expect(boton(m.hoja, 'Confirmar mi orden')).toBeEnabled();
+    expect(boton(m.hoja, CONFIRMAR)).toBeEnabled();
   });
 
   // @ac AC-10.6
@@ -563,8 +579,9 @@ describe('lo que cambia mientras «Confirmar» prepara el envío (AC-10.6)', () 
     const soltar = m.orden.retener('quitar');
     escribir(campo(m.hoja), 'sin sal');
     quitar(m.hoja);
-    tocarConfirmar(m.hoja);
-    await within(m.hoja).findByText('Agrega al menos un platillo antes de confirmar tu orden.');
+    // Vacía ya no hay qué tocar: el pie se fue y queda la tarjeta.
+    expect(within(m.hoja).queryByRole('button', { name: CONFIRMAR })).toBeNull();
+    expect(within(m.hoja).getByText('Tu orden está vacía')).toBeInTheDocument();
     await act(async () => soltar());
     await avanzar(500);
     expect(de(m, 'confirmar')).toHaveLength(0);
@@ -576,7 +593,7 @@ describe('lo que cambia mientras «Confirmar» prepara el envío (AC-10.6)', () 
     const soltar = m.orden.retener('quitar');
     quitar(m.hoja, 1);
     tocarConfirmar(m.hoja);
-    expect(boton(m.hoja, 'Confirmar mi orden')).toBeDisabled();
+    expect(boton(m.hoja, CONFIRMAR)).toBeDisabled();
     tocarConfirmar(m.hoja);
     await act(async () => soltar());
     await confirmada(m.hoja);

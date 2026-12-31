@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './orden/utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from './orden/utilesPrueba';
 import { paginaAbierta, verMiOrden } from './mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -63,7 +63,7 @@ describe('«Ya no estás en la mesa»', () => {
     expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1'))).toBe(true);
     m.orden.fallarUnaVez('confirmar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
     const hoja = await verMiOrden(m.u);
-    await m.u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await m.u.click(within(hoja).getByRole('button', { name: CONFIRMAR }));
     expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'))).toEqual([]);
   });

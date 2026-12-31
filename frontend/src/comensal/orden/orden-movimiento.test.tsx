@@ -43,14 +43,15 @@ describe('BarraOrden: «Mi orden · N · $»', () => {
 describe('«N de M listos»', () => {
   const estado = (listos: number, total: number) => ({ listos, total_miembros: total, yo: 'a', miembros: [], comandas: [] }) as unknown as SesionEstado;
   const linea = () => screen.getByRole('status');
+  const fila = (listos: number, total: number) => <Gente estado={estado(listos, total)} elegido={null} onElegir={() => undefined} idPanel="panel" />;
 
   it('rebota cuando cambia «listos» (aunque el texto cambie por el total) y no cuando sólo cambia el total', () => {
-    const { rerender } = render(<Gente estado={estado(0, 3)} />);
+    const { rerender } = render(fila(0, 3));
     expect(linea().firstElementChild!.className).not.toMatch(/rebota/);
-    rerender(<Gente estado={estado(0, 4)} />);
+    rerender(fila(0, 4));
     expect(linea()).toHaveTextContent('0 de 4 listos');
     expect(linea().firstElementChild!.className).not.toMatch(/rebota/);
-    rerender(<Gente estado={estado(1, 4)} />);
+    rerender(fila(1, 4));
     expect(linea()).toHaveTextContent('1 de 4 listos');
     expect(linea().firstElementChild!.className).toMatch(/rebota/);
   });

@@ -24,7 +24,7 @@ import { useControladorMenu } from '../menu/useControladorMenu';
 import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MS } from '../menu/useReintentoSolo';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
-import { avanzar } from '../orden/utilesPrueba';
+import { abrirCantidadYNota, avanzar, CONFIRMAR } from '../orden/utilesPrueba';
 import type { SesionMesa } from '../SesionMesa';
 import { ESPERA_TRAS_CAMBIAR_MS } from './CambioDeMesa';
 import { marcaDeMesa } from './espejo';
@@ -352,7 +352,7 @@ describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta 
     const cookie = await pestanaVivaEnA(s);
     expect(await enLaMesa()).toHaveTextContent('3');
     await u.click(await enLaMesa());
-    expect(within(await paginaAbierta(MI_MESA)).getByText('Pozole de Otra casa')).toBeInTheDocument();
+    expect(within(await paginaAbierta(MI_MESA)).getByText('3 × Pozole de Otra casa')).toBeInTheDocument();
     s.entrada.fijarMiOrden(null);
     cookie.cambiar();
     await cookie.avisar();
@@ -390,7 +390,8 @@ describe('la pestaña vieja no borra lo de la mesa buena (AC-10.3)', () => {
     expect(guardadas()).toEqual(notas);
     await pasoElFreno();
     await u.click(await enLaMesa());
-    expect(within(await paginaAbierta(MI_MESA)).getByDisplayValue('Soy alérgica al cacahuate')).toBeInTheDocument();
+    const suMesa = within(await paginaAbierta(MI_MESA));
+    expect(suMesa.getByText('«Soy alérgica al cacahuate»')).toBeInTheDocument(); // plegada también se lee
     // Ya contestó: ahora sí se borra lo que quedó de aquella mesa.
     expect(window.localStorage.getItem(deLaOtra)).toBeNull();
   });
@@ -1000,8 +1001,9 @@ describe('lo que quedó en la cola de la otra mesa no sale (AC-11.3)', () => {
     await u.click(await enLaMesa());
     const hoja = within(await paginaAbierta(MI_MESA));
     const terminaDeQuitar = orden.retener('quitar');
-    await u.click(hoja.getAllByRole('button', { name: 'Quitar' })[0]!);
-    await u.click(hoja.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(hoja.getAllByRole('button', { name: /^Cantidad y nota de / })[0]!);
+    await u.click(hoja.getByRole('button', { name: 'Quitar' }));
+    await u.click(hoja.getByRole('button', { name: CONFIRMAR }));
     cookie.cambiar();
     await cookie.avisar();
     await enLaCeiba();
@@ -1023,6 +1025,7 @@ describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
     const hoja = await paginaAbierta(MI_MESA);
     cookie.cambiar(); // en otra pestaña: esta línea es de la de antes y no dice nada
     orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
+    await abrirCantidadYNota(u, hoja);
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await screen.findByText('Pozole de Otra casa');
     expect(screen.getByText('Mesa 3')).toBeInTheDocument();
@@ -1058,7 +1061,7 @@ describe('lo que quedó en duda en la otra mesa no llega a ésta (T-4.142)', () 
     simulados.mesa.servicioOrden = orden.servicio;
     abrirPestana(null, '/m/mesa/menu');
     await u.click(await enLaMesa());
-    const tocar = async (boton: string) => u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: boton }));
+    const tocar = async (boton: string | RegExp) => u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: boton }));
     return { s, u, cookie, orden, relecturas, tocar, alReleer: (hacer: () => void) => void (alReleer = hacer) };
   }
   /** Ya en la mesa 3: sin página, sin avisos y, un rato después, sin otra relectura de la de antes. */
@@ -1086,17 +1089,17 @@ describe('lo que quedó en duda en la otra mesa no llega a ésta (T-4.142)', () 
   ])('confirmar en duda, y %s: ni su aviso ni su clave pasan', async (_caso, cambiar) => {
     const e = await enMiOrden();
     e.orden.perderRespuesta('confirmar');
-    await e.tocar('Confirmar mi orden');
+    await e.tocar(CONFIRMAR);
     await screen.findByText(/no sabemos si tu orden quedó confirmada/i);
     await avanzar(700);
     await cambiar(e);
-    await e.tocar('Confirmar mi orden');
+    await e.tocar(CONFIRMAR);
     await enLaMesa3(e.relecturas);
     expect(e.relecturas).toHaveLength(1);
     // Lo que se confirme aquí es otro intento.
     await e.u.click(await enLaMesa());
     expect(within(await paginaAbierta(MI_MESA)).queryByRole('alert')).toBeNull();
-    await e.tocar('Confirmar mi orden');
+    await e.tocar(CONFIRMAR);
     const claves = e.orden.llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0]);
     expect(claves).toHaveLength(3);
     expect(claves[1]).toBe(claves[0]);
@@ -1137,7 +1140,9 @@ describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
     const antes = espejo()!;
     nuevo = { nombre: 'La Ceiba Nueva', slug: 'ceiba-centro' };
     orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
-    await u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Quitar' }));
+    const suMesa = await paginaAbierta(MI_MESA);
+    await abrirCantidadYNota(u, suMesa);
+    await u.click(within(suMesa).getByRole('button', { name: 'Quitar' }));
     await vi.waitFor(() => expect(hayPagina()).toHaveTextContent('Mesa 7 · La Ceiba Nueva'));
     expect(espejo()).toEqual({ ...antes, slug: 'ceiba-centro' });
   });
