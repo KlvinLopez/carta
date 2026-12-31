@@ -196,7 +196,7 @@ export function abrirPestana(d: DosMesas, ruta: string, estado: unknown = null) 
 /** Una pestaña en la mesa 3, con todo en orden: su cookie, su espejo y su línea son de ella. */
 export async function pestanaEnLa3(d: DosMesas, ruta = '/m/mesa/menu', estado: unknown = null) {
   const u = abrirPestana(d, ruta, estado);
-  await screen.findByRole('button', { name: /^(Mi mesa|Orden confirmada|Sin pedir en esta ronda|\d+ platillos?|Mi cuenta)( ·|$)/ });
+  await screen.findByRole('button', { name: /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?|Mi cuenta)( ·|$)/ });
   await avanzar(100);
   return u;
 }

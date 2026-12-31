@@ -227,14 +227,14 @@
   gap: var(--esp-2);
   margin-top: var(--esp-1);
 }
-/* El alto del «+» queda reservado aunque no lo haya (agotado, orden confirmada): la lista no se mueve al cambiar. */
 .platilloEtiquetas {
   display: flex;
   flex-wrap: wrap;
   flex-basis: 100%;
   gap: var(--esp-2);
 }
-.pieDeFila {
+/* El renglón del precio mide lo que el «+», lo haya o no (agotado, orden confirmada): la lista no se mueve al cambiar. */
+.pieDeFila > .platilloDatos {
   min-height: 44px;
 }
 .platilloDatos {
@@ -250,6 +250,13 @@
   z-index: 2;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  min-width: calc(88px + 1.5em);
+  margin-left: auto;
+}
+.contadorSinUso {
+  width: calc(88px + 1.5em);
+  height: 44px;
   margin-left: auto;
 }
 .contadorBoton,
@@ -286,15 +293,14 @@
 }
 .contadorNumero {
   min-width: 1.5em;
+  /* No más alto que sus botones con la letra al doble, o la tarjeta crece al agregar. */
+  line-height: 1.2;
   text-align: center;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .ver {
-  position: relative;
-  z-index: 2;
   min-height: 44px;
-  margin-left: auto;
   padding: 0 var(--esp-5);
   border: 0;
   border-radius: var(--radio-pildora);

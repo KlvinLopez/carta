@@ -18,7 +18,7 @@ export function predicado(que) {
   if (typeof que === 'string') return que;
   // Para VoiceOver, un enlace no es «botón», y un botón que se queda apretado (`aria-pressed`) es «interruptor».
   const botonOEnlace = 'type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"}';
-  if (que.barra) return `${botonOEnlace} AND label MATCHES '(Mi mesa|Orden confirmada|Sin pedir en esta ronda|[0-9]+ platillos?)( ?[·→].*)?'`;
+  if (que.barra) return `${botonOEnlace} AND label MATCHES '(Mi mesa|Orden confirmada|Sin pedir en esta orden|[0-9]+ platillos?)( ?[·→].*)?'`;
   if (que.boton) return `${botonOEnlace} AND label == ${comillas(que.boton)}`;
   if (que.empieza) return `${botonOEnlace} AND label BEGINSWITH ${comillas(que.empieza)}`;
   if (que.campo) return `type IN {"XCUIElementTypeTextField", "XCUIElementTypeSecureTextField", "XCUIElementTypeTextView"} AND label CONTAINS ${comillas(que.campo)}`;

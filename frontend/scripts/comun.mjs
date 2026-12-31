@@ -791,7 +791,7 @@ export const MI_MESA = /^(Mi mesa|Mi orden)$/;
  * que su nombre cambia: «Mi mesa · 3 personas», «2 platillos · $490.00 · revisar», «Orden confirmada · Falta Carla»…
  * Es el único sitio de los guiones que lo sabe.
  */
-export const BARRA = /^(Mi mesa|Orden confirmada|Sin pedir en esta ronda|\d+ platillos?)( ·|$)/;
+export const BARRA = /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?)( ·|$)/;
 export const MI_CUENTA = /^(Cerrar mi cuenta|Mi cuenta|Pagar otra cuenta)$/;
 /** Una página recién abierta, o que se movió sola, no atiende toques 600 ms (`mesa/esperas.ts`): se espera como una persona. */
 export const ESPERA_DE_LA_PAGINA_MS = 700;

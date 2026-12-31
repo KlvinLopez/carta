@@ -953,7 +953,6 @@ export function useOrden({
           const soloSuyo = error instanceof ErrorApi && (error.estado === 404 || error.codigo === "PLATILLO_NO_DISPONIBLE" || error.codigo === "TOPE_DE_PIEZAS");
           dejarToques(
             toquesRef.current.filter((t) => {
-              if (t === toque) return false;
               if (t.hecho || (soloSuyo && t.platilloId !== platilloId)) return true;
               t.anulado = true;
               return false;

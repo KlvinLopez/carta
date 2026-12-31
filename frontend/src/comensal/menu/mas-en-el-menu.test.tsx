@@ -6,7 +6,7 @@ import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { botonUnirme, montarVisita } from '../llave/utilesPrueba';
-import { pasaElFreno } from '../mesa/utilesPrueba';
+import { alMenu, paginaAbierta, pasaElFreno } from '../mesa/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
 import type { Adelanto, ControladorOrden } from '../orden/useOrden';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
@@ -256,9 +256,23 @@ describe('la barra dice lo que toca', () => {
   });
 
   // @ac AC-50.7
+  it('con la cuenta cerrada dice su total y, validado el pago, «Pagada» en vez del importe', async () => {
+    const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, {
+      esperarMesa: false,
+      preparar: ({ cuenta }) => cuenta.cerrarPorPersonal('Marisol'),
+    });
+    await paginaAbierta('Mi cuenta'); // la cerró el personal: se abre sola
+    await alMenu(m.u);
+    expect(screen.getByRole('button', { name: /^Mi cuenta · \$[\d,.]+$/ })).toHaveClass('botonLleno');
+    act(() => m.cuenta.validarPago('Marisol'));
+    await avanzar(1000);
+    expect(screen.getByRole('button', { name: /^Mi cuenta · Pagada$/ })).toHaveClass('botonQuieto');
+  });
+
+  // @ac AC-50.7
   it('quien tocó «No voy a pedir» no ve «Orden confirmada»', async () => {
     await enElMenu({ preparar: (s) => s.orden.fijar(orden([], 'confirmada')) });
-    await barra(/^Sin pedir en esta ronda · Faltan Comensal 1 y Comensal 2$/);
+    await barra(/^Sin pedir en esta orden · Faltan Comensal 1 y Comensal 2$/);
   });
 
   // @ac AC-50.7

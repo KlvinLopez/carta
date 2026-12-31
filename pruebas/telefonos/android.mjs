@@ -24,7 +24,7 @@ const donde = (que) => {
   const roles = { boton: 'button, a[href], [role="button"]', campo: 'input, textarea' };
   const clase = que.campo ? 'campo' : 'boton';
   // `{ barra: true }`: la de abajo del menú, que dice lo que toca (AC-50.7).
-  const barra = /^(Mi mesa|Orden confirmada|Sin pedir en esta ronda|\d+ platillos?) ?(·|→|$)/;
+  const barra = /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?) ?(·|→|$)/;
   const cumple = (e) => (que.barra ? barra.test(texto(e)) : que.boton ? texto(e) === que.boton : que.empieza ? texto(e).startsWith(que.empieza) : texto(e).includes(que.campo));
   const seVe = (e) => {
     const r = e.getBoundingClientRect();

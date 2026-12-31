@@ -17,7 +17,7 @@ function queDice({ cantidad, orden, adelanto }: ControladorOrden, estado: Sesion
     // Sin nadie que falte (lo que tarda en salir la ronda) sólo dice qué pasó con lo mío.
     // Mi orden ya está confirmada aunque la mesa leída todavía me tenga armando: a mí no se me espera.
     const faltan = estado ? aQuienSeEspera({ ...estado, miembros: estado.miembros.map((m) => (m.id === estado.yo ? { ...m, estado: 'listo' } : m)) }).frase : null;
-    return { que: orden.items.length === 0 ? 'Sin pedir en esta ronda' : 'Orden confirmada', cuanto: faltan ?? '', quieta: true };
+    return { que: orden.items.length === 0 ? 'Sin pedir en esta orden' : 'Orden confirmada', cuanto: faltan ?? '', quieta: true };
   }
   const piezas = cantidad + adelanto.piezas;
   if (piezas > 0) {

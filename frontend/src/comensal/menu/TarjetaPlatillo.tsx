@@ -28,7 +28,6 @@ export interface PropsTarjetaPlatillo {
   onMenos?: (id: string, precio: number) => void;
 }
 
-/** Un platillo: foto o ilustración, nombre, descripción, precio (DM Sans SemiBold) y etiquetas. */
 /** El «+» o el «−» dentro de su círculo, con el trazo de la maqueta. */
 function Signo({ trazo }: { trazo: string }) {
   return (
@@ -40,12 +39,14 @@ function Signo({ trazo }: { trazo: string }) {
   );
 }
 
+/** Un platillo: foto o ilustración, nombre, descripción, precio (DM Sans SemiBold) y etiquetas. */
 export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variante = 'fila', onAbrir, prioridad = false, porPreguntar = [], enOrden = 0, onMas, onMenos }: PropsTarjetaPlatillo) {
   const agotado = !platillo.disponible;
   const abrir = !agotado && onAbrir ? () => onAbrir(platillo.id) : undefined;
   const id = useId();
   const refMas = useRef<HTMLButtonElement>(null);
-  const conControl = !agotado && variante === 'fila' && onMas !== undefined;
+  const sePide = !agotado && variante === 'fila';
+  const conControl = sePide && onMas !== undefined;
   const conAlergenos = platillo.alergenos.length > 0 && variante === 'fila';
   // Lo que se oye al llegar al botón «Ver <platillo>»: la descripción, el precio con sus etiquetas, los alérgenos y por
   // qué palabra hay que preguntar.
@@ -77,9 +78,11 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
           {conControl &&
             (porPreguntar.length > 0 ? (
               // AC-50.2: con algo que preguntar por un alérgeno que se evita, no se agrega de un toque.
-              <button type="button" className={estilos.ver} aria-label={`Ver ${platillo.nombre}: hay algo que preguntar`} onClick={() => onAbrir?.(platillo.id)}>
-                Ver
-              </button>
+              <div className={estilos.contador}>
+                <button type="button" className={estilos.ver} aria-label={`Ver ${platillo.nombre}: hay algo que preguntar`} onClick={() => onAbrir?.(platillo.id)}>
+                  Ver
+                </button>
+              </div>
             ) : (
               <div className={estilos.contador} role="group" aria-label={platillo.nombre}>
                 {enOrden > 0 ? (
@@ -107,6 +110,8 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
                 </button>
               </div>
             ))}
+          {/* Sin «+» (orden confirmada, cuenta cerrada) su sitio se queda: la lista no se mueve bajo el dedo. */}
+          {sePide && !conControl && <span className={estilos.contadorSinUso} aria-hidden="true" />}
           {etiquetasAbajo && (
             <span id={`${id}e`} className={estilos.platilloEtiquetas}>
               {etiquetas}
