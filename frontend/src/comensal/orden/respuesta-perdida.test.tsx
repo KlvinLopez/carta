@@ -12,6 +12,7 @@ import type { Relectura, SesionEstado } from '../entrada/servicio';
 import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { MiOrden } from './servicioOrden';
+import { textoDeAviso } from './textos';
 import { useOrden } from './useOrden';
 import { avanzar, montarMesa } from './utilesPrueba';
 
@@ -51,7 +52,10 @@ function telefono() {
     await act(async () => rerender({ estado: estadoCon(s.orden()) }));
   };
   const cantidad = () => result.current.orden?.items[0]?.cantidad;
-  return { s, releer, fallos, cambiar, idaYVuelta, cantidad, desmontar: montado.unmount };
+  const confirmar = () => result.current.confirmar();
+  const preparar = () => result.current.prepararConfirmacion(['cerrar']);
+  const aviso = () => result.current.aviso;
+  return { s, releer, fallos, cambiar, idaYVuelta, cantidad, confirmar, preparar, aviso, desmontar: montado.unmount };
 }
 
 describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
@@ -107,6 +111,84 @@ describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
     await t.cambiar(1);
     await avanzar(60_000);
     expect(t.releer).not.toHaveBeenCalled();
+  });
+});
+
+describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () => {
+  const NO_AL_DIA = { tipo: 'no_al_dia' };
+  /** Un cambio cuya respuesta se pierde, con la relectura que le sigue sin contestar: se ve 2 y el servidor tiene `queda`. */
+  async function conDuda(quedo: boolean, sinRespuesta = 1) {
+    const t = telefono();
+    for (let i = 0; i < sinRespuesta; i++) t.fallos.push({ estado: null, reintentarEnS: null });
+    if (quedo) t.s.perderRespuesta('cambiar');
+    else t.s.fallarUnaVez('cambiar', SIN_RED());
+    await t.cambiar(3);
+    expect(t.cantidad()).toBe(2);
+    const confirmar = () => act(async () => void (await Promise.all([t.confirmar(), vi.advanceTimersByTimeAsync(400)])));
+    return { ...t, tocarConfirmar: confirmar, confirmadas: () => t.s.llamadas.filter((l) => l.metodo === 'confirmar').length };
+  }
+
+  // @ac AC-50.5
+  it('si la mesa trae lo que se veía, confirma sin otro toque', async () => {
+    const t = await conDuda(false);
+    await t.tocarConfirmar();
+    expect(t.confirmadas()).toBe(1);
+    expect(t.releer.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  // @ac AC-50.5
+  it('si trae otra cosa, la pinta, no confirma y lo dice; el siguiente toque sí, pero no uno pegado', async () => {
+    const t = await conDuda(true);
+    await t.tocarConfirmar();
+    expect(t.confirmadas()).toBe(0);
+    expect(t.cantidad()).toBe(3);
+    expect(t.aviso()).toEqual(NO_AL_DIA);
+    expect(textoDeAviso(t.aviso()!)).toBe('Tu orden no estaba al día. Revísala antes de confirmar.');
+    await t.tocarConfirmar(); // a 400 ms del cambio
+    expect(t.confirmadas()).toBe(0);
+    await avanzar(600);
+    await t.tocarConfirmar();
+    expect(t.confirmadas()).toBe(1);
+  });
+
+  // @ac AC-50.5
+  it('si la mesa no contesta, no confirma y se queda el aviso que había', async () => {
+    const t = await conDuda(true, 50);
+    await t.tocarConfirmar();
+    expect(t.confirmadas()).toBe(0);
+    expect(t.cantidad()).toBe(2);
+    expect(t.aviso()?.tipo).toBe('sin_conexion');
+  });
+
+  // @ac AC-50.5
+  it('«Confirmarlos y cerrar» tampoco sigue', async () => {
+    const t = await conDuda(true);
+    let lista: boolean | undefined;
+    await act(async () => {
+      const [r] = await Promise.all([t.preparar(), vi.advanceTimersByTimeAsync(400)]);
+      lista = r.lista;
+    });
+    expect(lista).toBe(false);
+    expect(t.aviso()).toEqual(NO_AL_DIA);
+  });
+
+  // @ac AC-50.5
+  it('sin duda pendiente confirma sin leer nada', async () => {
+    const t = telefono();
+    await act(async () => void (await t.confirmar()));
+    expect(t.releer).not.toHaveBeenCalled();
+    expect(t.s.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(1);
+  });
+
+  // @ac AC-50.5
+  it('la duda de un «Confirmar» no pide leer antes de repetirlo', async () => {
+    const t = telefono();
+    t.s.perderRespuesta('confirmar');
+    await act(async () => void (await t.confirmar()));
+    await act(async () => void (await t.confirmar()));
+    const metodos = t.s.llamadas.filter((l) => l.metodo === 'confirmar');
+    expect(metodos).toHaveLength(2);
+    expect(metodos[1]!.argumentos[0]).toBe(metodos[0]!.argumentos[0]);
   });
 });
 
