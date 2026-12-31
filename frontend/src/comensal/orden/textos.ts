@@ -90,6 +90,10 @@ export function textoDeAviso(a: AvisoOrden): string {
       return textoFueraDelMenu([...new Set(a.renglones.map((r) => r.nombre))]);
     case "credencial":
       return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
+    case "con_nota":
+      return "Ese platillo lleva una nota. Quítalo desde «Mi mesa».";
+    case "sin_saber_numero":
+      return "No sabemos si tu cambio quedó. El número se corrige en cuanto leamos tu orden.";
     case "tope_de_piezas":
       return "Para un pedido así, habla con tu mesero.";
     case "con_platillos":
