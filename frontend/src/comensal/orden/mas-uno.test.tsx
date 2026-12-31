@@ -191,32 +191,59 @@ describe('un solo renglón por platillo', () => {
 
 describe('un aviso de «+» o «−» no se queda cuando ya no es verdad', () => {
   // @ac AC-50.5
-  it('«no sabemos si quedó» se quita con la primera lectura, haya quedado o no', async () => {
+  it('sin que conteste la relectura, una lectura del canal que lo trae quita el aviso', async () => {
+    const t = telefono();
+    await t.uno('+');
+    t.lectura.falla = true;
+    t.s.perderRespuesta('cambiar', errorSimulado(502, 'ERROR_INTERNO', 'x'));
+    await t.uno('+');
+    expect(t.result.current.aviso?.tipo).toBe('sin_saber_numero');
+    await t.lee(t.s.orden());
+    expect(t.numero()).toBe(2);
+    expect(t.result.current.aviso).toBeNull();
+  });
+
+  // @ac AC-50.5
+  it('una lectura del canal que no lo trae no lo quita: puede ser de antes', async () => {
     const t = telefono();
     await t.uno('+');
     t.lectura.falla = true;
     t.s.fallarUnaVez('cambiar', errorSimulado(502, 'ERROR_INTERNO', 'x'));
     await t.uno('+');
-    expect(t.result.current.aviso?.tipo).toBe('sin_saber_numero');
     await t.lee({ ...t.s.orden()!, subtotal: 145.001 });
-    expect(t.numero()).toBe(1); // no había quedado
+    expect(t.numero()).toBe(1);
+    expect(t.result.current.aviso?.tipo).toBe('sin_saber_numero');
+  });
+
+  // @ac AC-50.5
+  it('el toque en duda iba detrás de otro: si después de «no se pudo» aparece, el aviso se quita', async () => {
+    const t = telefono();
+    await t.uno('+');
+    const soltar = t.s.retener('cambiar');
+    const primero = t.toca('+');
+    t.s.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'x'));
+    let segundo!: ReturnType<typeof primero>;
+    act(() => void (segundo = t.toca('+', PLATILLO_B)()));
+    await act(async () => soltar());
+    await primero();
+    await act(async () => void (await segundo));
+    await waitFor(() => expect(t.result.current.aviso?.tipo).toBe('generico'));
+    const o = t.s.orden()!;
+    await t.lee({ ...o, items: [...o.items, { ...o.items[0]!, id: 'tarde', platillo_id: PLATILLO_B, cantidad: 1 }] });
     expect(t.result.current.aviso).toBeNull();
   });
 
   // @ac AC-50.5
-  it('«sin conexión» tras dos toques seguidos se quita con la primera lectura buena', async () => {
+  it('dos toques y sólo quedó el primero: se dice que no se pudo', async () => {
     const t = telefono();
     await t.uno('+');
-    t.lectura.falla = true;
     const soltar = t.s.retener('cambiar');
     t.s.perderRespuesta('cambiar');
     const termina = t.toca('++');
     await act(async () => soltar());
     await termina();
-    expect(t.result.current.aviso?.tipo).toBe('sin_conexion');
-    await t.lee(t.s.orden());
+    await waitFor(() => expect(t.result.current.aviso?.tipo).toBe('generico'));
     expect(t.numero()).toBe(2);
-    expect(t.result.current.aviso).toBeNull();
   });
 
   // @ac AC-50.5

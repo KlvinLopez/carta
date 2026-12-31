@@ -71,11 +71,11 @@ export function falloDeLaLlamada(error: unknown): FalloDeLlamada {
   return clase === 'sin_conexion' ? 'sin_red' : 'sin_saber';
 }
 
-/** La acción pudo quedar hecha: no llegó respuesta, o llegó una que no dice ni que sí ni que no. */
 /** Lo que se ve de una orden: si dos dan la misma, confirmar una es confirmar la otra. */
 const huellaDeOrden = (o: MiOrden | null) => JSON.stringify(o && [o.id, o.estado, o.items.map((i) => [i.id, i.cantidad, i.notas ?? "", i.precio_unitario])]);
 /** Lo que no atiende «Confirmar» después de pintarse otra orden bajo el dedo. */
 const ESPERA_TRAS_PINTAR_OTRA_MS = 600;
+/** La acción pudo quedar hecha: no llegó respuesta, o llegó una que no dice ni que sí ni que no. */
 const pudoQuedar = (error: unknown): boolean => ["sin_conexion", "generico"].includes(claseDeError(error)) && !dijoQueNo(error);
 
 /** Lo que cierra mi orden en la ronda. */
@@ -327,6 +327,8 @@ export function useOrden({
   ordenRef.current = orden;
   /** Puesto sólo mientras se ve un «inténtalo de nuevo» por una acción que quizá sí llegó (T-4.69). */
   const porComprobar = useRef<YaQuedo | null>(null);
+  /** Un cambio en duda que la relectura tiene que confirmar: cómo queda la orden si se hizo, y en qué orden era (AC-50.5). */
+  const dejado = useRef<{ quedo: YaQuedo; orden: string | undefined } | null>(null);
   /** Lo último que confirmó el servidor: a eso se vuelve si una acción falla (nunca al optimista de otra). */
   const servidorRef = useRef<MiOrden | null>(orden);
   /** Las acciones sobre la orden salen una tras otra: la respuesta más lenta no pisa a la más nueva. */
@@ -523,8 +525,12 @@ export function useOrden({
       const antes = servidorRef.current;
       const otra = nueva?.id !== antes?.id || nueva?.estado !== antes?.estado;
       poner(nueva);
+      // Con un cambio en duda, una lectura que aún no lo trae puede ser de antes: lo juzga la repetida (`volverALeer`).
+      const esperado = dejado.current;
+      const yaEsta = esperado?.quedo(nueva) === true;
+      if (yaEsta) dejado.current = null;
       setAviso((a) => {
-        if ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer) return null;
+        if ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer && (!esperado || yaEsta)) return null;
         // «Ya no se puede cambiar» deja de ser verdad cuando se puede pedir otra vez: ronda nueva o «Deshacer».
         return a?.tipo === "bloqueada" && otra && nueva?.estado !== "confirmada" ? null : a;
       });
@@ -584,6 +590,16 @@ export function useOrden({
   const sinLeer = useRef(false);
   /** Tras pintar otra orden al ir a confirmar, un toque pegado al cambio no la confirma. */
   const confirmarDesde = useRef(0);
+  /** La lectura ya es de fiar y el cambio no está: se dice. Si después aparece, el aviso se quita solo (`porComprobar`). */
+  const juzgar = useCallback((leida: MiOrden | null) => {
+    const esperado = dejado.current;
+    if (!esperado) return;
+    dejado.current = null;
+    // Si la orden ya es otra (salió la ronda), no se sabe qué fue del cambio: la pantalla dice lo que hay.
+    const otra = !leida || leida.id !== esperado.orden;
+    if (!otra) porComprobar.current = esperado.quedo;
+    setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? (otra ? null : { tipo: "generico" }) : a));
+  }, []);
   const volverALeer = useCallback((conDuda: boolean) => {
     if (!releer || terminada.current) return;
     if (!conDuda) sinLeer.current = true;
@@ -601,14 +617,17 @@ export function useOrden({
           if (!estado) return { tipo: "fallo", reintentarEnS };
           if (estado.mi_orden === undefined) break;
           recibir(estado.mi_orden);
-          if (repetida) break;
+          if (repetida) {
+            juzgar(estado.mi_orden);
+            break;
+          }
           await new Promise((r) => setTimeout(r, REPETIR_LECTURA_MS));
         }
         sinLeer.current = false;
         return { tipo: "detenida" };
       },
     });
-  }, [releer, recibir]);
+  }, [releer, recibir, juzgar]);
   useEffect(() => () => porLeer.current?.detener(), []);
 
   const fallar = useCallback(
@@ -708,6 +727,7 @@ export function useOrden({
       const terminar = escrituras?.empezar();
       setOcupado(true);
       porComprobar.current = null;
+      dejado.current = null;
       // Los agotados que nombró confirmar siguen a la vista mientras se quitan uno por uno (T-4.69).
       setAviso((a) => (a?.tipo === "fuera_del_menu" && a.renglones.length > 0 && !confirmando ? a : null));
       if (optimista) setOrden(optimista);
@@ -736,6 +756,8 @@ export function useOrden({
           const seFueron = seFueronConNota(nueva);
           servidorRef.current = nueva;
           sinLeer.current = false; // la respuesta trae la orden entera
+          dejado.current = null;
+          setAviso((a) => ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer ? null : a));
           clavesDeAgregar.current.ver(nueva);
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
@@ -781,6 +803,15 @@ export function useOrden({
       return turno;
     },
     [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento, soltarHechos, volverALeer],
+  );
+
+  /** Un cambio de cantidad sin saberse si quedó: se dice así, y la relectura dirá si hay que decir que no se hizo. */
+  const decirDuda = useCallback(
+    (error: unknown, quedo: YaQuedo) => {
+      if (releer) dejado.current = { quedo, orden: servidorRef.current?.id };
+      setAviso({ tipo: claseDeError(error) === "sin_conexion" ? "sin_conexion" : "sin_saber_numero", seQuitaAlLeer: true });
+    },
+    [releer],
   );
 
   const agregar = useCallback(
@@ -854,6 +885,10 @@ export function useOrden({
         sobrePlatillo: true,
         alFallar: (error) => {
           if (nota !== undefined && esTransitorio(error)) notasEnDuda.current.add(itemId);
+          if (cambios.cantidad !== undefined && pudoQuedar(error)) {
+            decirDuda(error, (o) => o?.items.find((i) => i.id === itemId)?.cantidad === cambios.cantidad);
+            return true;
+          }
           if (!(error instanceof ErrorApi) || error.estado !== 404) return false;
           sinAclarar = { id: itemId, nombre: previa?.items.find((i) => i.id === itemId)?.nombre ?? null };
           aclarando.current += 1;
@@ -888,7 +923,7 @@ export function useOrden({
       notasEnCamino.current.set(itemId, { texto: nota, turno });
       return turno;
     },
-    [accion, servicio, dejarNotas, guardarCopiaDeNotas, aclarar],
+    [accion, servicio, dejarNotas, guardarCopiaDeNotas, aclarar, decirDuda],
   );
 
   /** El primer ítem de la orden cuya nota no cabe: con uno así no se confirma, ni se cierra, ni se sube (AC-10.1). */
@@ -931,7 +966,9 @@ export function useOrden({
       return accion(["quitar", itemId], llamar, sinItem(ordenRef.current, itemId) ?? undefined, {
         sobrePlatillo: true,
         alFallar: (error) => {
-          if (!pudoQuedar(error)) quitados.current.delete(itemId); // sigue en la orden, con su nota
+          if (!pudoQuedar(error)) return void quitados.current.delete(itemId); // sigue en la orden, con su nota
+          decirDuda(error, (o) => !o?.items.some((i) => i.id === itemId));
+          return true;
         },
         // Sin orden viva tampoco está: quitar lo último puede hacer salir la ronda de los demás.
         quedo: () => (ahora) => !ahora?.items.some((i) => i.id === itemId),
@@ -941,7 +978,7 @@ export function useOrden({
         return ok;
       });
     },
-    [accion, pedirQuitar, releer],
+    [accion, pedirQuitar, releer, decirDuda],
   );
 
   /** Mis renglones de un platillo sin nota, guardada o a medio escribir: los únicos que el menú sube, baja o quita. */
@@ -1008,6 +1045,9 @@ export function useOrden({
           if (clave) clavesDeAgregar.current.fallo(clave, error);
           if (delta > 0 && error instanceof ErrorApi && error.codigo === "CUENTA_CERRADA") setPerdidos((n) => n + 1);
           if (plan.tipo === "quitar" && !pudoQuedar(error)) quitados.current.delete(plan.item.id);
+          // Cuántas dejó la persona de cada platillo, antes de soltar los toques que ya no van a salir.
+          const dejadas = new Map<string, number>();
+          for (const t of toquesRef.current) if (!t.hecho) dejadas.set(t.platilloId, (dejadas.get(t.platilloId) ?? piezasDe(servidorRef.current, t.platilloId)) + t.delta);
           // Lo de detrás partía de éste. Si el «no» es de este platillo, lo de los demás sigue.
           const soloSuyo = error instanceof ErrorApi && (error.estado === 404 || error.codigo === "PLATILLO_NO_DISPONIBLE" || error.codigo === "TOPE_DE_PIEZAS");
           dejarToques(
@@ -1023,7 +1063,7 @@ export function useOrden({
             return true;
           }
           if (pudoQuedar(error)) {
-            setAviso({ tipo: claseDeError(error) === "sin_conexion" ? "sin_conexion" : "sin_saber_numero", seQuitaAlLeer: true });
+            decirDuda(error, (o) => [...dejadas].every(([id, n]) => piezasDe(o, id) === n));
             return true;
           }
           return false;
@@ -1037,7 +1077,7 @@ export function useOrden({
       });
       return salida;
     },
-    [accion, servicio, sinNota, dejarToques, pedirQuitar, releer, aclarar],
+    [accion, servicio, sinNota, dejarToques, pedirQuitar, releer, aclarar, decirDuda],
   );
   const agregarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, 1, precio), [tocarEnElMenu]);
   const quitarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, -1, precio), [tocarEnElMenu]);
@@ -1149,6 +1189,7 @@ export function useOrden({
         porLeer.current?.detener();
         if (!esLaVista(leida)) {
           confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
+          dejado.current = null;
           setAviso({ tipo: "no_al_dia" });
           return { lista: false };
         }
