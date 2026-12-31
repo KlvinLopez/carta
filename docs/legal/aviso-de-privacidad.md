@@ -45,8 +45,8 @@ No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de na
 
 ### Quién los ve
 
-- **Tu mesa** ve tu apodo, lo que pides, cuánto cuesta, tus notas para la cocina y si ya confirmaste, cerraste tu cuenta o pagaste. Si te vas sin que se cobre tu cuenta, ve cuánto falta. Si avisas que no conoces a alguien, lo ven todos menos esa persona. Nadie de tu mesa ve tu propina.
-- **El restaurante** ve lo mismo, más tu cuenta con la propina que declaras y las llamadas de tu mesa.
+- **Tu mesa** ve tu apodo, lo que pides, cuánto cuesta, tus notas para la cocina y si ya confirmaste, cerraste tu cuenta o pagaste. Si te vas sin que se cobre tu cuenta, ve cuánto falta. Si avisas que no conoces a alguien, lo ven todos menos esa persona. También ve a qué hora fue la última llamada al mesero desde la mesa, pero no quién llamó. Nadie de tu mesa ve tu propina.
+- **El restaurante** ve lo mismo, más tu cuenta con la propina que declaras y cada llamada de tu mesa.
 
 ### Cuánto los guardamos
 

@@ -46,7 +46,11 @@ export function useEnfriamientoTrasCambio(clave: unknown, ms: number = ENFRIAMIE
     if (previa.current !== undefined) hasta.current = Date.now() + ms;
     previa.current = clave;
   }
-  return () => Date.now() < hasta.current;
+  // El reloj del teléfono puede moverse: nunca se frena más de un plazo.
+  return () => {
+    const falta = hasta.current - Date.now();
+    return falta > 0 && falta <= ms;
+  };
 }
 
 /**

@@ -78,3 +78,83 @@
   background: var(--crema-baja);
   font-weight: 600;
 }
+/* «¿Qué necesitas?» (T-4.151): renglones blancos sobre la hoja crema, como la maqueta. */
+.filas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  width: 100%;
+  min-height: 64px;
+  padding: 10px var(--esp-4);
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-suave);
+  color: var(--carbon);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fila:disabled {
+  cursor: default;
+}
+.circulo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  border-radius: 50%;
+  background: var(--vino-tenue);
+  color: var(--vino);
+}
+.principal .circulo {
+  background: var(--gradiente-vino);
+  color: var(--crema);
+}
+.nombre {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.detalle {
+  display: block;
+  color: var(--carbon-suave);
+  font-size: 0.875rem;
+}
+/* Las dos caras de «Llamar al mesero» ocupan el mismo sitio y la que no se ve sólo mide. */
+.caras {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.caras > * {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+.medida {
+  visibility: hidden;
+}
+.medida [data-medida]::before {
+  content: attr(data-medida);
+}
+.pieDeHoja {
+  margin: var(--esp-2) 0 0;
+  color: var(--carbon-suave);
+  font-size: 0.875rem;
+  text-align: center;
+}
+/* Con la letra grande, menos aire: el texto se queda con el ancho. */
+@container (max-width: 15rem) {
+  .fila {
+    gap: var(--esp-2);
+    padding-inline: var(--esp-3);
+  }
+}

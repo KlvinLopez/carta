@@ -32,11 +32,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+/** Una mesa que todavía no enseña la llamada (el aviso no llega, o una API de antes): la duda dura lo que dura la promesa. */
+const SIN_ENSENAR_LA_LLAMADA = { alLlamar: () => undefined };
+
 /** «Mi orden» abierta. La mesa no avisa de lo que hace la orden (leerla sí lo trae): lo enseña `elCanalLoEnsena`, cuando la prueba quiere. */
 async function enMiOrden(platillos: string[] = []): Promise<Mesa> {
   let sinAviso: ((o: MiOrden | null) => void) | undefined;
   const m = await montarMesa(RUTA, {
-    orden: { alCambiar: (o) => sinAviso?.(o) },
+    orden: { alCambiar: (o) => sinAviso?.(o), ...SIN_ENSENAR_LA_LLAMADA },
     preparar: ({ entrada }) => {
       sinAviso = (o) => entrada.fijarMiOrden(o, false);
     },

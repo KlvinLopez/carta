@@ -294,7 +294,7 @@ describe('rondas y estado de la mesa', () => {
 });
 
 /** La cifra que se ve en el botón (lo que oye el lector va aparte, por minutos). */
-const cuentaVisible = () => screen.getByRole('button', { name: /^Mesero avisado/ }).querySelector('[aria-hidden="true"]:not(:empty)')!.textContent;
+const cuentaVisible = () => screen.getByRole('button', { name: /^Mesero avisado/ }).querySelector('[data-cuenta]')!.textContent;
 
 async function llamarUnaVez() {
   const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
@@ -308,11 +308,13 @@ const clavesDeLlamada = (orden: { llamadas: { metodo: string; argumentos: unknow
 
 /** El primer toque se queda sin respuesta: el teléfono no sabe si la llamada llegó. */
 async function llamarSinRed() {
-  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+  // La mesa todavía no enseña la llamada (una API de antes): la cuenta es sólo la del teléfono.
+  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { orden: { alLlamar: () => undefined } });
   await abrirCampana(mesa.u);
   mesa.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
   await mesa.u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
   await screen.findByRole('alert');
+  await avanzar(ESPERA_TRAS_CRECER_MS + 1); // el aviso puede correr el botón: un toque pegado no cuenta
   return mesa;
 }
 
@@ -323,9 +325,9 @@ describe('llamar al mesero', () => {
     const boton = screen.getByRole('button', { name: /Mesero avisado/ });
     expect(boton).toBeDisabled();
     expect(orden.llamadas.filter((l) => l.metodo === 'llamarMesero')).toHaveLength(1);
-    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+    expect(cuentaVisible()).toBe('Otra llamada en 3:00');
     await avanzar(25_000);
-    expect(cuentaVisible()).toMatch(/otra llamada en 2:3[45]$/);
+    expect(cuentaVisible()).toMatch(/^Otra llamada en 2:3[45]$/);
     await avanzar(40_000); // a los 65 s el teléfono de antes ya ofrecía el botón: éste no
     expect(screen.getByRole('button', { name: /Mesero avisado/ })).toBeDisabled();
     await avanzar(110_000);
@@ -337,7 +339,7 @@ describe('llamar al mesero', () => {
   // @ac AC-12.3
   it('el lector de pantalla oye los minutos, no la cifra que cambia cada segundo', async () => {
     await llamarUnaVez();
-    const nombre = () => screen.getByRole('button', { name: /Mesero avisado/ }).textContent!.replace(/Mesero avisado · otra llamada en \d+:\d\d/, '');
+    const nombre = () => screen.getByRole('button', { name: /Mesero avisado/ }).textContent!.replace(/Mesero avisadoOtra llamada en \d+:\d\d/, '');
     const boton = screen.getByRole('button', { name: 'Mesero avisado. Otra llamada en 3 minutos.' });
     await avanzar(10_000);
     expect(screen.getByRole('button', { name: 'Mesero avisado. Otra llamada en 3 minutos.' })).toBe(boton);
@@ -353,7 +355,7 @@ describe('llamar al mesero', () => {
     await llamarUnaVez();
     vi.setSystemTime(Date.now() + 100_000); // pasa el tiempo sin que corra ningún temporizador
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    expect(cuentaVisible()).toMatch(/otra llamada en 1:(19|20)$/);
+    expect(cuentaVisible()).toMatch(/^Otra llamada en 1:(19|20)$/);
     vi.setSystemTime(Date.now() + 200_000);
     act(() => void window.dispatchEvent(new Event('pageshow')));
     // Sin esperar ningún tic: `pageshow` solo (una página que vuelve de la caché de atrás) ya pone el botón.
@@ -379,7 +381,7 @@ describe('llamar al mesero', () => {
     await abrirCampana(u);
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     expect(await screen.findByRole('button', { name: 'Mesero avisado. Otra llamada en 2 minutos.' })).toBeDisabled();
-    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 2:00');
+    expect(cuentaVisible()).toBe('Otra llamada en 2:00');
   });
 
   // @ac AC-12.3
@@ -399,7 +401,7 @@ describe('llamar al mesero', () => {
     await screen.findByRole('button', { name: /Mesero avisado/ });
     expect(clavesDeLlamada(orden)).toHaveLength(2);
     expect(clavesDeLlamada(orden)[1]).toBe(clavesDeLlamada(orden)[0]);
-    expect(cuentaVisible()).toMatch(/otra llamada en 0:(29|30)$/);
+    expect(cuentaVisible()).toMatch(/^Otra llamada en 0:(29|30)$/);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -415,7 +417,7 @@ describe('llamar al mesero', () => {
     await screen.findByRole('button', { name: /Mesero avisado/ });
     expect(clavesDeLlamada(orden)).toHaveLength(2);
     expect(clavesDeLlamada(orden)[1]).not.toBe(clavesDeLlamada(orden)[0]);
-    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+    expect(cuentaVisible()).toBe('Otra llamada en 3:00');
   });
 
   // @ac AC-12.3
@@ -424,7 +426,7 @@ describe('llamar al mesero', () => {
     orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 100));
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     await screen.findByRole('button', { name: /Mesero avisado/ });
-    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 1:40');
+    expect(cuentaVisible()).toBe('Otra llamada en 1:40');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -435,7 +437,7 @@ describe('llamar al mesero', () => {
     orden.fallarUnaVez('llamarMesero', new ErrorApi(429, 'LLAMADA_RECIENTE', 'Ya llamaste.'));
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     await screen.findByRole('button', { name: /Mesero avisado/ });
-    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+    expect(cuentaVisible()).toBe('Otra llamada en 3:00');
   });
 
   // @ac AC-12.3

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Avatar, Palomita, Rebota, useCambios } from '../../compartido/componentes';
 import { nombresDeLaMesa } from '../cuenta/nombres';
@@ -30,7 +30,10 @@ export interface PropsGente {
   idPanel: string;
 }
 
-/** Un círculo con el nombre y, de quien ya confirmó, su palomita. */
+/**
+ * Un círculo con el nombre y, de quien ya confirmó, su palomita. Es lo que se ve: el nombre del botón lo pone quien la usa, en
+ * un solo texto para lectores (partido en dos hijos, el navegador mete un espacio entre «Tú» y la coma).
+ */
 function Cara({ miembro, nombre }: { miembro: Miembro; nombre: string }) {
   const listo = miembro.estado === 'listo';
   const cambios = useCambios(listo);
@@ -44,7 +47,9 @@ function Cara({ miembro, nombre }: { miembro: Miembro; nombre: string }) {
           </span>
         )}
       </span>
-      <span className={estilos.nombre}>{nombre}</span>
+      <span className={estilos.nombre} aria-hidden="true">
+        {nombre}
+      </span>
     </>
   );
 }
@@ -62,6 +67,15 @@ export function Gente({ estado, onAgregar, onCambiarAlias, elegido, onElegir, id
   const seccion = useRef<HTMLElement>(null);
   const [alto, setAlto] = useState<number>();
   useLayoutEffect(() => setAlto(seccion.current?.offsetHeight));
+  // Al girar el teléfono o cambiar la letra no hay pintado: se mide cuando ocurre, no en el siguiente, que frenaría un toque
+  // sin que nada se hubiera movido entonces.
+  useLayoutEffect(() => {
+    const caja = seccion.current;
+    if (!caja || typeof ResizeObserver === 'undefined') return;
+    const vigia = new ResizeObserver(() => setAlto(caja.offsetHeight));
+    vigia.observe(caja);
+    return () => vigia.disconnect();
+  }, []);
   useSeMueveSola(alto);
   const visibles = enLaMesa(estado);
   const yo = visibles.find((m) => m.id === estado.yo) ?? null;
@@ -75,42 +89,41 @@ export function Gente({ estado, onAgregar, onCambiarAlias, elegido, onElegir, id
       <div className={estilos.fila} role="group" aria-label="Comensales en la mesa">
         {enFila.map((m) => {
           const descripcion = m.estado === 'listo' ? `${idListo}-${m.id}` : undefined;
-          const cara = (
-            <>
-              <Cara miembro={m} nombre={m === yo ? 'Tú' : nombres.get(m.id)!} />
+          const cara = <Cara miembro={m} nombre={m === yo ? 'Tú' : nombres.get(m.id)!} />;
+          return (
+            <Fragment key={m.id}>
+              {m === yo ? (
+                <button
+                  type="button"
+                  className={estilos.persona}
+                  data-elegida={viendoOtro ? undefined : ''}
+                  aria-describedby={descripcion}
+                  onClick={() => (viendoOtro ? onElegir(null) : setConMiNombre(true))}
+                >
+                  {cara}
+                  <span className={estilos.soloLectores}>{`Tú, ${m.alias}. ${viendoOtro ? 'Ver mi orden' : 'Cambiar mi nombre'}`}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={estilos.persona}
+                  data-elegida={elegido === m.id ? '' : undefined}
+                  aria-pressed={elegido === m.id}
+                  aria-controls={idPanel}
+                  aria-describedby={descripcion}
+                  onClick={() => onElegir(elegido === m.id ? null : m.id)}
+                >
+                  {cara}
+                  <span className={estilos.soloLectores}>{`Ver la orden de ${nombres.get(m.id)}`}</span>
+                </button>
+              )}
+              {/* Fuera del botón: dentro entraría en su nombre. */}
               {descripcion && (
                 <span id={descripcion} className={estilos.soloLectores}>
                   Ya confirmó su orden.
                 </span>
               )}
-            </>
-          );
-          return m === yo ? (
-            <button
-              key={m.id}
-              type="button"
-              className={estilos.persona}
-              data-elegida={viendoOtro ? undefined : ''}
-              aria-label={`Tú, ${m.alias}. ${viendoOtro ? 'Ver mi orden' : 'Cambiar mi nombre'}`}
-              aria-describedby={descripcion}
-              onClick={() => (viendoOtro ? onElegir(null) : setConMiNombre(true))}
-            >
-              {cara}
-            </button>
-          ) : (
-            <button
-              key={m.id}
-              type="button"
-              className={estilos.persona}
-              data-elegida={elegido === m.id ? '' : undefined}
-              aria-pressed={elegido === m.id}
-              aria-controls={idPanel}
-              aria-label={`Ver la orden de ${nombres.get(m.id)}`}
-              aria-describedby={descripcion}
-              onClick={() => onElegir(elegido === m.id ? null : m.id)}
-            >
-              {cara}
-            </button>
+            </Fragment>
           );
         })}
         {onAgregar && (

@@ -10,7 +10,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { dejarCuenta, paginaCuenta } from '../cuenta/utilesPrueba';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
-import { MI_MESA, hayPagina, paginaAbierta, tocar, zonaDeComoVa } from './utilesPrueba';
+import { MI_MESA, abrirCampana, hayPagina, paginaAbierta, tocar, zonaDeComoVa } from './utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -608,7 +608,8 @@ describe('cambia sola: el toque que iba a lo de antes no cuenta (AC-50.26)', () 
 
 /** Cierro mi cuenta, la respuesta tarda y regreso a «Mi mesa»; al soltarla, la cuenta queda cerrada con esa página a la vista. */
 async function cierraConLaPaginaALaVista(mesa: Awaited<ReturnType<typeof conOrdenes>>) {
-  await mesa.u.click(within(mesa.pagina).getByRole('button', { name: 'Cerrar mi cuenta' }));
+  // Con lo mío ya enviado, «Cerrar mi cuenta» está en la campana (B67, T-4.151).
+  await mesa.u.click(within(await abrirCampana(mesa.u)).getByRole('button', { name: 'Cerrar mi cuenta' }));
   const cuenta = await paginaCuenta();
   const suelta = mesa.cuenta.retener('cerrar');
   await mesa.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));

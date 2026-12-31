@@ -17,7 +17,7 @@ import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './en
 import { compararLetra } from './medidas.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { simctl } from './simulador.mjs';
-import { A_MI_MESA, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, traerALaVista, unirseConElQr } from './telefono.mjs';
+import { A_MI_MESA, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, traerALaVista, unirseConElQr, irACerrar } from './telefono.mjs';
 
 const PLATILLO = 'Guacamole de la casa';
 const { frente, servidor, apagar } = await levantar({ duena: true });
@@ -140,10 +140,10 @@ const PANTALLAS = {
     await telefono.abrir(`${frente.carta}/m/${codigo}/menu`);
     await telefono.buscar({ barra: true }, { plazo: 60_000 });
     await abrirMiMesa(telefono);
-    await telefono.buscar({ boton: 'Cerrar mi cuenta' });
+    await telefono.buscar({ boton: 'Mis ajustes' });
   },
   'cerrar-mi-cuenta': async () => {
-    await traerALaVista(telefono, 'Cerrar mi cuenta');
+    await irACerrar(telefono);
     await telefono.tocar({ boton: 'Cerrar mi cuenta' });
     await telefono.buscar(A_MI_MESA);
     await telefono.textoEnLaPagina('Propina');

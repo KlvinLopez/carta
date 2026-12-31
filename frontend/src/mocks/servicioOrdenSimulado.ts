@@ -15,6 +15,8 @@ export interface OpcionesOrdenSimulado {
   /** Lo que el servidor lee de la base: el precio nunca viene del teléfono. */
   catalogo?: Record<string, PlatilloSimulado>;
   /** Cada vez que el servidor cambia la orden (lo que luego entrega el canal como `mi_orden`). */
+  /** Se anotó una llamada nueva: la mesa la enseña en `llamada_en`. */
+  alLlamar?: () => void;
   alCambiar?: (orden: MiOrden | null) => void;
 }
 
@@ -196,6 +198,7 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       if (falta > 0) throw errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya avisamos al mesero.', falta);
       const contesta = { id: `00000000-0000-4000-8000-0000000a${String(avisosAlMesero.length + 1).padStart(4, '0')}`, creada_en: '2026-11-30T20:15:00Z' };
       avisosAlMesero.push({ clave, hora: Date.now(), respuesta: contesta });
+      opciones.alLlamar?.();
       return contesta;
     },
   };

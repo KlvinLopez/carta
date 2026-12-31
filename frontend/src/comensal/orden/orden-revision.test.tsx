@@ -332,6 +332,7 @@ describe('avisos y estados', () => {
     orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED'));
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     await screen.findByRole('alert');
+    await avanzar(600); // el aviso puede correr el botón: un toque pegado no cuenta
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     await screen.findByRole('button', { name: /Mesero avisado/ });
     const claves = orden.llamadas.filter((l) => l.metodo === 'llamarMesero').map((l) => l.argumentos[0]);

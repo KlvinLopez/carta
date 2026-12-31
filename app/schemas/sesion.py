@@ -354,6 +354,15 @@ class SesionEstado(BaseModel):
     ultima_accion_en: datetime | None = Field(
         default=None, description="Hora de la última acción de comensales o personal."
     )
+    llamada_en: datetime | None = Field(
+        default=None,
+        description=(
+            "AC-50.15: hora de la última llamada al mesero de la mesa, de cualquiera y aunque ya "
+            "la hayan atendido; no dice quién llamó. Nula si nadie ha llamado. Opcional: una API "
+            "de antes no la manda."
+        ),
+        json_schema_extra=_sin_default,
+    )
     mi_orden: MiOrden | None = None
     comandas: list[ComandaDeSesion] = Field(default_factory=list)
     cuentas_en_la_mesa: list[CuentaEnLaMesa] = Field(

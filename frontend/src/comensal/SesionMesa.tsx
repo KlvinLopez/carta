@@ -212,6 +212,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const orden = useOrden({
     sesionId,
     estado: vista.fase === 'lista' ? vista.estado : null,
+    desfaseMs: vista.fase === 'lista' ? vista.desfaseMs : null,
     servicio: ordenDeLaMesa,
     almacen: almacenOrden,
     alCerrarse: entrada.cerrarMesa,
@@ -226,7 +227,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
     estado: vista.fase === 'lista' ? vista.estado : null,
     servicio: cuentaDeLaMesa,
     activa: cuentaAbierta,
-    ordenALaVista: ordenAbierta,
+    // La campana ofrece cerrar la cuenta con lo que ya salió: abierta, se lee como con las rondas a la vista (AC-50.20).
+    ordenALaVista: ordenAbierta || campanaAbierta,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
@@ -755,6 +757,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
         partidas={cuenta.partidasAlDia}
         cuentaAbierta={!cuentaCerrada}
         enElMenu={paginas.capa === 'menu'}
+        enLaCuenta={paginas.capa === 'cuenta'}
         onPedir={() => {
           setCampanaAbierta(false);
           volverAlMenu();

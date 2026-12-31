@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { A_MI_MESA, abrirMiMesa, abrirTelefono, escanear, pasosDe, quietoUnRato, tocarHasta, traerALaVista, unirse } from './telefono.mjs';
+import { A_MI_MESA, abrirMiMesa, abrirTelefono, escanear, pasosDe, quietoUnRato, tocarHasta, traerALaVista, unirse, irACerrar } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -195,7 +195,7 @@ try {
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {
     await abrirMiMesa(comensal);
-    await traerALaVista(comensal, 'Cerrar mi cuenta');
+    await irACerrar(comensal);
     perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay(A_MI_MESA))) - 1;
     await esperar(1500); // «Mi mesa» se va y entra la cuenta, con un botón que se llama igual
     await traerALaVista(comensal, 'Cerrar mi cuenta');

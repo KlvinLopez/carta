@@ -45,6 +45,8 @@ export const MIEMBRO_EN_LA_OTRA = '00000000-0000-4000-8000-000000770001';
 type Metodo = Exclude<keyof ServicioEntrada, 'abrirLinea'>;
 
 export interface OpcionesEntradaSimulado {
+  /** Cuánto adelanta el reloj del servidor al del teléfono. */
+  desfaseDelServidorMs?: number;
   /** Código de la mesa que existe; cualquier otro da 404 `MESA_NO_ENCONTRADA`. */
   codigo?: string;
   numeroMesa?: number;
@@ -159,6 +161,9 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   let resultadoNoLoConozco: 'avisado' | 'ya_avisado' | 'retirado' | 'con_el_personal' = 'avisado';
   const noLoConozcoAvisados = new Set<string>();
   let comodaAbierta = false;
+  /** La última llamada de la mesa (`llamada_en`, AC-50.15) y lo que el reloj del servidor le lleva al del teléfono. */
+  let llamadaEn: string | null = null;
+  let desfase = opciones.desfaseDelServidorMs ?? 0;
   /**
    * La otra mesa (AC-34.6). `pase` dice de cuál de las dos es la cookie que tiene el teléfono: tras una respuesta perdida sigue
    * siendo la de antes aunque el servidor ya lo haya cambiado (`cambio` es esa entrada, que el pase de antes vuelve a recoger).
@@ -471,6 +476,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
             return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
           }),
         cuentas_en_la_mesa: structuredClone(cuentasEnLaMesa),
+        llamada_en: llamadaEn,
         comandas: comandasFijas ?? comandasDeFase(),
         ...(dudasFijas ? { dudas: structuredClone(dudasFijas) } : {}),
         mi_orden:
@@ -501,7 +507,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         const { valido, errores } = comprobarEstado(cuerpo);
         if (!valido) throw new Error(`El estado simulado no cumple el contrato: ${errores}`);
       }
-      return { sinCambios: false, estado: cuerpo, etag: actual };
+      return { sinCambios: false, estado: cuerpo, etag: actual, fecha: Date.now() + desfase };
     },
     async cambiarAlias(alias) {
       await registrar('cambiarAlias', alias);
@@ -574,6 +580,18 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       fase = f;
       version += 1;
       avisar();
+    },
+    /** La hora que tiene el servidor (la de la cabecera `Date` y la de las llamadas). */
+    horaDelServidor: () => Date.now() + desfase,
+    /** El reloj del servidor contra el del teléfono, desde la siguiente lectura. */
+    fijarDesfase(ms: number) {
+      desfase = ms;
+    },
+    /** Alguien de la mesa llamó al mesero: cambia `llamada_en` (y el `ETag`) y se avisa. */
+    fijarLlamada(cuando: string | null = new Date(Date.now() + desfase).toISOString(), conAviso = true) {
+      llamadaEn = cuando;
+      version += 1;
+      if (conAviso) avisar();
     },
     /** El servidor entrega mi orden con el estado (`mi_orden`) y se avisa por la línea; sin aviso, sólo se sabe leyendo. */
     fijarMiOrden(orden: SesionEstado['mi_orden'], conAviso = true) {

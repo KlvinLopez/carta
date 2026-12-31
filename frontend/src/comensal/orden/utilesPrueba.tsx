@@ -69,7 +69,7 @@ export function conectarServidores(opciones: {
   sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta?: ReturnType<typeof crearServicioCuentaSimulado> };
 }) {
   const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
-  const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
+  const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), alLlamar: () => entrada.fijarLlamada(), ...opciones.orden });
   // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa) y, cerrada,
   // descarta lo que se armaba y ya no deja pedir.
   const cuenta =

@@ -63,6 +63,7 @@ Las fábricas viven en `tests/fabricas.py` (una función `crear_<entidad>(sesion
 26. **Una ruta de `/admin` sin token va en cinco listas cerradas (T-4.112):** `SIN_TOKEN` de `test_auth_admin.py`; `test_admin_eventos.py` (el pase del panel); `SIN_ID` y `CON_OTRA_RESPUESTA` de `test_aislamiento.py`; `test_contrato_ciclo.py`; y `test_contrato_fase1.py` (qué errores declara). Córrelas juntas antes de la suite: `uv run pytest tests/integration/test_{auth_admin,admin_eventos,aislamiento,contrato_fase1}.py tests/unit/test_contrato_ciclo.py`.
 27. **«Se tacha antes de cortar» se prueba con un dato que traiga lo que hace cortar** (T-4.112): comillas en el mismo renglón. Con un dato liso la prueba sale verde aunque se tache después. **Dos memorias para lo mismo hacen equivalente la mutación de una** (la de «no lee archivos en cada petición» sobrevivió hasta quitar las dos).
 28. **«Lo suyo» se prueba con la fila de otra persona al lado** (T-4.116): con una sola persona en la base, quitar el `WHERE usuario_id = …` seguía en verde, y le habría enseñado a alguien lo de otro. Igual con «la última» y «hasta cuándo»: dos filas con fechas distintas, o `min` y `max` dan lo mismo.
+29. **Una mutación que sobrevive puede estar tapada, o el caso lo rechaza otra condición** (T-4.151). Quitar lo que aclaraba una duda salía verde porque la cuenta atrás ocultaba el aviso: se mira cuando la cubierta se va. Y «no la aclara la de antes» armaba una llamada ya vencida, así que la condición que decía probar no corría.
 
 ## 3. Receta de carreras (dos conexiones)
 

@@ -6492,6 +6492,11 @@ export interface components {
              * @description Hora de la última acción de comensales o personal.
              */
             ultima_accion_en?: string | null;
+            /**
+             * Llamada En
+             * @description AC-50.15: hora de la última llamada al mesero de la mesa, de cualquiera y aunque ya la hayan atendido; no dice quién llamó. Nula si nadie ha llamado. Opcional: una API de antes no la manda.
+             */
+            llamada_en?: string | null;
             mi_orden?: components["schemas"]["MiOrden"] | null;
             /** Comandas */
             comandas?: components["schemas"]["ComandaDeSesion"][];

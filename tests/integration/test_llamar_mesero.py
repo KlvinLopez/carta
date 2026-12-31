@@ -9,10 +9,12 @@ restaurante sale del disparador de T-3.0 (prueba con `LISTEN`, con datos confirm
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -24,13 +26,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db import async_session
-from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa, SesionGrupal
+from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa, Restaurante, SesionGrupal
 from app.main import app
 from app.services import llamadas as servicio
+from app.services.sesion import cache_estados
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar
 from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import codigo, comensales
 from tests.conftest import Fabrica
+from tests.fabricas import crear_llamada
 from tests.invitado_pruebas import P, con_token
 
 RUTA = f"{P}/llamar-mesero"
@@ -610,3 +614,74 @@ async def test_llamar_mueve_la_actividad_e_invalida_la_foto(
     )
     assert reciente is not None
     assert datetime.now(UTC) - reciente < timedelta(minutes=1)
+
+
+# ---------------------------------------------------------------------------
+# `llamada_en`: toda la mesa sabe cuándo se llamó (AC-50.15, T-4.151)
+# ---------------------------------------------------------------------------
+
+
+async def _vista(cliente: AsyncClient, token: str) -> tuple[str, dict[str, Any]]:
+    respuesta = await cliente.get(f"{P}/sesion", headers=con_token(token))
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.headers["etag"], respuesta.json()
+
+
+@pytest.mark.ac("AC-50.15")
+async def test_toda_la_mesa_ve_cuando_se_llamo_y_no_quien(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    ana, beto = await comensales(cliente, mesa.codigo_publico, 2)
+    _, antes = await _vista(cliente, ana)
+    assert antes["llamada_en"] is None
+    assert (await llamar(cliente, beto)).status_code == 201
+    # El ETag no se compara: llamar es actividad y ya lo cambia por `ultima_accion_en`.
+    _, despues = await _vista(cliente, ana)
+    (fila,) = await _llamadas(sesion)
+    assert datetime.fromisoformat(despues["llamada_en"]) == fila.creada_en
+    assert (await _vista(cliente, beto))[1]["llamada_en"] == despues["llamada_en"]
+    # Sólo la hora: de la llamada no viaja nada más.
+    assert str(fila.id) not in json.dumps(despues)
+
+
+@pytest.mark.ac("AC-50.15")
+async def test_llamada_en_es_la_mas_reciente_y_atenderla_no_la_cambia(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    assert (await llamar(cliente, ana)).status_code == 201
+    await sesion.execute(
+        text("UPDATE llamada_mesero SET creada_en = now() - interval '181 seconds'")
+    )
+    await sesion.commit()
+    assert (await llamar(cliente, ana)).status_code == 201
+    primera, segunda = await _llamadas(sesion)
+    assert primera.creada_en < segunda.creada_en
+    assert datetime.fromisoformat((await _vista(cliente, ana))[1]["llamada_en"]) == (
+        segunda.creada_en
+    )
+    await sesion.execute(text("UPDATE llamada_mesero SET atendida_en = now()"))
+    await sesion.commit()
+    cache_estados.vaciar()
+    assert datetime.fromisoformat((await _vista(cliente, ana))[1]["llamada_en"]) == (
+        segunda.creada_en
+    )
+
+
+@pytest.mark.ac("AC-50.15")
+async def test_llamada_en_no_cuenta_otros_avisos_ni_otra_mesa(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    fabrica_mesa: Fabrica,
+) -> None:
+    otra: Mesa = await fabrica_mesa(restaurante)
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    (carla,) = await comensales(cliente, otra.codigo_publico, 1)
+    assert (await llamar(cliente, carla)).status_code == 201
+    sesion_de_ana = UUID((await _vista(cliente, ana))[1]["id"])
+    await crear_llamada(sesion, sesion_de_ana, motivo="mesa_por_limpiar")
+    cache_estados.vaciar()
+    assert (await _vista(cliente, ana))[1]["llamada_en"] is None
+    assert (await _vista(cliente, carla))[1]["llamada_en"] is not None

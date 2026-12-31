@@ -5,7 +5,7 @@
  *
  * **Una pantalla u hoja nueva del comensal entra aquí.**
  */
-import { abrirAgregar, abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG, BARRA } from './comun.mjs';
+import { abrirAgregar, abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, botonDeCerrar, campana, ComensalHttp, confirmarMiOrden, contestarAvisos, esperarA, llamarAlMesero, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SLUG, BARRA } from './comun.mjs';
 import { conTextos } from './textos-publicados.mjs';
 
 /** Con nombres que escribe alguien: uno largo de verdad y el peor caso (24 letras, la más ancha, sin espacios). */
@@ -378,7 +378,7 @@ export function escenariosDelComensal(servidor, textos) {
     });
     await pantalla('el mesero avisado', async () => {
       await miMesaQuieta();
-      await (await llamarAlMesero(pagina)).getByText(/^Mesero avisado · otra llamada/).waitFor();
+      await (await llamarAlMesero(pagina)).getByRole('button', { name: /^Mesero avisado\./ }).waitFor();
     });
     await pantalla('mi mesa, con el mesero avisado', async () => {
       await (await miMesaQuieta()).getByText(/^Mesero avisado · otra llamada/).waitFor();
@@ -490,14 +490,14 @@ export function escenariosDelComensal(servidor, textos) {
     });
   };
 
-  /** «Mi mesa» y desde ahí «Cerrar mi cuenta»: la página de la cuenta, abierta y ya atendiendo. */
+  /** «Mi mesa» y desde ahí «Cerrar mi cuenta», en la página o en la campana: la página de la cuenta, abierta y ya atendiendo. */
   const abrirElCierre = async (g, numero) => {
     await carta(g, numero).menu();
     await sinAvisos(g, 1);
-    const miMesa = await abrirMiMesa(g.pagina);
+    await abrirMiMesa(g.pagina);
     // Lo pedido puede llegar justo ahora y mover la página, que entonces ignora los toques 600 ms (T-4.131): se toca otra
-    // vez, como una persona. Sólo en «Mi mesa»: la página de la cuenta tiene otro botón con ese nombre, que sí la cierra.
-    const cerrar = miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }).last(); // con la comida entregada, el del pie
+    // vez, como una persona. `botonDeCerrar` busca sólo en «Mi mesa» y en la campana: la página de la cuenta tiene otro botón
+    // con ese nombre, que sí la cierra.
     const laCuentaAbierta = g.pagina.getByRole('main', { name: 'Cerrar mi cuenta' });
     const desglose = laCuentaAbierta.getByRole('region', { name: 'Desglose' });
     // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la página lo ignoró o si no abrió nada (T-4.137).
@@ -519,10 +519,13 @@ export function escenariosDelComensal(servidor, textos) {
         if ((await laCuentaAbierta.count()) > 0) return true;
         if (primerDado !== null && Date.now() - primerDado > 2_000) return true;
         const antes = Date.now() - empezo;
-        const como = await cerrar.click({ timeout: 3000 }).then(
-          () => 'dado',
-          (e) => `no dado: ${porQue(e)}`,
-        );
+        const cerrar = await botonDeCerrar(g.pagina);
+        const como = cerrar
+          ? await cerrar.click({ timeout: 3000 }).then(
+              () => 'dado',
+              (e) => `no dado: ${porQue(e)}`,
+            )
+          : 'no está ni en la página ni en la campana';
         if (como === 'dado') primerDado ??= Date.now();
         const previo = toques.get(como);
         toques.set(como, { veces: (previo?.veces ?? 0) + 1, primero: previo?.primero ?? antes, ultimo: Date.now() - empezo });
