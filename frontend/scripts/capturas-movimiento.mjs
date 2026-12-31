@@ -117,7 +117,14 @@ if (p === 'personal' || p === 'personal-pin') {
   );
 } else {
   const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ocupados: 1 });
-  const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+  // Como el servidor: con mi orden confirmada quedo «listo», y mi círculo lleva la palomita.
+  const orden = crearServicioOrdenSimulado({
+    alCambiar: (o) => {
+      entrada.fijarMiOrden(o);
+      const yo = entrada.miembros().at(-1);
+      if (o && yo) entrada.fijarMiembro(yo.id, { estado: o.estado === 'confirmada' ? 'listo' : 'armando' });
+    },
+  });
   const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando') });
   window.__sim = { entrada, orden, cuenta };
   createRoot(document.getElementById('app')!).render(
@@ -240,6 +247,8 @@ if (p === 'personal' || p === 'personal-pin') {
     await abrirMiMesa(pagina);
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('rotulo-y-palomita', await correr(pagina, 'rotulo-y-palomita', () => pagina.getByRole('button', { name: CONFIRMAR }).click(), { animacion: /entra|traza/ }));
+    // La palomita va en mi círculo (T-4.148) y llega con la lectura de la mesa, después del rótulo.
+    await pagina.waitForFunction(() => [...window.__animaciones.keys()].some((k) => /traza/.test(k)), null, { timeout: 4000 }).catch(() => undefined);
     const trazo = await pagina.evaluate(() => window.__animaciones.has('traza') || [...window.__animaciones.keys()].some((k) => /traza/.test(k)));
     if (!trazo) falla('palomita: no se dibujó el trazo');
     const rotulo = await pagina.evaluate(() => [...window.__animaciones.keys()].some((k) => /entra$/.test(k) || /_entra_/.test(k)));

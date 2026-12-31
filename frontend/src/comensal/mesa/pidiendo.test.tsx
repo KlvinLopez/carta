@@ -259,6 +259,36 @@ describe('la orden de otra persona', () => {
 });
 
 describe('el pie', () => {
+  // @ac AC-50.26
+  it('el pie que se va o que aparece solo no deja que un toque inmediato haga algo', async () => {
+    const { u, hoja, orden } = await conLaMesa();
+    const quitar = () => act(async () => void (await orden.servicio.quitar(orden.orden()!.items[0]!.id)));
+    // Otra pestaña la vacía: el pie se va y lo de debajo queda donde estaba el dedo.
+    await quitar();
+    await u.click(await within(hoja).findByRole('button', { name: 'No voy a pedir' }));
+    expect(orden.llamadas.filter((l) => l.metodo === 'noVoyAPedir')).toHaveLength(0);
+    await pasaElFreno();
+    // Vuelve a haber un platillo en la misma orden: el pie sale solo.
+    await act(async () => void (await orden.servicio.agregar(PLATILLO_A, 1, null)));
+    const confirmar = await within(hoja).findByRole('button', { name: CONFIRMAR });
+    await u.click(confirmar);
+    expect(orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
+    await tocar(u, confirmar);
+    await within(hoja).findByRole('button', { name: 'Cambiar orden' });
+  });
+
+  // @ac AC-50.26
+  it('que llegue la orden vacía de quien no había pedido nada no mueve nada: el toque siguiente cuenta', async () => {
+    const { u, hoja, orden, gente } = await conLaMesa({ platillos: [] });
+    expect(orden.orden()).toBeNull();
+    const noVoy = await within(hoja).findByRole('button', { name: 'No voy a pedir' });
+    await pasaElFreno();
+    const yo = gente.at(-1)!;
+    await act(async () => orden.fijar({ id: '00000000-0000-4000-8000-000000000001', miembro_id: yo.id, estado: 'armando', items: [], subtotal: 0 } as never));
+    await u.click(noVoy);
+    expect(orden.llamadas.filter((l) => l.metodo === 'noVoyAPedir')).toHaveLength(1);
+  });
+
   // @ac AC-50.11
   it('confirmar dice el total; después, a quién se espera y «Cambiar orden», que vuelve a armar', async () => {
     const { u, hoja, gente, orden } = await conLaMesa();

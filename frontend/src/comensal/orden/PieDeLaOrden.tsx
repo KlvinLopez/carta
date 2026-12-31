@@ -30,7 +30,7 @@ export function PieDeLaOrden({ controlador, estado, previa, onNotaLarga }: Props
   const foco = useFocoQueVuelve(controlador.enCierre);
   const otros = estado ? aQuienSeEspera(estado).otros : null;
   const espera = armando || !hayPie ? '' : otros ? `Esperando a ${otros}…` : 'Tu orden está confirmada. Esperamos a los demás para enviarla al mesero.';
-  useSeMueveSola(armando ? undefined : espera); // quien confirma cambia la frase de encima del botón
+  useSeMueveSola(hayPie && !armando ? espera : undefined); // quien confirma cambia la frase de encima del botón
   if (!orden || !hayPie) return null;
   // Sólo con más gente en la mesa: a solas no hay de quién más esperar.
   const soloFaltoYo = estado !== null && estado.total_miembros > 1 && otros === null;
