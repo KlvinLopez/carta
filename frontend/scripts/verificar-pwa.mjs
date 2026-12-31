@@ -1592,7 +1592,8 @@ async function main() {
       const numero = (platillo) => tarjeta(platillo).locator('[aria-live="polite"]');
       const dice = (platillo, n) => esperarA(async () => (await numero(platillo).innerText()).trim() === String(n), { plazo: 20_000 });
       const barraDice = (inicio) => p.getByRole('button', { name: inicio }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
-      const sitio = () => p.evaluate(() => JSON.stringify([Math.round(window.scrollY), ...[...document.querySelectorAll('[data-platillo]')].map((e) => [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().height)])]));
+      // Sólo lo que se ve: fuera de la vista WebKit da a las tarjetas un alto provisional (`content-visibility`).
+      const sitio = () => p.evaluate(() => JSON.stringify([Math.round(window.scrollY), ...[...document.querySelectorAll('[data-platillo]')].map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < window.innerHeight).map((r) => [Math.round(r.top), Math.round(r.height)])]));
       const enChico = async () => {
         await p.setViewportSize({ width: 320, height: 568 });
         await p.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
