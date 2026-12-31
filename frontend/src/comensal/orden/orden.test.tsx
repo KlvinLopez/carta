@@ -247,20 +247,20 @@ describe('rondas y estado de la mesa', () => {
   const fila = (estado: 'abierta' | 'atendida' | 'servida', n = 1) => ({ id: `00000000-0000-4000-8000-0000000c000${n}`, secuencia: n, estado, creada_en: '2026-11-30T20:15:00Z' });
 
   // @ac AC-29.2
-  it('tras la comanda se ve enviada → en preparación → servida y se puede pedir otra vez', async () => {
+  it('tras la comanda se ve enviada → en la cocina → servida y se puede pedir algo más', async () => {
     const { u, entrada, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
     await abrirMiOrden(u);
     orden.cerrarRonda();
     entrada.fijarComandas([fila('abierta')]);
     const hoja = await paginaAbierta(MI_MESA);
-    expect(await within(hoja).findByText('Enviada al mesero')).toBeInTheDocument();
+    expect(await within(hoja).findByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
     entrada.fijarComandas([fila('atendida')]);
-    expect(await within(hoja).findByText('En preparación')).toBeInTheDocument();
+    expect(await within(hoja).findByRole('heading', { name: 'La orden de la mesa se está preparando' })).toBeInTheDocument();
     entrada.fijarComandas([fila('servida')]);
-    expect(await within(hoja).findByText('Servida')).toBeInTheDocument();
-    // T-4.131: la ronda acaba de cambiar con la hoja abierta (se quita la barra de «en preparación»), y la hoja ignora los toques ese rato.
+    expect(await within(hoja).findByRole('heading', { name: 'La orden ya se sirvió' })).toBeInTheDocument();
+    // La orden acaba de cambiar con la página abierta, y la página ignora los toques ese rato.
     await avanzar(600);
-    await u.click(within(hoja).getByRole('button', { name: 'Pedir otra vez' }));
+    await u.click(within(hoja).getByRole('button', { name: 'Pedir algo más' }));
     expect(hayPagina()).toBeNull();
   });
 
@@ -269,8 +269,8 @@ describe('rondas y estado de la mesa', () => {
     const { u, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
     await abrirMiOrden(u);
     entrada.fijarComandas([fila('servida', 1), fila('abierta', 2)]);
-    expect(await screen.findByText('Servida')).toBeInTheDocument();
-    expect(screen.getByText('Enviada al mesero')).toBeInTheDocument();
+    expect(await screen.findByText('Tu mesero ya tiene la orden')).toBeInTheDocument(); // la 2, en grande
+    expect(screen.getByRole('status', { name: 'Las otras órdenes' })).toHaveTextContent('Orden 1 · Servida');
   });
 
   // @ac AC-11.4

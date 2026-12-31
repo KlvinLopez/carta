@@ -1,111 +1,317 @@
-/* En qué va lo que ya salió (T-4.147; lo rehace T-4.152). */
-.seccion {
+/* En qué va lo que ya salió (T-4.152), con las medidas de la maqueta de la Spec 012. */
+
+/* La región que anuncia está siempre; vacía no ocupa sitio ni deja un hueco doble entre piezas. */
+.anuncio {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-3);
+  gap: var(--esp-4);
   outline-offset: var(--esp-1);
 }
-.salio {
+.anuncio:empty {
+  position: absolute;
+}
+.cerrada {
   margin: 0;
   color: var(--carbon-suave);
+  text-align: center;
 }
-.fila {
+
+/* «Tu mesero ya tiene la orden» */
+.banda {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--esp-3);
+  padding: 14px var(--esp-4);
+  border-radius: 22px;
+  background: var(--vino-tenue);
 }
-/* Con la letra grande, el nombre y su precio no caben en un renglón (T-4.92). */
-@container (max-width: 15rem) {
-  .fila {
-    flex-wrap: wrap;
-  }
-  .fila > :last-child {
-    margin-left: auto;
-  }
+.banda p {
+  min-width: 0;
+  margin: 0;
 }
-.rondas {
-  display: flex;
-  flex-direction: column;
-  /* Más aire entre una ronda y la siguiente que entre su título y lo que se pidió en ella. */
-  gap: var(--esp-5);
+.banda strong {
+  display: block;
+  color: var(--vino);
+  font-weight: 600;
+}
+.chico {
+  display: block;
+  color: var(--carbon-suave);
+  font-size: 0.8125rem;
+}
+.moneda {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radio-pildora);
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+}
+
+/* Los tres pasos */
+.pasos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--carbon-suave);
 }
-.ronda {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-3);
-}
-/* Lo que pedí en esa ronda (AC-12.7): todo el ancho, debajo de cómo va. */
-.pedido {
-  display: flex;
-  flex-direction: column;
-  flex-basis: 100%;
-  min-width: 0;
+.pasos li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
   gap: var(--esp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-/* El precio baja de renglón antes que partir una palabra que sí cabe entera; la que no cabe ni sola, se parte. */
-.pedido > li {
-  flex-wrap: wrap;
-  align-items: baseline;
-}
-.pedidoNombre {
-  min-width: 0;
   overflow-wrap: break-word;
 }
-/* Sólo con la hoja ancha para la letra: con la letra grande el nombre va entero y el precio debajo, como las demás filas. */
-@container (min-width: 15.01rem) {
-  .pedidoNombre {
-    flex: 1 1 min-content;
-  }
-}
-.pedidoImporte {
-  margin-left: auto;
-  white-space: nowrap;
-}
-/* Como en «Mi cuenta». */
-.cancelada {
+.bola {
+  z-index: 1;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--crema-alta);
   color: var(--carbon-suave);
-  text-decoration: line-through;
 }
-.nota {
-  font-size: 0.875rem;
+.pasos .hecho .bola,
+.pasos .ahora .bola {
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
 }
-/* Brillo indeterminado de «En preparación»: una barra fina cuyo destello cruza de lado a lado con `transform`
-   (regla 19). Es una espera, no un control: el bucle está permitido (regla 22). */
+.pasos .ahora {
+  color: var(--vino);
+  font-weight: 700;
+}
+.pasos li + li::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  right: calc(50% + 28px);
+  width: calc(100% - 56px);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--crema-alta);
+}
+.pasos li.hecho::before,
+.pasos li.ahora::before {
+  background: var(--vino);
+}
+
+/* En grande */
+.estado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 10px;
+  padding: 18px 0 6px;
+  text-align: center;
+}
+.estado p {
+  margin: 0;
+}
+.grande {
+  display: grid;
+  width: 112px;
+  height: 112px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--dorado-tenue);
+  color: var(--vino);
+  box-shadow: inset 0 0 0 10px rgba(184, 134, 11, 0.1);
+}
+.grande > span {
+  display: grid;
+  place-items: center;
+  transform-origin: center;
+}
+.lleno {
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+  box-shadow: var(--sombra-flotante);
+}
+.titulo {
+  margin: 0;
+  font-size: min(2rem, 12cqw);
+  line-height: 1.1;
+  overflow-wrap: break-word;
+}
+.cursiva {
+  color: var(--vino);
+  font-family: var(--fuente-titulo);
+  font-size: 1.125rem;
+  font-style: italic;
+  line-height: 1.3;
+}
+.suave {
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}
+/* Brillo indeterminado: una barra fina cuyo destello cruza de lado a lado con `transform` (regla 19). Es una espera, no un
+   control: el bucle está permitido (regla 22). No avanza: no dice cuánto falta (AC-50.17). */
 .preparando {
   position: relative;
-  flex-basis: 100%;
-  height: 4px;
-  border-radius: var(--radio-pildora);
-  background: var(--crema-alta);
+  display: block;
+  width: min(220px, 70%);
+  height: 6px;
   overflow: hidden;
+  border-radius: 3px;
+  background: var(--crema-alta);
 }
 .preparando::after {
   content: '';
   position: absolute;
   inset: 0;
-  width: 40%;
+  width: 45%;
   border-radius: inherit;
   background: linear-gradient(90deg, transparent, var(--dorado), transparent);
-  animation: cocina 1.4s ease-in-out infinite;
+  animation: cocina 1.8s ease-in-out infinite;
 }
 @keyframes cocina {
   from {
-    transform: translateX(-100%);
+    transform: translateX(-110%);
   }
   to {
-    transform: translateX(250%);
+    transform: translateX(330%);
   }
 }
-.rondaIlustracion {
+@media (prefers-reduced-motion: reduce) {
+  .preparando::after {
+    animation: none;
+    transform: translateX(60%);
+  }
+}
+
+/* Lo que pedí */
+.pedido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+}
+.filaTitulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+}
+.subtitulo {
+  margin: 0;
+  color: var(--vino);
+  font-size: min(1.375rem, 10cqw);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+.precio {
   display: inline-flex;
-  width: 44px;
-  height: 44px;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--vino);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Lo cancelado: tachado y en gris, como en «Mi cuenta». El aviso va en caja propia para que no se tache. */
+.lista li:has(.noSeCobra) {
+  color: var(--carbon-suave);
+  text-decoration: line-through;
+}
+.noSeCobra {
+  display: inline-block;
+  margin: 0;
+  color: var(--carbon-suave);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+/* Las otras órdenes */
+.otras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.compacta {
+  margin: 0;
+  padding: 4px var(--esp-4);
+  border-radius: 22px;
+  background: var(--superficie);
+  box-shadow: var(--sombra-suave);
+}
+.sinAbrir {
+  display: flex;
+  min-height: var(--tactil);
+  align-items: center;
+}
+.compacta summary {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: var(--tactil);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+  list-style: none;
+  cursor: pointer;
+}
+.compacta summary::-webkit-details-marker {
+  display: none;
+}
+.giro {
+  transition: transform 200ms;
+}
+.compacta[open] .giro {
+  transform: rotate(180deg);
+}
+.compacta ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 4px 0 14px;
+  list-style: none;
+}
+.compacta li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+  overflow-wrap: break-word;
+}
+.compacta li > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.cancelada {
+  color: var(--carbon-suave);
+  text-decoration: line-through;
+}
+
+/* Los botones de abajo: uno al lado del otro mientras quepan. */
+.boton {
+  min-height: 52px;
+}
+.dos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.dos > .boton {
+  flex: 1 1 9.5rem;
+  padding: 10px 8px;
+  gap: 6px;
+  font-size: 0.9375rem;
+  white-space: normal;
+  text-align: center;
 }

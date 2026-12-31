@@ -647,6 +647,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
                 onAbrirPlatillo={(id) => paginas.abrir({ platillo: id })}
                 onCambiarAlias={entrada.cambiarAlias}
                 onAgregar={() => setAgregarAbierta(true)}
+                onCampana={() => setCampanaAbierta(true)}
                 onCerrarCuenta={() => paginas.abrir('cuenta')}
                 onAjustes={() => setAjustesAbiertos(true)}
               />

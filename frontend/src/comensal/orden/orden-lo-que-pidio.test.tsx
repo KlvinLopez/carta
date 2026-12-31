@@ -1,5 +1,6 @@
 /**
- * T-4.131 (decisión B59): quien ya pidió ve debajo de cada ronda lo que pidió, y «N de M listos» sólo sale mientras cuenta algo.
+ * T-4.131 (decisión B59): quien ya pidió ve de cada orden enviada lo que pidió, y «N de M listos» sólo sale mientras cuenta algo.
+ * Desde T-4.152 (B65) la más reciente en la que pidió va en grande y las demás en un renglón que se abre.
  */
 import { act, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,8 +42,15 @@ async function conRondas(partidas: PartidaSimulada[], comandas = [comanda(1, 'ab
   return { ...mesa, hoja };
 }
 
-const rondas = () => screen.getByRole('status', { name: 'Las rondas de la mesa' });
-const loPedido = (n: number) => within(rondas()).queryByRole('list', { name: `Lo que pediste en la ronda ${n}` });
+/** Lo pedido en la orden `n`, esté en grande o en su renglón. */
+const loPedido = (n: number) => screen.queryByRole('list', { name: `Lo que pediste en la orden ${n}` });
+/** Lo que suma lo mío en la orden `n` (lo que antes decía «Lo tuyo»); `null` si no hay suma que decir. */
+const loSuyo = (n: number) => (loPedido(n)!.closest('details') ?? loPedido(n)!.parentElement!).querySelector('[data-total]')?.textContent ?? null;
+const enLaPagina = () => screen.getByRole('main', { name: MI_MESA });
+/** La orden ya salió: abajo está «Ver cómo va mi orden», «Pedir algo más» o, cerrada la cuenta, «Mi cuenta». */
+const salio = () => within(document.querySelector<HTMLElement>('[data-pie]')!).findByRole('button', { name: /Ver cómo va mi orden|Pedir algo más|^Mi cuenta$/ });
+/** El renglón de una orden que no va en grande. */
+const otraOrden = (n: number) => within(screen.getByRole('status', { name: 'Las otras órdenes' })).getByText(`Orden ${n}`).closest<HTMLElement>('[aria-atomic="true"]')!;
 const renglones = (n: number) =>
   within(loPedido(n)!)
     .getAllByRole('listitem')
@@ -58,7 +66,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     expect(screen.getByText('0 de 2 listos')).toBeInTheDocument();
     for (const estado of ['abierta', 'atendida', 'servida'] as const) {
       await act(async () => entrada.fijarComandas([comanda(1, estado)]));
-      await screen.findByText(/Ronda 1:/);
+      await salio();
       expect(contador()).toBeNull();
     }
     // La mesa y la orden de cada quien siguen ahí.
@@ -71,7 +79,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     const otro = entrada.miembros()[0]!.id;
     await abrirMiOrden(u);
     await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
-    await screen.findByText(/Ronda 1:/);
+    await salio();
     expect(contador()).toBeNull();
 
     await act(async () => entrada.fijarMiembro(otro, { items: [{ platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Flan', cantidad: 1, notas: null }] }));
@@ -81,7 +89,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
       entrada.fijarMiembro(otro, { items: null });
       entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]);
     });
-    await screen.findByText(/Ronda 2:/);
+    await screen.findByRole('status', { name: 'Las otras órdenes' });
     expect(contador()).toBeNull();
   });
 
@@ -93,7 +101,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     const otro = entrada.miembros()[0]!.id;
     await abrirMiOrden(u);
     await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
-    await screen.findByText(/Ronda 1:/);
+    await salio();
     await act(async () => entrada.fijarMiembro(otro, { items: [] }));
     await avanzar(0);
     expect(contador()).toBeNull();
@@ -104,7 +112,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     const { u, entrada } = await montarMesa(RUTA);
     await abrirMiOrden(u);
     await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
-    await screen.findByText(/Ronda 1:/);
+    await salio();
     expect(contador()).toBeNull();
     const yo = entrada.miembros().at(-1)?.id ?? MIEMBRO_CUENTA;
     await act(async () => entrada.fijarMiembro(yo, { items: [FLAN] }));
@@ -117,7 +125,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     await abrirMiOrden(u);
     expect(screen.getByText('0 de 1 listos')).toBeInTheDocument();
     await act(async () => entrada.fijarComandas([comanda(1, 'abierta')]));
-    await screen.findByText(/Ronda 1:/);
+    await salio();
     expect(contador()).toBeNull();
   });
 
@@ -138,87 +146,91 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
     for (const fase of ['cuenta_cerrada', 'pagada'] as const) {
       await act(async () => entrada.fijarFase(fase));
       // Cerrada la cuenta ya no hay «Mi orden»: la mesa se ve desde la hoja si seguía abierta.
-      await screen.findByText(/Ronda 1:/);
+      await salio();
       expect(contador()).toBeNull();
     }
   });
 });
 
-describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
+describe('de cada orden, lo que pedí en ella (AC-12.7)', () => {
   // @ac AC-12.7
   it('cantidad, nombre, precio y lo que suma, cada ronda lo suyo', async () => {
     await conRondas([GUACAMOLE, TOSTADAS, AGUA], [comanda(1, 'servida'), comanda(2, 'abierta')]);
-    expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', '2 × Tostadas de atún$370.00', 'Lo tuyo$515.00']);
-    expect(renglones(2)).toEqual(['1 × Agua de jamaica$95.00', 'Lo tuyo$95.00']);
-    // Junto a cómo va esa ronda, en el mismo renglón de la lista.
-    expect(loPedido(1)!.parentElement).toHaveTextContent('Ronda 1: Servida');
-    expect(loPedido(2)!.parentElement).toHaveTextContent('Ronda 2: Enviada al mesero');
+    expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', '2 × Tostadas de atún$370.00']);
+    expect(loSuyo(1)).toBe('$515.00');
+    expect(renglones(2)).toEqual(['Agua de jamaica$95.00']);
+    expect(loSuyo(2)).toBe('$95.00');
+    // La más reciente va en grande; la anterior, en su renglón con cómo va.
+    expect(otraOrden(1)).toHaveTextContent('Orden 1 · Servida');
+    expect(within(screen.getByRole('status', { name: 'Cómo va mi orden' })).getByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
   });
 
   // @ac AC-12.7
   it('sólo lo que pidió esa persona, aunque se haya quedado con la cuenta de otra, y lo suyo suma lo que dice su cuenta', async () => {
     const deOtra: PartidaSimulada = { nombre: 'Cerveza', cantidad: 2, subtotalCentavos: 13000, ronda: 1, pidio: OTRA_PERSONA };
     await conRondas([GUACAMOLE, deOtra]);
-    expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', 'Lo tuyo$145.00']);
+    expect(renglones(1)).toEqual(['Guacamole de la casa$145.00']);
+    expect(loSuyo(1)).toBe('$145.00');
   });
 
   // @ac AC-12.7
   it('sin cuentas ajenas, lo pintado en todas las rondas suma el consumo de la cuenta', async () => {
     const { cuenta } = await conRondas([GUACAMOLE, TOSTADAS, AGUA], [comanda(1, 'servida'), comanda(2, 'servida')]);
-    const sumas = [1, 2].map((n) => Number(renglones(n).at(-1)!.replace(/[^0-9.]/g, '')) * 100);
+    const sumas = [1, 2].map((n) => Number(loSuyo(n)!.replace(/[^0-9.]/g, '')) * 100);
     expect(sumas[0]! + sumas[1]!).toBe(cuenta.cuenta().consumo_centavos);
   });
 
   // @ac AC-12.7
   it('lo que aún no sale no aparece en ninguna ronda ni suma', async () => {
     await conRondas([GUACAMOLE, { ...AGUA, ronda: null }]);
-    expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', 'Lo tuyo$145.00']);
-    expect(rondas()).not.toHaveTextContent('Agua de jamaica');
+    expect(renglones(1)).toEqual(['Guacamole de la casa$145.00']);
+    expect(loSuyo(1)).toBe('$145.00');
+    expect(enLaPagina()).not.toHaveTextContent('Agua de jamaica');
   });
 
   // @ac AC-12.7
   it('lo que el personal cancela se dice ahí y deja de sumar', async () => {
     const mesa = await conRondas([GUACAMOLE, TOSTADAS]);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$515.00');
+    expect(loSuyo(1)).toBe('$515.00');
     await act(async () => {
       mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
       mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
     });
     await avanzar(5_000); // en 5 s o menos, a mano
-    expect(renglones(1)).toEqual(['1 × Guacamole de la casa$145.00', '2 × Tostadas de atún (cancelado por el personal)no se cobra', 'Lo tuyo$145.00']);
+    expect(renglones(1)).toEqual(['Guacamole de la casa$145.00', '2 × Tostadas de atún(cancelado por el personal) · no se cobra']);
+    expect(loSuyo(1)).toBe('$145.00');
   });
 
   // @ac AC-12.7
   it('lo cancelado se ve como en «Mi cuenta», y lo que sí se cobra no', async () => {
     await conRondas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
     const [vigente, cancelado] = within(loPedido(1)!).getAllByRole('listitem');
-    expect(cancelado).toHaveClass('cancelada');
-    expect(within(cancelado!).getByText('(cancelado por el personal)')).toHaveClass('nota');
-    expect(vigente).not.toHaveClass('cancelada');
+    expect(within(cancelado!).getByText('(cancelado por el personal) · no se cobra')).toHaveClass('noSeCobra');
+    expect(vigente!.querySelector('.noSeCobra')).toBeNull();
   });
 
   // @ac AC-12.7
   it('si todo lo de una ronda se canceló no hay suma: ni un $0 que parezca cierto', async () => {
     await conRondas([{ ...GUACAMOLE, cancelada: true }], [comanda(1, 'cancelada')]);
-    expect(renglones(1)).toEqual(['1 × Guacamole de la casa (cancelado por el personal)no se cobra']);
-    expect(rondas()).not.toHaveTextContent('$');
+    expect(renglones(1)).toEqual(['Guacamole de la casa(cancelado por el personal) · no se cobra']);
+    expect(enLaPagina()).not.toHaveTextContent('$');
   });
 
   // @ac AC-12.7
   it('quien no pidió en esa ronda la ve sin renglones', async () => {
     await conRondas([AGUA], [comanda(1, 'servida'), comanda(2, 'abierta')]);
-    expect(within(rondas()).getByText('Servida')).toBeInTheDocument();
+    expect(otraOrden(1)).toHaveTextContent('Orden 1 · Servida');
     expect(loPedido(1)).toBeNull();
     expect(loPedido(2)).not.toBeNull(); // el control: en la que sí pidió están
   });
 
   // @ac AC-12.7
-  it('con un servidor que todavía no dice la ronda, las rondas se ven como antes', async () => {
+  it('con un servidor que todavía no dice la ronda, se ve cómo va y nada de lo pedido', async () => {
     const mesa = await conRondas([{ ...GUACAMOLE, ronda: undefined }]);
     expect(lecturas(mesa)).toBeGreaterThan(0);
-    expect(within(rondas()).getByText('Enviada al mesero')).toBeInTheDocument();
+    expect(within(enLaPagina()).getByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
     expect(loPedido(1)).toBeNull();
-    expect(rondas()).not.toHaveTextContent('$');
+    expect(enLaPagina()).not.toHaveTextContent('$');
   });
 
   // @ac AC-12.7
@@ -227,10 +239,10 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
     const soltar = mesa.cuenta.retener('obtener');
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await abrirMiOrden(mesa.u);
-    expect(within(rondas()).getByText('Enviada al mesero')).toBeInTheDocument();
-    expect(rondas()).not.toHaveTextContent('$');
+    expect(within(enLaPagina()).getByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
+    expect(enLaPagina()).not.toHaveTextContent('$');
     await act(async () => soltar());
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
   });
 
   // @ac AC-12.7
@@ -243,9 +255,9 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
     await avanzar(0);
     expect(lecturas(mesa)).toBe(2);
     expect(loPedido(1)).toBeNull();
-    expect(rondas()).not.toHaveTextContent('$');
+    expect(enLaPagina()).not.toHaveTextContent('$');
     await avanzar(5_000);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
     expect(lecturas(mesa)).toBe(3);
   });
 
@@ -263,9 +275,9 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
     await avanzar(ENTRE_LECTURAS_DE_LAS_RONDAS_MS);
     expect(lecturas(mesa)).toBe(3);
     await act(async () => soltarLaNueva());
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
     await act(async () => soltarLaVieja());
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
   });
 });
 
@@ -302,7 +314,7 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     const pasan = pararElReloj();
     await mesa.llegan();
     expect(loPedido(1)).not.toBeNull();
-    for (const nombre of ['Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
+    for (const nombre of ['Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Ver cómo va mi orden']) await mesa.u.click(enLaHoja(nombre));
     await avanzar(0);
     expect(seAbrieron()).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -444,7 +456,7 @@ describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () =>
   // @ac AC-12.7
   it.each(CADUCA)('con %s se quitan, y vuelven al contestar', async (_nombre, fallo) => {
     const mesa = await conRondas([GUACAMOLE, TOSTADAS]);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$515.00');
+    expect(loSuyo(1)).toBe('$515.00');
     await alMenu(mesa.u);
     mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...TOSTADAS, cancelada: true }]);
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
@@ -452,9 +464,9 @@ describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () =>
     await abrirMiOrden(mesa.u);
     await avanzar(0);
     expect(loPedido(1)).toBeNull();
-    expect(rondas()).not.toHaveTextContent('$');
+    expect(enLaPagina()).not.toHaveTextContent('$');
     await avanzar(40_000);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
   });
 
   // @ac AC-12.7
@@ -464,7 +476,7 @@ describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () =>
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
     await avanzar(0);
     expect(lecturas(mesa)).toBe(3);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
     await act(async () => soltar());
   });
 });
@@ -494,7 +506,7 @@ describe('las peticiones que añade (T-4.131)', () => {
     await avanzar(PLAZO);
     expect(lecturas(mesa) - 2).toBeLessThanOrEqual(10);
     expect(lecturas(mesa) - 2).toBeGreaterThanOrEqual(8); // no es que dejara de leer
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
   });
 
   // @ac AC-12.7
@@ -604,7 +616,7 @@ describe('las peticiones que añade (T-4.131)', () => {
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await avanzar(2_000);
     expect(lecturas(mesa)).toBe(3);
-    expect(within(rondas()).getByText('En preparación')).toBeInTheDocument();
+    expect(within(enLaPagina()).getByRole('heading', { name: 'Tu comida se está preparando' })).toBeInTheDocument();
   });
 });
 
@@ -613,7 +625,7 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
   /** Sale la ronda 1, se abre y se cierra «Mi orden» (la cuenta queda leída «pidiendo»), y sale la 2 sin abrirla. */
   async function leidaYCrecida() {
     const mesa = await conRondas([GUACAMOLE]);
-    expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
+    expect(loSuyo(1)).toBe('$145.00');
     await alMenu(mesa.u);
     mesa.cuenta.cambiarPartidas([GUACAMOLE, { nombre: 'Parrillada', cantidad: 1, subtotalCentavos: 48000, ronda: 2 }]);
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]));
@@ -785,12 +797,14 @@ describe('la cuenta se pide una vez por lo que la cambia (AC-12.7)', () => {
 
 describe('lo que oye el lector de pantalla (AC-12.7)', () => {
   // @ac AC-12.7
-  it('cómo va cada ronda, y no todo lo que se pidió en ella', async () => {
-    await conRondas([GUACAMOLE]);
-    expect(rondas()).toHaveAttribute('aria-atomic', 'false');
-    const renglon = within(rondas()).getByText(/Ronda 1:/).closest('[aria-atomic]');
-    expect(renglon).toHaveAttribute('aria-atomic', 'true');
-    expect(renglon).not.toContainElement(loPedido(1));
+  it('cómo va cada orden, y no todo lo que se pidió en ella', async () => {
+    await conRondas([GUACAMOLE, AGUA], [comanda(1, 'servida'), comanda(2, 'abierta')]);
+    expect(screen.getByRole('status', { name: 'Las otras órdenes' })).toHaveAttribute('aria-atomic', 'false');
+    expect(otraOrden(1)).toHaveAttribute('aria-atomic', 'true');
+    expect(otraOrden(1)).not.toContainElement(loPedido(1));
+    const enGrande = screen.getByRole('status', { name: 'Cómo va mi orden' });
+    expect(enGrande).not.toContainElement(loPedido(2));
+    expect(enGrande).not.toHaveTextContent('Agua de jamaica');
   });
 });
 
