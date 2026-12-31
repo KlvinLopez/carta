@@ -485,44 +485,65 @@ describe('en «Mi orden», con la línea de avisos', () => {
     expect(cantidad()).toContain('2');
   });
 
+  /** De «Mi orden» a la hoja de la cuenta, hasta que ofrece «Confirmarlos y cerrar mi cuenta». */
+  async function hastaConfirmarlos(m: Awaited<ReturnType<typeof montarMesa>>) {
+    await m.u.click(within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await m.u.click(await within(hoja).findByRole('button', { name: 'Cerrar mi cuenta' }));
+    return within(hoja).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
+  }
+  const conPendientes = () => montarMesa(undefined, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 } });
+  const cierres = (m: Awaited<ReturnType<typeof montarMesa>>) => m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').length;
+
   // @ac AC-11.1
   it.each([
-    ['al tocar «Confirmarlos y cerrar»', false],
-    ['por la lectura de fondo, con la hoja de la cuenta tapándola', true],
-  ])('si lo que cambió se sabe %s, no confirma ni cierra: lleva a «Mi orden», donde se ve', async (_nombre, deFondo) => {
-    const m = await montarMesa(undefined, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 } });
+    ['se sabe al tocar «Confirmarlos y cerrar»', 'al tocar', '3'],
+    ['lo pinta la lectura de fondo, con la hoja de la cuenta encima', 'de fondo', '3'],
+    ['es un «+» que el servidor rechazó con esa hoja ya abierta', 'rechazado', '2'],
+  ])('si lo que cambió %s, no confirma ni cierra: lleva a «Mi orden», donde se ve', async (_nombre, como, hay) => {
+    const m = await conPendientes();
     await abrirMiOrden(m.u);
-    const soltar = m.entrada.retener('estado');
-    perderRespuesta(m.orden.servicio, 'cambiar'); // se ve 2, hay 3
+    const soltarLecturas = m.entrada.retener('estado');
+    if (como === 'rechazado') m.orden.fallarUnaVez('cambiar', errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Espera un momento.'));
+    else perderRespuesta(m.orden.servicio, 'cambiar'); // se ve 2, hay 3
+    const soltarCambio = como === 'rechazado' ? m.orden.retener('cambiar') : () => undefined;
     await m.u.click(screen.getByRole('button', { name: `Agregar uno de ${G}` }));
     await avanzar(600);
-    const cierres = () => m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').length;
-    const hastaConfirmarlos = async () => {
-      await m.u.click(within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: 'Cerrar mi cuenta' }));
-      const hoja = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
-      await m.u.click(await within(hoja).findByRole('button', { name: 'Cerrar mi cuenta' }));
-      return within(hoja).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
-    };
-    const boton = await hastaConfirmarlos();
-    const antes = cierres();
-    if (deFondo) {
-      await act(async () => soltar());
-      await avanzar(5000);
-      await m.u.click(boton);
-    } else {
-      await m.u.click(boton);
-      await act(async () => soltar());
-    }
+    const boton = await hastaConfirmarlos(m);
+    const antes = cierres(m);
+    if (como === 'al tocar') await m.u.click(boton);
+    await act(async () => {
+      soltarCambio();
+      soltarLecturas();
+    });
+    await avanzar(5000);
+    if (como !== 'al tocar') await m.u.click(boton);
     await avanzar(1000);
     const orden = screen.getByRole('dialog', { name: 'Mi orden' });
     expect(screen.queryByRole('dialog', { name: 'Cerrar mi cuenta' })).toBeNull();
     expect(within(orden).getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toHaveAttribute('role', 'alert');
-    expect(within(orden).getByRole('group', { name: `Cantidad de ${G}` })).toHaveTextContent('3');
-    expect(cierres()).toBe(antes);
+    expect(within(orden).getByRole('group', { name: `Cantidad de ${G}` })).toHaveTextContent(hay);
+    expect(cierres(m)).toBe(antes);
     expect(m.orden.clavesConfirmar()).toHaveLength(0);
     // Ya revisada, sí.
-    await m.u.click(await hastaConfirmarlos());
+    await m.u.click(await hastaConfirmarlos(m));
     await avanzar(1000);
-    expect(cierres()).toBe(antes + 2);
+    expect(cierres(m)).toBe(antes + 2);
+  });
+
+  // @ac AC-11.1
+  it('si con la hoja de la cuenta abierta la orden acaba como se veía, «Confirmarlos y cerrar» sigue con ese toque', async () => {
+    const m = await conPendientes();
+    await abrirMiOrden(m.u);
+    perderRespuesta(m.orden.servicio, 'cambiar'); // se tapó viendo el 3, y 3 es lo que hay
+    const soltarCambio = m.orden.retener('cambiar');
+    await m.u.click(screen.getByRole('button', { name: `Agregar uno de ${G}` }));
+    const boton = await hastaConfirmarlos(m);
+    const antes = cierres(m);
+    await act(async () => soltarCambio());
+    await avanzar(5000);
+    await m.u.click(boton);
+    await avanzar(1000);
+    expect(cierres(m)).toBe(antes + 1);
   });
 });

@@ -327,15 +327,12 @@ export function useOrden({
 
   /** Un cambio que no se sabe si quedó y que ninguna lectura ni respuesta ha aclarado: antes de confirmar se lee la mesa (T-4.160). */
   const sinLeer = useRef(false);
-  /** Hasta cuándo no vale «Confirmar», y cuántas veces lo que aclaró una duda pintó otra orden que la que se veía. */
+  /** Hasta cuándo no vale «Confirmar», tras pintar otra orden que la que se veía. */
   const confirmarDesde = useRef(0);
-  const pintadasOtras = useRef(0);
   /** Pinta lo del servidor. Con una duda abierta puede no ser lo que se veía, y el dedo ya podía ir hacia «Confirmar». */
   const pintar = useCallback((nueva: MiOrden | null) => {
-    if (sinLeer.current && loQueSeVe(nueva, notasRef.current) !== loQueSeVe(ordenRef.current, notasRef.current)) {
+    if (sinLeer.current && loQueSeVe(nueva, notasRef.current) !== loQueSeVe(ordenRef.current, notasRef.current))
       confirmarDesde.current = performance.now() + ESPERA_TRAS_PINTAR_OTRA_MS;
-      pintadasOtras.current += 1;
-    }
     ordenRef.current = nueva; // lo que se compare antes del siguiente pintado es con esto
     setOrden(nueva);
   }, []);
@@ -781,19 +778,19 @@ export function useOrden({
    * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó.
    *
    * Con un cambio que no se sabe si quedó, primero se lee la mesa: sólo se sigue si trae lo que se veía al tocar (T-4.160). Si
-   * no, `noAlDia`. Quien no tiene la orden a la vista pasa en `vistas` lo que decía `pintadasOtras` al taparla.
+   * no, `noAlDia`. Quien no la tiene a la vista pasa en `vista` lo que decía `comoSeVe` al taparla: si ya es otra, tampoco.
    */
-  const prepararConfirmacion = useCallback(async (vistas?: number): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: boolean }> => {
+  const prepararConfirmacion = useCallback(async (vista?: string): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: boolean }> => {
     const noAlDia = () => {
       // Si ya no se está armando, no hay nada que revisar; si lo que cambió fue un precio, ya está dicho cuál (AC-10.4).
       if (servidorRef.current?.estado !== "armando") return { lista: false };
       setAviso((a) => (a?.tipo === "precio" ? a : { tipo: "no_al_dia" }));
       return { lista: false, noAlDia: true };
     };
-    if (vistas !== undefined && vistas !== pintadasOtras.current && servidorRef.current?.estado === "armando") return noAlDia();
+    const visto = loQueSeVe(ordenRef.current, notasRef.current);
+    if (vista !== undefined && vista !== visto && servidorRef.current?.estado === "armando") return noAlDia();
     if (performance.now() < confirmarDesde.current) return { lista: false };
     const habiaDuda = sinLeer.current;
-    const visto = loQueSeVe(ordenRef.current, notasRef.current);
     const antes = fallosDeCambio.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
     const noLista = () => {
@@ -958,7 +955,7 @@ export function useOrden({
     confirmando: congelada > 0,
     congelar,
     prepararConfirmacion,
-    pintadasOtras: () => pintadasOtras.current,
+    comoSeVe: () => loQueSeVe(ordenRef.current, notasRef.current),
     notasPerdidas: notasPerdidas.map((p) => p.nombre),
     olvidarNotasPerdidas: () => setNotasPerdidas([]),
     confirmar,

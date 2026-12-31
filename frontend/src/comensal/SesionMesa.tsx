@@ -473,14 +473,14 @@ function MesaMontada({ codigo, pase, paso, trasPasar = false, historialAjeno = f
     if (ordenAbierta && tomar.pasadas.length > 0) refPasoEnOrden.current?.focus();
   }, [ordenAbierta, tomar.pasadas.length]);
   // La hoja de la cuenta no enseña lo que falta por confirmar: si cambia con ella abierta, la persona no lo vio (T-4.160).
-  const pintadasAlAbrirCuenta = useRef(0);
+  const ordenAlAbrirCuenta = useRef<string>();
   useEffect(() => {
-    if (cuentaAbierta) pintadasAlAbrirCuenta.current = orden.pintadasOtras();
+    if (cuentaAbierta) ordenAlAbrirCuenta.current = orden.comoSeVe();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al abrirse
   }, [cuentaAbierta]);
   /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar». La nota que no cabe, y lo que cambió, se ven en «Mi orden». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
-    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(pintadasAlAbrirCuenta.current);
+    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(ordenAlAbrirCuenta.current);
     if (larga !== undefined || noAlDia) cerrarHojaCuenta();
     if (larga !== undefined) irALaNota(larga);
     else if (noAlDia) setOrdenAbierta(true);
