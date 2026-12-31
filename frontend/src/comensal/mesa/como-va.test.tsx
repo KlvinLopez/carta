@@ -279,6 +279,42 @@ describe('lo grande es de una orden en la que sigo pidiendo algo (AC-50.18)', ()
     expect(renglones(1)).toEqual(['Mole negro de Oaxaca$385.00']);
     expect(renglonDeLaOrden(2)).toHaveTextContent('Orden 2 · Enviada');
   });
+
+  /** Confirmo con «Mi mesa» abierta y la orden sale: la pantalla apunta por sí sola que la nueva se llevó lo mío. */
+  async function confirmaYSale(mesa: Awaited<ReturnType<typeof montarMesa>>, pagina: HTMLElement, comandas: ReturnType<typeof comanda>[]) {
+    await tocar(mesa.u, within(pagina).getByRole('button', { name: /^Confirmar/ }));
+    await avanzar(0);
+    expect(mesa.orden.orden()?.estado).toBe('confirmada');
+    await act(async () => mesa.orden.cerrarRonda());
+    await poner(mesa, comandas);
+  }
+
+  // @ac AC-50.19
+  it('si de la que acaba de salir me cancelaron todo, se dice: no que mi comida se está preparando', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [{ ...MOLE, cancelada: true }] } });
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    const pagina = await abrirMiOrden(mesa.u);
+    await poner(mesa, []);
+    await confirmaYSale(mesa, pagina, [comanda(1, 'atendida')]);
+    expect(within(estado()).getByRole('heading', { name: 'Lo que pediste se canceló' })).toBeInTheDocument();
+    expect(screen.queryByText('Tu comida se está preparando')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Cómo va la orden' })).toBeNull();
+  });
+
+  // @ac AC-50.18
+  it('si de la nueva me cancelan todo con la página abierta, en grande vuelve la anterior', async () => {
+    const mesa = await conOrdenes([MOLE], [comanda(1, 'atendida')]);
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await avanzar(0);
+    await act(async () => mesa.cuenta.cambiarPartidas([MOLE, FLAN]));
+    await confirmaYSale(mesa, mesa.pagina, [comanda(1, 'atendida'), comanda(2, 'abierta')]);
+    await act(async () => mesa.cuenta.cambiarPartidas([MOLE, { ...FLAN, cancelada: true }]));
+    await poner(mesa, [comanda(1, 'atendida'), comanda(2, 'abierta')]);
+    await avanzar(5_000);
+    expect(within(estado()).getByRole('heading', { name: 'Tu comida se está preparando' })).toBeInTheDocument();
+    expect(renglones(1)).toEqual(['Mole negro de Oaxaca$385.00']);
+    expect(renglonDeLaOrden(2)).toHaveTextContent('Orden 2 · Enviada');
+  });
 });
 
 describe('una orden en la que no pedí no se toma por mía (AC-50.18)', () => {
@@ -299,6 +335,137 @@ describe('una orden en la que no pedí no se toma por mía (AC-50.18)', () => {
     expect(renglones(2)[0]).toContain('Flan de cajeta');
     expect(renglonDeLaOrden(3)).toHaveTextContent('Orden 3 · Enviada');
     expect(loPedido(3)).toBeNull();
+  });
+});
+
+const DE_OTRO: PartidaSimulada = { ...MOLE, pidio: OTRA_PERSONA };
+const AGUA: PartidaSimulada = { nombre: 'Agua de jamaica', cantidad: 1, subtotalCentavos: 4500, ronda: 3 };
+
+const cerrarLaCuenta = async (mesa: { entrada: { fijarFase: (f: 'cuenta_cerrada') => void } }) => {
+  await act(async () => mesa.entrada.fijarFase('cuenta_cerrada'));
+  await avanzar(0);
+};
+/** Los botones que hay abajo, con su nombre. */
+const botonesDeAbajo = () => pie().queryAllByRole('button').map((b) => b.textContent);
+
+describe('qué va en grande y en qué vista (AC-50.12 y AC-50.18)', () => {
+  // @ac AC-50.18
+  it('quien dijo «No voy a pedir» no toma por suya la orden de los demás', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [DE_OTRO] } });
+    await poner(mesa, []);
+    const pagina = await abrirMiOrden(mesa.u);
+    await avanzar(1_000);
+    await tocar(mesa.u, within(pagina).getByRole('button', { name: 'No voy a pedir' }));
+    await avanzar(0);
+    expect(mesa.orden.orden()).toMatchObject({ estado: 'confirmada', items: [] });
+    await act(async () => mesa.orden.cerrarRonda());
+    await poner(mesa, [comanda(1, 'atendida')]);
+    expect(within(estado()).getByRole('heading', { name: 'La orden de la mesa se está preparando' })).toBeInTheDocument();
+    expect(screen.queryByText('Tu comida se está preparando')).toBeNull();
+  });
+
+  // @ac AC-50.12
+  it('confirmé la segunda y espero a los demás: abajo queda «Cambiar orden», no los botones de la anterior', async () => {
+    const mesa = await conOrdenes([MOLE]);
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await avanzar(1_000);
+    await tocar(mesa.u, pie().getByRole('button', { name: /^Confirmar/ }));
+    await avanzar(0);
+    expect(mesa.orden.orden()?.estado).toBe('confirmada');
+    expect(botonesDeAbajo()).toEqual(['Cambiar orden']);
+    expect(screen.queryByText('Tu mesero ya tiene la orden')).toBeNull();
+  });
+
+  // @ac AC-50.12
+  it('ya había visto cómo va la primera: al salir la segunda vuelve el aviso', async () => {
+    const mesa = await conOrdenes([MOLE, FLAN]);
+    await tocar(mesa.u, pie().getByRole('button', { name: 'Ver cómo va mi orden' }));
+    await avanzar(0);
+    await poner(mesa, [comanda(1, 'atendida'), comanda(2, 'abierta')]);
+    expect(estado()).toHaveTextContent('Tu mesero ya tiene la orden');
+    expect(pie().getByRole('button', { name: 'Ver cómo va mi orden' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Cómo va la orden' })).toBeNull();
+  });
+
+  // @ac AC-50.18
+  it('si la última orden de la mesa se canceló, en grande queda la que sigue', async () => {
+    await conOrdenes([DE_OTRO], [comanda(1, 'atendida'), comanda(2, 'cancelada')]);
+    expect(within(estado()).getByRole('heading', { name: 'La orden de la mesa se está preparando' })).toBeInTheDocument();
+    expect(renglonDeLaOrden(2)).toHaveTextContent('Orden 2 · Cancelada');
+  });
+
+  // @ac AC-50.24
+  it('con una orden confirmada sin salir y la cuenta ya cerrada, se sigue viendo cómo va la anterior', async () => {
+    const mesa = await conOrdenes([MOLE], [comanda(1, 'atendida')]);
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await avanzar(1_000);
+    await tocar(mesa.u, pie().getByRole('button', { name: /^Confirmar/ }));
+    await avanzar(0);
+    await cerrarLaCuenta(mesa);
+    expect(mesa.orden.orden()?.estado).toBe('confirmada');
+    expect(pasos()).toEqual(['Enviada', 'En la cocina *', 'Servida']);
+  });
+
+  // @ac AC-50.19
+  it('con la cuenta ya cerrada, «Comida entregada» no pide cerrarla', async () => {
+    const mesa = await conOrdenes([MOLE], [comanda(1, 'servida')]);
+    await cerrarLaCuenta(mesa);
+    expect(within(estado()).getByRole('heading', { name: 'Comida entregada' })).toBeInTheDocument();
+    expect(estado()).not.toHaveTextContent('Cuando termines');
+  });
+
+  // @ac AC-50.19
+  it('con dos órdenes mías sin servir, las nombra', async () => {
+    await conOrdenes([MOLE, FLAN, AGUA], [comanda(1, 'atendida'), comanda(2, 'abierta'), comanda(3, 'servida')]);
+    expect(within(estado()).getByRole('heading', { name: 'La orden 3 ya se sirvió' })).toBeInTheDocument();
+    expect(estado()).toHaveTextContent('Faltan las órdenes 1 y 2.');
+  });
+});
+
+describe('lo cancelado (AC-50.24)', () => {
+  // @ac AC-50.24
+  it('un platillo cancelado no abre su página desde «Lo que pediste»', async () => {
+    await conOrdenes([MOLE, { ...ENSALADA, cancelada: true }], [comanda(1, 'atendida')]);
+    const [vigente, cancelado] = within(loPedido(1)!).getAllByRole('listitem');
+    expect(within(vigente!).getByRole('button', { name: /ver el platillo/ })).toBeInTheDocument();
+    expect(within(cancelado!).queryByRole('button')).toBeNull();
+  });
+
+  // @ac AC-50.24
+  it('en el renglón de otra orden, lo cancelado dice «no se cobra» en lugar de su precio', async () => {
+    const mesa = await conOrdenes([MOLE, { ...ENSALADA, cancelada: true }, FLAN], [comanda(1, 'servida'), comanda(2, 'atendida')]);
+    const antes = within(zonaDeComoVa('otras')).getByText('Orden 1').closest('details')!;
+    await tocar(mesa.u, within(antes).getByText('Orden 1'));
+    expect(within(antes).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '1 × Mole negro de Oaxaca$385.00',
+      '1 × Ensalada de nopales (cancelado por el personal)no se cobra',
+    ]);
+    expect(antes.querySelector('summary')).toHaveTextContent('$385.00');
+  });
+});
+
+describe('el lector de pantalla y el foco (AC-50.26)', () => {
+  // @ac AC-50.26
+  it('al llegar «Comida entregada», la página vuelve arriba aunque se hubiera bajado', async () => {
+    const mesa = await enLaCocina();
+    const contenido = mesa.pagina.querySelector(':scope > header + *') as HTMLElement;
+    contenido.scrollTop = 300;
+    await poner(mesa, [comanda(1, 'atendida')]);
+    expect(contenido.scrollTop).toBe(300); // lo mismo de antes no la mueve
+    await poner(mesa, [comanda(1, 'servida')]);
+    expect(contenido.scrollTop).toBe(0);
+  });
+
+  // @ac AC-50.26
+  it('en Safari, que no le da el foco al botón que se toca, al cerrar la campana el foco vuelve a «Llamar al mesero»', async () => {
+    const mesa = await enLaCocina();
+    await avanzar(1_000);
+    const llamar = pie().getByRole('button', { name: 'Llamar al mesero' });
+    fireEvent.click(llamar, { detail: 1 }); // sin el foco que `userEvent` pondría
+    const hoja = await screen.findByRole('dialog', { name: '¿Qué necesitas?' });
+    await mesa.u.click(within(hoja).getByRole('button', { name: 'Cerrar' }));
+    await avanzar(0);
+    expect(llamar).toHaveFocus();
   });
 });
 

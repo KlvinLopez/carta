@@ -80,7 +80,8 @@ export function useComoVa({ controlador, estado, partidas, cuentaCerrada }: Entr
   const mias = partidas ? partidas.filter((p) => p.pidio === estado?.yo && p.ronda != null) : null;
   const de = (c: Comanda) => (mias ?? []).filter((p) => p.ronda === c.secuencia);
   const pedi = (c: Comanda) => mandadas.has(c.id) || de(c).length > 0;
-  const vigentes = (c: Comanda) => mandadas.has(c.id) || de(c).some((p) => p.estado === 'vigente');
+  // Lo apuntado al salir sólo cuenta mientras la cuenta no diga nada de esa comanda: leída, manda ella (me cancelaron todo).
+  const vigentes = (c: Comanda) => (de(c).length === 0 ? mandadas.has(c.id) : de(c).some((p) => p.estado === 'vigente'));
 
   const conVigentes = comandas.filter(vigentes);
   const conAlgo = comandas.filter(pedi);
