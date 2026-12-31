@@ -292,6 +292,23 @@ describe('lo que se dice cuando la lectura ya es de fiar', () => {
   });
 
   // @ac AC-50.5
+  it.each([
+    ['ya no hay orden viva', null],
+    ['la orden ya es otra', { ...DOS, id: '00000000-0000-4000-8000-0000000d0002', items: [{ ...DOS.items[0]!, id: '00000000-0000-4000-8000-0000000e0002' }] }],
+  ])('si al leer %s (salió la ronda), no se sabe qué fue del cambio y no se dice que no se hizo', async (_caso, ahora: MiOrden | null) => {
+    const t = telefono();
+    let soltar!: (r: Relectura) => void;
+    t.fallos.push(new Promise<Relectura>((r) => (soltar = r)) as never, { estado: estadoCon(ahora), reintentarEnS: null });
+    t.s.perderRespuesta('cambiar', errorSimulado(500, 'ERROR_INTERNO', 'x'));
+    await t.cambiar(3);
+    expect(t.aviso()).not.toBeNull();
+    await act(async () => soltar({ estado: estadoCon(ahora), reintentarEnS: null }));
+    await avanzar(1000);
+    expect(t.releer).toHaveBeenCalledTimes(2);
+    expect(t.aviso()).toBeNull();
+  });
+
+  // @ac AC-50.5
   it('la relectura de una duda que quedó atrás no juzga la de ahora', async () => {
     const t = telefono();
     let soltar!: (r: Relectura) => void;
