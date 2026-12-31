@@ -80,6 +80,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - Es una dirección: la abre `usePaginas`, la cierran la flecha y «atrás», y recargar la vuelve a enseñar. La flecha **regresa** a lo que ya estaba en el historial; no lo apila otra vez.
 - Lo que llega solo y mueve la página llama a `useSeMueveSola(clave)`. El pie cuenta: al aparecer tapa lo que había ahí.
 - **La clave es `undefined` mientras lo que vigila no está a la vista** (T-4.148): sin orden todavía la frase del pie valía `''`, y pasar de ahí a `undefined` detenía 600 ms la página sin mover nada; se comía «No voy a pedir» tras un fallo.
+- **Una zona que se anuncia (`role="status"`) no lleva `aria-label`** (T-4.152): en un iPhone queda como un solo elemento sin nada dentro. jsdom, axe y las capturas no lo ven; se lee en el árbol de iOS (`telefono.fuente()`, `arbol-*.xml` de los guiones de iPhone). Un `section` con nombre sí enseña lo suyo.
 - **Un botón que se apaga mientras algo va en camino pierde el foco**: `comensal/orden/useFocoQueVuelve.ts` se lo devuelve.
 - **Un botón invisible que cubre su renglón lleva `data-cubre`**, o `verificar-textos` da por tapado lo de debajo.
 - El teclado y el fondo que no se mueve son los de las hojas (`compartido/teclado.ts`, `compartido/componentes/detenerLaPagina.ts`): no se escriben otra vez.
