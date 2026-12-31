@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import { dejarCuenta, paginaCuenta } from '../cuenta/utilesPrueba';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 import { MI_MESA, hayPagina, paginaAbierta, tocar } from './utilesPrueba';
 
@@ -261,6 +262,16 @@ describe('«Comida entregada», sólo cuando es cierto (AC-50.19)', () => {
   });
 });
 
+describe('lo grande es de una orden en la que sigo pidiendo algo (AC-50.18)', () => {
+  // @ac AC-50.18
+  it('si de la última me cancelaron todo lo mío, en grande queda la anterior', async () => {
+    await conOrdenes([MOLE, { ...FLAN, cancelada: true }], [comanda(1, 'atendida'), comanda(2, 'abierta')]);
+    expect(within(estado()).getByRole('heading', { name: 'Tu comida se está preparando' })).toBeInTheDocument();
+    expect(renglones(1)).toEqual(['Mole negro de Oaxaca$385.00']);
+    expect(renglonDeLaOrden(2)).toHaveTextContent('Orden 2 · Enviada');
+  });
+});
+
 describe('una orden en la que no pedí no se toma por mía (AC-50.18)', () => {
   // @ac AC-50.18
   it('mi confirmación contesta «enviada» antes de que la mesa la enseñe: la orden que sale después es de otra persona', async () => {
@@ -290,6 +301,26 @@ async function tocarVerSiEsta(mesa: Awaited<ReturnType<typeof conOrdenes>>) {
 }
 
 describe('lo que ya está hoy se conserva (AC-50.24)', () => {
+  // @ac AC-50.24
+  it('con la cuenta cerrada no hay aviso que ofrezca ver cómo va: los pasos ya están', async () => {
+    const mesa = await conOrdenes([MOLE]);
+    const { suelta } = await cierraConLaPaginaALaVista(mesa);
+    await act(async () => suelta());
+    await avanzar(0);
+    expect(pasos()).toEqual(['Enviada *', 'En la cocina', 'Servida']);
+    expect(screen.queryByRole('button', { name: 'Ver cómo va mi orden' })).toBeNull();
+    expect(estado()).toHaveTextContent('Tu cuenta está cerrada.');
+  });
+
+  // @ac AC-50.24
+  it('con una cuenta que quedó en la mesa, «Llamar al mesero» está una sola vez, junto a ella', async () => {
+    const mesa = await enLaCocina();
+    dejarCuenta(mesa);
+    await avanzar(0);
+    expect(pie().queryByRole('button', { name: 'Llamar al mesero' })).toBeNull();
+    expect(within(mesa.pagina).getAllByRole('button', { name: 'Llamar al mesero' })).toHaveLength(1);
+  });
+
   // @ac AC-50.24
   it('lo cancelado va tachado, dice que no se cobra y no suma', async () => {
     const mesa = await conOrdenes([MOLE, { ...ENSALADA, cancelada: true }], [comanda(1, 'atendida')]);
@@ -396,6 +427,37 @@ describe('cambia sola: el toque que iba a lo de antes no cuenta (AC-50.26)', () 
     fireEvent.click(pie().getByRole('button', { name: 'Pedir algo más' }), { detail: 1 });
     await avanzar(0);
     expect(hayPagina()).toBeNull();
+  });
+});
+
+/** Cierro mi cuenta, la respuesta tarda y regreso a «Mi mesa»; al soltarla, la cuenta queda cerrada con esa página a la vista. */
+async function cierraConLaPaginaALaVista(mesa: Awaited<ReturnType<typeof conOrdenes>>) {
+  await mesa.u.click(within(mesa.pagina).getByRole('button', { name: 'Cerrar mi cuenta' }));
+  const cuenta = await paginaCuenta();
+  const suelta = mesa.cuenta.retener('cerrar');
+  await mesa.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
+  await mesa.u.click(screen.getByRole('button', { name: 'Volver a mi mesa' }));
+  const pagina = await paginaAbierta('Mi mesa');
+  await avanzar(1_000);
+  return { pagina, suelta };
+}
+
+// Con «cómo va» ya a la vista, cerrarse la cuenta sólo cambia los botones de abajo: ésos también esperan.
+describe('cambia sola: la cuenta que se cierra (AC-50.26)', () => {
+  // @ac AC-50.26
+  it('«Mi cuenta», que aparece donde estaban los botones, no atiende un toque durante 600 ms', async () => {
+    const mesa = await enLaCocina();
+    const { pagina, suelta } = await cierraConLaPaginaALaVista(mesa);
+    const pasan = pararElReloj();
+    await act(async () => suelta());
+    const miCuenta = await within(pagina).findByRole('button', { name: 'Mi cuenta' });
+    fireEvent.click(miCuenta, { detail: 1 });
+    await avanzar(0);
+    expect(hayPagina()).toBe(pagina);
+    pasan(600);
+    fireEvent.click(miCuenta, { detail: 1 });
+    await avanzar(0);
+    expect(hayPagina()).not.toBe(pagina);
   });
 });
 

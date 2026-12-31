@@ -308,13 +308,22 @@ export function escenariosDelComensal(servidor, textos) {
     await boton(/^Agregar · /).click();
     await pagina.getByText('Agregado a tu orden').waitFor();
 
+    // Con el nombre largo en la orden que se arma (T-4.152): sólo en lo que lee este teléfono.
+    const largoEnLaOrden = /\/api\/v1\/p\/(sesion|orden)(\/items\/[^/?]+)?$/;
+    await pagina.route(largoEnLaOrden, async (ruta) => {
+      const r = await ruta.fetch({ headers: { ...ruta.request().headers(), 'if-none-match': '' } });
+      if (r.status() !== 200) return ruta.fulfill({ response: r });
+      await ruta.fulfill({ response: r, body: (await r.text()).replaceAll('"Chile en nogada"', JSON.stringify(PLATILLO_LARGO)) });
+    });
     await pantalla('mi mesa, armándose', async () => {
       const mia = await miMesa();
+      await mia.getByText(PLATILLO_LARGO).first().waitFor();
       await abrirCantidadYNota(mia);
       const nota = mia.getByLabel('Nota para la cocina');
       await nota.fill('Sin cebolla y con el chile aparte, por favor');
       await nota.blur();
     });
+    await pagina.unroute(largoEnLaOrden);
     await pantalla('mi mesa, la orden de otro', async () => {
       const suya = await miMesa();
       await suya.getByRole('button', { name: `Ver la orden de ${ALIAS_LARGO}` }).click();
