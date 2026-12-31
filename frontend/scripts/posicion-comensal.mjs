@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { BARRA, abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
+import { BARRA, abrirMiCuenta, abrirMiMesa, abrirNavegador, confirmarMiOrden } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'posicion-comensal'));
@@ -143,8 +143,8 @@ createRoot(document.getElementById('app')!).render(
       await tarjetas().nth(i).getByRole('button', { name: /^Quitar uno de / }).waitFor();
     }
     const conNumero = await alturas();
-    await (await abrirMiMesa(pagina)).getByRole('button', { name: /^Confirmar mi orden/ }).tap();
-    await pagina.getByRole('button', { name: /^Deshacer confirmación/ }).waitFor();
+    await confirmarMiOrden(await abrirMiMesa(pagina));
+    await pagina.getByRole('button', { name: 'Cambiar orden' }).waitFor();
     await pagina.getByRole('button', { name: 'Volver al menú' }).first().tap();
     await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
     if ((await pagina.getByRole('button', { name: /^Agregar / }).count()) !== 0) fallos.push(`${caso}: con la orden confirmada sigue habiendo «+», así que no se probó`);
