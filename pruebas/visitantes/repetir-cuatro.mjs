@@ -147,6 +147,9 @@ try {
     await mirar('servida');
 
     if (!cuenta) {
+      // Con lo pedido ya enviado, «Cerrar mi cuenta» está en la campana (B67).
+      await esperar(700); // lo que acaba de cambiar no atiende toques
+      if ((await boton(pagina, 'Cerrar mi cuenta').count()) === 0) await boton(pagina, /^Pedir algo al mesero/).click();
       await boton(pagina, 'Cerrar mi cuenta').click();
       await pagina.getByRole('heading', { name: '¿Dejas propina?' }).waitFor();
       await quieta(pagina);

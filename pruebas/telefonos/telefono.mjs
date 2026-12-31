@@ -95,6 +95,16 @@ export async function traerALaVista(telefono, empieza) {
 }
 
 /**
+ * Deja «Cerrar mi cuenta» a mano estando en «Mi mesa» (B67): al final de la página si ahí está y, con algo mío ya enviado, en
+ * la campana, que queda abierta. Quien llama lo toca.
+ */
+export async function irACerrar(telefono) {
+  if (await telefono.hay({ boton: 'Cerrar mi cuenta' })) return traerALaVista(telefono, 'Cerrar mi cuenta');
+  await tocarHasta(telefono, { empieza: 'Pedir algo al mesero' }, () => telefono.hay({ boton: 'Cerrar mi cuenta' }));
+  await esperar(600);
+}
+
+/**
  * «Unirme a la mesa» con las seis cifras, como una persona: las escribe en el teclado y toca «Entrar a la mesa». Si el
  * teclado tapa el botón y no hay forma de traerlo a la vista, lo cierra antes. Termina al ver `llega`: la carta de la mesa o,
  * en quien ya estaba en otra, los botones para cambiarse. Devuelve qué se veía al terminar de escribir.

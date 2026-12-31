@@ -175,6 +175,7 @@ describe('«No sabemos si…» se aclara cuando la mesa enseña la llamada (T-4.
     await avanzar(400);
     expect(within(hoja).queryByRole('alert')).toBeNull();
     await avanzar(81_000);
+    expect(within(hoja).queryByRole('alert')).toBeNull(); // acabada esa espera, la duda no vuelve
     await m.u.click(llamar(hoja)!);
     expect(claves(m)).toHaveLength(2);
     expect(claves(m)[1]).not.toBe(claves(m)[0]);

@@ -9,12 +9,13 @@
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
  * 390 px con la letra al 100 % y a 320 px al 200 %, de la página entera. Además dice cuántas lecturas de la cuenta hizo el
  * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 320×568 y con la red lenta,
- * comprueba que un toque apuntado a «Mis ajustes» antes de que lleguen los renglones no abre la cuenta.
+ * comprueba que, donde estaba «Cerrar mi cuenta» antes de que lleguen los renglones, no queda otro botón y que la campana
+ * la abre.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirMiMesa, abrirNavegador, ComensalHttp, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla, BARRA } from './comun.mjs';
+import { abrirCampana, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperarA, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla, BARRA } from './comun.mjs';
 
 if (!process.argv[2]) {
   decir('Falta la carpeta: node frontend/scripts/capturas-lo-que-pidio.mjs <carpeta>');
@@ -188,7 +189,7 @@ try {
   await otro.confirmar();
   await retratar(yo, '09-mi-orden-ronda-que-no-pedi', { hay: ['Ronda 3:'], no: [CONTADOR, /2 × Churros/], sinRenglonesEn: 3 });
 
-  await yo.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await abrirMiCuenta(yo.pagina);
   await yo.encima.getByRole('region', { name: 'Desglose' }).waitFor();
   await yo.pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
   await yo.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
@@ -236,28 +237,22 @@ try {
     return punto;
   };
   const debajo = ({ x, y }) => chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', { x, y });
-  // Primero, dónde caen los dos: el punto tiene que ser de «Mis ajustes» antes y de «Cerrar mi cuenta» después.
-  const ajustes = await alLlegarLosRenglones(() => cajaDe('Mis ajustes'));
-  const cerrar = await cajaDe('Cerrar mi cuenta');
-  const [arriba, abajo] = [Math.max(ajustes.y, cerrar.y), Math.min(ajustes.y + ajustes.height, cerrar.y + cerrar.height)];
-  if (abajo - arriba < 4) throw new Error(`«Cerrar mi cuenta» (${cerrar.y}) no llega a donde estaba «Mis ajustes» (${ajustes.y}): el caso no se reproduce`);
-  const punto = { x: 160, y: Math.round((arriba + abajo) / 2) };
-  await alLlegarLosRenglones(async () => {
-    const antes = await debajo(punto);
-    if (antes !== 'Mis ajustes') throw new Error(`Antes de los renglones, en ${punto.y} hay «${antes}» y no «Mis ajustes»`);
-  });
+  // Al llegar los renglones, «Cerrar mi cuenta» deja «Mi mesa» y pasa a la campana (B67): donde estaba no queda otro botón, así
+  // que el toque que iba a él no hace nada.
+  const cerrar = await alLlegarLosRenglones(() => cajaDe('Cerrar mi cuenta'));
+  const punto = { x: 160, y: Math.round(cerrar.y + cerrar.height / 2) };
+  if ((await chico.encima.getByRole('button', { name: 'Cerrar mi cuenta', exact: true }).count()) > 0) throw new Error('Con la ronda enviada, «Cerrar mi cuenta» sigue en «Mi mesa»');
   const ahora = await debajo(punto);
-  if (ahora !== 'Cerrar mi cuenta') throw new Error(`En ${punto.y} hay «${ahora}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
+  if (ahora !== '') throw new Error(`En ${punto.y} quedó «${ahora}»: un toque apuntado a «Cerrar mi cuenta» caería ahí`);
   const enLaCuenta = () => chico.pagina.evaluate(() => location.pathname.endsWith('/cuenta'));
   await chico.pagina.mouse.click(punto.x, punto.y);
   await chico.pagina.waitForTimeout(1000);
-  if (await enLaCuenta()) throw new Error('El toque apuntado a «Mis ajustes» abrió la cuenta');
-  decir(`  320×568: el toque en ${punto.x},${punto.y}, apuntado a «Mis ajustes» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
-  // El control: pasado el rato, el mismo punto sí la abre.
-  await chico.pagina.mouse.click(punto.x, punto.y);
-  await chico.pagina.waitForTimeout(1000);
-  if (!(await enLaCuenta())) throw new Error('El control: un segundo después, el mismo toque debía abrir la cuenta');
-  decir('  y un segundo después, el mismo toque abre la cuenta (el control)');
+  if (await enLaCuenta()) throw new Error('El toque donde estaba «Cerrar mi cuenta» abrió la cuenta');
+  decir(`  320×568: donde estaba «Cerrar mi cuenta» (${punto.x},${punto.y}) no queda ningún botón`);
+  // El control: la cuenta sigue a un toque, en la campana.
+  await (await abrirCampana(chico.pagina)).getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  if (!(await esperarA(enLaCuenta))) throw new Error('El control: desde la campana debía abrirse la cuenta');
+  decir('  y desde la campana se abre la cuenta (el control)');
   await chico.contexto.close();
 
   decir(`${capturas} capturas en ${salida}`);

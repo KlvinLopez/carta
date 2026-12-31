@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirCampana, abrirCantidadYNota, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla, BARRA } from './comun.mjs';
+import { abrirCampana, abrirCantidadYNota, abrirMiCuenta, abrirMiMesa, abrirNavegador, ComensalHttp, CONFIRMAR, confirmarMiOrden, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla, BARRA } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-sin-saber');
 const deAntes = Boolean(process.argv[3]);
@@ -153,7 +153,7 @@ try {
   await cuatro.pagina.reload();
   await cuatro.boton(BARRA).waitFor();
   await cuatro.abrirOrden();
-  await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await abrirMiCuenta(cuatro.pagina);
   await cuatro.encima.getByRole('region', { name: 'Desglose' }).waitFor();
   await esperar(ESPERA_DE_LA_PAGINA_MS);
   await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();

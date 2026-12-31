@@ -808,10 +808,43 @@ export async function abrirMiMesa(pagina) {
   await pagina.getByRole('button', { name: BARRA }).first().click();
   return paginaAbierta(pagina, MI_MESA);
 }
+/**
+ * El «Cerrar mi cuenta» que toca estando en «Mi mesa» (B67): el último de la página (sin nada mío enviado o, con todo servido,
+ * el de su pie) y, si ahí no hay ninguno, el de la campana, que se abre. `null` si todavía no está en ninguno de los dos: la
+ * cuenta se lee sola y el botón pasa de un sitio a otro.
+ */
+export async function botonDeCerrar(pagina) {
+  const hoja = pagina.getByRole('dialog', { name: '¿Qué necesitas?' });
+  if ((await hoja.count()) === 0) {
+    const enLaPagina = pagina.getByRole('main', { name: MI_MESA }).getByRole('button', { name: 'Cerrar mi cuenta', exact: true });
+    if ((await enLaPagina.count()) > 0) return enLaPagina.last();
+    await campana(pagina).last().click();
+    // Una página que acaba de moverse no atiende el toque: se vuelve a intentar.
+    if (!(await hoja.waitFor({ timeout: 2_000 }).then(() => true, () => false))) return null;
+  }
+  const enLaHoja = hoja.getByRole('button', { name: 'Cerrar mi cuenta', exact: true });
+  if (await esperarA(async () => (await enLaHoja.count()) > 0, { plazo: 3_000 })) return enLaHoja;
+  await pagina.keyboard.press('Escape');
+  await hoja.waitFor({ state: 'detached' });
+  return null;
+}
 /** De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». */
 export async function abrirMiCuenta(pagina) {
-  const miMesa = pagina.getByRole('main', { name: MI_MESA });
-  await ((await miMesa.count()) > 0 ? miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }) : pagina.getByRole('button', { name: /^Mi cuenta/ })).click();
+  if ((await pagina.getByRole('main', { name: MI_MESA }).count()) === 0) {
+    await pagina.getByRole('button', { name: /^Mi cuenta/ }).click();
+  } else {
+    const abierta = pagina.getByRole('main', { name: MI_CUENTA });
+    const abrio = await esperarA(
+      async () => {
+        if ((await abierta.count()) > 0) return true;
+        const boton = await botonDeCerrar(pagina);
+        await boton?.click({ timeout: 2_000 });
+        return (await abierta.count()) > 0;
+      },
+      { plazo: 20_000, paso: ESPERA_DE_LA_PAGINA_MS },
+    );
+    if (!abrio) throw new Error('«Cerrar mi cuenta» no abrió «Mi cuenta», ni desde «Mi mesa» ni desde la campana.');
+  }
   return paginaAbierta(pagina, MI_CUENTA);
 }
 /** La flecha, hasta el menú: de la cuenta se pasa por «Mi mesa» si se llegó desde ahí. */

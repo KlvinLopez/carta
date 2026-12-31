@@ -98,6 +98,8 @@
  *      al doble; diez toques dejan un renglón de diez y el número no baja; si se pierde la respuesta, al crear o al subir, no
  *      queda de más (se cuentan renglones y piezas en la base; el control, sin la clave, sí deja dos); y lo que no se guardó
  *      se dice sobre la barra sin tapar el «+» del último platillo.
+ *   y. (T-4.151, AC-50.15) Beto llama y Ana, con el reloj del teléfono 10 minutos adelantado, lee «Mesero avisado · otra
+ *      llamada en 2:5x»; y una llamada cuya respuesta se pierde termina en «Mesero avisado», sin «No sabemos si…».
  *   q. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
  *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
  *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
@@ -109,6 +111,7 @@ import { join } from 'node:path';
 
 import {
   BARRA,
+  abrirCampana,
   abrirNavegador,
   abrirPerfil,
   campana,
@@ -118,6 +121,7 @@ import {
   esperarA,
   irALaMesa,
   limpio,
+  llamarAlMesero,
   MI_MESA,
   paginaAbierta,
   pedir,
@@ -143,6 +147,7 @@ const SOLO_N = process.argv.includes('--solo-n');
 const SOLO_V = process.argv.includes('--solo-v');
 const SOLO_W = process.argv.includes('--solo-w');
 const SOLO_X = process.argv.includes('--solo-x');
+const SOLO_Y = process.argv.includes('--solo-y');
 const PARTE = process.argv.includes('--parte') ? process.argv[process.argv.indexOf('--parte') + 1] : undefined;
 const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : undefined;
 
@@ -152,7 +157,7 @@ let corridos = 0;
  * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
  * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
  */
-const PASOS = { '1/2': 179, '2/2': 88 };
+const PASOS = { '1/2': 179, '2/2': 94 };
 if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
@@ -1757,8 +1762,57 @@ async function main() {
     }
   };
 
+  // ── y. la cuenta atrás de la llamada es de toda la mesa (T-4.151) ─────────
+  const pasoY = async () => {
+    decir('y. llama uno y toda la mesa lo lee, con el reloj del teléfono mal; una llamada sin respuesta se aclara');
+    const [mesa, otra] = [servidor.mesas()[3], servidor.mesas()[4]];
+    const llamadas = (m) =>
+      Number(servidor.sql(`select count(*) from llamada_mesero l join sesion_grupal s on s.id = l.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${m.numero}`));
+    const contextos = [];
+    const sentar = async (m, reloj) => {
+      const contexto = await contextoNuevo(navegador);
+      contextos.push(contexto);
+      const p = await contexto.newPage();
+      if (reloj !== undefined) await p.clock.install({ time: Date.now() + reloj });
+      await p.goto(`${ORIGEN}/m/${m.codigo}/menu`, { waitUntil: 'load' });
+      await unirseEnPantalla(p, (await personal.darEntrada(m.numero)).cifras);
+      await campana(p).waitFor({ timeout: 20_000 });
+      await p.locator('#app:not([inert])').waitFor({ timeout: 10_000 });
+      return p;
+    };
+    try {
+      const beto = await sentar(mesa);
+      const ana = await sentar(mesa, 10 * 60_000);
+      comprobar('control: el reloj del teléfono de Ana va 10 minutos adelantado', (await ana.evaluate(() => Date.now())) - Date.now() > 590_000);
+      const hojaDeAna = await abrirCampana(ana);
+      comprobar('antes de que nadie llame, Ana puede llamar', await hojaDeAna.getByRole('button', { name: 'Llamar al mesero' }).isEnabled());
+      await llamarAlMesero(beto);
+      const cuenta = hojaDeAna.getByText(/^Mesero avisado · otra llamada en/);
+      const leyo = await esperarA(async () => /2:5\d/.test((await cuenta.first().textContent({ timeout: 500 })) ?? ''), { plazo: 20_000 });
+      // @ac AC-50.15
+      comprobar('Ana lee «Mesero avisado · otra llamada en 2:5x» con la hora del servidor, sin haber llamado', leyo, (await cuenta.allTextContents()).join(' | ') || 'no dice nada');
+      // @ac AC-50.15
+      comprobar('y su botón de llamar ya no se puede tocar', (await hojaDeAna.getByRole('button', { name: 'Llamar al mesero' }).count()) === 0 && (await hojaDeAna.getByRole('button', { name: /^Mesero avisado/ }).isDisabled()));
+
+      const carla = await sentar(otra);
+      let cortadas = 0;
+      proxy.estado.alMandar = (r) => (r.method === 'POST' && r.url === '/api/v1/p/llamar-mesero' ? ((cortadas += 1), 'despues') : undefined);
+      const hojaDeCarla = await llamarAlMesero(carla);
+      const avisado = await esperarA(async () => (await hojaDeCarla.getByRole('button', { name: /^Mesero avisado/ }).count()) === 1, { plazo: 20_000 });
+      comprobar('control: la llamada de Carla llegó al servidor y su respuesta se perdió', cortadas > 0 && llamadas(otra) === 1, `${cortadas} cortadas, ${llamadas(otra)} llamadas`);
+      await espera(1_000); // la petición cortada ya terminó de fallar
+      // @ac AC-50.15
+      comprobar('la llamada sin respuesta termina en «Mesero avisado», sin «No sabemos si…»', avisado && (await carla.getByText(/tu mesero recibió el aviso/).count()) === 0, (await carla.getByRole('alert').allTextContents()).join(' | '));
+    } finally {
+      proxy.estado.alMandar = null;
+      for (const contexto of contextos) await contexto.close();
+      for (const m of [mesa, otra]) if ((await personal.mesa(m.numero)).sesion_id) await personal.liberar(m.numero);
+    }
+  };
+
   /** Lo que no depende de nada de antes: cada paso trae sus teléfonos y deja su mesa libre. */
   const segundaMitad = async () => {
+    await pasoY();
     await pasoN();
     await pasoV();
     await pasoW();
@@ -1774,8 +1828,8 @@ async function main() {
     comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
   };
 
-    if (SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X) {
-      await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : SOLO_W ? pasoW : pasoX)();
+    if (SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X || SOLO_Y) {
+      await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : SOLO_W ? pasoW : SOLO_X ? pasoX : pasoY)();
       return;
     }
     if (PARTE === '2/2') return await segundaMitad();
@@ -2524,8 +2578,8 @@ try {
 } finally {
   await servidor?.detener();
 }
-// `--solo-f`, `--solo-n` y `--solo-v` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X ? corridos : PARTE ? PASOS[PARTE] : PASOS['1/2'] + PASOS['2/2']);
+// Los `--solo-*` son para depurar un paso: ahí no se cuenta.
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X || SOLO_Y ? corridos : PARTE ? PASOS[PARTE] : PASOS['1/2'] + PASOS['2/2']);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);
