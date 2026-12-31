@@ -6,8 +6,9 @@ import type { SesionEstado } from '../entrada/servicio';
 import { MeseroAvisado } from '../llamar/MeseroAvisado';
 import { AvisosDeLaOrden } from '../orden/AvisosDeLaOrden';
 import type { ControladorOrden } from '../orden/useOrden';
-import { ComoVa } from './ComoVa';
+import { ComoVaAbajo, ComoVaArriba, ComoVaMedio, EncabezadoDeLaGente } from './ComoVa';
 import { LoQueSePide, type PropsLoQueSePide } from './LoQueSePide';
+import { useComoVa } from './modeloDeComoVa';
 import { Pagina, useSeMueveSola } from './Pagina';
 import { Salidas, type PropsSalidas } from './Salidas';
 
@@ -25,20 +26,27 @@ export interface PropsMiMesa extends PropsComunes, PropsSalidas, Required<Pick<P
   /** Las partidas de mi cuenta (AC-12.7); sin leer aún, no están. */
   partidas?: Partida[];
   enLaMesa: Omit<PropsCuentaQueQuedo, 'controlador'>;
+  /** Abre la hoja de la campana (el botón «Llamar al mesero» de abajo, con lo mío en la cocina). */
+  onCampana: () => void;
 }
 
 /** «Mi mesa»: la gente, lo que se pide y cómo va lo que ya salió. */
-export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, delMenu, enLaMesa, onVolver, onPedir, onCerrarCuenta, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
+export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, partidas, delMenu, enLaMesa, onVolver, onPedir, onCerrarCuenta, onCampana, onAjustes, ...deLoQueSePide }: PropsMiMesa) {
   const cuentaCerrada = enLaMesa.miCuentaCerrada;
+  const comoVa = useComoVa({ controlador, estado, partidas, cuentaCerrada });
+  const cuentaQuedo = enLaMesa.tomar.cuentas.length > 0 || enLaMesa.tomar.intento !== null;
   return (
-    <Pagina titulo="Mi mesa" bajoElTitulo={restaurante ? `Mesa ${numeroMesa} · ${restaurante}` : `Mesa ${numeroMesa}`} volverA="Volver al menú" onVolver={onVolver} campana={campana}>
+    <Pagina titulo="Mi mesa" tituloOculto={comoVa.vista === 'va'} bajoElTitulo={restaurante ? `Mesa ${numeroMesa} · ${restaurante}` : `Mesa ${numeroMesa}`} volverA="Volver al menú" onVolver={onVolver} campana={campana}>
+      <ComoVaArriba modelo={comoVa} hayMesa={estado !== null} />
       {/* Junto a la cuenta que quedó va «Llamar al mesero», que ya lo dice. */}
-      {enLaMesa.tomar.cuentas.length === 0 && enLaMesa.tomar.intento === null && <MeseroAvisado controlador={controlador} />}
+      {!cuentaQuedo && <MeseroAvisado controlador={controlador} />}
       <Avisos controlador={controlador} />
+      <ComoVaMedio modelo={comoVa} delMenu={delMenu} onAbrirPlatillo={deLoQueSePide.onAbrirPlatillo} />
+      {comoVa.vista === 'va' && <EncabezadoDeLaGente numeroMesa={numeroMesa} />}
       <LoQueSePide controlador={controlador} estado={estado} delMenu={delMenu} cuentaCerrada={cuentaCerrada} onPedir={onPedir} {...deLoQueSePide}>
         <CuentaQueQuedo controlador={controlador} {...enLaMesa} />
       </LoQueSePide>
-      <ComoVa controlador={controlador} estado={estado} partidas={partidas} delMenu={delMenu} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} cuentaCerrada={cuentaCerrada} />
+      <ComoVaAbajo modelo={comoVa} delMenu={delMenu} onAbrirPlatillo={deLoQueSePide.onAbrirPlatillo} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} onCampana={onCampana} cuentaQuedo={cuentaQuedo} />
       <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} cuentaCerrada={cuentaCerrada} />
     </Pagina>
   );

@@ -48,6 +48,8 @@ export interface PropsPagina {
   titulo: string;
   /** Un renglón debajo del título. */
   bajoElTitulo?: string;
+  /** El título (y su renglón) no se ven, pero siguen nombrando la página: cómo va la orden pone los pasos primero. */
+  tituloOculto?: boolean;
   /** El título va en el encabezado, entre la flecha y la campana, y no al principio de lo que se desliza. */
   tituloArriba?: boolean;
   /** A dónde lleva la flecha, dicho para el lector de pantalla. */
@@ -66,7 +68,7 @@ export interface PropsPagina {
  * El encabezado no se desliza ni se encima: así los avisos de la mesa se colocan debajo de él (`llave/PilaDeAvisos.tsx`) y lo
  * que se desliza nunca queda detrás de un botón.
  */
-export function Pagina({ titulo, bajoElTitulo, tituloArriba = false, volverA, onVolver, campana, children }: PropsPagina) {
+export function Pagina({ titulo, bajoElTitulo, tituloArriba = false, tituloOculto = false, volverA, onVolver, campana, children }: PropsPagina) {
   const idTitulo = useId();
   const refCapa = useRef<HTMLDivElement>(null);
   const refHoja = useRef<HTMLElement>(null);
@@ -133,7 +135,7 @@ export function Pagina({ titulo, bajoElTitulo, tituloArriba = false, volverA, on
           </header>
           <div ref={refContenido} className={estilos.contenido}>
             {!tituloArriba && (
-              <div className={estilos.titular}>
+              <div className={tituloOculto ? estilos.titularOculto : estilos.titular}>
                 {encabezado}
                 {bajoElTitulo && <p className={estilos.bajoElTitulo}>{bajoElTitulo}</p>}
               </div>

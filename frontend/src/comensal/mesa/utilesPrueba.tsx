@@ -64,3 +64,10 @@ export async function llamarAlMesero(u: Usuario) {
   await u.click(within(hoja).getByRole('button', { name: 'Llamar al mesero' }));
   return hoja;
 }
+
+/** Las dos zonas que se anuncian en «cómo va». No llevan nombre (`ComoVa.tsx`), así que se buscan por su marca. */
+export function zonaDeComoVa(cual: 'estado' | 'otras' = 'estado', donde: ParentNode = document): HTMLElement {
+  const zona = donde.querySelector<HTMLElement>(`[role="status"][data-como-va="${cual}"]`);
+  if (!zona) throw new Error(`No está la zona «${cual}» de cómo va`);
+  return zona;
+}

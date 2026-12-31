@@ -55,12 +55,14 @@
 }
 .arriba {
   position: relative;
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto;
+  display: flex;
+  /* El precio baja sólo cuando una palabra entera del nombre no cabe a su lado (T-4.152). */
+  flex-wrap: wrap;
   gap: var(--esp-1) var(--esp-3);
   align-items: center;
 }
 .mini {
+  flex: none;
   display: grid;
   width: 60px;
   height: 60px;
@@ -74,10 +76,12 @@
   height: 100%;
 }
 .texto {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
-  min-width: 0;
+  max-width: 100%;
 }
 .nombre {
   margin: 0;
@@ -87,7 +91,9 @@
   color: var(--carbon);
   font: 600 1rem var(--fuente-cuerpo);
   text-align: left;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  /* `break-word` y no `anywhere`: así la palabra más larga cuenta para saber si el precio cabe, y se parte sólo si ni sola entra. */
+  overflow-wrap: break-word;
 }
 /* 44 px de alto sin crecer la tarjeta: lo que gana por relleno lo devuelve por margen. Más arriba que abajo, donde está
    «Cantidad y nota». */
@@ -115,6 +121,7 @@ button.nombre::after {
   font-weight: 600;
 }
 .precio {
+  margin-left: auto;
   color: var(--vino);
   font-weight: 600;
   white-space: nowrap;
@@ -301,6 +308,7 @@ button.nombre::after {
 /* Con la letra grande la foto, el nombre y el precio no caben en un renglón (T-4.92). */
 @container (max-width: 15rem) {
   .arriba {
+    display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
   }
   .mini {
@@ -310,6 +318,7 @@ button.nombre::after {
   .precio {
     grid-column: 2;
     justify-self: start;
+    margin-left: 0;
   }
   .alternar {
     margin-left: 0;

@@ -31,6 +31,10 @@ const comprobar = (nombre, bien, detalle = '') => {
 };
 let perdidos = 0;
 /** Confirmar, hasta que el servidor lo reciba. */
+const guardarArbol = async (telefono, nombre) => {
+  const arbol = await telefono?.fuente?.().catch((e) => e.message);
+  if (arbol) writeFileSync(join(SALIDA, `arbol-${nombre}.xml`), comun.limpio(arbol));
+};
 const confirma = async () => {
   const salieron = () => frente.peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/orden/confirmar')).length;
   const antes = salieron();
@@ -180,8 +184,13 @@ try {
     await mesero.tocar({ boton: '← Mesas' });
     await veMesero.mirar();
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
-    await traerALaVista(comensal, 'Pedir otra vez');
-    perdidos += (await tocarHasta(comensal, { boton: 'Pedir otra vez' }, async () => !(await comensal.hay({ boton: 'Pedir otra vez' })))) - 1;
+    // «Mi mesa» pasa sola a «cómo va» al atender y a «Comida entregada» al servir (T-4.152), y lo que cambia no atiende 600 ms.
+    await comensal.textoEnLaPagina('Comida entregada');
+    // El árbol de accesibilidad de «cómo va», para leer lo que VoiceOver alcanza.
+    if (ronda === 1) await guardarArbol(comensal, 'servida');
+    await esperar(800);
+    await traerALaVista(comensal, 'Pedir algo más');
+    perdidos += (await tocarHasta(comensal, { boton: 'Pedir algo más' }, async () => !(await comensal.hay({ boton: 'Pedir algo más' })))) - 1;
   }
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {
@@ -224,6 +233,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
   await comensal?.captura(SALIDA, 'fallo-comensal').catch(() => undefined);
+  await guardarArbol(comensal, 'fallo-comensal');
   await mesero?.captura(SALIDA, 'fallo-mesero').catch(() => undefined);
 } finally {
   // Van aquí para que se digan también si el guion se atoró: en el control, son lo que tiene que salir en rojo.

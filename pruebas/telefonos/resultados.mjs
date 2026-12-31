@@ -31,15 +31,15 @@ export function comprobaciones(datos) {
   const pedidos = datos.alPedirOtraVez?.length ?? 0;
   const sinEfecto = datos.sinEfecto?.length ?? datos.alPedirOtraVez?.filter((t) => t.length > 1).length ?? 0;
   // Con pocos sólo se dice si falló; en la corrida larga, que es para contarlos, siempre.
-  if (sinEfecto || pedidos > 20) toque.push({ nombre: 'al tocar «Pedir otra vez», cuenta el primer toque', bien: !sinEfecto, detalle: `${pedidos - sinEfecto} de ${pedidos}` });
+  if (sinEfecto || pedidos > 20) toque.push({ nombre: 'al tocar «Ver cómo va mi orden», cuenta el primer toque', bien: !sinEfecto, detalle: `${pedidos - sinEfecto} de ${pedidos}` });
   const vaivenes = [
     ['con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo', (v) => !v.confirmaPrimero],
     ['con la red lenta, corregida después de tocar «Confirmar»: llega la del campo', (v) => v.confirmaPrimero],
   ].map(([nombre, cuales]) => [nombre, (datos.vaivenes ?? []).filter((v) => v.sirve && cuales(v))]);
   // T-4.124: al salir la ronda, lo primero de la hoja queda a la vista.
   const conHoja = datos.resultados.filter((r) => r.hoja);
-  const fuera = conHoja.filter((r) => !r.hoja.pedirOtraVezALaVista).length;
-  if (conHoja.length) toque.push({ nombre: 'al salir la ronda, «Pedir otra vez» queda a la vista', bien: !fuera, detalle: `${conHoja.length - fuera} de ${conHoja.length}` });
+  const fuera = conHoja.filter((r) => !r.hoja.loNuevoALaVista).length;
+  if (conHoja.length) toque.push({ nombre: 'al salir la ronda, el aviso y «Ver cómo va mi orden» quedan a la vista', bien: !fuera, detalle: `${conHoja.length - fuera} de ${conHoja.length}` });
   return [...toque, ...[...notas, ...vaivenes]
     .filter(([, suyas]) => suyas.length)
     .map(([nombre, suyas]) => {

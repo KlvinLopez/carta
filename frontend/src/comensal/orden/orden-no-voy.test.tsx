@@ -73,7 +73,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     const m = await montarMesa(RUTA);
     m.entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-12-07T20:15:00Z' }]);
     const hoja = await abrirMiOrden(m.u);
-    await within(hoja).findByRole('status', { name: 'Las rondas de la mesa' });
+    await within(hoja).findByText('Tu mesero ya tiene la orden');
     expect(within(hoja).queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
   });
 

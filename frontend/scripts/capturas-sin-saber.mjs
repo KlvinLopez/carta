@@ -153,7 +153,7 @@ try {
   await cuatro.pagina.reload();
   await cuatro.boton(BARRA).waitFor();
   await cuatro.abrirOrden();
-  await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).last().click(); // con la comida entregada, el del pie
   await cuatro.encima.getByRole('region', { name: 'Desglose' }).waitFor();
   await esperar(ESPERA_DE_LA_PAGINA_MS);
   await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();

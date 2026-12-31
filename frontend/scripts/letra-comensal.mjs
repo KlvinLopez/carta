@@ -308,13 +308,22 @@ export function escenariosDelComensal(servidor, textos) {
     await boton(/^Agregar · /).click();
     await pagina.getByText('Agregado a tu orden').waitFor();
 
+    // Con el nombre largo en la orden que se arma (T-4.152): sólo en lo que lee este teléfono.
+    const largoEnLaOrden = /\/api\/v1\/p\/(sesion|orden)(\/items\/[^/?]+)?$/;
+    await pagina.route(largoEnLaOrden, async (ruta) => {
+      const r = await ruta.fetch({ headers: { ...ruta.request().headers(), 'if-none-match': '' } });
+      if (r.status() !== 200) return ruta.fulfill({ response: r });
+      await ruta.fulfill({ response: r, body: (await r.text()).replaceAll('"Chile en nogada"', JSON.stringify(PLATILLO_LARGO)) });
+    });
     await pantalla('mi mesa, armándose', async () => {
       const mia = await miMesa();
+      await mia.getByText(PLATILLO_LARGO).first().waitFor();
       await abrirCantidadYNota(mia);
       const nota = mia.getByLabel('Nota para la cocina');
       await nota.fill('Sin cebolla y con el chile aparte, por favor');
       await nota.blur();
     });
+    await pagina.unroute(largoEnLaOrden);
     await pantalla('mi mesa, la orden de otro', async () => {
       const suya = await miMesa();
       await suya.getByRole('button', { name: `Ver la orden de ${ALIAS_LARGO}` }).click();
@@ -333,8 +342,8 @@ export function escenariosDelComensal(servidor, textos) {
       .flatMap((m) => m.cuenta.partidas)
       .find((p) => p.nombre === 'Guacamole de la casa');
     await delPersonal(personal, `/items/${guacamole.item_id}/cancelar`, { sesion_id: suyo.mesa.sesion_id });
-    await pantalla('mi mesa, la ronda enviada', async () => {
-      await (await miMesa()).getByText('Ronda 1:').waitFor();
+    await pantalla('mi mesa, la orden enviada', async () => {
+      await (await miMesa()).getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
     });
     await atenderComandas(personal, 3);
     // El nombre largo se pone sólo en lo que lee este teléfono: cambiarlo en la base se colaba a las pantallas de las otras
@@ -347,19 +356,19 @@ export function escenariosDelComensal(servidor, textos) {
       await ruta.fulfill({ response: r, json: cuenta });
     };
     await pagina.route('**/api/v1/p/cuenta', conNombreLargo);
-    await pantalla('mi mesa, la ronda en preparación', async () => {
+    await pantalla('mi mesa, la orden en la cocina', async () => {
       const suya = await miMesa();
-      await suya.getByText('En preparación').waitFor();
-      const pedido = suya.getByRole('list', { name: 'Lo que pediste en la ronda 1' });
+      await suya.getByRole('heading', { name: 'Tu comida se está preparando' }).waitFor();
+      const pedido = suya.getByRole('list', { name: 'Lo que pediste en la orden 1' });
       await pedido.getByText(PLATILLO_LARGO).waitFor();
       await pedido.getByText(/cancelado por el personal/).waitFor();
     });
     await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
-    // Con la ronda enviada, lo pedido llega después de abrir y mueve la página, que ignora los toques 600 ms (T-4.131):
+    // Con la orden enviada, lo pedido llega después de abrir y mueve la página, que ignora los toques 600 ms (T-4.131):
     // antes de tocar algo en ella se espera a que haya llegado y a que pase la guarda (T-4.137).
     const miMesaQuieta = async () => {
       const suya = await miMesa();
-      await suya.getByRole('list', { name: 'Lo que pediste en la ronda 1' }).waitFor();
+      await suya.getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
       await g.esperarUnRato();
       return suya;
     };
@@ -445,7 +454,7 @@ export function escenariosDelComensal(servidor, textos) {
     await menu();
     const suMesa = await abrirMiMesa(pagina);
     await confirmarMiOrden(suMesa);
-    await suMesa.getByText('Ronda 1:').waitFor();
+    await suMesa.getByRole('button', { name: 'Ver cómo va mi orden' }).waitFor();
     await atenderComandas(personal, 5, true);
     await pantalla('cerrar mi cuenta', miCuenta);
     await pantalla('cerrar mi cuenta, otra propina', async () => {
@@ -488,7 +497,7 @@ export function escenariosDelComensal(servidor, textos) {
     const miMesa = await abrirMiMesa(g.pagina);
     // Lo pedido puede llegar justo ahora y mover la página, que entonces ignora los toques 600 ms (T-4.131): se toca otra
     // vez, como una persona. Sólo en «Mi mesa»: la página de la cuenta tiene otro botón con ese nombre, que sí la cierra.
-    const cerrar = miMesa.getByRole('button', { name: 'Cerrar mi cuenta' });
+    const cerrar = miMesa.getByRole('button', { name: 'Cerrar mi cuenta' }).last(); // con la comida entregada, el del pie
     const laCuentaAbierta = g.pagina.getByRole('main', { name: 'Cerrar mi cuenta' });
     const desglose = laCuentaAbierta.getByRole('region', { name: 'Desglose' });
     // Qué pasó con cada toque: sin esto un rojo aquí no dice si no se dio, si la página lo ignoró o si no abrió nada (T-4.137).
@@ -571,7 +580,7 @@ export function escenariosDelComensal(servidor, textos) {
       await carta(g, 7).menu();
       const suMesa = await abrirMiMesa(pagina);
       await confirmarMiOrden(suMesa);
-      await suMesa.getByText('Ronda 1:').waitFor();
+      await suMesa.getByRole('button', { name: 'Ver cómo va mi orden' }).waitFor();
       await atenderComandas(personal, 7, true);
       const porCerrar = await abrirElCierre(g, 7);
       await porCerrar.getByRole('button', { name: 'Cerrar mi cuenta' }).click();

@@ -122,7 +122,7 @@ try {
       await quieta(pagina);
       const textos = await soloTexto(pagina);
       const listos = textos.join(' ').match(/\d+ de \d+ listos/)?.[0] ?? null;
-      const fila = { comensales: cuantos, fase, listos, veLoQuePidio: textos.some((t) => t.includes('Guacamole de la casa')), vePrecio: textos.some((t) => t.includes('$')), ronda: textos.filter((t) => /Enviada|preparación|Servida/.test(t)).join(' ') };
+      const fila = { comensales: cuantos, fase, listos, veLoQuePidio: textos.some((t) => t.includes('Guacamole de la casa')), vePrecio: textos.some((t) => t.includes('$')), ronda: textos.filter((t) => /ya tiene la orden|preparando|entregada|sirvió/.test(t)).join(' ') };
       fases.push(fila);
       decir(`${cuantos} en la mesa, ${fase}: «${listos ?? 'sin contador'}» · lo que pidió ${fila.veLoQuePidio ? 'a la vista' : 'NO está'} · precio ${fila.vePrecio ? 'a la vista' : 'NO está'} · ${fila.ronda || 'sin ronda'}`);
       return textos;
@@ -137,13 +137,13 @@ try {
         await otro.confirmar();
       }
     }
-    await pagina.getByText('Enviada al mesero').waitFor({ timeout: 15_000 });
+    await pagina.getByText('Tu mesero ya tiene la orden').waitFor({ timeout: 15_000 });
     await mirar('ronda enviada');
     await actuar(`/comandas/${comanda(numero).id}/atender`);
-    await pagina.getByText(/En preparación/i).waitFor({ timeout: 15_000 });
+    await pagina.getByRole('heading', { name: /se está preparando/ }).waitFor({ timeout: 15_000 });
     await mirar('en preparación');
     await actuar(`/comandas/${comanda(numero).id}/servir`);
-    await pagina.getByText('Servida').waitFor({ timeout: 15_000 });
+    await pagina.getByRole('heading', { name: /Comida entregada|ya se sirvió/ }).waitFor({ timeout: 15_000 });
     await mirar('servida');
 
     if (!cuenta) {

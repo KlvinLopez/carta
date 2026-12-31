@@ -9,7 +9,7 @@
  * Cada captura espera antes lo que dice su nombre y falla si no está (o si está lo que no debe). Salen dos por pantalla: a
  * 390 px con la letra al 100 % y a 320 px al 200 %, de la página entera. Además dice cuántas lecturas de la cuenta hizo el
  * teléfono en cada paso, comprueba que abrir con la lectura ya hecha no mueve ningún botón y, a 320×568 y con la red lenta,
- * comprueba que un toque apuntado a «Mis ajustes» antes de que lleguen los renglones no abre la cuenta.
+ * comprueba que un toque en «Mis ajustes», recién empujado por los renglones que llegan, no abre nada.
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -102,8 +102,8 @@ try {
           throw new Error(`${nombre}: sobra «${texto}»`);
         });
     }
-    if (sinRenglonesEn !== null && (await hoja.getByRole('list', { name: `Lo que pediste en la ronda ${sinRenglonesEn}` }).count()) > 0) {
-      throw new Error(`${nombre}: la ronda ${sinRenglonesEn} no debía traer renglones`);
+    if (sinRenglonesEn !== null && (await hoja.getByRole('list', { name: `Lo que pediste en la orden ${sinRenglonesEn}` }).count()) > 0) {
+      throw new Error(`${nombre}: la orden ${sinRenglonesEn} no debía traer renglones`);
     }
     // Un momento para que lo que llegó se pinte y la cuenta de lecturas del paso esté completa.
     await t.pagina.waitForTimeout(600);
@@ -132,12 +132,12 @@ try {
   await yo.agregar('Guacamole de la casa');
   await yo.agregar('Chile en nogada');
   await miMesa(yo);
-  await retratar(yo, '01-mi-orden-armando', { hay: ['0 de 2 listos', 'Confirmar mi orden'], no: ['Lo tuyo'] });
+  await retratar(yo, '01-mi-orden-armando', { hay: ['0 de 2 listos', 'Confirmar mi orden'], no: ['Lo que pediste'] });
   await confirmarMiOrden(yo.pagina);
-  await retratar(yo, '02-mi-orden-confirmada', { hay: ['1 de 2 listos', 'Cambiar orden'], no: ['Lo tuyo'] });
+  await retratar(yo, '02-mi-orden-confirmada', { hay: ['1 de 2 listos', 'Cambiar orden'], no: ['Lo que pediste'] });
   await otro.agregar(platillo('Flan de cajeta'));
   await otro.confirmar();
-  await retratar(yo, '03-mi-orden-enviada', { hay: ['Ronda 1:', 'Enviada al mesero', 'Lo tuyo'], no: [CONTADOR, /Flan de cajeta/] });
+  await retratar(yo, '03-mi-orden-enviada', { hay: ['Tu mesero ya tiene la orden', /^Mi orden$/], no: [CONTADOR, /Flan de cajeta/] });
 
   // Con la lectura adelantada ya hecha, abrir no mueve nada: la de al abrir se retiene mientras se mide.
   {
@@ -151,7 +151,7 @@ try {
       await ruta.continue();
     });
     await miMesa(yo);
-    await yo.encima.getByText('Lo tuyo').waitFor();
+    await yo.encima.getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
     const medir = () =>
       yo.pagina.evaluate(() => {
         const pagina = document.querySelector('main[data-pagina]');
@@ -172,21 +172,21 @@ try {
 
   const mio = (await detalle(3)).miembros.flatMap((m) => m.cuenta.partidas).find((p) => p.nombre === 'Guacamole de la casa');
   await delPersonal(`/items/${mio.item_id}/cancelar`, { sesion_id: (await detalle(3)).mesa.sesion_id });
-  await retratar(yo, '04-mi-orden-cancelado', { hay: [/cancelado por el personal/, 'no se cobra', 'Lo tuyo'] });
+  await retratar(yo, '04-mi-orden-cancelado', { hay: [/cancelado por el personal/, /no se cobra/, /^Mi orden$/] });
   await atender(3, 'atender');
-  await retratar(yo, '05-mi-orden-en-preparacion', { hay: ['En preparación', 'Lo tuyo'], no: [CONTADOR] });
+  await retratar(yo, '05-mi-orden-en-la-cocina', { hay: ['Tu comida se está preparando', /^Lo que pediste$/], no: [CONTADOR] });
   await atender(3, 'servir');
-  await retratar(yo, '06-mi-orden-servida', { hay: ['Servida', 'Lo tuyo'], no: [CONTADOR] });
+  await retratar(yo, '06-mi-orden-entregada', { hay: ['Comida entregada', /^Lo que pediste$/], no: [CONTADOR] });
 
-  await yo.boton('Pedir otra vez').click();
+  await yo.boton('Pedir algo más').click();
   await yo.agregar('Churros');
   await miMesa(yo);
-  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', /^Confirmar/, 'Lo tuyo'] });
+  await retratar(yo, '07-mi-orden-agrego-otra-vez', { hay: ['0 de 2 listos', /^Confirmar/, 'Orden 1'] });
   await confirmarMiOrden(yo.pagina);
-  await retratar(yo, '08-mi-orden-ronda-2', { hay: ['Ronda 2:', /1 × Churros/], no: [CONTADOR] });
+  await retratar(yo, '08-mi-orden-ronda-2', { hay: ['Tu mesero ya tiene la orden', 'Churros', 'Orden 1'], no: [CONTADOR] });
   await otro.agregar(platillo('Churros'), 2);
   await otro.confirmar();
-  await retratar(yo, '09-mi-orden-ronda-que-no-pedi', { hay: ['Ronda 3:'], no: [CONTADOR, /2 × Churros/], sinRenglonesEn: 3 });
+  await retratar(yo, '09-mi-orden-ronda-que-no-pedi', { hay: ['Orden 3'], no: [CONTADOR, /2 × Churros/], sinRenglonesEn: 3 });
 
   await yo.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
   await yo.encima.getByRole('region', { name: 'Desglose' }).waitFor();
@@ -206,7 +206,7 @@ try {
   await solo.agregar('Guacamole de la casa');
   await miMesa(solo);
   await confirmarMiOrden(solo.pagina);
-  await retratar(solo, '13-mi-orden-sola-persona', { hay: ['Ronda 1:', 'Lo tuyo'], no: [CONTADOR] });
+  await retratar(solo, '13-mi-orden-sola-persona', { hay: ['Tu mesero ya tiene la orden', /^Mi orden$/], no: [CONTADOR] });
   const d4 = await detalle(4);
   await delPersonal(`/miembros/${d4.miembros[0].id}/cuenta/cerrar`, { sesion_id: d4.mesa.sesion_id });
   await retratar(solo, '14-mi-cuenta-cerrada-por-el-personal', { hay: ['Marisol cerró tu cuenta.', FRASE] });
@@ -217,47 +217,35 @@ try {
   await chico.agregar('Guacamole de la casa');
   await miMesa(chico);
   await confirmarMiOrden(chico.pagina);
-  await chico.encima.getByText('Lo tuyo').waitFor();
+  await chico.encima.getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
   await chico.pagina.setViewportSize({ width: 320, height: 568 });
   // Una red lenta (desde antes de cargar): se abre «Mi mesa» antes de que llegue la lectura adelantada.
   await chico.pagina.route('**/api/v1/p/cuenta', async (ruta) => {
     await new Promise((r) => setTimeout(r, 3000));
     await ruta.continue();
   });
-  const cajaDe = (name) => chico.encima.getByRole('button', { name, exact: true }).boundingBox();
-  /** Abre «Mi mesa» sin los renglones, con «Mis ajustes» a la vista; `apuntar` corre ahí, y luego se espera a que lleguen. */
-  const alLlegarLosRenglones = async (apuntar) => {
-    await chico.menu();
-    await miMesa(chico);
-    await chico.encima.getByRole('button', { name: 'Mis ajustes' }).scrollIntoViewIfNeeded();
-    if ((await chico.encima.getByText('Lo tuyo').count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
-    const punto = await apuntar();
-    await chico.encima.getByText('Lo tuyo').waitFor();
-    return punto;
-  };
-  const debajo = ({ x, y }) => chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', { x, y });
-  // Primero, dónde caen los dos: el punto tiene que ser de «Mis ajustes» antes y de «Cerrar mi cuenta» después.
-  const ajustes = await alLlegarLosRenglones(() => cajaDe('Mis ajustes'));
-  const cerrar = await cajaDe('Cerrar mi cuenta');
-  const [arriba, abajo] = [Math.max(ajustes.y, cerrar.y), Math.min(ajustes.y + ajustes.height, cerrar.y + cerrar.height)];
-  if (abajo - arriba < 4) throw new Error(`«Cerrar mi cuenta» (${cerrar.y}) no llega a donde estaba «Mis ajustes» (${ajustes.y}): el caso no se reproduce`);
-  const punto = { x: 160, y: Math.round((arriba + abajo) / 2) };
-  await alLlegarLosRenglones(async () => {
-    const antes = await debajo(punto);
-    if (antes !== 'Mis ajustes') throw new Error(`Antes de los renglones, en ${punto.y} hay «${antes}» y no «Mis ajustes»`);
-  });
-  const ahora = await debajo(punto);
-  if (ahora !== 'Cerrar mi cuenta') throw new Error(`En ${punto.y} hay «${ahora}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
-  const enLaCuenta = () => chico.pagina.evaluate(() => location.pathname.endsWith('/cuenta'));
+  await chico.menu();
+  await miMesa(chico);
+  const renglones = chico.encima.getByRole('list', { name: 'Lo que pediste en la orden 1' });
+  if ((await renglones.count()) > 0) throw new Error('Los renglones ya estaban: el caso no se reproduce');
+  await renglones.waitFor();
+  // Lo que llegó empujó «Mis ajustes»: un toque enseguida no abre nada.
+  const ajustes = chico.encima.getByRole('button', { name: 'Mis ajustes' });
+  await ajustes.scrollIntoViewIfNeeded();
+  const caja = await ajustes.boundingBox();
+  const punto = { x: Math.round(caja.x + caja.width / 2), y: Math.round(caja.y + caja.height / 2) };
+  const debajo = await chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', punto);
+  if (debajo !== 'Mis ajustes') throw new Error(`En ${punto.y} hay «${debajo}» y no «Mis ajustes»: el caso no se reproduce`);
+  const hoja = chico.pagina.getByRole('dialog');
   await chico.pagina.mouse.click(punto.x, punto.y);
   await chico.pagina.waitForTimeout(1000);
-  if (await enLaCuenta()) throw new Error('El toque apuntado a «Mis ajustes» abrió la cuenta');
-  decir(`  320×568: el toque en ${punto.x},${punto.y}, apuntado a «Mis ajustes» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
+  if ((await hoja.count()) > 0) throw new Error('El toque pegado a los renglones abrió «Mis ajustes»');
+  decir(`  320×568: el toque en ${punto.x},${punto.y}, pegado a los renglones que llegan, no abre nada`);
   // El control: pasado el rato, el mismo punto sí la abre.
   await chico.pagina.mouse.click(punto.x, punto.y);
   await chico.pagina.waitForTimeout(1000);
-  if (!(await enLaCuenta())) throw new Error('El control: un segundo después, el mismo toque debía abrir la cuenta');
-  decir('  y un segundo después, el mismo toque abre la cuenta (el control)');
+  if ((await hoja.count()) === 0) throw new Error('El control: un segundo después, el mismo toque debía abrir «Mis ajustes»');
+  decir('  y un segundo después, el mismo toque abre «Mis ajustes» (el control)');
   await chico.contexto.close();
 
   decir(`${capturas} capturas en ${salida}`);
