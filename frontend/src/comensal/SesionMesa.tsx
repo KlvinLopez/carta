@@ -157,6 +157,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const ordenAbierta = paginas.capa === 'orden';
   const cuentaAbierta = paginas.capa === 'cuenta';
   const [unirmeAbierta, setUnirmeAbierta] = useState(false);
+  /** Mientras «Unirme» viaja, lo armado ya salió: un «+» de entonces se quedaría fuera sin decirlo (AC-50.4). */
+  const [uniendose, setUniendose] = useState(false);
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
   /** La hoja sin casillas: la entrada sin código, con los textos publicados (AC-49.8). */
   const [unirmeSinCifras, setUnirmeSinCifras] = useState(false);
@@ -344,9 +346,14 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
    */
   const unirse = async (como: ComoUnirse): Promise<ResultadoUnirse> => {
     const armadoAhora = armado.orden;
-    const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora, armado.notas), minutosMenu: almacenArmado.minutosVistos() });
-    if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
-    return r;
+    setUniendose(true);
+    try {
+      const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora, armado.notas), minutosMenu: almacenArmado.minutosVistos() });
+      if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
+      return r;
+    } finally {
+      setUniendose(false);
+    }
   };
   /** Lo mismo al cambiarse de mesa (AC-34.6): desde «ya estás en la mesa N» no se está viendo el menú, así que lo armado se lee del teléfono. */
   const alCambiarse = async (hacer: () => Promise<ResultadoCambio>): Promise<ResultadoCambio> => {
@@ -583,7 +590,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
               onAbrir={abrirPlatillo}
               onAjustes={() => setAjustesAbiertos(true)}
               campana={campana}
-              pedir={{ controlador: controladorActivo, noSeAgrega, cuentaCerrada }}
+              pedir={{ controlador: controladorActivo, noSeAgrega: uniendose ? 'Te estás uniendo a la mesa.' : noSeAgrega, cuentaCerrada }}
               capa={paginas.capa}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />

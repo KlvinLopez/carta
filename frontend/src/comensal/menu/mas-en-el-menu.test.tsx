@@ -309,6 +309,40 @@ describe('con un «+» en camino, nadie confirma una cantidad que no vio', () =>
   });
 });
 
+describe('mientras «Unirme» va en camino no se agrega', () => {
+  /** La variante cómoda, sin hoja: el «+» de antes de unirse sigue a la vista mientras viaja la petición. */
+  async function uniendose() {
+    const m = await montarVisita({ entrada: { variante: 'comoda' } });
+    await botonUnirme();
+    await m.u.click(await screen.findByRole('button', { name: `Agregar ${G}` }));
+    await barra(/^1 platillo /);
+    const soltar = m.entrada.retener('unirse');
+    await m.u.click(await botonUnirme());
+    return { m, soltar };
+  }
+
+  // @ac AC-50.4
+  it('no hay «+» que se pierda; al entrar regresa, con lo armado ya en la mesa', async () => {
+    const { m, soltar } = await uniendose();
+    expect(conMas()).toHaveLength(0);
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(conMas().length).toBeGreaterThan(0);
+    expect(numero(G)).toBe('1');
+    expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
+  });
+
+  // @ac AC-50.4
+  it('si unirse no sale, el «+» regresa y lo armado sigue', async () => {
+    const { m, soltar } = await uniendose();
+    m.entrada.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(conMas().length).toBeGreaterThan(0);
+    expect(numero(G)).toBe('1');
+  });
+});
+
 describe('la barra dice lo que toca', () => {
   const comanda = (estado: 'abierta' | 'atendida' | 'servida' | 'cancelada', secuencia = 1) => ({ id: `c${secuencia}`, secuencia, estado, creada_en: '2026-12-31T20:00:00Z' });
 
