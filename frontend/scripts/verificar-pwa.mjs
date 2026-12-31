@@ -1769,8 +1769,8 @@ async function main() {
     const llamadas = (m) =>
       Number(servidor.sql(`select count(*) from llamada_mesero l join sesion_grupal s on s.id = l.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${m.numero}`));
     const contextos = [];
-    const sentar = async (m, reloj) => {
-      const contexto = await contextoNuevo(navegador);
+    const sentar = async (m, reloj, serviceWorkers) => {
+      const contexto = await contextoNuevo(navegador, serviceWorkers);
       contextos.push(contexto);
       const p = await contexto.newPage();
       if (reloj !== undefined) await p.clock.install({ time: Date.now() + reloj });
@@ -1781,7 +1781,8 @@ async function main() {
       return p;
     };
     try {
-      const beto = await sentar(mesa);
+      // En WebKit `page.route` no ve lo que pide una página con *service worker*, y a Beto se le retrasan sus peticiones.
+      const beto = await sentar(mesa, undefined, WEBKIT ? 'block' : 'allow');
       const ana = await sentar(mesa, 10 * 60_000);
       comprobar('control: el reloj del teléfono de Ana va 10 minutos adelantado', (await ana.evaluate(() => Date.now())) - Date.now() > 590_000);
       const hojaDeAna = await abrirCampana(ana);
