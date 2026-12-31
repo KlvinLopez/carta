@@ -110,11 +110,11 @@
   width: var(--tactil);
   height: var(--tactil);
   border-radius: 50%;
-  background: var(--crema-baja);
+  background: var(--vino-tenue);
   color: var(--vino);
 }
 .principal .circulo {
-  background: var(--vino);
+  background: var(--gradiente-vino);
   color: var(--crema);
 }
 .nombre {
@@ -133,6 +133,7 @@
   display: grid;
   flex: 1;
   min-width: 0;
+  line-height: 1.35;
 }
 .caras > * {
   grid-area: 1 / 1;
