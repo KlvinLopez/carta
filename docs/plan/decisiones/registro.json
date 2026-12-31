@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-31",
-  "actualizado_texto": "31 de diciembre de 2026: elegiste el sonido de las comandas, el de hoy a todo volumen, y ya va en camino a la v0.3.0. Con el iPhone en silencio, Carta respeta el silencio; el botón «Probar sonido» llega después de la v0.3.0 (B74). No queda ninguna pregunta por contestar en esta página. Para la vibración falta una prueba tuya de 3 minutos (P27). Sin prisa: la baja con el enlace del correo (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
-  "edicion": "2026-12-31-2",
+  "actualizado_texto": "31 de diciembre de 2026: el teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). Ya elegiste el sonido de las comandas, que va en la v0.3.0, y el botón «Probar sonido» llega después (B74). No queda ninguna pregunta por contestar en esta página. De tu lado queda la baja con el enlace del correo (P15), antes del primer restaurante real. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
+  "edicion": "2026-12-31-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -23,7 +23,6 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "telefono": "Con tu iPhone en la mano, unos minutos",
     "navegador": "Cortos y sólo con el navegador",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
@@ -3327,6 +3326,58 @@
       "quien": "La segunda sesión maestra, en T-4.146 (AC-34.7)"
     },
     {
+      "id": "B72", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "Que vibre el teléfono del mesero con cada comanda",
+      "titulo": "El teléfono del mesero vibra con cada comanda nueva y cada llamada de una mesa",
+      "cuando": "Después de la v0.3.0, junto con los avisos del personal, y antes del primer restaurante real",
+      "escena": {
+        "titulo": "Sábado, restaurante lleno",
+        "pasos": [
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Trae el iPhone bloqueado en el delantal, con los avisos de Carta activados."
+          },
+          {"a": "comensal", "como": "La mesa 4", "t": "Manda su orden a las 9:00."},
+          {
+            "a": "carta",
+            "como": "Carta, como está planeado",
+            "t": "El iPhone no vibra ni suena hasta que pasan 10 minutos sin que nadie la atienda.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que vería Marisol a las 9:00, con el iPhone bloqueado",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Pantalla bloqueada",
+              "nota": "Las palabras son un ejemplo",
+              "tarjetas": [
+                {"t": "Mesa 4: pedido nuevo", "d": "Ahora. Vibra una vez.", "color": "verde"},
+                {"t": "La mesa 7 llama", "d": "Ahora. Vibra una vez.", "color": "verde"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Tu iPhone vibró con una notificación en las tres pruebas. Una página abierta no puede hacerlo vibrar: Apple no lo permite.",
+        "Carta no reparte mesas entre meseros: vibran los teléfonos de todo el personal en turno, no sólo el de quien atiende esa mesa.",
+        "Para que nadie moleste desde una mesa, cada mesa hace vibrar como mucho una vez por minuto. Es un número nuestro y lo puedes cambiar.",
+        "En un iPhone, cada mesero pone antes el ícono de Carta en su pantalla de inicio y toca «Activar avisos». Es una sola vez.",
+        "No cuesta más servidor: unos 25 centavos de dólar al mes entre 28 restaurantes, si cada uno manda 200 avisos al día a 5 teléfonos (supuesto)."
+      ],
+      "fuente": "Tu prueba del 31 de diciembre de 2026 («todo funciono») y ADR-025 §10. El costo sale de las cifras de ese ADR",
+      "tu_respuesta": "Cada comanda nueva y cada llamada de una mesa",
+      "decision": "Sale una notificación en segundos a todo el personal en turno que tenga los avisos activados, también con el teléfono bloqueado o en silencio. Siguen los avisos de los 10 minutos al personal y de los 25 al dueño.",
+      "quien": "Una sesión hija, con T-4.162",
+      "tu_parte": "Aprobar las palabras de la notificación y probarla en tu iPhone, en staging."
+    },
+    {
       "id": "B74", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Las comandas, con el iPhone en silencio",
       "titulo": "Con el iPhone en silencio no suena, y un botón «Probar sonido» lo deja comprobar",
@@ -3651,24 +3702,6 @@
     }
   ],
   "pasos": [
-    {
-      "id": "P27",
-      "tanda": "telefono",
-      "corto": "ver si tu iPhone vibra con un aviso",
-      "titulo": "Ver si tu iPhone vibra con un aviso, en staging",
-      "tiempo": "3 min",
-      "con": "Tu iPhone, sin el Apple Watch puesto, y tu computadora",
-      "por_que": "Pediste vibración. Una página no puede hacer vibrar un iPhone: Apple no lo permite. Una notificación quizá sí, y ninguna máquina mía puede sentirlo.",
-      "sirve": "Con esto te digo si cada comanda nueva puede hacer vibrar el iPhone del mesero, y lo decides.",
-      "pasos": [
-        "Quítate el Apple Watch: con el iPhone bloqueado, el aviso puede llegar sólo al reloj.",
-        "Pon el iPhone en silencio y déjalo encendido, con cualquier app abierta.",
-        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Mandar una de prueba**. Apunta si vibra.",
-        "Bloquea el iPhone, guárdalo en la bolsa y toca **Mandar una de prueba** otra vez. Apunta si lo sientes.",
-        "Quita el silencio y repite el paso anterior. Apunta si suena y si vibra.",
-        "Escribe «vibración probada», con lo que pasó en cada una: encendido en silencio, bloqueado en silencio y bloqueado con sonido."
-      ]
-    },
     {
       "id": "P15",
       "tanda": "navegador",

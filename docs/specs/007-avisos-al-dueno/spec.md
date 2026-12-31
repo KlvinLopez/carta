@@ -478,3 +478,48 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 1. **Si no hay nadie del personal que pueda recibirlo, al dueño le llega a los 10 minutos** (AC-45.33). Sin eso, un dueño que atiende solo se enteraría a los 25.
 2. **Un aparato que lo enseña no calla a los demás:** a todos los que están en turno les suena.
 3. **Sirve también en tabletas y computadoras del local,** porque ninguna calla a nadie.
+
+## 16. Enmienda del 31 de diciembre de 2026: al personal, también en el momento (B72)
+
+**Lo que dijo Calvin:** el 30, que el sonido de la app «no se escucharía en un restaurante con ruido. Se puede agregar vibración?». El 31 probó que una notificación hace vibrar su iPhone 16 Pro Max (iOS 27.2) encendido y bloqueado, con silencio y sin él («todo funciono»), y eligió **«Cada comanda nueva y cada llamada de una mesa»**. Una página abierta no puede hacer vibrar un iPhone ([caniuse](https://caniuse.com/vibration), leído el 30 de diciembre).
+
+| Sábado | A quién | Cómo |
+|---|---|---|
+| 21:00, la mesa 4 manda su orden | Al personal en turno, los mismos aparatos de AC-45.30 | Notificación en segundos: «Mesa 4: pedido nuevo» **[texto por aprobar]** |
+| 21:03, la mesa 7 llama | Los mismos | «La mesa 7 llama» **[texto por aprobar]** |
+| Entre 21:10 y 21:15, la 4 sigue sin atender | Los mismos | El aviso de §15, igual que hoy |
+| Entre 21:25 y 21:30 | Además, al dueño | Igual que hoy |
+
+Carta no reparte mesas entre meseros: vibra el teléfono de todo el personal en turno.
+
+### Criterios
+
+- **AC-45.39** — CUANDO una mesa mande una comanda o llame al mesero, EL sistema DEBERÁ notificarlo una vez, en menos de 10 s **[supuesto]**, a cada aparato que hoy recibiría el aviso de los 10 minutos (AC-45.30), y a ninguno más, sin hacer esperar a quien la mandó.
+- **AC-45.40** — SI la misma mesa vuelve a mandar o a llamar antes de un minuto **[supuesto]**, ENTONCES NO DEBERÁ salir otra notificación de esa mesa; en la app se sigue viendo y sonando, y los avisos de §15 no cambian.
+- **AC-45.41** — QUE un aparato enseñe la notificación del momento NO DEBERÁ contar como visto para los avisos de los 10 y los 25 minutos.
+- **AC-45.42** — LA notificación del momento DEBERÁ decir sólo la mesa y si es un pedido o una llamada, nunca un apodo, un platillo ni una nota; al tocarla DEBERÁ abrirse esa mesa y, SI la sesión ya terminó, la entrada con PIN.
+- **AC-45.43** — MIENTRAS alguien tenga la app del personal a la vista en un aparato que lo permita, ESE aparato NO DEBERÁ enseñar además la notificación del momento: la app ya suena. En un iPhone puede salir las dos veces.
+
+### Escenarios
+
+- **AC-45.39** · Dado Marisol con su iPhone bloqueado en el delantal y sus avisos activados, y Beto, que salió a las 18:00 · Cuando la mesa 4 manda su orden · Entonces vibra el de Marisol en segundos y el de Beto no; quien confirmó recibe su respuesta aunque el servicio de Apple esté colgado.
+- **AC-45.40** · Dado que la mesa 4 acaba de avisar · Cuando manda otra comanda a los 20 segundos · Entonces no vuelve a vibrar por la 4; si en ese momento llama la 7, sí.
+- **AC-45.41** · Dado que el iPhone de Marisol enseñó «Mesa 4: pedido nuevo» y nadie la atendió · Cuando pasan 10 minutos · Entonces le vuelve a sonar.
+- **AC-45.42** · Dado un pedido de Ana con una nota para la cocina · Cuando sale la notificación · Entonces dice la mesa y nada de Ana ni de su nota.
+- **AC-45.43** · Dado Marisol con la app abierta en un Android · Cuando la mesa 4 manda su orden · Entonces la app suena y vibra una vez, y no sale la notificación.
+
+### Quién podría abusar
+
+| Quién | Qué intenta | Qué pasa |
+|---|---|---|
+| **Un bromista sentado** | Mandar una comanda tras otra para que vibren todos los teléfonos | Una vibración por mesa y minuto como mucho. Para pedir necesita la llave (Spec 004), y llamar ya tiene su espera de 3 minutos |
+| **Quien sólo escaneó el QR** | Hacer vibrar al personal desde fuera | Nada: sin la llave no manda ni llama (A14) |
+| **Un sábado lleno, sin ataque** | — | Una vibración por comanda y por llamada: es lo que se pidió. Quien no la quiera quita los avisos de su aparato |
+
+### Lo que decidió la maestra y Calvin puede cambiar
+
+1. **Al dueño no le vibra en el momento.** Le sigue llegando a los 25 minutos, o a los 10 si nadie del personal puede recibir. Si atiende mesas, activa los avisos en la app del personal de su teléfono.
+2. **Una vibración por mesa y minuto** (AC-45.40).
+3. **Si la del momento se pierde, no se repite.** De una comanda queda la de los 10 minutos; de una llamada, lo que ya enseña la app.
+
+**Datos por conseguir, con el primer restaurante:** cuántas vibraciones por noche le tocan a cada quien y si alguien apaga los avisos por eso (se pregunta la primera semana); si un minuto por mesa es poco o mucho.
