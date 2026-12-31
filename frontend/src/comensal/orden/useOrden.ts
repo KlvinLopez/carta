@@ -475,6 +475,7 @@ export function useOrden({
       anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
       clavesDeAgregar.current.ver(nueva);
+      ordenRef.current = nueva; // lo que se compare antes del siguiente pintado es con esto
       setOrden(nueva);
       soltarHechos();
       anotarPorPedir(nueva);
@@ -1161,11 +1162,18 @@ export function useOrden({
    * Lo que hace falta antes de confirmar la orden, con «Confirmar mi orden» y con «Confirmarlos y cerrar mi cuenta»: que lo
    * que ya va en camino responda (si algo falla no se sigue), que ninguna nota pase del tope y que lo escrito esté guardado,
    * también lo que se escriba mientras tanto, hasta `MAX_VUELTAS` (AC-10.6). `notaLarga` es el ítem que hay que corregir.
+   *
+   * Quien no tiene los platillos a la vista pasa en `vista` lo que decía `comoSeVe` al taparlos: si ya es otra, `noAlDia`.
    * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó. `espera`: lo que se tocó y sale
    * después de esto, por si la pantalla pasa antes a otra mesa.
    */
-  const prepararConfirmacion = useCallback(async (espera: EnEspera): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: true }> => {
-    if (performance.now() < confirmarDesde.current) return { lista: false, noAlDia: true };
+  const prepararConfirmacion = useCallback(async (espera: EnEspera, vista?: string): Promise<{ lista: boolean; notaLarga?: string; noAlDia?: true }> => {
+    if (vista !== undefined && servidorRef.current?.estado === "armando" && vista !== huellaDeOrden(ordenRef.current, notasRef.current)) {
+      // Si lo que cambió fue un precio, ya está dicho cuál (AC-10.4).
+      setAviso((a) => (a?.tipo === "precio" ? a : { tipo: "no_al_dia" }));
+      return { lista: false, noAlDia: true };
+    }
+    if (performance.now() < confirmarDesde.current) return { lista: false };
     const antes = fallosDeCambio.current;
     const sinSalir = alQuedarSinSalirRef.current;
     const fallo = () => terminada.current || fallosDeCambio.current !== antes;
@@ -1368,6 +1376,8 @@ export function useOrden({
     confirmando: congelada > 0,
     congelar,
     prepararConfirmacion,
+    /** Lo que se ve de la orden ahora, para quien la tapa («Mi cuenta»). */
+    comoSeVe: () => huellaDeOrden(ordenRef.current, notasRef.current),
     notasPerdidas: notasPerdidas.map((p) => p.nombre),
     olvidarNotasPerdidas: () => setNotasPerdidas([]),
     confirmar,

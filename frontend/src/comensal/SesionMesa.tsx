@@ -557,9 +557,18 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
   const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
+  // «Mi cuenta» no enseña los platillos: si cambian con ella a la vista, la persona no los vio (AC-50.5).
+  const enCuenta = paginas.capa === 'cuenta' && vista.fase === 'lista';
+  const ordenAlVerLaCuenta = useRef<string>();
+  const hayOrden = Boolean(orden.orden); // recargando en «Mi cuenta», la orden llega después que la página
+  useEffect(() => {
+    if (!enCuenta) ordenAlVerLaCuenta.current = undefined;
+    else if (hayOrden) ordenAlVerLaCuenta.current ??= orden.comoSeVe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al verse la página por primera vez con la orden
+  }, [enCuenta, hayOrden]);
   /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar»; lo que hay que corregir o revisar se ve en «Mi mesa». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
-    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(['cerrar']);
+    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(['cerrar'], ordenAlVerLaCuenta.current);
     if (larga !== undefined) irALaNota(larga);
     else if (noAlDia) paginas.abrir('orden'); // «Mi cuenta» no enseña los platillos
     return lista;

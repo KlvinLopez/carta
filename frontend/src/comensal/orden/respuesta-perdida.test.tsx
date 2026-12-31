@@ -6,7 +6,7 @@
 import { act, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { Relectura, SesionEstado } from '../entrada/servicio';
 import { BARRA, MI_MESA, MI_CUENTA, paginaAbierta } from '../mesa/utilesPrueba';
@@ -294,5 +294,55 @@ describe('en «Mi mesa», con la línea de avisos', () => {
     expect(screen.getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toBeTruthy();
     expect(m.orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
     expect(m.orden.orden()?.estado).toBe('armando');
+  });
+
+  /** «Mi cuenta» abierta con un platillo sin confirmar, tras un cambio en duda cuya lectura espera (`quedo ? 3 : 2`). */
+  async function enMiCuenta(quedo: boolean) {
+    const m = await montarMesa(undefined, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 } });
+    await m.u.click(screen.getByRole('button', { name: BARRA }));
+    await paginaAbierta(MI_MESA);
+    const soltar = m.entrada.retener('estado');
+    if (quedo) m.orden.perderRespuesta('cambiar');
+    else m.orden.fallarUnaVez('cambiar', SIN_RED());
+    await m.u.click(screen.getByRole('button', { name: `Agregar uno de ${G}` }));
+    await avanzar(600);
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await paginaAbierta(MI_CUENTA);
+    await avanzar(1000);
+    // La lectura de fondo llega con «Mi cuenta» a la vista, que no enseña los platillos.
+    await act(async () => soltar());
+    await avanzar(2000);
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await m.u.click(await screen.findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
+    await avanzar(1000);
+    return m;
+  }
+  const cerradas = (m: Awaited<ReturnType<typeof enMiCuenta>>) => m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').map((l) => l.argumentos[1]);
+
+  // @ac AC-50.5
+  it('si la lectura cambió la cantidad con «Mi cuenta» abierta, «Confirmarlos» lleva a «Mi mesa» sin leer ni cerrar', async () => {
+    const m = await enMiCuenta(true);
+    await paginaAbierta(MI_MESA);
+    expect(screen.getByRole('group', { name: `Cantidad de ${G}` }).textContent).toContain('3');
+    expect(screen.getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toBeTruthy();
+    expect(cerradas(m)).not.toContain('confirmar');
+  });
+
+  // @ac AC-50.5
+  it('si la lectura trae lo que se veía, «Confirmarlos» cierra sin más', async () => {
+    const m = await enMiCuenta(false);
+    expect(cerradas(m)).toContain('confirmar');
+  });
+
+  // @ac AC-50.5
+  it('llegar a «Mi cuenta» recargando no manda a revisar nada', async () => {
+    const m = await montarMesa(`/m/${CODIGO_SEMILLA}/cuenta`, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 }, esperarMesa: false });
+    await paginaAbierta(MI_CUENTA);
+    await avanzar(2000);
+    await m.u.click(screen.getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await m.u.click(await screen.findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
+    await avanzar(1000);
+    expect(m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').map((l) => l.argumentos[1])).toContain('confirmar');
+    expect(screen.queryByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toBeNull();
   });
 });
