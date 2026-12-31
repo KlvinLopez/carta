@@ -83,6 +83,8 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - **Un botón que se apaga mientras algo va en camino pierde el foco**: `comensal/orden/useFocoQueVuelve.ts` se lo devuelve.
 - **Un botón invisible que cubre su renglón lleva `data-cubre`**, o `verificar-textos` da por tapado lo de debajo.
 - El teclado y el fondo que no se mueve son los de las hojas (`compartido/teclado.ts`, `compartido/componentes/detenerLaPagina.ts`): no se escriben otra vez.
+- **Un tachado lo hereda todo lo de dentro de una rejilla o un flex**, también un `inline-block` (ahí se vuelve bloque): se tacha el texto del platillo, nunca el renglón, o «no se cobra» sale tachado (T-4.152).
+- **Que algo baje sólo cuando una palabra no cabe a su lado** (T-4.152, el precio): `flex-wrap`, el texto con `flex: 1 1 0` sin `min-width: 0` y `overflow-wrap: break-word` (con `anywhere` el ancho mínimo es una letra y nunca «no cabe»); `max-width: 100%` parte la que no cabe ni sola.
 
 ## Detrás de una hoja, nada se mueve (T-4.107)
 
