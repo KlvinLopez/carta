@@ -218,6 +218,49 @@ describe('la mesa', () => {
   });
 });
 
+describe('con un «+» en camino, nadie confirma una cantidad que no vio', () => {
+  const confirmar = () => screen.getByRole('button', { name: /^Confirmar mi orden/ });
+  const cantidad = () => screen.getByRole('group', { name: `Cantidad de ${G}` }).textContent;
+
+  // @ac AC-50.5
+  it('«Confirmar mi orden» espera a que conteste, sin mover el foco, y entonces ya enseña la cantidad', async () => {
+    const m = await enElMenu({ preparar: (s) => s.orden.fijar(orden([item(PLATILLO_A, 1)])) });
+    await barra(/^1 platillo/);
+    const soltar = m.orden.retener('cambiar');
+    await m.u.click(mas(G));
+    await m.u.click(mas(G));
+    await m.u.click(await barra(/^3 platillos/));
+    await paginaAbierta('Mi mesa');
+    expect(cantidad()).toContain('1');
+    expect(confirmar()).toBeDisabled();
+    const foco = document.activeElement;
+    expect(foco).not.toBe(document.body);
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(cantidad()).toContain('3');
+    expect(confirmar()).toBeEnabled();
+    expect(document.activeElement).toBe(foco);
+    expect(m.orden.llamadas.filter((l) => l.metodo === 'confirmar')).toHaveLength(0);
+  });
+
+  // @ac AC-50.5
+  it('con el primer «+» en camino, «No voy a pedir» tampoco se puede tocar', async () => {
+    const m = await enElMenu();
+    await barra(/^Mi mesa/);
+    const soltar = m.orden.retener('agregar');
+    await m.u.click(await screen.findByRole('button', { name: `Agregar ${G}` }));
+    await m.u.click(await barra(/^1 platillo/));
+    await paginaAbierta('Mi mesa');
+    const noVoy = screen.getByRole('button', { name: 'No voy a pedir' });
+    expect(noVoy).toBeDisabled();
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(cantidad()).toContain('1');
+    expect(screen.queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
+    expect(confirmar()).toBeEnabled();
+  });
+});
+
 describe('la barra dice lo que toca', () => {
   const comanda = (estado: 'abierta' | 'atendida' | 'servida' | 'cancelada', secuencia = 1) => ({ id: `c${secuencia}`, secuencia, estado, creada_en: '2026-12-31T20:00:00Z' });
 

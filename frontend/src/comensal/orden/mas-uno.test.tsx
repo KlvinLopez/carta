@@ -187,6 +187,26 @@ describe('un solo renglón por platillo', () => {
   });
 });
 
+describe('con toques en camino no se confirma', () => {
+  // @ac AC-50.5
+  it('«Confirmar» y «No voy a pedir» no hacen nada y lo dicen apagados; al contestar, sí', async () => {
+    const t = telefono();
+    const soltar = t.s.retener('agregar');
+    const termina = t.toca('+');
+    expect(t.result.current.enCierre).toBe(true);
+    await act(async () => {
+      void t.result.current.confirmar();
+      void t.result.current.noVoyAPedir();
+    });
+    await act(async () => soltar());
+    await termina();
+    expect(t.metodos()).toEqual(['agregar']);
+    expect(t.result.current.enCierre).toBe(false);
+    await act(async () => void (await t.result.current.confirmar()));
+    expect(t.metodos()).toEqual(['agregar', 'confirmar']);
+  });
+});
+
 describe('cuando un toque no sale', () => {
   // @ac AC-50.5
   it('se corta al crear: el número vuelve, no dice que no se agregó, y el siguiente toque no crea otro', async () => {

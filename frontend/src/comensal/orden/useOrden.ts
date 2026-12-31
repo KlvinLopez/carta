@@ -1132,6 +1132,8 @@ export function useOrden({
   }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar]);
 
   const confirmar = useCallback(async () => {
+    // Con un «+» o un «−» en camino la página aún enseña otra cantidad: nadie confirma la que no vio (AC-50.5).
+    if (toquesRef.current.length > 0) return false;
     const actual = ordenRef.current;
     if (!actual || actual.items.length === 0) {
       setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
@@ -1153,7 +1155,7 @@ export function useOrden({
   }, [notaQueNoCabe, porGuardar, prepararConfirmacion, cerrarOrden]);
 
   /** «No voy a pedir» (AC-11.5): confirma una orden vacía; cuenta como lista en la ronda 1. */
-  const noVoyAPedir = useCallback(() => cerrarOrden("no_voy"), [cerrarOrden]);
+  const noVoyAPedir = useCallback(() => (toquesRef.current.length > 0 ? Promise.resolve(false) : cerrarOrden("no_voy")), [cerrarOrden]);
 
   const deshacer = useCallback(async () => {
     setEnCierre((n) => n + 1);
@@ -1252,7 +1254,8 @@ export function useOrden({
     agregarUno,
     quitarUno,
     ocupado,
-    enCierre: enCierre > 0,
+    // También con un toque del menú en camino, que apaga «Confirmar mi orden» y «No voy a pedir».
+    enCierre: enCierre > 0 || toques.length > 0,
     aviso: aviso ?? porConfirmar,
     /** Lo que dice la barra del menú: lo de la orden, no lo de una llamada al mesero. */
     avisoDeLaOrden: aviso !== null && aviso !== avisoDeLlamada ? aviso : porConfirmar,
