@@ -95,7 +95,7 @@ Sale una tabla, y su título dice de qué environment es. La cifra que se busca 
 | `R2_ENDPOINT o DATABASE_URL no es una dirección válida.` | Una de las dos está mal escrita en el servicio. Avisa a la maestra. |
 | `Faltan variables de la API o no valen: …` | Lo mismo que en §10: no lo arregles copiando valores. |
 
-Dato por conseguir: la cuenta de staging y la de producción. Se anotan aquí con su fecha.
+**Staging, 31 de diciembre de 2026: 0 archivos** (la corrió Calvin desde su laptop; ningún platillo ni logo tenía foto). Dato por conseguir: la de producción, con el primer restaurante. Se anota aquí con su fecha.
 
 ---
 
@@ -221,7 +221,7 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 Antes de la primera vez:
 
 1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo. **El primer reporte es el de la primera semana, de lunes a domingo, que empezó ya con `v0.3.0`.** Con `v0.2.0` nadie podía atender una comanda en Carta, y G1 las cuenta todas como «sin atender» (`metricas.consulta_g1`, T-4.73). Si se publica un miércoles, esa semana no se manda. Lo mismo con una semana en que hubo que volver a `v0.2.0`.
-2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. Después crea una llave sólo para esto y regístrala. El primer comando te pide una contraseña dos veces: ponla, no la dejes vacía.
+2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. Después crea una llave sólo para esto y regístrala. El primer comando te pide una contraseña dos veces (`Enter passphrase`): **la inventas tú**, no la dejes vacía y guárdala en tu gestor. Al escribirla no se ve nada. Lo que imprime después (la huella `SHA256:…` y un dibujo) no es la contraseña ni un secreto. Si no sabes si le pusiste una, `ssh-keygen -p -f "$HOME\.ssh\railway"` pide `old passphrase` sólo si la tiene.
    - **Windows (PowerShell):**
 
      ```powershell
@@ -241,7 +241,7 @@ Antes de la primera vez:
 Cada semana, el lunes, para la semana que terminó:
 
 4. Pregunta al restaurante cuántas mesas sirvió en total esa semana, con o sin Carta (su punto de venta o sus notas de papel). Es el denominador de M1. Si no lo sabe, quita `--mesas-servidas` y M1 dirá «sin datos».
-5. En la misma carpeta, con `railway login` si cerraste la sesión, cambia el slug, el número y el nombre del archivo. Te pide la contraseña de la llave. Para otra semana, añade por ejemplo `--semana 2026-W47`.
+5. En la misma carpeta, con `railway login` si cerraste la sesión, cambia el slug, el número y el nombre del archivo. **El slug no es el nombre del restaurante:** es lo último del enlace «Entrada del personal», en Ajustes, siempre en minúsculas (`…/staff/mi-taqueria` → `mi-taqueria`). Te pide la contraseña de la llave. La primera vez pregunta si confías en `ssh.railway.com`: contesta `yes`. Para otra semana, añade por ejemplo `--semana 2026-W47`.
    - **Windows (PowerShell):**
 
      ```powershell
@@ -266,7 +266,7 @@ Cada semana, el lunes, para la semana que terminó:
 | `No pudimos calcular el resumen a tiempo; …` | La base tardó más de 10 segundos en una consulta. Vuelve a probar cuando el restaurante no esté en servicio. |
 | `Faltan variables de la API o no valen: …` | La sesión de `railway ssh` no trae las variables del servicio (abajo). |
 
-**Por confirmar la primera vez**, y mejor contra staging (el mismo comando con `-e staging`): la documentación de Railway no dice si la sesión de `ssh` trae las variables del servicio, ni si la salida llega limpia a un archivo cuando la llave pide contraseña. Si las variables no llegan, el guion dice cuáles faltan y no imprime nada más; no lo arregles copiando la URL: se avisa a la maestra. Dato por conseguir: el resultado de esa primera corrida, que se anota aquí.
+**Confirmado contra staging el 31 de diciembre de 2026** (Windows, el CLI de Railway y la llave con contraseña): la sesión de `ssh` sí trae las variables del servicio, y el reporte sale entero y con sus acentos en la pantalla. Antes escribe `DATABASE_URL sin driver asíncrono; se usa postgresql+asyncpg://`: es un aviso, no un error. Con `Out-File` el archivo queda limpio: ni ese aviso ni los de `ssh` se cuelan. **Falta ver** el reporte de un restaurante con mesas: el de la prueba no tenía ninguna. Si algún día faltan variables, el guion dice cuáles y no imprime nada más; no lo arregles copiando la URL: se avisa a la maestra.
 
 **Con pocas mesas, el reporte habla de alguien.** No lleva nombres ni ids, pero lo que se vio en una sola mesa es lo que vio esa mesa, y quien la atendió sabe quién era. Con menos de 5 mesas con visita en la semana [supuesto, `MESAS_PARA_LAS_VISTAS`], M2, los más vistos y los más vistos que nadie pidió dicen «muy pocas mesas con visita para mostrarlo sin señalar a nadie». Lo demás (cuentas, M1, M3, M4, G1, lo pedido y las horas) sale siempre: es la operación que el restaurante ya ve.
 
