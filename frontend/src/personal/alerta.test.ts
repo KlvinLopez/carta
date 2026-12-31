@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { crearAlerta, VIBRACION_MS } from './alerta';
+import { crearAlerta, FUERZA, VIBRACION_MS } from './alerta';
 
 function contextoFalso() {
   const osciladores: { start: ReturnType<typeof vi.fn> }[] = [];
@@ -40,6 +40,22 @@ describe('alerta sonora', () => {
     // Un segundo toque no crea otro contexto.
     document.dispatchEvent(new Event('pointerup'));
     expect(crearContexto).toHaveBeenCalledTimes(1);
+    alerta.soltar();
+  });
+
+  // @ac AC-13.2
+  it('cada nota llega a la fuerza que eligió Calvin, sin recortarse, y vuelve a callarse', async () => {
+    const { ctx } = contextoFalso();
+    const alerta = crearAlerta({ crearContexto: () => ctx });
+    document.dispatchEvent(new Event('pointerup'));
+    await Promise.resolve();
+    alerta.sonar();
+    const rampas = ctx.createGain.mock.results.map((r) => (r.value as { gain: { exponentialRampToValueAtTime: ReturnType<typeof vi.fn> } }).gain.exponentialRampToValueAtTime.mock.calls);
+    expect(rampas).toEqual([
+      [[0.95, 0.02], [0.0001, 0.16]],
+      [[0.95, 0.18 + 0.02], [0.0001, 0.18 + 0.16]],
+    ]);
+    expect(FUERZA).toBeLessThan(1);
     alerta.soltar();
   });
 

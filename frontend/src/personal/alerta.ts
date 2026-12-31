@@ -24,8 +24,15 @@ export interface OpcionesAlerta {
 }
 
 /**
+ * El pico de cada nota. Lo eligió Calvin de cinco el 31 de diciembre de 2026, con su iPhone y ruido: casi todo lo que cabe
+ * (1 ya se recorta). Con la sesión de audio de fábrica no suena en modo silencio, ni para la música de quien la oye.
+ */
+export const FUERZA = 0.95;
+
+/**
  * Dos golpes cortos y uno largo, medio segundo en total: una notificación de Android suele vibrar parejo. Safari no tiene
- * `navigator.vibrate`, y Chrome lo ignora sin un toque previo, con la página oculta o con el teléfono en silencio total.
+ * `navigator.vibrate`, y Chrome lo ignora sin un toque previo y con la página oculta. En Android vibra con sonido y en modo
+ * vibrar; no, en silencio, en «No molestar» ni con la respuesta táctil apagada.
  */
 export const VIBRACION_MS = [70, 60, 70, 60, 250];
 
@@ -73,7 +80,7 @@ export function crearAlerta({ crearContexto, documento = document }: OpcionesAle
             osc.type = 'sine';
             osc.frequency.value = hz;
             ganancia.gain.setValueAtTime(0.0001, t + i * 0.18);
-            ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+            ganancia.gain.exponentialRampToValueAtTime(FUERZA, t + i * 0.18 + 0.02);
             ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
             osc.connect(ganancia);
             ganancia.connect(c.destination);
