@@ -7,7 +7,7 @@ import { ESPERA_TRAS_CRECER_MS } from '../mesa/esperas';
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioOrden } from './servicioOrden';
 import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
-import { abrirCampana, hayPagina, MI_MESA, paginaAbierta, tocar, verMiOrden } from '../mesa/utilesPrueba';
+import { abrirCampana, hayPagina, MI_MESA, paginaAbierta, tocar, verMiOrden, zonaDeComoVa } from '../mesa/utilesPrueba';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
 const RUTA_B = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_B}`;
@@ -270,7 +270,7 @@ describe('rondas y estado de la mesa', () => {
     await abrirMiOrden(u);
     entrada.fijarComandas([fila('servida', 1), fila('abierta', 2)]);
     expect(await screen.findByText('Tu mesero ya tiene la orden')).toBeInTheDocument(); // la 2, en grande
-    expect(screen.getByRole('status', { name: 'Las otras órdenes' })).toHaveTextContent('Orden 1 · Servida');
+    expect(zonaDeComoVa('otras')).toHaveTextContent('Orden 1 · Servida');
   });
 
   // @ac AC-11.4

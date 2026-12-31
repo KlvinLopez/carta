@@ -2,7 +2,7 @@
  * T-4.131 (decisión B59): quien ya pidió ve de cada orden enviada lo que pidió, y «N de M listos» sólo sale mientras cuenta algo.
  * Desde T-4.152 (B65) la más reciente en la que pidió va en grande y las demás en un renglón que se abre.
  */
-import { act, renderHook, screen, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
@@ -11,7 +11,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa, abrirCantidadYNota } from './utilesPrueba';
 import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS, useLecturaPorComandaNueva } from '../cuenta/useLecturaDeLasRondas';
-import { MI_MESA, alMenu, paginaAbierta } from '../mesa/utilesPrueba';
+import { MI_MESA, alMenu, paginaAbierta, zonaDeComoVa } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -50,7 +50,7 @@ const enLaPagina = () => screen.getByRole('main', { name: MI_MESA });
 /** La orden ya salió: abajo está «Ver cómo va mi orden», «Pedir algo más» o, cerrada la cuenta, «Mi cuenta». */
 const salio = () => within(document.querySelector<HTMLElement>('[data-pie]')!).findByRole('button', { name: /Ver cómo va mi orden|Pedir algo más|^Mi cuenta$/ });
 /** El renglón de una orden que no va en grande. */
-const otraOrden = (n: number) => within(screen.getByRole('status', { name: 'Las otras órdenes' })).getByText(`Orden ${n}`).closest<HTMLElement>('[aria-atomic="true"]')!;
+const otraOrden = (n: number) => within(zonaDeComoVa('otras')).getByText(`Orden ${n}`).closest<HTMLElement>('[aria-atomic="true"]')!;
 const renglones = (n: number) =>
   within(loPedido(n)!)
     .getAllByRole('listitem')
@@ -89,7 +89,7 @@ describe('«N de M listos» sólo mientras cuenta algo (AC-11.6)', () => {
       entrada.fijarMiembro(otro, { items: null });
       entrada.fijarComandas([comanda(1, 'abierta'), comanda(2, 'abierta')]);
     });
-    await screen.findByRole('status', { name: 'Las otras órdenes' });
+    await waitFor(() => zonaDeComoVa('otras'));
     expect(contador()).toBeNull();
   });
 
@@ -162,7 +162,7 @@ describe('de cada orden, lo que pedí en ella (AC-12.7)', () => {
     expect(loSuyo(2)).toBe('$95.00');
     // La más reciente va en grande; la anterior, en su renglón con cómo va.
     expect(otraOrden(1)).toHaveTextContent('Orden 1 · Servida');
-    expect(within(screen.getByRole('status', { name: 'Cómo va mi orden' })).getByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
+    expect(within(zonaDeComoVa()).getByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
   });
 
   // @ac AC-12.7
@@ -799,10 +799,10 @@ describe('lo que oye el lector de pantalla (AC-12.7)', () => {
   // @ac AC-12.7
   it('cómo va cada orden, y no todo lo que se pidió en ella', async () => {
     await conRondas([GUACAMOLE, AGUA], [comanda(1, 'servida'), comanda(2, 'abierta')]);
-    expect(screen.getByRole('status', { name: 'Las otras órdenes' })).toHaveAttribute('aria-atomic', 'false');
+    expect(zonaDeComoVa('otras')).toHaveAttribute('aria-atomic', 'false');
     expect(otraOrden(1)).toHaveAttribute('aria-atomic', 'true');
     expect(otraOrden(1)).not.toContainElement(loPedido(1));
-    const enGrande = screen.getByRole('status', { name: 'Cómo va mi orden' });
+    const enGrande = zonaDeComoVa();
     expect(enGrande).not.toContainElement(loPedido(2));
     expect(enGrande).not.toHaveTextContent('Agua de jamaica');
   });

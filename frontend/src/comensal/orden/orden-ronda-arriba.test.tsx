@@ -4,13 +4,13 @@
  * T-4.152 lo que sigue es «Ver cómo va mi orden», y al pasar de ahí a la cocina se empieza otra vez desde arriba.
  * jsdom no mide ni desliza: la prueba pone el desplazamiento a mano, que es lo que hace el dedo.
  */
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from './utilesPrueba';
-import { MI_MESA, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
+import { MI_MESA, paginaAbierta, verMiOrden, zonaDeComoVa } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -114,7 +114,7 @@ describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
     await within(mesa.hoja).findByRole('heading', { name: 'Tu comida se está preparando' });
     mesa.contenido.scrollTop = 100;
     mesa.entrada.fijarComandas([comanda('atendida'), comanda('abierta', 2)]);
-    await within(mesa.hoja).findByRole('status', { name: 'Las otras órdenes' });
+    await waitFor(() => zonaDeComoVa('otras', mesa.hoja));
     expect(mesa.contenido.scrollTop).toBe(100);
   });
 

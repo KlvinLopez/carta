@@ -10,7 +10,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { dejarCuenta, paginaCuenta } from '../cuenta/utilesPrueba';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
-import { MI_MESA, hayPagina, paginaAbierta, tocar } from './utilesPrueba';
+import { MI_MESA, hayPagina, paginaAbierta, tocar, zonaDeComoVa } from './utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -47,12 +47,12 @@ const poner = async (mesa: { entrada: { fijarComandas: (c: ReturnType<typeof com
 };
 
 const pie = () => within(document.querySelector<HTMLElement>('[data-pie]')!);
-const estado = () => screen.getByRole('status', { name: 'Cómo va mi orden' });
+const estado = () => zonaDeComoVa();
 const pasos = () =>
   within(screen.getByRole('list', { name: 'Cómo va la orden' }))
     .getAllByRole('listitem')
     .map((li) => `${li.textContent}${li.getAttribute('aria-current') === 'step' ? ' *' : ''}`);
-const renglonDeLaOrden = (n: number) => within(screen.getByRole('status', { name: 'Las otras órdenes' })).getByText(`Orden ${n}`).closest<HTMLElement>('[aria-atomic="true"]')!;
+const renglonDeLaOrden = (n: number) => within(zonaDeComoVa('otras')).getByText(`Orden ${n}`).closest<HTMLElement>('[aria-atomic="true"]')!;
 const loPedido = (n: number) => screen.queryByRole('list', { name: `Lo que pediste en la orden ${n}` });
 const renglones = (n: number) =>
   within(loPedido(n)!)
@@ -87,6 +87,15 @@ describe('al salir la orden, el mesero ya la tiene (AC-50.12)', () => {
     await avanzar(0);
     expect(pasos()).toEqual(['Enviada *', 'En la cocina', 'Servida']);
     expect(within(estado()).getByRole('heading', { name: 'Tu mesero ya tiene la orden' })).toBeInTheDocument();
+  });
+
+  // @ac AC-50.12
+  it('las zonas que se anuncian no llevan nombre: en un iPhone esconderían lo de dentro', async () => {
+    await conOrdenes([MOLE, FLAN], [comanda(1, 'atendida'), comanda(2, 'abierta')]);
+    for (const zona of [zonaDeComoVa(), zonaDeComoVa('otras')]) {
+      expect(zona).not.toHaveAttribute('aria-label');
+      expect(zona).not.toHaveAttribute('aria-labelledby');
+    }
   });
 
   // @ac AC-50.12
@@ -467,7 +476,7 @@ describe('el foco y el lector de pantalla saben qué pasó', () => {
     const mesa = await montarMesa(RUTA);
     await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
     const pagina = await abrirMiOrden(mesa.u);
-    const region = within(pagina).getByRole('status', { name: 'Cómo va mi orden' });
+    const region = zonaDeComoVa('estado', pagina);
     expect(region).toBeEmptyDOMElement();
     await act(async () => mesa.orden.cerrarRonda());
     await poner(mesa, [comanda(1, 'abierta')]);

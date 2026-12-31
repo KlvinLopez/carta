@@ -10,7 +10,7 @@ import { abrirCantidadYNota, abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from
 import { espiarDesplazamiento } from '../platillo/utilesPrueba';
 import { abrirCerrarMiCuenta, dejarCuenta } from '../cuenta/utilesPrueba';
 import { ESPERA_TRAS_CRECER_MS } from './esperas';
-import { BARRA, hayPagina, paginaAbierta, pasaElFreno, tocar, verMiOrden } from './utilesPrueba';
+import { BARRA, hayPagina, paginaAbierta, pasaElFreno, tocar, verMiOrden, zonaDeComoVa } from './utilesPrueba';
 
 // T-4.147: «Mi mesa» y «Mi cuenta» son páginas encima del menú. Lo que guarda el historial, en `usePaginas.test.tsx`; el teclado,
 // el dedo y quién recibe el toque se miden en un navegador (`posicion-comensal.mjs`, `verificar-pwa.mjs`, `pruebas/telefonos/`).
@@ -334,7 +334,7 @@ describe('AC-50.24 · lo que cambia con «Mi mesa» a la vista', () => {
     expect(within(pagina).queryByText('Tu mesero ya tiene la orden')).toBeNull();
     await act(async () => m.entrada.fijarComandas([COMANDA]));
     await within(pagina).findByText('Tu mesero ya tiene la orden');
-    expect(within(pagina).getByRole('status', { name: 'Cómo va mi orden' })).toHaveFocus();
+    expect(zonaDeComoVa('estado', pagina)).toHaveFocus();
   });
 
   // @ac AC-50.24

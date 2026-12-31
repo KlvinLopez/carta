@@ -85,6 +85,9 @@ export interface PropsComoVaArriba {
 /**
  * Los pasos y lo que se anuncia. La región existe desde que la página abre, vacía si no hay nada que decir: así lo que llega
  * se oye (una sola vez) y no toda la lista. Se monta siempre; por eso lleva lo que mira los cambios.
+ *
+ * Ni ésta ni la de las otras órdenes llevan nombre: en un iPhone, una zona que se anuncia y tiene `aria-label` queda como un
+ * solo elemento, y con VoiceOver no se llega a lo de dentro.
  */
 export function ComoVaArriba({ modelo, hayMesa }: PropsComoVaArriba) {
   const { vista, cerrada, principal } = modelo;
@@ -95,7 +98,7 @@ export function ComoVaArriba({ modelo, hayMesa }: PropsComoVaArriba) {
   return (
     <>
       {enVa && !modelo.todoCancelado && principal.estado !== 'cancelada' && <Pasos estado={principal.estado} />}
-      <div ref={refEstado} role="status" aria-label="Cómo va mi orden" tabIndex={-1} className={estilos.anuncio}>
+      <div ref={refEstado} role="status" data-como-va="estado" tabIndex={-1} className={estilos.anuncio}>
         {cerrada && <p className={estilos.cerrada}>Tu cuenta está cerrada.</p>}
         {vista === 'avisando' && (
           <div className={estilos.banda}>
@@ -235,7 +238,7 @@ function Otras({ modelo }: { modelo: ModeloDeComoVa }) {
   if (otras.length === 0) return null;
   return (
     // `aria-atomic` sólo en el renglón de cada orden: al cambiar se lee «Orden 1 · Servida», no todo lo pedido.
-    <section aria-label="Las otras órdenes" role="status" aria-atomic="false" className={estilos.otras}>
+    <section role="status" aria-atomic="false" data-como-va="otras" className={estilos.otras}>
       {otras.map((c) => {
         const partidas = mias?.filter((p) => p.ronda === c.secuencia) ?? [];
         const total = suma(partidas);
