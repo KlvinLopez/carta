@@ -159,6 +159,12 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const [unirmeAbierta, setUnirmeAbierta] = useState(false);
   /** Mientras «Unirme» viaja, lo armado ya salió: un «+» de entonces se quedaría fuera sin decirlo (AC-50.4). */
   const [uniendose, setUniendose] = useState(false);
+  /** «Agregar» del platillo abierto, tocado mientras tanto: espera y agrega donde haya quedado la persona. */
+  const alTerminarDeUnirse = useRef<(() => void)[]>([]);
+  const agregarAhora = useRef<(id: string, cantidad: number) => Promise<boolean>>(() => Promise.resolve(false));
+  useEffect(() => {
+    if (!uniendose) alTerminarDeUnirse.current.splice(0).forEach((seguir) => seguir());
+  }, [uniendose]);
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
   /** La hoja sin casillas: la entrada sin código, con los textos publicados (AC-49.8). */
   const [unirmeSinCifras, setUnirmeSinCifras] = useState(false);
@@ -332,6 +338,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const controladorActivo = vista.fase === 'lista' ? orden : armado;
   /** Fuera de la mesa y sin estar viéndola (copia, mesa llena o cerrando) no hay dónde guardar lo que se agrega. */
   const noSeAgrega = conMesa ? null : porQueNoSeAgrega(vista.fase === 'error' ? vista.clase : (copia?.clase ?? 'generico'));
+
+  agregarAhora.current = (id, cantidad) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, cantidad));
 
   /** Ya es comensal de esta mesa: lo armado subió (y lo que no, se dice con su nombre) y las hojas de antes de unirse se cierran. */
   const yaEnLaMesa = (armadoAntes: MiOrden | null, noSubieronIds: string[]) => {
@@ -672,7 +680,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
             )
           }
         />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} cantidades={cantidades.current} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (uniendose ? new Promise<boolean>((listo) => alTerminarDeUnirse.current.push(() => listo(agregarAhora.current(id, n)))) : agregarAhora.current(id, n))} onVerOrden={() => paginas.abrir('orden')} cantidades={cantidades.current} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
-import { botonUnirme, montarVisita } from '../llave/utilesPrueba';
+import { almacenArmadoDePrueba, botonUnirme, montarVisita } from '../llave/utilesPrueba';
 import { alMenu, paginaAbierta, pasaElFreno } from '../mesa/utilesPrueba';
 import type { MiOrden } from '../orden/servicioOrden';
 import type { Adelanto, ControladorOrden } from '../orden/useOrden';
@@ -15,7 +15,8 @@ import { montarMenu } from './utilesPrueba';
 
 /** Cuántas veces se pintó cada tarjeta: la foto está dentro de ella. */
 const pintados = vi.hoisted(() => new Map<string, number>());
-vi.mock('./ImagenPlatillo', () => ({
+vi.mock('./ImagenPlatillo', async (original) => ({
+  ...(await original<object>()),
   ImagenPlatillo: ({ platillo }: { platillo: { id: string } }) => {
     pintados.set(platillo.id, (pintados.get(platillo.id) ?? 0) + 1);
     return null;
@@ -311,8 +312,8 @@ describe('con un «+» en camino, nadie confirma una cantidad que no vio', () =>
 
 describe('mientras «Unirme» va en camino no se agrega', () => {
   /** La variante cómoda, sin hoja: el «+» de antes de unirse sigue a la vista mientras viaja la petición. */
-  async function uniendose() {
-    const m = await montarVisita({ entrada: { variante: 'comoda' } });
+  async function uniendose(almacen?: ReturnType<typeof almacenArmadoDePrueba>) {
+    const m = await montarVisita({ entrada: { variante: 'comoda' }, almacenArmado: almacen?.almacen });
     await botonUnirme();
     await m.u.click(await screen.findByRole('button', { name: `Agregar ${G}` }));
     await barra(/^1 platillo /);
@@ -330,6 +331,53 @@ describe('mientras «Unirme» va en camino no se agrega', () => {
     expect(conMas().length).toBeGreaterThan(0);
     expect(numero(G)).toBe('1');
     expect(m.entrada.llamadas.filter((l) => l.metodo === 'unirse')).toHaveLength(1);
+  });
+
+  /** El platillo de las tostadas abierto, con «Unirme» en camino, y «Agregar» ya tocado. */
+  async function agregandoDesdeElPlatillo(almacenArmado?: ReturnType<typeof almacenArmadoDePrueba>) {
+    const { m, soltar } = await uniendose(almacenArmado);
+    await m.u.click(screen.getAllByRole('button', { name: new RegExp(`^(?!Agregar |Quitar ).*${T}`) })[0]!);
+    await m.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
+    expect(screen.queryByText('Agregado a tu orden')).toBeNull();
+    const terminar = async () => {
+      await act(async () => soltar());
+      await avanzar(1000);
+    };
+    return { m, terminar };
+  }
+  const alVolver = async (m: Awaited<ReturnType<typeof montarVisita>>) => {
+    await m.u.click(screen.getByRole('button', { name: /^Volver/ }));
+    await avanzar(1000);
+  };
+
+  // @ac AC-50.4
+  it('«Agregar» del platillo abierto espera, y lo agrega ya en la mesa', async () => {
+    const { m, terminar } = await agregandoDesdeElPlatillo();
+    await terminar();
+    expect(screen.getByText('Agregado a tu orden')).toBeTruthy();
+    await alVolver(m);
+    expect(numero(G)).toBe('1');
+    expect(numero(T)).toBe('1');
+  });
+
+  // @ac AC-50.4
+  it('si unirse no sale, «Agregar» lo deja en el teléfono, con lo demás armado', async () => {
+    const armado = almacenArmadoDePrueba();
+    const { m, terminar } = await agregandoDesdeElPlatillo(armado);
+    m.entrada.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
+    await terminar();
+    expect(armado.almacen.leerCualquiera()?.items.map((i) => i.nombre)).toEqual([G, T]);
+  });
+
+  // @ac AC-50.4
+  it('si la mesa resultó cerrada, «Agregar» no agrega ni dice que agregó', async () => {
+    const armado = almacenArmadoDePrueba();
+    const { m, terminar } = await agregandoDesdeElPlatillo(armado);
+    m.entrada.fallarUnaVez('unirse', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+    await terminar();
+    expect(screen.queryByText('Agregado a tu orden')).toBeNull();
+    expect(armado.almacen.leerCualquiera()?.items.map((i) => i.nombre) ?? []).not.toContain(T);
+    expect(m.entrada.llamadas.filter((l) => l.metodo === 'agregar')).toHaveLength(0);
   });
 
   // @ac AC-50.4
