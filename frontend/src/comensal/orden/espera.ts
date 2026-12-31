@@ -25,6 +25,17 @@ export function claveDeLlamada(anterior: ClaveDeLlamada | null, nueva: () => str
   return { clave: nueva(), desde: ahora };
 }
 
+/**
+ * Lo que le queda, en milisegundos, a la espera de una llamada de la mesa (`llamada_en`, AC-50.15). Sale de la hora del
+ * servidor (`desfaseMs`: su reloj menos el del teléfono), nunca de la del teléfono, y nunca pasa de la espera. 0 si ya pasó
+ * o no se sabe qué hora es allá.
+ */
+export function faltaDeLaLlamada(llamadaEn: string | null | undefined, desfaseMs: number | null | undefined): number {
+  if (!llamadaEn || desfaseMs == null) return 0;
+  const falta = Date.parse(llamadaEn) + ESPERA_LLAMADA_MS - (Date.now() + desfaseMs);
+  return Number.isFinite(falta) ? Math.min(Math.max(falta, 0), ESPERA_LLAMADA_MS) : 0;
+}
+
 /** «2:35»: minutos y segundos, lo que se ve en la cuenta atrás. */
 export function formatoEspera(segundos: number): string {
   return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;

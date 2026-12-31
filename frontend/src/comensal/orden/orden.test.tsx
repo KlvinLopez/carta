@@ -294,7 +294,7 @@ describe('rondas y estado de la mesa', () => {
 });
 
 /** La cifra que se ve en el botón (lo que oye el lector va aparte, por minutos). */
-const cuentaVisible = () => screen.getByRole('button', { name: /^Mesero avisado/ }).querySelector('[aria-hidden="true"]:not(:empty)')!.textContent;
+const cuentaVisible = () => screen.getByRole('button', { name: /^Mesero avisado/ }).querySelector('[data-cuenta]')!.textContent;
 
 async function llamarUnaVez() {
   const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
@@ -308,7 +308,8 @@ const clavesDeLlamada = (orden: { llamadas: { metodo: string; argumentos: unknow
 
 /** El primer toque se queda sin respuesta: el teléfono no sabe si la llamada llegó. */
 async function llamarSinRed() {
-  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+  // La mesa todavía no enseña la llamada (una API de antes): la cuenta es sólo la del teléfono.
+  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { orden: { alLlamar: () => undefined } });
   await abrirCampana(mesa.u);
   mesa.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
   await mesa.u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));

@@ -32,11 +32,15 @@ const MAX_RELECTURAS = 5;
 export const PASOS_MAXIMOS = 5;
 export const PASOS_VENTANA_MS = 60_000;
 
+const desfaseDe = (fecha: number | null | undefined) => (fecha == null ? null : fecha - Date.now());
+
 export interface DatosMesa {
   sesion: SesionResumen;
   yo: MiembroRespuesta;
   /** `null` hasta la primera lectura del estado. */
   estado: SesionEstado | null;
+  /** El reloj del servidor menos el del teléfono al leer `estado`; `null` si la respuesta no dijo la hora. */
+  desfaseMs?: number | null;
   /** El servidor reconoció al mismo invitado que el espejo local recordaba (AC-01.4). */
   regresa: boolean;
   /** La última lectura del estado falló: se conserva lo pintado y se avisa sin tapar la pantalla. */
@@ -640,10 +644,12 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           if (!vieja) lecturas.current += 1;
           anotarRestaurante(r.estado);
         }
+        // Se mide al llegar la respuesta, no al pintarla.
+        const desfaseMs = r.sinCambios ? null : desfaseDe(r.fecha);
         setVista((v) => {
           if (v.fase !== 'lista') return v;
           if (r.sinCambios) return v.aviso ? { ...v, aviso: null } : v;
-          return { ...v, sesion: conRestaurante(v.sesion, r.estado.restaurante), estado: vieja ? { ...r.estado, mi_orden: v.estado?.mi_orden } : r.estado, aviso: null };
+          return { ...v, sesion: conRestaurante(v.sesion, r.estado.restaurante), estado: vieja ? { ...r.estado, mi_orden: v.estado?.mi_orden } : r.estado, desfaseMs, aviso: null };
         });
         if (vieja) {
           // Se pide otra, sin guardar el ETag de ésta, cuando no quede ninguna en vuelo.
@@ -910,6 +916,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       }
       if (!vivo.current || r.sinCambios || !canalVivo.current) break; // ya sin mesa a la vista
       const { estado, etag } = r;
+      const desfaseMs = desfaseDe(r.fecha);
       const cambioMientras = cambiosAlias.current !== versionAlias || (lecturas.current !== antes && versionPintada.current !== etag);
       if (canalVivo.current.sesion !== estado.id) {
         if (cambioMientras) continue;
@@ -922,7 +929,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       }
       if (cambioMientras) continue;
       anotarRestaurante(estado);
-      setVista((v) => (v.fase === 'lista' && v.sesion.id === estado.id ? { ...v, sesion: conRestaurante(v.sesion, estado.restaurante), estado } : v));
+      setVista((v) => (v.fase === 'lista' && v.sesion.id === estado.id ? { ...v, sesion: conRestaurante(v.sesion, estado.restaurante), estado, desfaseMs } : v));
       // El canal compara con lo que se ve: si ésta es de antes de lo último que anunció, la repite (T-4.87).
       versionPintada.current = etag;
       canalVivo.current.canal.pintada(etag);

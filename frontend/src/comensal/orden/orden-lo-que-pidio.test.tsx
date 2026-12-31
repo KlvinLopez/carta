@@ -10,7 +10,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa, abrirCantidadYNota } from './utilesPrueba';
 import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS, useLecturaPorComandaNueva } from '../cuenta/useLecturaDeLasRondas';
-import { MI_MESA, alMenu, paginaAbierta } from '../mesa/utilesPrueba';
+import { abrirCampana, MI_MESA, alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -39,6 +39,12 @@ async function conRondas(partidas: PartidaSimulada[], comandas = [comanda(1, 'ab
   const hoja = await abrirMiOrden(mesa.u);
   await avanzar(0);
   return { ...mesa, hoja };
+}
+
+/** Con lo mío ya enviado, «Cerrar mi cuenta» está en la campana (B67). */
+async function cerrarDesdeLaCampana(u: Parameters<typeof abrirCampana>[0]) {
+  const hoja = await abrirCampana(u);
+  await u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
 }
 
 const rondas = () => screen.getByRole('status', { name: 'Las rondas de la mesa' });
@@ -302,7 +308,9 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     const pasan = pararElReloj();
     await mesa.llegan();
     expect(loPedido(1)).not.toBeNull();
-    for (const nombre of ['Agregar a alguien', 'Cerrar mi cuenta', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
+    // Con lo mío ya enviado, «Cerrar mi cuenta» se fue a la campana (B67): lo que sube a su sitio tampoco responde.
+    expect(screen.queryByRole('button', { name: 'Cerrar mi cuenta' })).toBeNull();
+    for (const nombre of ['Agregar a alguien', 'Mis ajustes', 'Pedir otra vez']) await mesa.u.click(enLaHoja(nombre));
     await avanzar(0);
     expect(seAbrieron()).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -710,7 +718,7 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
   /** «Cerrar mi cuenta» propio, con el aviso de la mesa antes que la respuesta y la lectura que nace de él retenida. */
   async function cierroYElAvisoLlegaAntes(preparar: (mesa: Awaited<ReturnType<typeof montarMesa>>) => void = () => {}) {
     const mesa = await conRondas([GUACAMOLE]);
-    await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await cerrarDesdeLaCampana(mesa.u);
     await paginaAbierta('Cerrar mi cuenta');
     await avanzar(1_000);
     preparar(mesa);
@@ -776,7 +784,7 @@ describe('la cuenta se pide una vez por lo que la cambia (AC-12.7)', () => {
     const mesa = await conRondas([GUACAMOLE]);
     await avanzar(1_000);
     const antes = lecturas(mesa);
-    await mesa.u.click(within(mesa.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await cerrarDesdeLaCampana(mesa.u);
     await paginaAbierta('Cerrar mi cuenta');
     await avanzar(0);
     expect(lecturas(mesa) - antes).toBe(1);

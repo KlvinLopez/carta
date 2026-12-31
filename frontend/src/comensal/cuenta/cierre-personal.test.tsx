@@ -28,6 +28,8 @@ afterEach(() => {
 });
 
 type Mesa = Awaited<ReturnType<typeof montarMesa>>;
+/** Una mesa que todavía no enseña la llamada (el aviso no llega, o una API de antes): la duda dura lo que dura la promesa. */
+const SIN_ENSENAR_LA_LLAMADA = { orden: { alLlamar: () => undefined } };
 
 const miCuenta = () => screen.queryByRole('main', { name: 'Mi cuenta' });
 const abierta = () => paginaAbierta('Mi cuenta');
@@ -865,7 +867,7 @@ describe('con la cuenta cerrada', () => {
   // @ac AC-12.3
   // @ac AC-37.10
   it('y la duda de una llamada sin respuesta, junto a la cuenta que quedó en la mesa, también se quita sola y sube lo de abajo', async () => {
-    const m = await montarMesa(RUTA);
+    const m = await montarMesa(RUTA, SIN_ENSENAR_LA_LLAMADA);
     dejarCuenta(m);
     m.cuenta.cerrarPorPersonal('Marisol', 4800);
     await quien();
@@ -911,7 +913,7 @@ describe('con la cuenta cerrada', () => {
     ['con un 500', () => errorSimulado(500, 'ERROR_INTERNO')],
     ['con un 200 cortado', () => errorSimulado(200, 'RESPUESTA_INVALIDA')],
   ])('la llamada le llegó y la respuesta se perdió (%s): no dice que no, y a los 3 minutos se calla (T-4.142)', async (_como, error) => {
-    const m = await montarMesa(RUTA);
+    const m = await montarMesa(RUTA, SIN_ENSENAR_LA_LLAMADA);
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
     m.orden.perderRespuesta('llamarMesero', error());
@@ -935,7 +937,7 @@ describe('con la cuenta cerrada', () => {
 
   // @ac AC-12.3
   it('un «no» que llega después de la duda no se va con el plazo de ella (T-4.142)', async () => {
-    const m = await montarMesa(RUTA);
+    const m = await montarMesa(RUTA, SIN_ENSENAR_LA_LLAMADA);
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
     m.orden.perderRespuesta('llamarMesero');

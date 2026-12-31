@@ -212,6 +212,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const orden = useOrden({
     sesionId,
     estado: vista.fase === 'lista' ? vista.estado : null,
+    desfaseMs: vista.fase === 'lista' ? vista.desfaseMs : null,
     servicio: ordenDeLaMesa,
     almacen: almacenOrden,
     alCerrarse: entrada.cerrarMesa,

@@ -10,7 +10,7 @@ import type { Relectura, SesionEstado } from "../entrada/servicio";
 import { AZAR_DEL_REINTENTO_SOLO } from "../menu/useReintentoSolo";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
-import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
+import { claveDeLlamada, ESPERA_LLAMADA_MS, faltaDeLaLlamada, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type { Escrituras } from "./escrituras";
 import { notaALaVista, sobranEnLaNota, type NotasEscritas, limpiarNota, notaParaEnviar } from "./nota";
 import type {
@@ -116,6 +116,9 @@ export interface Adelanto {
 /** Lo que un toque del menú pide al servidor, decidido cuando le llega su turno. */
 type Plan = { tipo: "agregar" } | { tipo: "cambiar"; item: ItemDeOrden } | { tipo: "quitar"; item: ItemDeOrden };
 
+/** Dos cuentas que difieren en menos son la misma llamada: la cabecera `Date` viene en segundos enteros [supuesto]. */
+const MISMA_LLAMADA_MS = 2_000;
+
 /** El mismo tope por renglón que el servidor. */
 const MAX_POR_RENGLON = 99;
 
@@ -123,6 +126,8 @@ export interface PropsUseOrden {
   sesionId: string | null;
   /** El estado que entrega el canal (`useEntrada`): nunca se sondea aparte. */
   estado: SesionEstado | null;
+  /** El reloj del servidor menos el del teléfono al leer `estado`: con él se cuenta la llamada de la mesa (AC-50.15). */
+  desfaseMs?: number | null;
   servicio: ServicioOrden;
   almacen?: AlmacenOrden;
   /** El servidor dijo 410: la mesa se cerró. */
@@ -194,6 +199,7 @@ function preciosCambiados(antes: MiOrden | null, ahora: MiOrden | null) {
 export function useOrden({
   sesionId,
   estado,
+  desfaseMs,
   servicio,
   almacen = almacenOrdenLocal,
   alCerrarse,
@@ -293,9 +299,8 @@ export function useOrden({
       setLlamadaHastaCrudo(null);
     }
   }, [claveLlamadaGuardada]);
-  const setLlamadaHasta = useCallback(
+  const guardarLlamada = useCallback(
     (hasta: number | null) => {
-      setLlamadaHastaCrudo(hasta);
       try {
         if (claveLlamadaGuardada) {
           if (hasta === null) sessionStorage.removeItem(claveLlamadaGuardada);
@@ -307,6 +312,37 @@ export function useOrden({
     },
     [claveLlamadaGuardada],
   );
+  const setLlamadaHasta = useCallback(
+    (hasta: number | null) => {
+      setLlamadaHastaCrudo(hasta);
+      guardarLlamada(hasta);
+    },
+    [guardarLlamada],
+  );
+  /** La cuenta es una sola, del toque propio o de la mesa: sólo la corre una que acabe claramente después. */
+  const alargarLlamada = useCallback(
+    (hasta: number) =>
+      setLlamadaHastaCrudo((antes) => {
+        const queda = antes !== null && antes >= hasta - MISMA_LLAMADA_MS ? antes : hasta;
+        guardarLlamada(queda);
+        return queda;
+      }),
+    [guardarLlamada],
+  );
+  // La llamada de la mesa (AC-50.15). `undefined`: todavía no se ha leído la mesa.
+  const llamadaEn = estado && estado.id === sesionId ? (estado.llamada_en ?? null) : undefined;
+  const llamadaALaVista = useRef(llamadaEn);
+  llamadaALaVista.current = llamadaEn;
+  const llamadaContada = useRef<string | null>(null);
+  /** La que se veía al tocar «Llamar al mesero»: otra distinta dice que quedó. */
+  const llamadaAlTocar = useRef<string | null | undefined>(undefined);
+  // Después de recuperar la guardada. Una vez por llamada: rehacerla en cada lectura haría brincar la cifra un segundo.
+  useEffect(() => {
+    if (!llamadaEn || llamadaContada.current === llamadaEn || desfaseMs == null) return;
+    llamadaContada.current = llamadaEn;
+    const falta = faltaDeLaLlamada(llamadaEn, desfaseMs);
+    if (falta > 0) alargarLlamada(Date.now() + falta);
+  }, [llamadaEn, desfaseMs, alargarLlamada]);
   /** Cuántos 404 esperan a que la mesa los aclare: mientras, nadie pone otro aviso en su lugar. */
   const aclarando = useRef(0);
   /** Lo que esta persona quiso quitar: si se va con una nota a medio escribir, no hay nada que decirle. */
@@ -394,6 +430,8 @@ export function useOrden({
     intento.current = null;
     decirPorConfirmar(null);
     claveLlamada.current = null;
+    llamadaContada.current = null;
+    llamadaAlTocar.current = undefined;
   }, [sesionId, almacen, anotarPorPedir, dejarNotas, decirPorConfirmar, dejarToques]);
 
   // La pantalla se fue (T-4.145: `/m/mesa` se monta otra vez al pasar de mesa): lo que quedó en la cola era de su orden y la
@@ -1286,13 +1324,14 @@ export function useOrden({
     setDudaDeLlamadaHasta(null);
     const intento = claveDeLlamada(claveLlamada.current, nuevaClave);
     claveLlamada.current = intento;
+    llamadaAlTocar.current = llamadaALaVista.current;
     const deQuien = ultimaSesion.current;
     try {
       await servicio.llamarMesero(intento.clave);
       if (ultimaSesion.current !== deQuien) return false; // la respuesta es de otra sesión: no bloquea a ésta
       claveLlamada.current = null;
       // Desde que nació la clave: en un reintento, el servidor cuenta desde la llamada que ya tenía.
-      setLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
+      alargarLlamada(intento.desde + ESPERA_LLAMADA_MS);
       setAviso(null);
       return true;
     } catch (error) {
@@ -1312,7 +1351,7 @@ export function useOrden({
       }
       return false;
     }
-  }, [servicio, fallar, setLlamadaHasta]);
+  }, [servicio, fallar, setLlamadaHasta, alargarLlamada]);
 
   // La duda se acaba sola (T-4.142) en cuanto la mesa enseña que quedó, se vea o no su aviso. Antes de pintar: si lo enseñó a
   // la vez que se perdía la respuesta, no llega a verse.
@@ -1320,16 +1359,25 @@ export function useOrden({
   useLayoutEffect(() => {
     if (porConfirmar && !sigueSinHacerse(porConfirmar, orden, primeraRonda)) soltarIntento();
   }, [porConfirmar, orden, primeraRonda, soltarIntento]);
-  // La de la llamada, a los 3 minutos: la mesa no enseña las suyas, y después otro toque ya es otra llamada. Otro aviso puesto
-  // encima mientras tanto no es suyo y se queda.
-  const quedaDeLaLlamada = useCuentaAtras(dudaDeLlamadaHasta);
-  useEffect(() => {
-    if (dudaDeLlamadaHasta === null || quedaDeLaLlamada > 0) return;
+  // La de la llamada acaba cuando la mesa enseña una que no se veía al tocar, o a los 3 minutos, cuando otro toque ya es otra
+  // llamada. Otro aviso puesto encima mientras tanto no es suyo y se queda.
+  const acabarDudaDeLlamada = useCallback(() => {
     setDudaDeLlamadaHasta(null);
     setFalloDeLlamada(null);
     setDudasResueltas((n) => n + 1);
-    setAviso((a) => (a?.tipo === "sin_saber" ? null : a));
-  }, [dudaDeLlamadaHasta, quedaDeLaLlamada]);
+    setAviso((a) => (a?.tipo === "sin_saber" && a.que === "llamar" ? null : a));
+  }, []);
+  // Se compara con la que se veía al tocar, nunca con el reloj del teléfono.
+  useLayoutEffect(() => {
+    if (dudaDeLlamadaHasta === null || llamadaAlTocar.current === undefined) return;
+    if (llamadaEn === llamadaAlTocar.current || faltaDeLaLlamada(llamadaEn, desfaseMs) <= 0) return;
+    claveLlamada.current = null;
+    acabarDudaDeLlamada();
+  }, [dudaDeLlamadaHasta, llamadaEn, desfaseMs, acabarDudaDeLlamada]);
+  const quedaDeLaLlamada = useCuentaAtras(dudaDeLlamadaHasta);
+  useEffect(() => {
+    if (dudaDeLlamadaHasta !== null && quedaDeLaLlamada === 0) acabarDudaDeLlamada();
+  }, [dudaDeLlamadaHasta, quedaDeLaLlamada, acabarDudaDeLlamada]);
 
   // De los agotados que se nombraron quedan los que siguen en la orden; sin ninguno, el aviso sobra (T-4.69).
   useEffect(() => {

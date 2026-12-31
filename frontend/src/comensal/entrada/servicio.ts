@@ -36,7 +36,10 @@ export interface DatosUnirse {
 }
 
 /** Resultado de `GET /p/sesion`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
-export type RespuestaEstado = { sinCambios: true } | { sinCambios: false; estado: SesionEstado; etag: string | null };
+export type RespuestaEstado =
+  | { sinCambios: true }
+  /** `fecha`: la hora del servidor de esa respuesta (cabecera `Date`, en milisegundos), para contar la llamada (AC-50.15). */
+  | { sinCambios: false; estado: SesionEstado; etag: string | null; fecha?: number | null };
 
 /**
  * Una versión que ninguna mesa tiene, para pedir la de ahora: con ella el servidor lee la base (o una copia que empezó a leerse
@@ -196,7 +199,7 @@ export type Peticion = <T>(
   ruta: string,
   valido: (v: unknown) => v is T,
   opciones?: OpcionesPeticion,
-) => Promise<{ datos: T; etag: string | null; copia?: boolean } | null>;
+) => Promise<{ datos: T; etag: string | null; copia?: boolean; fecha?: number | null } | null>;
 
 /**
  * AC-34.7: la mesa que se veía al tocar. Sólo viaja si se sabe cuál es; una API de antes la ignora y, sin ella, la de ahora
@@ -219,7 +222,7 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
     ruta: string,
     valido: (v: unknown) => v is T,
     { cuerpo, etag, signal, cabeceras: extra }: OpcionesPeticion = {},
-  ): Promise<{ datos: T; etag: string | null; copia?: boolean } | null> {
+  ): Promise<{ datos: T; etag: string | null; copia?: boolean; fecha?: number | null } | null> {
     const control = new AbortController();
     let vencio = false;
     const plazo = setTimeout(() => {
@@ -260,7 +263,8 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
       }
       if (!valido(datos)) throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO);
       // El service worker marca con `X-Carta-Copia` lo que sirvió de su copia porque la red falló (T-2.7).
-      return { datos, etag: respuesta.headers.get('ETag'), copia: respuesta.headers.get(CABECERA_COPIA) === '1' };
+      const fecha = Date.parse(respuesta.headers.get('Date') ?? '');
+      return { datos, etag: respuesta.headers.get('ETag'), copia: respuesta.headers.get(CABECERA_COPIA) === '1', fecha: Number.isFinite(fecha) ? fecha : null };
     } finally {
       clearTimeout(plazo);
       signal?.removeEventListener('abort', cancelar);
@@ -312,7 +316,7 @@ export function crearServicioEntrada(
     async estado(etag, signal, esperada) {
       const cabeceras = esperada ? { [CABECERA_VERSION]: esperada } : undefined;
       const r = await pedir('GET', '/sesion', esSesionEstado, { etag, cabeceras, signal });
-      return r === null ? { sinCambios: true } : { sinCambios: false, estado: r.datos, etag: r.etag };
+      return r === null ? { sinCambios: true } : { sinCambios: false, estado: r.datos, etag: r.etag, fecha: r.fecha };
     },
     async cambiarAlias(alias, como) {
       const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, cabeceras: deLaMesa(como) });

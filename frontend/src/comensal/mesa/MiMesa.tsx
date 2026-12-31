@@ -39,7 +39,7 @@ export function MiMesa({ controlador, estado, numeroMesa, restaurante, campana, 
         <CuentaQueQuedo controlador={controlador} {...enLaMesa} />
       </LoQueSePide>
       <ComoVa controlador={controlador} estado={estado} partidas={partidas} delMenu={delMenu} onPedir={onPedir} onCerrarCuenta={onCerrarCuenta} cuentaCerrada={cuentaCerrada} />
-      <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} cuentaCerrada={cuentaCerrada} />
+      <Salidas onCerrarCuenta={onCerrarCuenta} onAjustes={onAjustes} cuentaCerrada={cuentaCerrada} partidas={partidas} />
     </Pagina>
   );
 }

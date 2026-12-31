@@ -1,4 +1,7 @@
 import { Boton } from '../../compartido/componentes';
+import type { Partida } from '../cuenta/servicioCuenta';
+import { yaSalioAlgoMio } from '../llamar/yaSalio';
+import { useSeMueveSola } from './Pagina';
 import estilos from './Salidas.module.css';
 
 export interface PropsSalidas {
@@ -8,11 +11,16 @@ export interface PropsSalidas {
   onAjustes: () => void;
 }
 
-/** Al final de «Mi mesa»: cerrar la cuenta y mis ajustes, que llevan a salir. Ya cerrada, lo dice `ComoVa`. */
-export function Salidas({ onCerrarCuenta, onAjustes, cuentaCerrada }: PropsSalidas & { cuentaCerrada: boolean }) {
+/**
+ * Al final de «Mi mesa»: mis ajustes, que llevan a salir, y «Cerrar mi cuenta» para quien se quiere ir sin que haya salido nada
+ * suyo; con algo ya enviado está en la campana (B67). Ya cerrada, lo dice `ComoVa`.
+ */
+export function Salidas({ onCerrarCuenta, onAjustes, cuentaCerrada, partidas }: PropsSalidas & { cuentaCerrada: boolean; partidas?: Partida[] }) {
+  const cerrarAqui = !cuentaCerrada && !yaSalioAlgoMio(partidas);
+  useSeMueveSola(cerrarAqui); // la cuenta se lee sola: el botón puede irse o volver bajo el dedo
   return (
-    <section aria-label={cuentaCerrada ? 'Mis ajustes' : 'Mi cuenta'} className={estilos.salidas}>
-      {!cuentaCerrada && (
+    <section aria-label={cerrarAqui ? 'Mi cuenta' : 'Mis ajustes'} className={estilos.salidas}>
+      {cerrarAqui && (
         <Boton ancho variante="secundario" onClick={onCerrarCuenta}>
           Cerrar mi cuenta
         </Boton>
