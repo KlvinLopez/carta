@@ -356,9 +356,17 @@ export class Iphone {
   async ponerEnInicio(ver = async () => undefined) {
     const dice = (...textos) => `label IN {${textos.map(comillas).join(', ')}}`;
     const compartir = `(name == "ShareButton" OR ${dice('Compartir', 'Share')}) AND visible == 1`;
-    if (!(await this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`))) {
-      await this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
-      await esperar(1200);
+    const enElMenu = `type == "XCUIElementTypeButton" AND ${compartir}`;
+    if (!(await this.hay(enElMenu))) {
+      // La barra no se toca con la página a media carga: hasta que termina, ese botón es la «×». Y el consejo que Safari
+      // saca solo la primera vez se come el toque a «…». Si el menú no abre, se toca otra vez: es de Safari, no de Carta.
+      await this.buscar('name == "ReloadButton"', { plazo: 30_000, que: 'Safari terminando de cargar la página' });
+      const mas = `type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`;
+      for (let vez = 0; vez < 2 && !(await this.hay(enElMenu)); vez += 1) {
+        await this.cerrarConsejo();
+        await this.tocarBarra(mas, { que: 'el botón «…» de Safari' });
+        await esperar(1200);
+      }
       await ver('menu-de-safari');
     }
     await this.tocarBarra(compartir, { que: '«Compartir»' });

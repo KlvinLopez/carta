@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 419 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 19.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.06 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 56 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 377 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 16.68 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 4.53 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -48,9 +48,9 @@ Con el teléfono en uso, recién bloqueado o con Chrome cerrado, el aviso llega 
 - En [una corrida](https://github.com/KlvinLopez/carta/actions/runs/52051469999), a los 39, 179, 179, 179 y 179 segundos. Según el registro del teléfono, recibía de Google cada 180 segundos.
 - En [la otra](https://github.com/KlvinLopez/carta/actions/runs/52054912374), los cinco en 0.4 segundos. No se sabe por qué ahí no hubo esa espera de 180 segundos.
 
-Antes, la prueba esperaba sólo un minuto y mandaba el siguiente aviso, que sustituye en Google al que no ha salido. Por eso, en cuatro corridas llegaron 13 de 20 y los otros 7 contaron como «no llegó»: quiere decir que la prueba dejó de esperar, no que se perdieran. **No probado:** los 42 minutos sin forzar con ese ajuste. Se intentó dos veces y las dos falló la preparación, no la medida.
+Antes, la prueba esperaba sólo un minuto y mandaba el siguiente aviso, que sustituye en Google al que no ha salido. Por eso, en cuatro corridas llegaron 13 de 20 y los otros 7 contaron como «no llegó»: quiere decir que la prueba dejó de esperar, no que se perdieran. **Y sin forzar nada, con ese ajuste, llegaron los 19 de 19** en los 42 minutos ([corrida](https://github.com/KlvinLopez/carta/actions/runs/53033884877/job/164216799982), 31 de diciembre). Cada uno llegó en menos de 2 segundos, 15 de ellos con el teléfono ya en su sueño ligero. El profundo tampoco llegó a entrar. Los dos intentos anteriores habían fallado en la preparación, no en la medida.
 
-**Sin explicar: Google da por muerta una suscripción recién hecha.** Al activar los avisos, a veces contesta 410 («ya no existe») a la primera: pasó en 5 de las 13 corridas que llegaron a activar. El panel dice «No nos llegó la confirmación. Prueba otra vez.», y en las 4 que lo intentaron de nuevo entró al segundo o al tercer intento. En [una de ellas](https://github.com/KlvinLopez/carta/actions/runs/52051472384) volvió a contestar 410 a los 2 segundos de que el teléfono confirmara, ya con «Activado» en la pantalla: Carta quitó el teléfono de la lista. La persona lo sabe cuando vuelve a su panel, que le dice «Este teléfono ya no recibe avisos.» con «Activar». No se sabe si pasa en un Android de verdad. Para saberlo: al encender los avisos en staging, contar en los registros los 410 («ya_no_existe») que salgan en el primer minuto tras activar un teléfono de verdad.
+**Sin explicar: Google da por muerta una suscripción recién hecha.** Al activar los avisos, a veces contesta 410 («ya no existe») a la primera: pasó en 5 de las 13 corridas que llegaron a activar antes de la vuelta final de la v0.3.0. El panel dice «No nos llegó la confirmación. Prueba otra vez.», y en las 4 que lo intentaron de nuevo entró al segundo o al tercer intento. En [una de ellas](https://github.com/KlvinLopez/carta/actions/runs/52051472384) volvió a contestar 410 a los 2 segundos de que el teléfono confirmara, ya con «Activado» en la pantalla: Carta quitó el teléfono de la lista. La persona lo sabe cuando vuelve a su panel, que le dice «Este teléfono ya no recibe avisos.» con «Activar». No se sabe si pasa en un Android de verdad. Para saberlo: al encender los avisos en staging, contar en los registros los 410 («ya_no_existe») que salgan en el primer minuto tras activar un teléfono de verdad.
 
 El ajuste está en **Ajustes → Aplicaciones → Chrome → Batería** ([Google](https://developer.android.com/topic/performance/background-optimization)); cada marca lo nombra a su manera. Gasta algo más de batería. Carta no puede cambiarlo sola: tendría que pedirlo al activar los avisos.
 
@@ -112,7 +112,7 @@ Chrome usa un lector que Google baja a cada teléfono cuando lo necesita. En el 
 
 El flujo «Teléfonos simulados» ([`.github/workflows/telefonos.yml`](../../.github/workflows/telefonos.yml)) corre con un push a una rama que empiece por `agente/telefonos-`, o a mano desde GitHub. Levanta Carta dentro de la misma máquina, con la semilla. Nunca toca staging, no lee ningún secreto y todo lo que sale en sus registros es de mentira. El disparo por rama funciona: la vuelta completa de antes de la v0.3.0 arrancó sola al empujar la rama, sin ningún commit. Cómo se usa: [`pruebas/telefonos/LEEME.md`](../../pruebas/telefonos/LEEME.md).
 
-Se probó el código que estaba en `master` ese día: `273e53ab`, desde las 17:05 UTC `7a342b56` y desde las 18:27 `ad02ecca`. Los arreglos, en la versión que se fusionó: la nota en `103c341c` (T-4.97) y el teclado en `36dd0dcb` (T-4.104). La vuelta de antes de la v0.3.0 probó `59a65232`, y sus repeticiones, `master` con T-4.121 (`6f566c49`).
+Se probó el código que estaba en `master` ese día: `273e53ab`, desde las 17:05 UTC `7a342b56` y desde las 18:27 `ad02ecca`. Los arreglos, en la versión que se fusionó: la nota en `103c341c` (T-4.97) y el teclado en `36dd0dcb` (T-4.104). La vuelta de antes de la v0.3.0 probó `59a65232`, y sus repeticiones, `master` con T-4.121 (`6f566c49`). La vuelta final de la v0.3.0, del 31 de diciembre, probó `21223605`.
 
 Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/juntar.mjs) desde los resultados de cada corrida; los datos están en [el `.json` de al lado](2026-12-26-pruebas-sin-telefono.json). Cada nombre lleva a su corrida. Las capturas se borran a los 14 días.
 
@@ -122,7 +122,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 
 | Prueba | Qué comprobó | ¿Bien? | Lo que midió |
 |---|---|---|---|
-| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586555) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069506) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
 |  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
@@ -138,10 +138,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244550) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069592) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+|  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069574) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
 | [iPhone · la nota, con el arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726967) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
@@ -151,9 +152,9 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo | Sí | 5 de 5 |
 | [iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352876) | con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo | Sí | 5 de 5 |
 |  | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo | Sí | 5 de 5 |
-| [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+| [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069446) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
-| [iPhone · deslizar una hoja abierta](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586536) | las otras 29 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · deslizar una hoja abierta](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069543) | las otras 29 | Sí | la lista de cada una, en el `.json` |
 | [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518713) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
 | [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518722) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
 | [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518742) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
@@ -196,7 +197,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba | Sí | 5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300) |
 |  | cerrar «Filtros» sin cambiar nada deja el menú donde estaba | Sí | 3 de 3 (120 → 120, 120 → 120, 120 → 120) |
 |  | al volver de un platillo, el menú sigue donde estaba | Sí | 3 de 3 (900 → 900, 900 → 900, 900 → 900) |
-| [iPhone · deslizar una hoja abierta, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586484) | las otras 29 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · deslizar una hoja abierta, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069529) | las otras 29 | Sí | la lista de cada una, en el `.json` |
 | [iPhone · el toque en «Unirme a la mesa», veinte veces](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586583) | al unirse a los 3 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
 |  | al unirse a los 10 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
 |  | cada `click` que llega a la página saca su petición | Sí | 20 de 20 |
@@ -237,17 +238,17 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | B, una página ajena con un botón: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.6) |
 |  | C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.7) |
 |  | D, el menú de Carta sin carrusel que deslice: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 1.9 a 4.4 s, mediana 2.7); no cuentan: 1 antes de tiempo |
-| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
-|  | en 10 segundos o menos | Sí | 3312 ms |
+| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069560) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+|  | en 10 segundos o menos | Sí | 3474 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
-|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 669 ms |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 119 ms |
 |  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
-| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244565) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.10 s · 0.08 s · 0.08 s · 0.05 s · 0.08 s |
-|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.52 s · 0.31 s · 0.21 s · 0.25 s · 0.29 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.20 s · 0.16 s · 0.04 s · 0.07 s · 0.06 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 115 ms · Pagando: 37 ms · Por limpiar: 103 ms · Libre: 0 ms |
-| [iPhone · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244607) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
+| [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069618) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.58 s · 0.10 s · 0.11 s · 0.08 s · 0.10 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.57 s · 0.21 s · 0.30 s · 0.57 s · 0.29 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.79 s · 0.10 s · 0.05 s · 0.09 s · 0.14 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 49 ms · Por limpiar: 8 ms · Libre: 0 ms |
+| [iPhone · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069591) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
 |  | y dice que tu panel estrena dirección | Sí | — |
 |  | entró a su menú con el enlace del correo | Sí | — |
 |  | el panel dice que se copió | Sí | — |
@@ -255,48 +256,50 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | Safari dice que no lee códigos con la cámara | Sí | — |
 |  | y no ofrece un botón que no serviría | Sí | — |
 |  | el código se escribe con el teclado | Sí | — |
-|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.51 s · 0.06 s · 0.56 s · 0.09 s · 0.06 s |
-| [iPhone · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993863) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
+|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.14 s · 0.10 s · 0.55 s · 0.09 s · 0.04 s |
+| [iPhone · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069582) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
 |  | «Seguir en la mesa» lo regresa a la suya | Sí | — |
-| [iPhone · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244576) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | la comanda se ve en 1 segundo o menos | Sí | 0.13 s · 0.39 s · 0.39 s · 0.28 s · 0.44 s |
-|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.46 s · 0.34 s · 0.00 s · 0.00 s · 0.00 s |
-|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 55.93 s · 18.77 s · 18.58 s |
-|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.74 s · 5.83 s · 5.92 s |
-|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.93 s · 0.09 s · 0.08 s · 0.12 s · 0.06 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.00 s · 4.54 s · 4.73 s · 4.74 s · 4.74 s · 4.68 s |
+| [iPhone · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069712) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | la comanda se ve en 1 segundo o menos | Sí | 0.27 s · 0.22 s · 0.35 s · 0.55 s · 0.34 s |
+|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.00 s · 0.00 s · 0.00 s · 0.00 s |
+|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 53.98 s · 18.61 s · 18.79 s |
+|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.76 s · 5.88 s · 5.91 s |
+|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.61 s · 0.12 s · 0.05 s · 0.17 s · 0.08 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 4.12 s · 4.56 s · 4.62 s · 4.69 s · 4.67 s · 4.63 s |
 |  | y suena una sola vez, en 1 segundo o menos | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y suena al volver | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
-| [iPhone · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244660) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [iPhone · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069664) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:26 |
 |  | «Todo bien» quita la fila | Sí | — |
-|  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 2.4 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.83 s |
+|  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 2.1 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.38 s |
 |  | la mesa quieta suena una sola vez | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
 |  | y no suena | No probado | este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera |
-| [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244656) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
+| [iPhone · Carta Avisos y su ícono](https://github.com/KlvinLopez/carta/actions/runs/53038813826/job/164233365327) | el ícono quedó en la pantalla de inicio y abre la app con «Activar» | Sí | — |
 |  | Carta lo dice en vez de quedarse callada | Sí | — |
-|  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 669 intentos rechazados en un minuto |
-| [Android · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996133) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+|  | no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador | Sí | 493 intentos rechazados en un minuto |
+| [Android · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765670) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+|  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
 | [Android · el teclado y las seis cifras, con el arreglo de T-4.104](https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728276572) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317653) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765723) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
-| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317613) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765666) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | sin comandas, silencio (el oído no inventa) | Sí | — |
-|  | la comanda se ve en 1 segundo o menos | Sí | 0.27 s · 0.10 s · 0.06 s · 0.45 s · 0.46 s |
-|  | y suena una sola vez, en 1 segundo o menos | Sí | 0.75 s · 0.55 s · 0.49 s · 0.93 s · 0.91 s |
-|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.00 s · 0.00 s · 0.00 s · 0.00 s |
-|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 55.43 s · 18.78 s · 18.72 s |
-|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.62 s · 5.91 s · 5.84 s |
-|  | y suena al volver | Sí | 5.87 s · 6.32 s · 6.32 s |
-|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.74 s · 0.09 s · 0.09 s · 0.05 s · 0.04 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.75 s · 4.49 s · 4.76 s · 4.75 s · 4.72 s · 4.71 s |
+|  | la comanda se ve en 1 segundo o menos | Sí | 0.29 s · 0.02 s · 0.06 s · 0.06 s · 0.68 s |
+|  | y suena una sola vez, en 1 segundo o menos | Sí | 0.29 s · 0.02 s · 0.06 s · 0.07 s · 0.68 s |
+|  | y vibra una vez cada una | Sí | 5 de 5 |
+|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.21 s · 0.00 s · 0.00 s · 0.00 s |
+|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 55.78 s · 18.71 s · 18.65 s |
+|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.60 s · 6.13 s · 6.04 s |
+|  | y suena al volver | Sí | 5.87 s · 6.55 s · 6.51 s |
+|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.59 s · 0.04 s · 0.04 s · 0.09 s · 0.09 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.58 s · 4.58 s · 4.71 s · 4.72 s · 4.75 s · 4.75 s |
 | [Android · el teléfono del mesero, otra vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317652) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | sin comandas, silencio (el oído no inventa) | Sí | — |
 |  | la comanda se ve en 1 segundo o menos | Sí | 0.48 s · 0.12 s · 0.07 s · 0.06 s · 0.54 s |
@@ -347,47 +350,49 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | la comanda se ve en 1 segundo o menos | Sí | 0.26 s · 0.07 s · 0.07 s · 0.07 s · 0.54 s |
 |  | y suena una sola vez, en 1 segundo o menos | Sí | 0.26 s · 0.07 s · 0.07 s · 0.07 s · 0.54 s |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.41 s |
-| [Android · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996087) | sin autorizar se ve un código y ningún nombre | Sí | — |
-|  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:26 |
+| [Android · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765739) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:27 |
 |  | la mesa quieta suena una sola vez | Sí | 3:27 |
 |  | «Todo bien» quita la fila | Sí | — |
 |  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 0.1 s |
 |  | y no suena | Sí | — |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.69 s |
-| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317693) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.14 s · 0.06 s · 0.04 s · 0.04 s · 0.06 s |
-|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.35 s · 0.21 s · 0.26 s · 0.26 s · 0.21 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.16 s · 0.19 s · 0.13 s · 0.13 s · 0.18 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 464 ms · Por limpiar: 11 ms · Libre: 0 ms |
-| [Android · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822995961) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.08 s |
+| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765696) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.31 s · 0.04 s · 0.04 s · 0.05 s · 0.06 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.41 s · 0.37 s · 0.32 s · 0.26 s · 0.30 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.10 s · 0.13 s · 0.15 s · 0.16 s · 0.35 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 37 ms · Por limpiar: 9 ms · Libre: 0 ms |
+| [Android · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765798) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
 |  | «Seguir en la mesa» lo regresa a la suya | Sí | — |
-| [Android · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869850582) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
+| [Android · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765775) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
 |  | y dice que tu panel estrena dirección | Sí | — |
 |  | entró a su menú con el enlace del correo | Sí | — |
 |  | el panel dice que se copió | Sí | — |
-|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.70 s · 0.56 s · 0.57 s · 0.56 s · 0.08 s |
-| [Android · los avisos de la dueña](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996089) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | Sí | al intento 3 |
+|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.96 s · 0.13 s · 0.17 s · 0.59 s · 0.13 s |
+| [Android · los avisos de la dueña](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765760) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | Sí | al intento 1 |
 |  | el teléfono está bloqueado con número | Sí | — |
-|  | Chrome ya no está entre las apps recientes | Sí | pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno |
+|  | Chrome ya no está entre las apps recientes | Sí | deslizando su tarjeta; procesos de Chrome: ninguno |
 |  | el ajuste se puede cambiar tocando el teléfono | Sí | — |
-|  | en uso: llega en menos de un minuto | Sí | 0.5 s · 0.5 s · 0.5 s · 0.5 s · 0.4 s |
-|  | bloqueado: llega en menos de un minuto | Sí | 0.5 s · 0.5 s · 0.4 s · 0.5 s · 0.5 s |
-|  | Chrome cerrado y bloqueado: llega en menos de un minuto | Sí | 1.1 s · 0.4 s · 0.4 s · 0.5 s · 0.4 s |
-|  | sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome) | Sí | dormido, 0 de 5; al despertar, 1.8 s |
-|  | sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome) | Sí | dormido, 0 de 5; al despertar, 3.8 s |
-|  | sueño profundo, con Chrome sin límite de batería: llega en menos de un minuto | **No** | 28.9 s · no llegó · no llegó · 57.3 s · no llegó |
+|  | en uso: llega en menos de un minuto | Sí | 0.4 s · 1.0 s · 0.4 s · 0.5 s · 1.4 s |
+|  | bloqueado: llega en menos de un minuto | Sí | 0.4 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s |
+|  | Chrome cerrado y bloqueado: llega en menos de un minuto | Sí | 0.9 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s |
+|  | sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome) | Sí | dormido, 0 de 5; al despertar, 1.5 s |
+|  | sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome) | Sí | dormido, 0 de 5; al despertar, 1.7 s |
+|  | sueño profundo, con Chrome sin límite de batería: llega en menos de 4 minutos | Sí | 0.4 s · 0.4 s · 0.4 s · 61.7 s · 179.3 s |
 |  | tras «Salir» ese teléfono ya no está en la lista | Sí | 0 en la lista |
 | [Android · los avisos con el teléfono quieto 42 minutos](https://github.com/KlvinLopez/carta/actions/runs/51914406065/job/160506893429) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | Sí | al intento 1 |
 |  | bloqueado y sin tocarlo 42 minutos: cada aviso llega en menos de 4 minutos | **No** | 7 de 19 a tiempo; el que más esperó, 17.3 min |
 |  | Chrome ya no está entre las apps recientes | Sí | deslizando su tarjeta; procesos de Chrome: ninguno |
-| [Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones](https://github.com/KlvinLopez/carta/actions/runs/51976184644/job/160702028897) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | **No** | Avisos  Si una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).  No nos llegó la confirmación. Prueba otra vez.  Activar en este teléfono  Todavía no tienes ningún teléfono conectado.  Conectar un iPhone |
-|  | el guion llegó al final | **No** | El teléfono no quedó en la lista: no hay a quién mandarle. |
-| [Android · la cámara lee el QR](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996008) | este Chrome trae lector de QR | Sí | ["aztec","code_128","code_39","code_93","codabar","data_matrix","ean_13","ean_8","itf","pdf417","qr_code","upc_a","upc_e"] |
+| [Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones](https://github.com/KlvinLopez/carta/actions/runs/53033884877/job/164216799982) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | Sí | al intento 1 |
+|  | Chrome quedó «Sin restricciones» tocando los Ajustes | Sí | — |
+|  | bloqueado y sin tocarlo 42 minutos: cada aviso llega en menos de 4 minutos | Sí | 19 de 19 a tiempo; el que más esperó, 0.0 min |
+|  | Chrome ya no está entre las apps recientes | Sí | deslizando su tarjeta; procesos de Chrome: ninguno |
+| [Android · la cámara lee el QR](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765707) | este Chrome trae lector de QR | Sí | ["aztec","code_128","code_39","code_93","codabar","data_matrix","ean_13","ean_8","itf","pdf417","qr_code","upc_a","upc_e"] |
 |  | la cámara está encendida y tiene delante el QR de una mesa | Sí | 1 QR a la vista |
 |  | y con ése Carta no escribe nada | Sí | el campo dice «» |
-|  | la cámara leyó el código y el aparato quedó autorizado, 5 de 5 veces | Sí | 0.6 s · 0.9 s · 0.7 s · 0.6 s · 0.7 s |
+|  | la cámara leyó el código y el aparato quedó autorizado, 5 de 5 veces | Sí | 0.5 s · 0.6 s · 0.9 s · 0.5 s · 0.6 s |
 
 <!-- /tabla:medido -->
 
@@ -400,26 +405,27 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | Control | Qué salió en rojo |
 |---|---|
 | [iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886) | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo: 0 de 5 |
-| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586501) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
+| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069488) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458309) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)<br>al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
-| [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244620) | el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 97, 100, 100)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 352, 204, 343)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -185, -185, -300) |
-| [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | lo que agrega otro se ve en 1 segundo o menos: 2.09 s · 2.11 s · 2.16 s · 2.22 s · 2.27 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 4.54 s · 1.19 s · 3.96 s · 1.67 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.80 s · 6.17 s · 10.67 s · 7.58 s · 9.51 s |
-| [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244549) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.83 s · 3.70 s · 3.90 s · 3.92 s · 3.85 s |
-| [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
-| [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
-| [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317641) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
-| [Android · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996000) | la comanda se ve en 1 segundo o menos: 3.19 s · 3.53 s · 3.68 s · 3.72 s · 3.71 s<br>y suena una sola vez, en 1 segundo o menos: no · no · no · no · no |
-| [Android · control: una mesa sin movimiento, sin sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996006) | la mesa quieta suena una sola vez: no sonó |
-| [Android · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996017) | lo que agrega otro se ve en 1 segundo o menos: 2.73 s · 2.12 s · 2.22 s · 2.03 s · 2.12 s<br>el mesero ve la comanda en 1 segundo o menos: 4.85 s · 4.36 s · 4.71 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 0.80 s · 6.60 s · 5.38 s |
-| [Android · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996052) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
-| [Android · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996050) | la comanda aparece sola en Pedidos en 1 segundo o menos: 0.73 s · 3.84 s · 3.86 s · 3.81 s · 3.86 s |
-| [Android · control: los avisos, con el worker mudo](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996054) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse: Avisos  Si una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).  No nos llegó la confirmación. Prueba otra vez.  Activar en este teléfono Android Falta que confirme. Todavía no recibe avisos. Quitar Android Falta que confirme. Todavía no recibe avisos. Quitar Conectar un iPhone<br>en uso: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>Chrome cerrado y bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo, con Chrome sin límite de batería: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó |
+| [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069609) | el fondo suelto · la lista: la hoja sí: 2 de 3<br>el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 100, 100, 97)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 357, 332, 204)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -300, -175, -185) |
+| [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069501) | lo que agrega otro se ve en 1 segundo o menos: 2.67 s · 2.21 s · 2.23 s · 2.30 s · 2.03 s<br>el mesero ve la comanda en 1 segundo o menos: 4.80 s · 3.78 s · 4.60 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 5.36 s · 7.87 s · no |
+| [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069569) | la comanda aparece sola en Pedidos en 1 segundo o menos: 0.89 s · 4.56 s · 4.07 s · 3.94 s · 3.45 s |
+| [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069728) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
+| [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069668) | la comanda se ve en 1 segundo o menos: 0.10 s · 3.59 s · 3.67 s · 3.68 s · 3.25 s |
+| [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765628) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
+| [Android · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765645) | la comanda se ve en 1 segundo o menos: 3.23 s · 3.52 s · 3.97 s · 3.65 s · 3.63 s<br>y suena una sola vez, en 1 segundo o menos: no · no · no · no · no |
+| [Android · control: una mesa sin movimiento, sin sonido](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765718) | la mesa quieta suena una sola vez: no sonó |
+| [Android · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765744) | lo que agrega otro se ve en 1 segundo o menos: 1.09 s · 2.10 s · 2.21 s · 2.17 s · 2.23 s<br>el mesero ve la comanda en 1 segundo o menos: 4.22 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 1.84 s<br>la tarjeta de la mesa dijo cada fase: Ordenando · 1 de 3 listos: 538 ms · ronda 2: Ordenando: no |
+| [Android · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765679) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
+| [Android · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765762) | la comanda aparece sola en Pedidos en 1 segundo o menos: 2.31 s · 3.97 s · 3.87 s · 4.04 s · 3.83 s |
+| [Android · control: los avisos, con el worker mudo](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765717) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse: Avisos  Si una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).  No nos llegó la confirmación. Prueba otra vez.  Activar en este teléfono Android Falta que confirme. Todavía no recibe avisos. Quitar Android Falta que confirme. Todavía no recibe avisos. Quitar Android Falta que confirme. Todavía no recibe avisos. Quitar Conectar un iPhone<br>en uso: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>Chrome cerrado y bloqueado: llega en menos de un minuto: no llegó · no llegó · no llegó · no llegó · no llegó<br>sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome): dormido, 0 de 5; al despertar, tampoco<br>sueño profundo, con Chrome sin límite de batería: llega en menos de 4 minutos: no llegó · no llegó · no llegó · no llegó · no llegó<br>tras «Salir» ese teléfono ya no está en la lista: 1 en la lista |
 
 <!-- /tabla:controles -->
 
 - **El teclado y la hoja** tienen por control el código de antes de cada arreglo, que sale en rojo en la tabla de arriba.
 - **La cámara** lo lleva dentro: con otro QR colgado enfrente, Carta no escribe nada.
 - **Sin control:** `ios-personal` e `ios-avisos`. Enseñan qué hace iOS con el ícono y con el permiso. Un verde ahí dice que el paso se pudo hacer, no que la prueba notaría una falla de Carta.
+- **Sin control: la vibración** del mesero en Android. Con el mesero roto, esa fila siguió en «Sí»: el control calla los avisos y el sonido, no la vibración.
 
 ### La campana del mesero en Android
 
@@ -430,6 +436,7 @@ El grabador del emulador entrega el sonido tarde, así que se anotan las dos hor
 | Corrida | Comandas | La página pidió el tono | Grabadas una vez | Pidió el tono a los | Se grabó a los |
 |---|---|---|---|---|---|
 | [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317613) | 5 | 5 | 5 | 0.08 a 0.47 s | 0.49 a 0.93 s |
+| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765666) | 5 | 5 | 5 | 0.02 a 0.68 s | 0.47 a 1.13 s |
 | [Android · el teléfono del mesero, otra vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317652) | 5 | 5 | 5 | 0.07 a 0.54 s | 0.49 a 1.03 s |
 | [Android · cada comanda se ve y suena, emulador 1 de 8](https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661047) | 5 | 5 | 5 | 0.06 a 0.11 s | 0.54 a 0.61 s |
 | [Android · cada comanda se ve y suena, emulador 2 de 8](https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661165) | 5 | 5 | 5 | 0.08 a 0.44 s | 0.59 a 0.92 s |
@@ -440,7 +447,7 @@ El grabador del emulador entrega el sonido tarde, así que se anotan las dos hor
 | [Android · cada comanda se ve y suena, emulador 7 de 8](https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661048) | 5 | 5 | 5 | 0.08 a 0.66 s | 0.52 a 1.16 s |
 | [Android · cada comanda se ve y suena, emulador 8 de 8](https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661117) | 5 | 5 | 5 | 0.07 a 0.54 s | 0.52 a 1.01 s |
 
-El grabador del emulador oyó cada tono después de que la página lo pidió: mediana de 455 ms, de 402 a 525 (50 campanas).
+El grabador del emulador oyó cada tono después de que la página lo pidió: mediana de 456 ms, de 402 a 525 (55 campanas).
 
 <!-- /tabla:campanas -->
 
@@ -489,12 +496,35 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 |---|---|---|
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | 1 de 4 (desde la 7.ª) | ninguna de 5 |
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | 2 de 5 (desde la 7.ª) | ninguna de 5 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069574) | 2 de 5 (desde la 7.ª) | ninguna de 5 |
 | [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
+| [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164216069446) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864) | 10 de 13 (desde la 7.ª) | ninguna de 13 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | 11 de 13 (desde la 5.ª) | ninguna de 13 |
 | [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317653) | ninguna de 5 | ninguna de 5 |
+| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/53033570343/job/164215765723) | ninguna de 5 | ninguna de 5 |
 
 <!-- /tabla:deslizada -->
+
+### La vuelta final de la v0.3.0
+
+Del 31 de diciembre, sobre `21223605` ([corrida](https://github.com/KlvinLopez/carta/actions/runs/53033570343)): 34 de 35 pruebas en verde y una en rojo, «Carta Avisos y su ícono» en el iPhone. Los 13 controles cayeron en lo que debían. El trabajo de los 42 minutos se pidió aparte y salió en verde (§2). Ningún rojo fue de Carta.
+
+**El rojo.** La primera vez, Safari saca solo un consejo («Accede a tus marcadores, el menú Compartir…»). Salió justo antes del toque a «…» y se lo comió: el menú no abrió y el guion no encontró «Compartir». La página de Carta estaba entera.
+
+Las repeticiones, con el mismo código:
+
+- [La primera](https://github.com/KlvinLopez/carta/actions/runs/53038813826), entera en verde.
+- [La segunda](https://github.com/KlvinLopez/carta/actions/runs/53041011737) pasó «…» y falló más adelante. «Activar» ya estaba pintado, pero Appium le seguía preguntando a Safari, que ya no corría («is not running, possibly crashed»).
+
+**El arreglo del guion:** espera a que Safari termine de cargar, cierra el consejo y vuelve a tocar «…» si el menú no abrió. Se probó en [otra corrida](https://github.com/KlvinLopez/carta/actions/runs/53043289206) con los dos trabajos que ponen un ícono. En los dos el ícono quedó puesto, y en el de Avisos el consejo salió y el guion lo cerró. Los dos acabaron en rojo más adelante:
+
+- **Carta Avisos,** en el mismo sitio que la segunda repetición. Es un límite de la herramienta, no de Carta, y queda sin arreglar.
+- **El ícono del personal:** el navegador canceló el toque en «Entrar» del PIN (`pointercancel` y `touchcancel`, sin `click` y sin petición). Es el rastro de «Toques que no hicieron nada», más arriba. No se repitió: con el mismo código de Carta, ese trabajo había llegado al final en la vuelta, con sólo el rojo ya conocido del ícono (T-4.71).
+
+Las tablas de §3 no llevan la corrida del arreglo: habría cambiado la fila completa del ícono del personal por una a medias.
+
+**Lo que esta vuelta no tocó.** Ningún trabajo recarga la página a media sesión, corta la red justo al agregar ni desliza mientras el menú carga. Los casos de T-4.121, T-4.140, T-4.144, T-4.145 y T-4.160 no los comprobó ningún teléfono de esta vuelta.
 
 ### Cuánto tarda y cuánto cuesta
 
@@ -502,21 +532,21 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 
 | Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |
 |---|---|---|---|
-| iPhone · el teclado y las seis cifras | 9.9 | 3.4 | 3 |
+| iPhone · el teclado y las seis cifras | 6.3 | 2.1 | 4 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 16.3 | 4.5 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18 (aparte) | 11.2 | 2.8 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
-| iPhone · el teclado y las seis cifras, en iOS 18 | 9.3 | 2.6 | 2 |
-| iPhone · la nota | 15.3 | 8.0 | 11 |
+| iPhone · el teclado y las seis cifras, en iOS 18 | 7.7 | 2.3 | 3 |
+| iPhone · la nota | 18.7 | 9.7 | 12 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
 | iPhone · la nota, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.7 | 11.6 | 1 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97 (aparte) | 17.6 | 10.3 | 3 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.1 | 9.1 | 3 |
 | iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97 (aparte) | 18.0 | 9.8 | 4 |
-| iPhone · control: la nota, sin guardarla | 17.9 | 8.1 | 3 |
-| iPhone · la nota, en iOS 18 | 13.8 | 7.2 | 4 |
-| iPhone · deslizar una hoja abierta | 28.4 | 21.7 | 4 |
+| iPhone · control: la nota, sin guardarla | 14.4 | 8.0 | 4 |
+| iPhone · la nota, en iOS 18 | 13.9 | 6.7 | 5 |
+| iPhone · deslizar una hoja abierta | 22.0 | 17.8 | 5 |
 | iPhone · escribir una nota y cerrar la hoja: dónde queda el menú (aparte) | 11.2 | 3.5 | 1 |
 | iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18 (aparte) | 8.3 | 2.4 | 1 |
 | iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107 (aparte) | 10.0 | 2.7 | 1 |
@@ -534,8 +564,8 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · deslizar una hoja abierta, con el arreglo de T-4.104 (aparte) | 23.9 | 15.1 | 1 |
 | iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107 (aparte) | 13.1 | 5.8 | 1 |
 | iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18 (aparte) | 8.5 | 4.2 | 1 |
-| iPhone · deslizar una hoja abierta, en iOS 18 | 30.6 | 21.1 | 3 |
-| iPhone · control: deslizar una hoja, con el fondo suelto | 11.7 | 4.0 | 2 |
+| iPhone · deslizar una hoja abierta, en iOS 18 | 24.8 | 19.5 | 4 |
+| iPhone · control: deslizar una hoja, con el fondo suelto | 10.8 | 3.6 | 3 |
 | iPhone · el toque en «Unirme a la mesa», veinte veces (aparte) | 13.3 | 4.3 | 1 |
 | iPhone · el toque en «Unirme a la mesa», veinte veces, en iOS 18 (aparte) | 9.2 | 4.0 | 1 |
 | iPhone · control: veinte toques en una página que no es de Carta, en iOS 18 (aparte) | 10.2 | 3.6 | 1 |
@@ -549,22 +579,22 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18 (aparte) | 17.2 | 13.4 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas (aparte) | 26.6 | 18.5 | 1 |
 | iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
-| iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
-| iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
-| iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
-| iPhone · el panel del dueño | 11.9 | 3.6 | 8 |
-| iPhone · control: el panel, sin avisos | 11.7 | 4.4 | 3 |
-| iPhone · cambiarse de mesa | 11.7 | 3.5 | 5 |
-| iPhone · control: cambiarse, sin pedir el cambio | 7.2 | 1.8 | 2 |
-| iPhone · el teléfono del mesero | 22.5 | 13.0 | 8 |
-| iPhone · control: el mesero, sin avisos ni sonido | 10.0 | 2.7 | 3 |
-| iPhone · una mesa sin movimiento | 16.6 | 9.1 | 4 |
-| iPhone · Carta Avisos y su ícono | 12.1 | 4.1 | 7 |
-| Android · el teclado y las seis cifras | 4.4 | 1.1 | 3 |
+| iPhone · el ícono del personal y «Usar este teléfono» | 7.5 | 3.2 | 7 |
+| iPhone · una mesa, y el mesero en un navegador | 11.8 | 4.4 | 9 |
+| iPhone · control: la mesa, sin avisos | 11.9 | 5.3 | 4 |
+| iPhone · el panel del dueño | 9.2 | 3.1 | 9 |
+| iPhone · control: el panel, sin avisos | 13.7 | 5.3 | 4 |
+| iPhone · cambiarse de mesa | 9.4 | 3.5 | 6 |
+| iPhone · control: cambiarse, sin pedir el cambio | 6.9 | 1.7 | 3 |
+| iPhone · el teléfono del mesero | 20.5 | 12.5 | 9 |
+| iPhone · control: el mesero, sin avisos ni sonido | 11.1 | 2.9 | 4 |
+| iPhone · una mesa sin movimiento | 16.7 | 9.1 | 5 |
+| iPhone · Carta Avisos y su ícono | 11.2 | 4.0 | 10 |
+| Android · el teclado y las seis cifras | 4.9 | 1.4 | 4 |
 | Android · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 4.6 | 1.4 | 1 |
-| Android · la nota | 5.8 | 3.0 | 11 |
-| Android · control: la nota, sin guardarla | 6.9 | 3.6 | 4 |
-| Android · el teléfono del mesero | 17.9 | 10.7 | 11 |
+| Android · la nota | 6.0 | 3.2 | 12 |
+| Android · control: la nota, sin guardarla | 6.5 | 3.3 | 5 |
+| Android · el teléfono del mesero | 13.9 | 10.8 | 12 |
 | Android · el teléfono del mesero, otra vez (aparte) | 14.3 | 10.8 | 2 |
 | Android · cada comanda se ve y suena, emulador 1 de 8 (aparte) | 4.3 | 1.1 | 1 |
 | Android · cada comanda se ve y suena, emulador 2 de 8 (aparte) | 3.6 | 1.1 | 1 |
@@ -574,21 +604,21 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · cada comanda se ve y suena, emulador 6 de 8 (aparte) | 4.3 | 1.3 | 1 |
 | Android · cada comanda se ve y suena, emulador 7 de 8 (aparte) | 4.6 | 1.2 | 1 |
 | Android · cada comanda se ve y suena, emulador 8 de 8 (aparte) | 4.4 | 1.2 | 1 |
-| Android · control: el mesero, sin avisos ni sonido | 4.4 | 1.7 | 4 |
-| Android · una mesa sin movimiento | 11.3 | 8.1 | 4 |
-| Android · control: una mesa sin movimiento, sin sonido | 11.7 | 8.2 | 2 |
-| Android · una mesa con dos teléfonos a la vez | 7.1 | 2.7 | 9 |
-| Android · control: la mesa, sin avisos | 8.3 | 3.2 | 5 |
-| Android · cambiarse de mesa | 4.8 | 1.6 | 3 |
-| Android · control: cambiarse, sin pedir el cambio | 4.1 | 1.1 | 3 |
-| Android · el panel del dueño | 4.0 | 1.2 | 7 |
-| Android · control: el panel, sin avisos | 5.1 | 2.0 | 2 |
-| Android · los avisos de la dueña | 22.5 | 18.4 | 14 |
-| Android · control: los avisos, con el worker mudo | 9.7 | 5.9 | 2 |
+| Android · control: el mesero, sin avisos ni sonido | 4.4 | 1.6 | 5 |
+| Android · una mesa sin movimiento | 11.5 | 8.3 | 5 |
+| Android · control: una mesa sin movimiento, sin sonido | 11.2 | 8.1 | 3 |
+| Android · una mesa con dos teléfonos a la vez | 7.2 | 2.8 | 10 |
+| Android · control: la mesa, sin avisos | 8.5 | 2.7 | 6 |
+| Android · cambiarse de mesa | 4.0 | 1.3 | 4 |
+| Android · control: cambiarse, sin pedir el cambio | 4.2 | 1.2 | 4 |
+| Android · el panel del dueño | 4.7 | 1.5 | 8 |
+| Android · control: el panel, sin avisos | 4.1 | 1.7 | 3 |
+| Android · los avisos de la dueña | 20.8 | 17.0 | 15 |
+| Android · control: los avisos, con el worker mudo | 10.8 | 6.5 | 3 |
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
-| Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
-| Android · la cámara lee el QR | 4.7 | 1.5 | 13 |
-| **Una vuelta de todo** | **419** (286 de Mac y 133 de Linux) | | |
+| Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 47.3 | 43.5 | 3 |
+| Android · la cámara lee el QR | 5.5 | 1.6 | 14 |
+| **Una vuelta de todo** | **377** (248 de Mac y 128 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -761,9 +791,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 419 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 19.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.06 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 56 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 377 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 16.68 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 4.53 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
