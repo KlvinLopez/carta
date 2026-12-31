@@ -267,7 +267,7 @@ async function leerLoPedido(c, hoja) {
   return orden;
 }
 
-const yaConfirmada = (hoja) => boton(hoja, 'Cambiar orden').or(hoja.getByText('Tu ronda ya salió. ¿Quieres algo más?')).first();
+const yaConfirmada = (hoja) => boton(hoja, 'Cambiar orden').or(boton(hoja, 'Ver cómo va mi orden')).first();
 
 async function cerrarHoja(p, hoja, nombre) {
   await boton(hoja, nombre).click();

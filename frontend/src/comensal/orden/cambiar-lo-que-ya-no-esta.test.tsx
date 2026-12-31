@@ -134,7 +134,7 @@ describe('un 404 al cambiar un platillo', () => {
     m.entrada.fijarMiOrden(null);
     m.entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-12-30T20:15:00Z' }]);
     await m.u.click(uno(m));
-    expect(await within(m.hoja).findByText('Tu ronda ya salió. ¿Quieres algo más?')).toBeInTheDocument();
+    expect(await within(m.hoja).findByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
     expect(within(m.hoja).queryByRole('alert')).toBeNull();
   });
 

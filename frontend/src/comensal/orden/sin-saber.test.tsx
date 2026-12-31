@@ -166,7 +166,7 @@ describe('la duda se acaba sola cuando la mesa lo enseña', () => {
     await aviso(m);
     m.entrada.fijarMiOrden(null);
     m.entrada.fijarComandas([COMANDA]);
-    expect(await within(m.hoja).findByText('Tu ronda ya salió. ¿Quieres algo más?')).toBeInTheDocument();
+    expect(await within(m.hoja).findByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
     await seCalla(m);
   });
 

@@ -2,7 +2,7 @@
  * La hoja «¿Qué necesitas?» (T-4.151): llamar, pedir algo más y, con algo ya enviado, cerrar la cuenta. «Cerrar mi cuenta»
  * está en la hoja o al final de «Mi mesa»: nunca en los dos sitios y nunca en ninguno.
  */
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
@@ -126,10 +126,38 @@ describe('cerrar la cuenta desde la campana (B67)', () => {
     ['nada enviado', async () => montarMesa(RUTA), { enCampana: false, enMiMesa: true }],
     ['algo mío sin enviar y la ronda de otros', async () => conRonda([SIN_ENVIAR]), { enCampana: false, enMiMesa: true }],
     ['lo mío en la cocina', async () => conRonda([MOLE], 'atendida'), { enCampana: true, enMiMesa: false }],
-    ['todo servido', async () => conRonda([MOLE], 'servida'), { enCampana: true, enMiMesa: false }],
     ['lo enviado y algo por confirmar', async () => conRonda([MOLE, SIN_ENVIAR]), { enCampana: true, enMiMesa: false }],
   ])('con %s, «Cerrar mi cuenta» está en un solo sitio', async (_caso, preparar, esperado) => {
     expect(await dondeSeCierra(await preparar())).toEqual(esperado);
+  });
+
+  // @ac AC-50.19
+  // @ac AC-50.20
+  it('con todo servido está una sola vez en «Mi mesa», en su pie, y la campana sigue ofreciendo la suya', async () => {
+    const m = await conRonda([MOLE], 'servida');
+    const pagina = await abrirMiOrden(m.u);
+    await within(pagina).findByText('Comida entregada');
+    const botones = within(pagina).getAllByRole('button', { name: 'Cerrar mi cuenta' });
+    expect(botones).toHaveLength(1);
+    expect(botones[0]!.closest('[data-pie]')).not.toBeNull();
+    expect(renglones(await abrirCampana(m.u))).toContain('Cerrar mi cuenta');
+  });
+
+  // @ac AC-50.14
+  it('la campana del pie abre la misma hoja y, al cerrarla, el foco vuelve a ese botón y no a la campana de arriba', async () => {
+    const m = await conRonda([MOLE], 'atendida');
+    const pagina = await abrirMiOrden(m.u);
+    await within(pagina).findByText('Tu comida se está preparando');
+    await pasaElFreno();
+    const delPie = within(document.querySelector<HTMLElement>('[data-pie]')!).getByRole('button', { name: 'Llamar al mesero' });
+    // Como en Safari, donde un toque no le da el foco al botón.
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.click(delPie);
+    const hoja = await screen.findByRole('dialog', { name: '¿Qué necesitas?' });
+    expect(enLaHoja(hoja, 'Llamar al mesero')).toBeInTheDocument();
+    await m.u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(delPie).toHaveFocus();
   });
 
   // @ac AC-50.24

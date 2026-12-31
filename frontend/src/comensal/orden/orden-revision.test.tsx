@@ -6,7 +6,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR, abrirCantidadYNota } from './utilesPrueba';
 import { textoFueraDelMenu } from './textos';
-import { abrirCampana, alMenu, hayPagina, MI_MESA, verMiOrden } from '../mesa/utilesPrueba';
+import { abrirCampana, alMenu, hayPagina, MI_MESA, verMiOrden, zonaDeComoVa } from '../mesa/utilesPrueba';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
 const RUTA_MENU = `/m/${CODIGO_SEMILLA}/menu`;
@@ -80,7 +80,7 @@ describe('confirmar una orden que ya salió', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     orden.cerrarRonda();
     entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
-    expect(await screen.findByText('Enviada al mesero')).toBeInTheDocument();
+    expect(await screen.findByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
   });
 });
 
@@ -311,7 +311,7 @@ describe('avisos y estados', () => {
     expect(await screen.findByRole('button', { name: 'Cambiar orden' })).toBeInTheDocument();
     orden.cerrarRonda();
     entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
-    expect(await screen.findByText('Enviada al mesero')).toBeInTheDocument();
+    expect(await screen.findByText('Tu mesero ya tiene la orden')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cambiar orden' })).toBeNull());
   });
 
@@ -390,8 +390,8 @@ describe('foco y rondas anunciadas', () => {
     const { u, entrada } = await montarMesa(RUTA_MENU);
     await abrirMiOrden(u);
     entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'servida', creada_en: '2026-11-30T20:15:00Z' }]);
-    const region = await screen.findByRole('status', { name: 'Las rondas de la mesa' });
-    expect(within(region).getByText('Servida')).toBeInTheDocument();
+    const region = zonaDeComoVa();
+    expect(await within(region).findByRole('heading', { name: 'La orden ya se sirvió' })).toBeInTheDocument();
   });
 });
 

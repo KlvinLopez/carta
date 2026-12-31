@@ -13,7 +13,8 @@ export interface PropsSalidas {
 
 /**
  * Al final de «Mi mesa»: mis ajustes, que llevan a salir, y «Cerrar mi cuenta» para quien se quiere ir sin que haya salido nada
- * suyo; con algo ya enviado está en la campana (B67). Ya cerrada, lo dice `ComoVa`.
+ * suyo; con algo ya enviado está en la campana (B67) y, entregada la comida, también en el pie de la página (T-4.152). Ya
+ * cerrada, lo dice `ComoVa`.
  */
 export function Salidas({ onCerrarCuenta, onAjustes, cuentaCerrada, partidas }: PropsSalidas & { cuentaCerrada: boolean; partidas?: Partida[] }) {
   const cerrarAqui = !cuentaCerrada && !yaSalioAlgoMio(partidas);

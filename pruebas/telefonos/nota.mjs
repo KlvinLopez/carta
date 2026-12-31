@@ -13,18 +13,19 @@
  *
  * `ROTO=1` es el control: Carta da por vacía toda nota al mandarla, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  *
- * Y al salir cada ronda, «Pedir otra vez» tiene que quedar a la vista sin deslizar (T-4.124): en la corrida larga
- * (`PASOS=notas,largo`) las rondas se juntan debajo y la hoja, que se había deslizado hasta «Confirmar», se quedaba abajo.
+ * Y al salir cada orden, el aviso «Tu mesero ya tiene la orden» y «Ver cómo va mi orden» tienen que quedar a la vista sin
+ * deslizar (T-4.124 y T-4.152): en la corrida larga (`PASOS=notas,largo`) las órdenes se juntan debajo y la página, que se
+ * había deslizado hasta «Confirmar», se quedaba abajo.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirLaNota, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, traerALaVista, unirseConElQr } from './telefono.mjs';
+import { abrirLaNota, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarHasta, tocarUnirme, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'notas').split(',');
-/** `PASOS=notas,largo`: 26 rondas, para contar los toques en «Pedir otra vez» con la hoja abierta, donde se perdió uno. */
+/** `PASOS=notas,largo`: 26 órdenes, para contar los toques en «Ver cómo va mi orden» con la página abierta, donde se perdió uno. */
 const LARGO = PASOS.includes('largo');
 const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? (LARGO ? '13' : '5')) : 0;
 /** La mitad confirma al final y la otra mitad confirma primero. */
@@ -43,11 +44,15 @@ const anotarSucesos = () => {
 
 // Lo que se rompe es `notaParaEnviar` (`comensal/orden/nota.ts`): el fin de la función, que devuelve la nota si tiene algo que se vea.
 const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}', 1];
-/** Dónde quedó «Mi mesa», si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
+/** Dónde quedó «Mi mesa», si sigue acomodada para el teclado y si lo nuevo se ve sin deslizar. Sólo mira. */
 const dondeQuedoLaPagina = () => {
   const pagina = document.querySelector('main[data-pagina]');
-  const boton = [...pagina.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
-  const r = boton?.getBoundingClientRect();
+  const boton = [...pagina.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Ver cómo va mi orden');
+  const aviso = [...pagina.querySelectorAll('[role="status"] strong')].find((e) => e.textContent.trim() === 'Tu mesero ya tiene la orden');
+  const seVe = (e) => {
+    const r = e?.getBoundingClientRect();
+    return Boolean(r && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)));
+  };
   const caja = pagina.querySelector('header + div');
   return {
     desplazada: Math.round(caja.scrollTop + pagina.scrollTop),
@@ -56,7 +61,7 @@ const dondeQuedoLaPagina = () => {
     abajo: Math.round(pagina.getBoundingClientRect().bottom),
     ventana: innerHeight,
     visible: Math.round(visualViewport.height),
-    pedirOtraVezALaVista: Boolean(r && boton.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))),
+    loNuevoALaVista: seVe(boton) && seVe(aviso),
   };
 };
 
@@ -65,7 +70,7 @@ let telefono;
 const resultados = [];
 const tropiezos = [];
 let toques;
-/** Lo que le llegó a la página en cada «Pedir otra vez»: una vez, el toque no hizo nada y la ronda siguiente no empezó. */
+/** Lo que le llegó a la página en cada «Ver cómo va mi orden»: una vez, el toque no hizo nada y la orden siguiente no empezó. */
 const alPedirOtraVez = [];
 /** Los que no contaron a la primera, o contaron sin volver al menú. */
 const sinEfecto = [];
@@ -74,16 +79,17 @@ let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
 /**
- * Al confirmar con el teclado abierto la página puede quedarse abajo, con «Pedir otra vez» detrás de su encabezado, y `tocar`
- * mide contra la pantalla, no contra la página: primero se sube hasta verlo, como haría una persona.
+ * Lo que sigue a una orden que sale: «Ver cómo va mi orden» (el toque que se cuenta) y, desde ahí, «Pedir algo más» regresa
+ * al menú. Lo que cambia bajo el dedo no atiende 600 ms: antes del segundo toque se le da ese rato, como una persona.
  */
 const pedirOtraVez = async () => {
-  await traerALaVista(telefono, 'Pedir otra vez');
-  const toques = await tocarUnirme(telefono, { boton: 'Pedir otra vez' });
-  const cerro = await esperarA(() => telefono.mirar(() => !document.querySelector('main[data-pagina]')), { plazo: 6000 });
+  const toques = await tocarUnirme(telefono, { boton: 'Ver cómo va mi orden' });
+  const cambio = await esperarA(() => telefono.hay({ boton: 'Pedir algo más' }), { plazo: 6000 });
   alPedirOtraVez.push(toques);
-  if (toques.length > 1 || !cerro) sinEfecto.push({ vez: alPedirOtraVez.length, cerro, toques });
-  if (!cerro) decir(`    (tocado «Pedir otra vez», NO se volvió al menú) ${JSON.stringify(toques)}`);
+  if (toques.length > 1 || !cambio) sinEfecto.push({ vez: alPedirOtraVez.length, cambio, toques });
+  if (!cambio) decir(`    (tocado «Ver cómo va mi orden», NO cambió la página) ${JSON.stringify(toques)}`);
+  await esperar(800);
+  await tocarHasta(telefono, { boton: 'Pedir algo más' }, () => telefono.mirar(() => !document.querySelector('main[data-pagina]')));
 };
 
 try {
@@ -128,12 +134,12 @@ try {
     }
     const tecladoAlTocar = await telefono.tecladoALaVista();
     const deslices = await paso('tocar «Confirmar mi orden»', () => telefono.tocar({ empieza: 'Confirmar' }));
-    await paso('la ronda salió', () => telefono.buscar({ boton: 'Pedir otra vez' }));
+    await paso('la ronda salió', () => telefono.buscar({ boton: 'Ver cómo va mi orden' }));
     // La pantalla de un Android simulado va atrasada respecto a la página: se espera antes de la foto, y se anota dónde quedó la página.
     await esperar(1500);
     const hoja = await telefono.mirar(dondeQuedoLaPagina);
     decir(`    la página, ya enviada: ${JSON.stringify(hoja)}`);
-    decir(`  ${hoja.pedirOtraVezALaVista ? '✓' : '✗'} «Pedir otra vez» ${hoja.pedirOtraVezALaVista ? 'queda' : 'NO queda'} a la vista al salir la ronda`);
+    decir(`  ${hoja.loNuevoALaVista ? '✓' : '✗'} el aviso y «Ver cómo va mi orden» ${hoja.loNuevoALaVista ? 'quedan' : 'NO quedan'} a la vista al salir la ronda`);
     await foto(`ronda${ronda}-confirmada`);
     const sucesos = await telefono.mirar(anotarSucesos);
     const mandado = frente.peticiones
@@ -199,7 +205,7 @@ try {
     }
     // La página se rinde a los 15 s: si el guion tardó más, no fue un solo viaje y esta vuelta no dice nada.
     const sirve = viaje !== null && viaje < 14_500 && enElCampo?.toLowerCase() === NOTA_CORTA;
-    const salio = await telefono.buscar({ boton: 'Pedir otra vez' }, { plazo: 20_000 }).then(() => true, () => false);
+    const salio = await telefono.buscar({ boton: 'Ver cómo va mi orden' }, { plazo: 20_000 }).then(() => true, () => false);
     await foto(`vaiven${vez}`);
     const enLaBase = servidor.sql(`select coalesce(string_agg(i.notas, ' / '), '') from comanda c join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id where c.secuencia = ${anterior + 1}`);
     const vista = JSON.stringify((await mesero.http.pedir('GET', '/comandas')).datos).toLowerCase().includes(NOTA_CORTA);
@@ -276,6 +282,6 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-const fuera = resultados.filter((r) => !r.hoja.pedirOtraVezALaVista).map((r) => r.ronda);
-if (vueltas) decir(`Al salir la ronda, «Pedir otra vez» fuera de la vista: ${fuera.length} de ${resultados.length}${fuera.length ? ` (rondas ${fuera.join(', ')})` : ''}.`);
+const fuera = resultados.filter((r) => !r.hoja.loNuevoALaVista).map((r) => r.ronda);
+if (vueltas) decir(`Al salir la ronda, lo nuevo fuera de la vista: ${fuera.length} de ${resultados.length}${fuera.length ? ` (rondas ${fuera.join(', ')})` : ''}.`);
 process.exit(!(toques?.length > 1) && !sinEfecto.length && !fuera.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

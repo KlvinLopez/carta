@@ -896,7 +896,7 @@ async function main() {
     await elPlatillo();
     await cliente.getByRole('button', { name: 'Volver al menú' }).click();
     await confirmarMiOrden(await abrirMiMesa(cliente)); // sólo hay un comensal: sale la comanda
-    await cliente.getByText(/Ronda 1/).first().waitFor();
+    await cliente.getByRole('button', { name: 'Ver cómo va mi orden' }).waitFor(); // salió la comanda
     await volverAlMenu(cliente);
     await elPlatillo(); // lo de la siguiente ronda se queda sin confirmar, con el detalle abierto
 

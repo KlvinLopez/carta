@@ -1,15 +1,16 @@
 /**
  * Al salir la ronda la hoja «Mi orden» vuelve arriba (T-4.124). Con el teclado abierto, «Confirmar mi orden» queda debajo:
- * la persona desliza hasta él, y al desaparecer la lista la hoja se quedaba abajo, con «Pedir otra vez» fuera de la vista.
+ * la persona desliza hasta él, y al desaparecer la lista la hoja se quedaba abajo, con lo de después fuera de la vista. Desde
+ * T-4.152 lo que sigue es «Ver cómo va mi orden», y al pasar de ahí a la cocina se empieza otra vez desde arriba.
  * jsdom no mide ni desliza: la prueba pone el desplazamiento a mano, que es lo que hace el dedo.
  */
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa, CONFIRMAR } from './utilesPrueba';
-import { MI_MESA, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
+import { MI_MESA, paginaAbierta, verMiOrden, zonaDeComoVa } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -38,7 +39,7 @@ type Mesa = Awaited<ReturnType<typeof conUnPlatillo>>;
 async function saleLaRonda({ orden, entrada, hoja }: Mesa) {
   orden.cerrarRonda();
   entrada.fijarComandas([comanda('abierta')]);
-  await within(hoja).findByRole('button', { name: 'Pedir otra vez' });
+  await within(hoja).findByRole('button', { name: 'Ver cómo va mi orden' });
 }
 
 async function confirmar({ u, hoja }: Mesa) {
@@ -48,7 +49,7 @@ async function confirmar({ u, hoja }: Mesa) {
 
 describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
   // @ac AC-29.2
-  it('aunque se hubiera bajado hasta «Confirmar»: «Pedir otra vez» queda a la vista', async () => {
+  it('aunque se hubiera bajado hasta «Confirmar»: el aviso y «Ver cómo va mi orden» quedan a la vista', async () => {
     const mesa = await conUnPlatillo();
     mesa.contenido.scrollTop = 357;
     document.documentElement.scrollTop = 80; // el menú de atrás, donde se dejó
@@ -94,13 +95,26 @@ describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
   });
 
   // @ac AC-29.2
-  it('quien desliza después de que salió la ronda se queda donde está', async () => {
+  it('al pasar del aviso a la cocina, lo nuevo se ve desde arriba', async () => {
     const mesa = await conUnPlatillo();
     await confirmar(mesa);
     await saleLaRonda(mesa);
     mesa.contenido.scrollTop = 100;
     mesa.entrada.fijarComandas([comanda('atendida')]);
-    await within(mesa.hoja).findByText('En preparación');
+    await within(mesa.hoja).findByRole('heading', { name: 'Tu comida se está preparando' });
+    expect(mesa.contenido.scrollTop).toBe(0);
+  });
+
+  // @ac AC-29.2
+  it('quien desliza mirando cómo va se queda donde está cuando cambia otra cosa', async () => {
+    const mesa = await conUnPlatillo();
+    await confirmar(mesa);
+    await saleLaRonda(mesa);
+    mesa.entrada.fijarComandas([comanda('atendida')]);
+    await within(mesa.hoja).findByRole('heading', { name: 'Tu comida se está preparando' });
+    mesa.contenido.scrollTop = 100;
+    mesa.entrada.fijarComandas([comanda('atendida'), comanda('abierta', 2)]);
+    await waitFor(() => zonaDeComoVa('otras', mesa.hoja));
     expect(mesa.contenido.scrollTop).toBe(100);
   });
 
@@ -115,7 +129,7 @@ describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
     contenido.scrollTop = 50;
     mesa.orden.cerrarRonda();
     mesa.entrada.fijarComandas([comanda('abierta')]);
-    await within(hoja).findByRole('button', { name: 'Pedir otra vez' });
+    await within(hoja).findByRole('button', { name: 'Ver cómo va mi orden' });
     expect(contenido.scrollTop).toBe(50);
   });
 });

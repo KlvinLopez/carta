@@ -809,8 +809,8 @@ export async function abrirMiMesa(pagina) {
   return paginaAbierta(pagina, MI_MESA);
 }
 /**
- * El «Cerrar mi cuenta» que toca estando en «Mi mesa» (B67): el último de la página (sin nada mío enviado o, con todo servido,
- * el de su pie) y, si ahí no hay ninguno, el de la campana, que se abre. `null` si todavía no está en ninguno de los dos: la
+ * El «Cerrar mi cuenta» que toca estando en «Mi mesa» (B67): el último de la página (sin nada mío enviado o, con la comida
+ * entregada, el de su pie: T-4.152) y, si ahí no hay ninguno, el de la campana, que se abre. `null` si todavía no está en ninguno de los dos: la
  * cuenta se lee sola y el botón pasa de un sitio a otro.
  */
 export async function botonDeCerrar(pagina) {

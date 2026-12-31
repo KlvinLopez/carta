@@ -26,6 +26,8 @@ export interface PartidaSimulada {
   pidio?: string;
   /** La canceló el personal: se dice y no suma. */
   cancelada?: boolean;
+  /** La nota que escribió quien lo pidió. */
+  notas?: string;
 }
 
 export interface OpcionesCuentaSimulado {
@@ -88,7 +90,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     platillo_id: `00000000-0000-4000-8000-0000000f${String(n).padStart(4, '0')}`,
     nombre: p.nombre,
     cantidad: p.cantidad,
-    notas: null,
+    notas: p.notas ?? null,
     precio_unitario: p.subtotalCentavos / p.cantidad / 100,
     subtotal_centavos: p.subtotalCentavos,
     pidio: p.pidio ?? MIEMBRO_CUENTA,
