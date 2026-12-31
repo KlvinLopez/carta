@@ -262,6 +262,7 @@ Comensal escanea QR de mesa
 - **AC-13.6** — CUANDO alguien del personal o el dueño marque una comanda como `atendida` o `servida`, EL sistema DEBERÁ registrar quién lo hizo y cuándo, también cuando una sola acción la deja atendida y servida a la vez. *Enmienda del 18 de diciembre de 2026 (decisión de Calvin, tarjeta B4 del registro de decisiones; T-4.19).*
 - **AC-13.7** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B57; T-4.128).* MIENTRAS una mesa tenga una comanda sin atender, EL sistema DEBERÁ enseñarla, al abrir esa mesa, antes que a las personas y sus cuentas, con «Atender» a la vista sin bajar la pantalla. Atendida, vuelve a su lugar.
 - **AC-13.8** — *Añadido el 29 de diciembre de 2026 (decisión de Calvin, tarjeta B60; T-4.129).* MIENTRAS una comanda esté en cocina, EL sistema DEBERÁ decirle al personal, junto al botón «Servida», que se toca al llevarla a la mesa.
+- **AC-13.9** — CUANDO alguien del personal o el dueño toque «Probar sonido» en la lista de mesas, EL sistema DEBERÁ dar el mismo aviso que da una comanda nueva y decir qué hacer si no se oye, sin mandar nada al servidor. *Enmienda del 31 de diciembre de 2026 (decisión de Calvin, tarjeta B74 del registro de decisiones; T-4.161).*
 
 #### US-14 — Ver una llamada de mesero
 - **AC-14.1** — CUANDO un comensal llame al mesero, EL sistema DEBERÁ mostrar una alerta de tipo `llamada` en la Vista de Comandas, distinguible de una comanda, con la mesa y la hora.

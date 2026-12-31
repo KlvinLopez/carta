@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-31",
-  "actualizado_texto": "31 de diciembre de 2026: elegiste el sonido de las comandas, el de hoy a todo volumen, y ya va en camino a la v0.3.0. Tu prueba abrió una pregunta sin prisa: si una comanda debe sonar con el iPhone en silencio (B74). Mientras no contestes, se respeta el silencio, como hoy. Para la vibración falta una prueba tuya de 3 minutos (P27). Sin prisa: la baja con el enlace del correo (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
-  "edicion": "2026-12-31-1",
+  "actualizado_texto": "31 de diciembre de 2026: elegiste el sonido de las comandas, el de hoy a todo volumen, y ya va en camino a la v0.3.0. Con el iPhone en silencio, Carta respeta el silencio; el botón «Probar sonido» llega después de la v0.3.0 (B74). No queda ninguna pregunta por contestar en esta página. Para la vibración falta una prueba tuya de 3 minutos (P27). Sin prisa: la baja con el enlace del correo (P15), mandarle el Word nuevo a quien revise lo legal (P7) y oír la película (P24)",
+  "edicion": "2026-12-31-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -3327,10 +3327,10 @@
       "quien": "La segunda sesión maestra, en T-4.146 (AC-34.7)"
     },
     {
-      "id": "B74", "seccion": "decidir", "grupo": "mesa",
+      "id": "B74", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Las comandas, con el iPhone en silencio",
-      "titulo": "¿Suena una comanda si el iPhone del mesero está en silencio?",
-      "cuando": "Sin prisa: la v0.3.0 sale respetando el silencio, como hoy",
+      "titulo": "Con el iPhone en silencio no suena, y un botón «Probar sonido» lo deja comprobar",
+      "cuando": "Después de la v0.3.0",
       "escena": {
         "titulo": "Marisol empieza su turno con el iPhone en silencio",
         "pasos": [
@@ -3357,30 +3357,11 @@
         "No sabemos si esa forma también para la música con el sonido puesto: no se probó.",
         "Sonar aunque el iPhone esté en silencio es saltarse algo que la persona eligió. Por eso lo decides tú."
       ],
-      "opciones": [
-        {
-          "t": "Respetar el silencio y poner un botón «Probar sonido»",
-          "rec": true,
-          "efectos": [
-            "Marisol lo toca al empezar: si no lo oye, la pantalla le dice que suba el volumen y quite el silencio.",
-            "Su música sigue sonando.",
-            "Va después de la v0.3.0, y te enseño antes cómo se ve."
-          ]
-        },
-        {
-          "t": "Respetar el silencio, sin botón",
-          "efectos": ["Queda como hoy: quien no se dé cuenta del silencio no oye sus comandas."]
-        },
-        {
-          "t": "Sonar también en silencio",
-          "efectos": [
-            "Se oye siempre que la app esté abierta y a la vista.",
-            "Cada aviso para la música o el video que esté puesto."
-          ]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ],
-      "fuente": "Tu prueba del 31 de diciembre de 2026 con la página de sonidos, en tu iPhone 16 Pro Max con iOS 27.2"
+      "fuente": "Tu respuesta del 31 de diciembre de 2026, tras tu prueba de ese día con la página de sonidos, en tu iPhone 16 Pro Max con iOS 27.2",
+      "tu_respuesta": "Respetar el silencio y poner un botón «Probar sonido»",
+      "decision": "Carta respeta el silencio y no toca la música de nadie. En la lista de mesas, abajo, un botón toca el sonido de una comanda y dice qué hacer si no se oye.",
+      "quien": "Una sesión hija, con T-4.161",
+      "tu_parte": "Ver cómo queda el botón antes de que entre."
     },
     {
       "id": "B65", "seccion": "por_hacer", "grupo": "mesa",
