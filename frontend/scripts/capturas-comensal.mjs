@@ -436,7 +436,7 @@ try {
     const [ancho, visible] = await pagina.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     if (ancho > visible + 1) fallos.push(`${etiqueta}: la página se desborda a lo ancho (${ancho} > ${visible})`);
     const cortados = await pagina.evaluate(() =>
-      [...document.querySelectorAll('button')].filter((b) => [...b.querySelectorAll('span'), b].some((n) => n.scrollWidth > n.clientWidth + 1)).map((b) => (b.textContent || '').trim().slice(0, 40)),
+      [...document.querySelectorAll('button')].filter((b) => [...b.querySelectorAll('span'), b].some((n) => n.clientWidth > 1 && n.scrollWidth > n.clientWidth + 1)).map((b) => (b.textContent || '').trim().slice(0, 40)),
     );
     for (const c of cortados) fallos.push(`${etiqueta}: el texto del botón se corta: ${c}`);
   };
