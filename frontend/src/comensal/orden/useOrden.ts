@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { REPETIR_LECTURA_MS } from "../../compartido/eventos/canal";
+import { iniciarSondeo, type Sondeo } from "../../compartido/eventos/sondeo";
 import { ErrorApi } from "../../compartido/http";
 import { nuevaClave } from "../entrada/claveDeIntento";
 import { claseDeError, dijoQueNo, esTransitorio } from "../entrada/errores";
 import type { EnEspera } from "../entrada/mesaQueSeVe";
 import type { Relectura, SesionEstado } from "../entrada/servicio";
+import { AZAR_DEL_REINTENTO_SOLO } from "../menu/useReintentoSolo";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { crearClavesDeAgregar } from "./clavesDeAgregar";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
@@ -555,6 +557,37 @@ export function useOrden({
     [releer, recibir],
   );
 
+  /**
+   * Tras una acción que no se sabe si quedó, lo que se ve puede no ser lo del servidor, y la mesa puede no decirlo nunca: un
+   * cambio que anula al anterior (−1 y +1) la deja como la última vez que se aplicó, o contesta 304 (T-4.149). Se lee sin
+   * versión, también si falla, hasta que conteste; y se pinta sea o no la de antes. Con `conDuda` (ya queda dicho que no se sabe,
+   * «Confirmar» y «No voy a pedir») la primera espera: la línea suele resolverlo antes.
+   */
+  const porLeer = useRef<Sondeo | null>(null);
+  const volverALeer = useCallback((conDuda: boolean) => {
+    if (!releer || terminada.current) return;
+    porLeer.current?.detener();
+    const sesion = ultimaSesion.current;
+    porLeer.current = iniciarSondeo({
+      azar: AZAR_DEL_REINTENTO_SOLO,
+      retryAfterComoMinimo: true,
+      primeraLecturaTrasCada: conDuda,
+      leer: async () => {
+        // Dos veces: la primera puede salir de una copia de hasta 0.25 s, de antes de la acción (`PUERTA_VERSION_S`).
+        for (let repetida = false; ; repetida = true) {
+          const { estado, reintentarEnS } = await releer();
+          if (terminada.current || sesion !== ultimaSesion.current) return { tipo: "detenida" };
+          if (!estado) return { tipo: "fallo", reintentarEnS };
+          if (estado.mi_orden === undefined) return { tipo: "detenida" };
+          recibir(estado.mi_orden);
+          if (repetida) return { tipo: "detenida" };
+          await new Promise((r) => setTimeout(r, REPETIR_LECTURA_MS));
+        }
+      },
+    });
+  }, [releer, recibir]);
+  useEffect(() => () => porLeer.current?.detener(), []);
+
   const fallar = useCallback(
     (error: unknown, { sobrePlatillo = false, llamada = false }: { sobrePlatillo?: boolean; llamada?: boolean } = {}) => {
       const clase = claseDeError(error);
@@ -658,6 +691,7 @@ export function useOrden({
       const turno = cola.current.then(async () => {
         const comprobar = quedo?.(servidorRef.current);
         let salio = false;
+        let enDuda = false;
         try {
           if (terminada.current) {
             if (seFue.current) sinSalir?.(espera);
@@ -692,6 +726,7 @@ export function useOrden({
           return true;
         } catch (error) {
           if (terminada.current || sesion !== ultimaSesion.current) return false;
+          enDuda = pudoQuedar(error);
           if (!confirmando) fallosDeCambio.current += 1;
           const yaDicho = alFallar?.(error) === true;
           if (enVuelo.current === 1) {
@@ -714,13 +749,14 @@ export function useOrden({
             if (pendiente && !(escrituras && salio)) aplicarCanal(pendiente.orden);
           }
           terminar?.();
+          if (enDuda) volverALeer(seComprueba !== undefined); // ya sin ésta en curso: `releer` espera a que no quede ninguna
         }
       });
       cola.current = turno;
       if (!confirmando) ultimoCambio.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento, soltarHechos],
+    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, seFueronConNota, decirQueNoEstan, escrituras, soltarIntento, soltarHechos, volverALeer],
   );
 
   const agregar = useCallback(

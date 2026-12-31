@@ -20,6 +20,8 @@ const PRECIO = 145;
 function telefono(servicio?: ServicioOrden) {
   const s = crearServicioOrdenSimulado();
   const almacen = crearAlmacenOrden();
+  /** Con `falla`, la relectura que sigue a una respuesta perdida no contesta: se ve lo último confirmado. */
+  const lectura = { falla: false };
   /** El número que la tarjeta del primer platillo enseñó en cada pintado. */
   const vistos: number[] = [];
   const { result, rerender } = renderHook(
@@ -29,7 +31,7 @@ function telefono(servicio?: ServicioOrden) {
         sesionId: 'S',
         servicio: servicio ?? s.servicio,
         almacen,
-        releer: async () => ({ estado: estadoCon(s.orden()), reintentarEnS: null }),
+        releer: async () => ({ estado: lectura.falla ? null : estadoCon(s.orden()), reintentarEnS: null }),
       });
       vistos.push(cuantosLlevo(c).get(PLATILLO_A) ?? 0);
       return c;
@@ -46,6 +48,7 @@ function telefono(servicio?: ServicioOrden) {
   };
   return {
     s,
+    lectura,
     result,
     vistos,
     toca,
@@ -188,6 +191,7 @@ describe('cuando un toque no sale', () => {
   // @ac AC-50.5
   it('se corta al crear: el número vuelve, no dice que no se agregó, y el siguiente toque no crea otro', async () => {
     const t = telefono();
+    t.lectura.falla = true;
     t.s.perderRespuesta('agregar');
     await t.uno('+');
     expect(t.numero()).toBe(0);
@@ -201,6 +205,7 @@ describe('cuando un toque no sale', () => {
   // @ac AC-50.5
   it('se corta al crear con toques detrás: esos ya no salen y queda un platillo, no dos', async () => {
     const t = telefono();
+    t.lectura.falla = true;
     const soltar = t.s.retener('agregar');
     t.s.perderRespuesta('agregar');
     const termina = t.toca('+++');
@@ -217,6 +222,7 @@ describe('cuando un toque no sale', () => {
   it('se corta al subir la cantidad: vuelve al número de antes y la lectura lo corrige y quita el aviso', async () => {
     const t = telefono();
     await t.uno('+');
+    t.lectura.falla = true;
     t.s.perderRespuesta('cambiar');
     await t.uno('+');
     expect(t.numero()).toBe(1);
