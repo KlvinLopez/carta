@@ -118,7 +118,7 @@ createRoot(document.getElementById('app')!).render(
 
   // T-4.149: una tarjeta mide lo mismo con «+», con «− 1 +» y con la orden confirmada, lleve etiqueta o no: si no, al
   // confirmar o al salir la ronda todo el menú se corre bajo el dedo.
-  for (const [ancho, alto, letra] of [[390, 844, 100], [320, 568, 200]]) {
+  for (const [ancho, alto, letra] of [[390, 844, 100], [320, 568, 200], [390, 844, 200], [320, 568, 150], [412, 915, 200]]) {
     const caso = `alturas a ${ancho} px y letra al ${letra} %`;
     const alturas = async () => {
       await pagina.setViewportSize({ width: ancho, height: alto });

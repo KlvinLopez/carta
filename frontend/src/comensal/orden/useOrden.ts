@@ -20,8 +20,11 @@ import type {
   ServicioOrden,
 } from "./servicioOrden";
 
+/** Lo dejó un «+» o un «−» en duda: se quita con la primera lectura de la mesa, que ya pone el número (AC-50.5). */
+type SeQuitaAlLeer = { seQuitaAlLeer?: true };
+
 export type AvisoOrden =
-  | { tipo: "sin_conexion" }
+  | ({ tipo: "sin_conexion" } & SeQuitaAlLeer)
   | { tipo: "limite" }
   | { tipo: "bloqueada" }
   | { tipo: "cuenta_cerrada" }
@@ -33,7 +36,7 @@ export type AvisoOrden =
   /** «−» desde el menú cuando lo que queda del platillo lleva nota: quitarlo ahí la perdería (Spec 012, lectura 15). */
   | { tipo: "con_nota" }
   /** Un «+» o un «−» del menú que no se sabe si quedó, sin que haya sido la red (AC-50.5): no dice que no se hizo. */
-  | { tipo: "sin_saber_numero" }
+  | ({ tipo: "sin_saber_numero" } & SeQuitaAlLeer)
   /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
   | { tipo: "tope_de_piezas" }
   /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
@@ -511,7 +514,14 @@ export function useOrden({
       if (terminada.current) return;
       const cambios = preciosCambiados(ordenRef.current, nueva);
       const seFueron = seFueronConNota(nueva);
+      const antes = servidorRef.current;
+      const otra = nueva?.id !== antes?.id || nueva?.estado !== antes?.estado;
       poner(nueva);
+      setAviso((a) => {
+        if ((a?.tipo === "sin_conexion" || a?.tipo === "sin_saber_numero") && a.seQuitaAlLeer) return null;
+        // «Ya no se puede cambiar» deja de ser verdad cuando se puede pedir otra vez: ronda nueva o «Deshacer».
+        return a?.tipo === "bloqueada" && otra && nueva?.estado !== "confirmada" ? null : a;
+      });
       // El servidor enseña que lo que se dio por fallido sí quedó: el aviso ya no es verdad (T-4.69).
       if (porComprobar.current?.(nueva)) {
         porComprobar.current = null;
@@ -951,7 +961,6 @@ export function useOrden({
       let sinAclarar: PorAclarar | null = null;
       /** Cuántas había al salir: con eso se sabe si una lectura trae el cambio. */
       let habia = 0;
-      let releerDespues = false;
       const omitir = () => {
         if (toque.anulado) return true;
         habia = piezasDe(servidorRef.current, platilloId);
@@ -999,9 +1008,8 @@ export function useOrden({
             aclarando.current += 1;
             return true;
           }
-          if (pudoQuedar(error) && claseDeError(error) === "generico") {
-            releerDespues = true;
-            setAviso({ tipo: "sin_saber_numero" });
+          if (pudoQuedar(error)) {
+            setAviso({ tipo: claseDeError(error) === "sin_conexion" ? "sin_conexion" : "sin_saber_numero", seQuitaAlLeer: true });
             return true;
           }
           return false;
@@ -1012,11 +1020,10 @@ export function useOrden({
         if (terminada.current) return;
         if (yaNoEstaba) void releer?.();
         if (sinAclarar) void aclarar(sinAclarar);
-        if (releerDespues) void leerMiOrden((e) => piezasDe(e.mi_orden ?? null, platilloId) === habia);
       });
       return salida;
     },
-    [accion, servicio, sinNota, dejarToques, pedirQuitar, releer, aclarar, leerMiOrden],
+    [accion, servicio, sinNota, dejarToques, pedirQuitar, releer, aclarar],
   );
   const agregarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, 1, precio), [tocarEnElMenu]);
   const quitarUno = useCallback((platilloId: string, precio: number) => tocarEnElMenu(platilloId, -1, precio), [tocarEnElMenu]);
@@ -1256,7 +1263,8 @@ export function useOrden({
     ocupado,
     // También con un toque del menú en camino, que apaga «Confirmar mi orden» y «No voy a pedir».
     enCierre: enCierre > 0 || toques.length > 0,
-    aviso: aviso ?? porConfirmar,
+    // El de la nota es sólo de la barra del menú: dentro de «Mi mesa» la nota está a la vista.
+    aviso: (aviso?.tipo === "con_nota" ? null : aviso) ?? porConfirmar,
     /** Lo que dice la barra del menú: lo de la orden, no lo de una llamada al mesero. */
     avisoDeLaOrden: aviso !== null && aviso !== avisoDeLlamada ? aviso : porConfirmar,
     dudasResueltas,

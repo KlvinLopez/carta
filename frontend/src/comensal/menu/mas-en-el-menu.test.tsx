@@ -94,14 +94,6 @@ describe('la tarjeta', () => {
     expect(numero(G)).toBe('3');
   });
 
-  // @ac AC-50.1
-  it('al quitar el último, el foco pasa al «+» de ese platillo', async () => {
-    const { u } = montarMenu({ props: pedirCon(orden([item(PLATILLO_A, 1)])) });
-    await screen.findByRole('heading', { name: 'Para empezar' });
-    await u.click(menos(G)!);
-    expect(mas(G)).toHaveFocus();
-  });
-
   // @ac AC-50.3
   it.each([
     ['con la orden confirmada', () => pedirCon(orden([item(PLATILLO_A, 1)], 'confirmada'))],
@@ -170,14 +162,19 @@ describe('la mesa', () => {
   });
 
   // @ac AC-50.5
-  it('lo que no se pudo guardar se dice sobre la barra y el número vuelve', async () => {
+  it('lo que no se pudo guardar se dice sobre la barra y el número vuelve; al leer la mesa, el aviso se va', async () => {
     const m = await enElMenu();
     await barra(/^Mi mesa/);
+    const soltar = m.entrada.retener('estado');
     m.orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
     await m.u.click(await screen.findByRole('button', { name: `Agregar ${G}` }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión.');
     expect(numero(G)).toBe('');
     await barra(/^Mi mesa/);
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(numero(G)).toBe('');
   });
 
   // @ac AC-50.1
@@ -188,6 +185,57 @@ describe('la mesa', () => {
     await m.u.click(menos(G)!);
     expect(await screen.findByRole('alert')).toHaveTextContent('Ese platillo lleva una nota. Quítalo desde «Mi mesa».');
     expect(numero(G)).toBe('1');
+  });
+
+  // @ac AC-50.1
+  it('al quitar el último, el foco pasa al «+» de ese platillo', async () => {
+    const m = await enElMenu({ preparar: (s) => s.orden.fijar(orden([item(PLATILLO_A, 1)])) });
+    await barra(/^1 platillo /);
+    await pasaElFreno();
+    await m.u.click(menos(G)!);
+    await avanzar(100);
+    expect(menos(G)).toBeNull();
+    expect(mas(G)).toHaveFocus();
+  });
+
+  // @ac AC-50.1
+  it('«−» que no quita nada, porque el renglón lleva nota, se queda con el foco', async () => {
+    const m = await enElMenu({ preparar: (s) => s.orden.fijar(orden([item(PLATILLO_A, 1, 'Sin sal', 'a')])) });
+    await barra(/^1 platillo /);
+    await pasaElFreno();
+    await m.u.click(menos(G)!);
+    await avanzar(100);
+    expect(menos(G)).toHaveFocus();
+  });
+
+  // @ac AC-50.3
+  it('mientras «Confirmar» va en camino no hay «+»; si no sale, regresa', async () => {
+    const m = await enElMenu({ preparar: (s) => s.orden.fijar(orden([item(PLATILLO_A, 1)])) });
+    await m.u.click(await barra(/^1 platillo /));
+    await paginaAbierta('Mi mesa');
+    const soltar = m.orden.retener('confirmar');
+    m.orden.fallarUnaVez('confirmar', errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Espera un momento.'));
+    await m.u.click(screen.getByRole('button', { name: /^Confirmar mi orden/ }));
+    await alMenu(m.u);
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+    expect(conMas()).toHaveLength(0);
+    await act(async () => soltar());
+    await avanzar(1000);
+    expect(mas(G)).toBeInTheDocument();
+  });
+
+  // @ac AC-50.5
+  it('el aviso de la nota no sale dentro de «Mi mesa», y abrirla lo quita de la barra', async () => {
+    const m = await enElMenu({ preparar: (s) => s.orden.fijar(orden([item(PLATILLO_A, 1, 'Sin sal', 'a')])) });
+    await barra(/^1 platillo /);
+    await pasaElFreno();
+    await m.u.click(menos(G)!);
+    await screen.findByRole('alert');
+    await m.u.click(await barra(/^1 platillo /));
+    const pagina = await paginaAbierta('Mi mesa');
+    expect(within(pagina).queryByRole('alert')).toBeNull();
+    await alMenu(m.u);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   // @ac AC-50.4

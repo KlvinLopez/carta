@@ -1,4 +1,4 @@
-import { memo, useId, useRef } from 'react';
+import { memo, useId, useLayoutEffect, useRef } from 'react';
 
 import { Chip, Tarjeta } from '../../compartido/componentes';
 import { nombreDeClave } from './filtros';
@@ -45,6 +45,12 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
   const abrir = !agotado && onAbrir ? () => onAbrir(platillo.id) : undefined;
   const id = useId();
   const refMas = useRef<HTMLButtonElement>(null);
+  const refMenos = useRef<HTMLButtonElement>(null);
+  // Con el último se va el «−»: si tenía el foco, pasa al «+». Se mira al pintar, cuando el botón todavía está.
+  const perderaElFoco = enOrden === 0 && refMenos.current !== null && document.activeElement === refMenos.current;
+  useLayoutEffect(() => {
+    if (perderaElFoco) refMas.current?.focus();
+  });
   const sePide = !agotado && variante === 'fila';
   const conControl = sePide && onMas !== undefined;
   const conAlergenos = platillo.alergenos.length > 0 && variante === 'fila';
@@ -87,14 +93,11 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
               <div className={estilos.contador} role="group" aria-label={platillo.nombre}>
                 {enOrden > 0 ? (
                   <button
+                    ref={refMenos}
                     type="button"
                     className={estilos.contadorBoton}
                     aria-label={`Quitar uno de ${platillo.nombre}`}
-                    onClick={() => {
-                      // Con el último se va este botón: el foco pasa al «+».
-                      if (enOrden === 1) refMas.current?.focus();
-                      onMenos?.(platillo.id, Number(platillo.precio));
-                    }}
+                    onClick={() => onMenos?.(platillo.id, Number(platillo.precio))}
                   >
                     <Signo trazo="M5 12h14" />
                   </button>

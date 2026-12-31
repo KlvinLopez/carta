@@ -151,7 +151,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, campana, onAbrir, on
   }, [indice, descartados, porPreguntarDe]);
 
   // AC-50.3: con la orden confirmada, la cuenta cerrada o sin red y sin mesa no hay «+». Agotado, lo decide la tarjeta.
-  const seAgrega = pedir !== undefined && pedir.noSeAgrega === null && !pedir.cuentaCerrada && pedir.controlador.orden?.estado !== 'confirmada';
+  const seAgrega = pedir !== undefined && pedir.noSeAgrega === null && !pedir.cuentaCerrada && !pedir.controlador.confirmando && pedir.controlador.orden?.estado !== 'confirmada';
   const cuantos = seAgrega ? cuantosLlevo(pedir.controlador) : null;
   // La tarjeta es `memo`: recibe funciones que no cambian, aunque `pedir` y `onAbrir` sean otros en cada pintado.
   const pedirRef = useRef(pedir);

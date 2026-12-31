@@ -148,7 +148,9 @@ describe('un solo renglón por platillo', () => {
     await t.uno('-');
     expect(t.metodos()).toHaveLength(antes);
     expect(t.numero()).toBe(1);
-    expect(t.result.current.aviso).toEqual({ tipo: 'con_nota' });
+    // Lo dice la barra del menú; dentro de «Mi mesa», donde la nota está a la vista, no.
+    expect(t.result.current.avisoDeLaOrden).toEqual({ tipo: 'con_nota' });
+    expect(t.result.current.aviso).toBeNull();
   });
 
   // @ac AC-50.1
@@ -184,6 +186,52 @@ describe('un solo renglón por platillo', () => {
     await t.toca('+++-')();
     expect(t.numero()).toBe(2);
     expect(t.result.current.orden?.items.map((i) => i.cantidad)).toEqual([2]);
+  });
+});
+
+describe('un aviso de «+» o «−» no se queda cuando ya no es verdad', () => {
+  // @ac AC-50.5
+  it('«no sabemos si quedó» se quita con la primera lectura, haya quedado o no', async () => {
+    const t = telefono();
+    await t.uno('+');
+    t.lectura.falla = true;
+    t.s.fallarUnaVez('cambiar', errorSimulado(502, 'ERROR_INTERNO', 'x'));
+    await t.uno('+');
+    expect(t.result.current.aviso?.tipo).toBe('sin_saber_numero');
+    await t.lee({ ...t.s.orden()!, subtotal: 145.001 });
+    expect(t.numero()).toBe(1); // no había quedado
+    expect(t.result.current.aviso).toBeNull();
+  });
+
+  // @ac AC-50.5
+  it('«sin conexión» tras dos toques seguidos se quita con la primera lectura buena', async () => {
+    const t = telefono();
+    await t.uno('+');
+    t.lectura.falla = true;
+    const soltar = t.s.retener('cambiar');
+    t.s.perderRespuesta('cambiar');
+    const termina = t.toca('++');
+    await act(async () => soltar());
+    await termina();
+    expect(t.result.current.aviso?.tipo).toBe('sin_conexion');
+    await t.lee(t.s.orden());
+    expect(t.numero()).toBe(2);
+    expect(t.result.current.aviso).toBeNull();
+  });
+
+  // @ac AC-50.5
+  it('«ya no se puede cambiar» se queda mientras está confirmada y se quita cuando se puede pedir otra vez', async () => {
+    const t = telefono();
+    await t.uno('+');
+    const confirmada: MiOrden = { ...t.s.orden()!, estado: 'confirmada' };
+    t.s.fijar(confirmada);
+    await t.uno('+');
+    expect(t.result.current.aviso?.tipo).toBe('bloqueada');
+    await t.lee(confirmada);
+    expect(t.result.current.aviso?.tipo).toBe('bloqueada');
+    t.s.fijar(null); // salió la ronda
+    await t.lee(null);
+    expect(t.result.current.aviso).toBeNull();
   });
 });
 

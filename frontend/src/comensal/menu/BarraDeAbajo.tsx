@@ -32,6 +32,11 @@ export function BarraDeAbajo({ controlador, estado, sinMesa, cuentaCerrada, cuen
   // Sin mesa, la página de la orden se llama «Mi orden»: se manda a la que hay.
   const suyo = controlador.avisoDeLaOrden;
   const aviso = !suyo ? null : sinMesa && suyo.tipo === 'con_nota' ? 'Ese platillo lleva una nota. Quítalo desde «Mi orden».' : textoDeAviso(suyo);
+  /** El de la nota se va al abrir la página, donde se quita. */
+  const abrirMiMesa = () => {
+    if (suyo?.tipo === 'con_nota') controlador.descartarAviso();
+    onMiMesa();
+  };
   if (sinMesa) {
     return (
       <BarraUnirme
@@ -40,11 +45,11 @@ export function BarraDeAbajo({ controlador, estado, sinMesa, cuentaCerrada, cuen
         cantidad={controlador.cantidad + controlador.adelanto.piezas}
         subtotal={(controlador.orden?.subtotal ?? 0) + controlador.adelanto.centavos / 100}
         refOrden={refBoton}
-        onVerOrden={onMiMesa}
+        onVerOrden={abrirMiMesa}
         onUnirme={sinMesa.onUnirme}
       />
     );
   }
   if (cuentaCerrada) return <BarraCuenta aviso={aviso} cuenta={cuenta} refBoton={refBoton} onAbrir={onMiCuenta} />;
-  return <BarraOrden aviso={aviso} controlador={controlador} estado={estado} memoria={memoria} refBoton={refBoton} onAbrir={onMiMesa} />;
+  return <BarraOrden aviso={aviso} controlador={controlador} estado={estado} memoria={memoria} refBoton={refBoton} onAbrir={abrirMiMesa} />;
 }
