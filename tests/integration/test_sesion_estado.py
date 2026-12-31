@@ -80,6 +80,7 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         "mi_orden": None,
         "comandas": [],
         "cuentas_en_la_mesa": [],  # AC-31.13 (T-4.52): nadie se fue sin pagar
+        "llamada_en": None,  # AC-50.15 (T-4.151): nadie ha llamado
         "dudas": [],  # «No lo conozco» (AC-42.16, T-4.23): nadie dudó de nadie
     }
     de_beto = await estado(cliente, beto["token"])

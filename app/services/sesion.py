@@ -796,6 +796,13 @@ vuelo_estados: Vuelo[FotoEstado] = Vuelo()
 async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     """La foto del estado desde la base (tres consultas por índice). 410 si no está viva, o
     si su mesa está dada de baja o su restaurante inactivo (revisión de T-2.1, B2)."""
+    # La última llamada de la mesa (AC-50.15, T-4.151): en la misma sentencia, sin quién.
+    ultima_llamada = (
+        select(func.max(LlamadaMesero.creada_en))
+        .where(LlamadaMesero.sesion_id == SesionGrupal.id, llamada_de_un_comensal())
+        .correlate(SesionGrupal)
+        .scalar_subquery()
+    )
     fila = (
         await sesion.execute(
             select(
@@ -806,6 +813,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
                 Restaurante.slug,
                 Restaurante.logo_url,
                 Restaurante.tema,
+                ultima_llamada,
             )
             .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
             .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
@@ -814,7 +822,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     ).first()
     if fila is None or fila[0].estado not in ESTADOS_VIVOS or not fila[1].activa or not fila[2]:
         raise sesion_cerrada()
-    grupal, mesa, _, nombre, slug, logo_url, tema = fila
+    grupal, mesa, _, nombre, slug, logo_url, tema, llamada_en = fila
     miembros = await _miembros(sesion, sesion_id)
     # `listo` = confirmó su orden viva (Fase 3; INV-2: una orden viva por miembro).
     ordenes, listos = await _ordenes_vivas(sesion, sesion_id)
@@ -873,6 +881,8 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         "cuentas_en_la_mesa": await _cuentas_en_la_mesa(sesion, sesion_id, visibles),
         # La hora la pone el servidor (T-3.12); el teléfono sólo calcula minutos y colores.
         "ultima_accion_en": _iso((await ultimas_acciones(sesion, [grupal.id])).get(grupal.id)),
+        # Con ella cada teléfono de la mesa cuenta los 3 minutos (AC-50.15).
+        "llamada_en": _iso(llamada_en),
     }
     huella = hashlib.sha256(
         json.dumps(contenido, sort_keys=True, separators=(",", ":")).encode()

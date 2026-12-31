@@ -231,6 +231,8 @@ Estado de la sesión; el cliente lo pide al recibir un aviso (ADR-018; antes, so
 ```
 **De qué restaurante es la mesa** (`restaurante`, T-4.145): lo mismo que contesta `POST /p/sesion/entrar`. Opcional en el contrato: un servidor de antes no lo manda. Si viene, manda sobre lo que el teléfono tenga guardado o traiga en el historial, y con su `slug` se pide el menú. Va dentro del `ETag` de todos: un nombre, un logo o una dirección nuevos avisan una vez a cada mesa abierta.
 
+**Cuándo se llamó al mesero** (`llamada_en`, AC-50.15, T-4.151): la hora de la última llamada de la mesa, de cualquiera de sus comensales y aunque ya la hayan atendido; `null` si nadie ha llamado. No dice quién llamó ni trae otra cosa de la llamada. Va dentro del `ETag` de todos, así que los demás teléfonos se enteran por su línea, y cada uno cuenta desde ella los 3 minutos de `POST /p/llamar-mesero` (con la hora del servidor de la cabecera `Date`). Opcional en el contrato: un servidor de antes no lo manda.
+
 **Nota:** se exponen los ítems de los demás para permitir la vista previa 3D (AC-09.1), pero nunca sus identificadores de orden, para hacer imposible modificarlas desde el cliente (AC-09.2). Con la mesa en `cuenta_cerrada` o `pagada` los miembros la siguen leyendo (AC-29.5); un miembro con la cuenta cerrada o pagada sale con ese `estado`. A quien el personal quitó o salió de la mesa (`retirado`), 403 `FUERA_DE_LA_MESA` antes del `304` (AC-31.1, T-3.8); con la mesa limpia o liberada, 410 `SESION_CERRADA` (AC-28.2). Los dos dicen de qué sesión hablan en `detalles.sesion_id` (AC-34.7). **Cubre:** AC-02.3, AC-11.4.
 
 #### Mi cuenta (T-3.8): `GET /p/cuenta`, `POST /p/cuenta/cerrar`, `PUT /p/cuenta/propina`, `POST /p/cuenta/ya-pague`
