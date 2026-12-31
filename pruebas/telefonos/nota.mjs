@@ -21,7 +21,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, unirseConElQr } from './telefono.mjs';
+import { abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, traerALaVista, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'notas').split(',');
 /** `PASOS=notas,largo`: 26 rondas, para contar los toques en «Pedir otra vez» con la hoja abierta, donde se perdió uno. */
@@ -43,18 +43,18 @@ const anotarSucesos = () => {
 
 // Lo que se rompe es `notaParaEnviar` (`comensal/orden/nota.ts`): el fin de la función, que devuelve la nota si tiene algo que se vea.
 const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}', 1];
-/** Hasta dónde llega la hoja, si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
-const dondeQuedoLaHoja = () => {
-  const hoja = document.querySelector('[role="dialog"]');
-  const boton = [...hoja.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
+/** Dónde quedó «Mi mesa», si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
+const dondeQuedoLaPagina = () => {
+  const pagina = document.querySelector('main[data-pagina]');
+  const boton = [...pagina.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
   const r = boton?.getBoundingClientRect();
-  const caja = hoja.lastElementChild;
+  const caja = pagina.querySelector('header + div');
   return {
-    desplazada: Math.round(caja.scrollTop),
+    desplazada: Math.round(caja.scrollTop + pagina.scrollTop),
     cabe: caja.scrollHeight - caja.clientHeight,
-    teclado: hoja.parentElement.dataset.teclado ?? null,
-    abajo: Math.round(hoja.getBoundingClientRect().bottom),
-    pagina: innerHeight,
+    teclado: pagina.parentElement.dataset.teclado ?? null,
+    abajo: Math.round(pagina.getBoundingClientRect().bottom),
+    ventana: innerHeight,
     visible: Math.round(visualViewport.height),
     pedirOtraVezALaVista: Boolean(r && boton.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))),
   };
@@ -67,24 +67,23 @@ const tropiezos = [];
 let toques;
 /** Lo que le llegó a la página en cada «Pedir otra vez»: una vez, el toque no hizo nada y la ronda siguiente no empezó. */
 const alPedirOtraVez = [];
-/** Los que no contaron a la primera, o contaron sin cerrar la hoja. */
+/** Los que no contaron a la primera, o contaron sin volver al menú. */
 const sinEfecto = [];
 const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
 /**
- * Al confirmar con el teclado abierto la hoja puede quedarse abajo, con «Pedir otra vez» detrás de su título, y `tocar`
- * mide contra la pantalla, no contra la hoja: primero se sube hasta verlo, como haría una persona.
+ * Al confirmar con el teclado abierto la página puede quedarse abajo, con «Pedir otra vez» detrás de su encabezado, y `tocar`
+ * mide contra la pantalla, no contra la página: primero se sube hasta verlo, como haría una persona.
  */
 const pedirOtraVez = async () => {
-  await telefono.mirar(() => void [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Pedir otra vez')?.scrollIntoView({ block: 'center' }));
-  await esperar(600);
+  await traerALaVista(telefono, 'Pedir otra vez');
   const toques = await tocarUnirme(telefono, { boton: 'Pedir otra vez' });
-  const cerro = await esperarA(() => telefono.mirar(() => !document.querySelector('[role="dialog"]')), { plazo: 6000 });
+  const cerro = await esperarA(() => telefono.mirar(() => !document.querySelector('main[data-pagina]')), { plazo: 6000 });
   alPedirOtraVez.push(toques);
   if (toques.length > 1 || !cerro) sinEfecto.push({ vez: alPedirOtraVez.length, cerro, toques });
-  if (!cerro) decir(`    (tocado «Pedir otra vez», la hoja NO se cerró) ${JSON.stringify(toques)}`);
+  if (!cerro) decir(`    (tocado «Pedir otra vez», NO se volvió al menú) ${JSON.stringify(toques)}`);
 };
 
 try {
@@ -111,9 +110,8 @@ try {
       await telefono.tocar({ boton: 'Volver al menú' });
     });
     const antes = frente.peticiones.length;
-    await paso('abrir «Mi orden» y tocar la nota', async () => {
-      await telefono.tocar({ empieza: 'Mi orden' });
-      await esperar(800);
+    await paso('abrir «Mi mesa» y tocar la nota', async () => {
+      await abrirMiMesa(telefono);
       await telefono.mirar(anotarSucesos);
       await telefono.tocar({ campo: 'Nota para la cocina' });
       await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
@@ -130,10 +128,10 @@ try {
     const tecladoAlTocar = await telefono.tecladoALaVista();
     const deslices = await paso('tocar «Confirmar mi orden»', () => telefono.tocar({ boton: 'Confirmar mi orden' }));
     await paso('la ronda salió', () => telefono.buscar({ boton: 'Pedir otra vez' }));
-    // La pantalla de un Android simulado va atrasada respecto a la página: se espera antes de la foto, y se anota dónde quedó la hoja.
+    // La pantalla de un Android simulado va atrasada respecto a la página: se espera antes de la foto, y se anota dónde quedó la página.
     await esperar(1500);
-    const hoja = await telefono.mirar(dondeQuedoLaHoja);
-    decir(`    la hoja, ya enviada: ${JSON.stringify(hoja)}`);
+    const hoja = await telefono.mirar(dondeQuedoLaPagina);
+    decir(`    la página, ya enviada: ${JSON.stringify(hoja)}`);
     decir(`  ${hoja.pedirOtraVezALaVista ? '✓' : '✗'} «Pedir otra vez» ${hoja.pedirOtraVezALaVista ? 'queda' : 'NO queda'} a la vista al salir la ronda`);
     await foto(`ronda${ronda}-confirmada`);
     const sucesos = await telefono.mirar(anotarSucesos);
@@ -167,12 +165,11 @@ try {
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
-    await telefono.tocar({ empieza: 'Mi orden' });
-    await esperar(1000);
+    await abrirMiMesa(telefono);
     const donde = await telefono.aprenderElCampo(CAMPO, NOTA_CORTA, CONFIRMAR);
     const letras = [...NOTA_CORTA];
     const borrarla = letras.map(() => 'borrar');
-    const enElCampoDice = () => telefono.mirar(() => document.querySelector('[role="dialog"] input[data-nota]')?.value ?? null);
+    const enElCampoDice = () => telefono.mirar(() => document.querySelector('main[data-pagina] input[data-nota]')?.value ?? null);
     // Primero sin prisa: que tocando así se escriba y se borre de verdad.
     await telefono.deCorrido(donde, ['campo', ...letras]);
     const escribio = await enElCampoDice();
@@ -216,8 +213,7 @@ try {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
-    await telefono.tocar({ empieza: 'Mi orden' });
-    await esperar(800);
+    await abrirMiMesa(telefono);
     await telefono.tocar({ campo: 'Nota para la cocina' });
     await telefono.teclear('uno');
     const mirada = async (que) => {

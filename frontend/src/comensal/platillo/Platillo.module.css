@@ -279,23 +279,26 @@ main.detalle .avisoRed ~ .contenido .foto {
 /* ── El pie: los avisos arriba, en su caja, y los botones debajo ───────────────────────────
    Los botones no encogen; la caja, sí. Encima del pie queda siempre a la vista un pedazo del platillo, donde cabe un renglón
    del nombre y se toca «← Menú», también con el teléfono bajo o de lado y la letra al 200 % (T-4.91). */
-div.pie {
+.pie {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
   flex-flow: column nowrap;
-  align-items: stretch;
+  gap: var(--esp-3);
   /* Si ni así caben, lo que sobra sale por arriba: los botones no se van de la pantalla. */
   justify-content: flex-end;
   max-height: calc(100vh - max(96px, 3rem));
   max-height: calc(100dvh - max(96px, 3rem) - env(safe-area-inset-top, 0px));
-}
-/* De lado a lado y hasta abajo, como una hoja. */
-div.pie {
-  margin-inline: calc(-1 * var(--esp-5));
-  margin-bottom: calc(-1 * (var(--esp-8) + env(safe-area-inset-bottom, 0px)));
-  padding-inline: var(--esp-3);
+  /* De lado a lado y hasta abajo, como una hoja. */
+  margin: auto calc(-1 * var(--esp-5)) calc(-1 * (var(--esp-8) + env(safe-area-inset-bottom, 0px)));
+  padding: var(--esp-3) var(--esp-3) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
   border-radius: var(--radio-grande) var(--radio-grande) 0 0;
+  background: var(--crema);
+  box-shadow: var(--sombra-navegacion);
 }
 /* Un agotado sin nada que preguntar: ni se ve ni ocupa lugar, y la zona que lo anunciaría sigue ahí. */
-div.pie[data-vacio='si'] {
+.pie[data-vacio='si'] {
   position: absolute;
   margin: 0;
   padding: 0;
@@ -309,9 +312,28 @@ div.pie[data-vacio='si'] {
   align-items: center;
   gap: var(--esp-2);
 }
-/* A 320 px el renglón es justo: la cantidad va más junta que en «Mi orden». */
-.botones > [role='group'] {
-  gap: var(--esp-1);
+.paso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1); /* a 320 px el renglón es justo: más junta que en «Mi mesa» */
+}
+.pasoBoton {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--vino-tenue);
+  color: var(--vino);
+  font: 600 1.25rem var(--fuente-cuerpo);
+  line-height: 1; /* con la letra grande el renglón era más alto que el botón y «+» caía abajo */
+}
+.pasoBoton:disabled {
+  opacity: 0.4;
+}
+.cantidad {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 600;
 }
 /* Un renglón: «Agregar» toma lo que deja la cantidad, y sólo si no cabe entero baja al suyo (320 px, letra al doble). */
 .botones .agregar {
@@ -321,17 +343,36 @@ div.pie[data-vacio='si'] {
   white-space: normal;
   text-align: center;
 }
+/* «Agregado a tu orden»: entra con resorte (250 ms) y a los 2.2 s sale en 150 ms; el texto sigue en el DOM para el lector. */
 .agregado {
   position: absolute;
   bottom: calc(100% + var(--esp-2));
   left: var(--esp-4);
   right: var(--esp-4);
   width: fit-content;
-  margin-inline: auto;
+  margin: 0 auto;
   padding: var(--esp-2) var(--esp-4);
   border-radius: var(--radio);
   background: var(--superficie);
   box-shadow: var(--sombra-flotante);
+  color: var(--exito);
+  font-weight: 600;
+  animation:
+    agregado-entra var(--duracion) var(--resorte) backwards,
+    agregado-sale 150ms ease-in 2.2s forwards;
+}
+@keyframes agregado-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+@keyframes agregado-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+    visibility: hidden;
+  }
 }
 /* Lo que no quepa se recorre dentro, y una sombra al borde dice que falta: el corte puede caer justo entre dos renglones. */
 .avisos {

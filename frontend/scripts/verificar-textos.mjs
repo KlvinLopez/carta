@@ -26,7 +26,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, resumirMotor, secreto, SLUG, TEXTOS_ENCENDIDOS, WEBKIT } from './comun.mjs';
+import { abrirMiMesa, abrirNavegador, ComensalHttp, confirmarMiOrden, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, resumirMotor, secreto, SLUG, TEXTOS_ENCENDIDOS, WEBKIT } from './comun.mjs';
 import { construir, sustituir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
@@ -657,15 +657,14 @@ async function main() {
     await mirar('«Entró…»', comensal, ['aliasDeOtro']);
 
     await comensal.goto(`${origen}/m/${mesa.codigo}/menu`);
-    await comensal.getByRole('button', { name: /^Mi orden/ }).click();
-    const suHoja = comensal.getByRole('dialog');
+    const suPagina = await abrirMiMesa(comensal);
     await mirar('mi orden', comensal, ['platillo', 'nota', 'notaArmada']);
-    await suHoja.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(1).click();
+    await suPagina.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(1).click();
     await mirar('la orden de otra persona', comensal, ['aliasDeOtro', 'platillo', 'notaDeOtro']);
 
     console.log('2. El personal');
     await vecino.confirmar();
-    await suHoja.getByRole('button', { name: /^Confirmar mi orden/ }).click();
+    await confirmarMiOrden(suPagina);
     const delPersonal = await contexto({ viewport: { width: 820, height: 1180 } });
     const mesero = await delPersonal.newPage();
     await mesero.goto(`${origen}/staff/${SLUG}`);
@@ -738,6 +737,7 @@ async function main() {
     await mirar('validar un pago', mesero, ['alias']);
     await mesero.keyboard.press('Escape');
 
+    // Su página se abre sola; «Entró…» espera a que regrese al menú.
     await mirar('la cuenta que cerró el personal, en el teléfono', comensal, ['persona', 'platillo', 'nota']);
     const { sesion_id: suSesion } = await sala.mesa(mesa.numero);
     const vecinoId = sql(`select id from miembro_sesion where sesion_id = '${suSesion}' order by unido_en desc limit 1`);

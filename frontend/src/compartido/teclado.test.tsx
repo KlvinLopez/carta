@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HojaInferior } from './componentes/HojaInferior';
+import { seguirElTeclado } from './teclado';
 import { medir, ponerVista, quitarVista, VistaDePrueba } from './vistaDePrueba';
 
 let vista: VistaDePrueba;
@@ -298,6 +299,37 @@ describe('el campo enfocado queda a la vista (T-4.104)', () => {
     expect(capa().dataset.teclado).toBe('bajo');
     vista.teclado(470);
     expect(capa().dataset.teclado).toBe('abierto');
+  });
+
+  // @ac AC-50.27
+  it('el pie de una página también cuenta: con lo que queda entre los dos no se escribe', () => {
+    const { rerender } = render(<div />);
+    const pagina = (alto: number) => {
+      rerender(
+        <div>
+          <div key={alto} data-testid="capa">
+            <main>
+              <div data-testid="contenido">
+                <input aria-label="Nota" />
+              </div>
+              <div data-pie="" />
+            </main>
+          </div>
+        </div>,
+      );
+      const [laCapa, elContenido] = [screen.getByTestId('capa'), screen.getByTestId('contenido')];
+      Object.defineProperty(elContenido, 'offsetTop', { configurable: true, value: 100 });
+      Object.defineProperty(laCapa.querySelector('[data-pie]')!, 'offsetHeight', { configurable: true, value: alto });
+      enfocar();
+      const soltar = seguirElTeclado(laCapa, laCapa.querySelector('main')!, elContenido);
+      vista.teclado(400); // 400 a la vista, menos 100 de encabezado y el pie
+      const como = laCapa.dataset.teclado;
+      soltar();
+      return como;
+    };
+    expect(pagina(0)).toBe('abierto');
+    expect(pagina(100)).toBe('abierto');
+    expect(pagina(101)).toBe('bajo');
   });
 
   it('con muy poco a la vista lo que se desplaza es la hoja', () => {

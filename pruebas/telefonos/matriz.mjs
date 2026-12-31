@@ -30,8 +30,8 @@ export const TRABAJOS = {
   'ios-vaiven': { que: 'la nota corregida con la red lenta', aparte: '1', guion: 'nota', pasos: 'vaiven', ...IOS_26 },
   'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega', ...IOS_26 },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
-  'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
-  'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
+  'ios-hoja': { que: 'deslizar «Mi mesa» y una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
+  'ios-hoja-18': { que: 'deslizar «Mi mesa» y una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
   'ios-unirme': { que: 'el toque en «Unirme a la mesa», veinte veces', aparte: '1', guion: 'unirme', ...IOS_26 },
   'ios-unirme-18': { que: 'el toque en «Unirme a la mesa», veinte veces, en iOS 18', aparte: '1', guion: 'unirme', ...IOS_18 },
@@ -45,8 +45,8 @@ export const TRABAJOS = {
   // Cien toques con registro en los dos sitios donde uno se perdió sin aviso.
   'ios-barra': { que: 'el «Unirme a la mesa» de la barra del menú, 25 veces', aparte: '1', guion: 'unirme', pasos: 'barra', ...IOS_26 },
   'ios-barra-18': { que: 'el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'barra', ...IOS_18 },
-  'ios-pedir': { que: '«Pedir otra vez» con la hoja abierta, 26 veces', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_26 },
-  'ios-pedir-18': { que: '«Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_18 },
+  'ios-pedir': { que: '«Pedir otra vez» en «Mi mesa», 26 veces', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_26 },
+  'ios-pedir-18': { que: '«Pedir otra vez» en «Mi mesa», 26 veces, en iOS 18', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_18 },
   // Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone.
   'ios-cancela': { que: 'por qué se cancela un toque, cuatro páginas', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_26 },
   'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
@@ -63,9 +63,9 @@ export const TRABAJOS = {
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   // T-4.139, para T-4.131: lo que se pidió llega con «Mi orden» abierta y la hoja crece bajo el dedo.
-  'ios-pegado': { que: 'el toque pegado en «Mi orden»', corta: '1', guion: 'pegado', ...IOS_26 },
+  'ios-pegado': { que: 'el toque pegado en «Mi mesa»', corta: '1', guion: 'pegado', ...IOS_26 },
   'ios-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió', ...IOS_26 },
-  'android-pegado': { que: 'el toque pegado en «Mi orden»', guion: 'pegado' },
+  'android-pegado': { que: 'el toque pegado en «Mi mesa»', guion: 'pegado' },
   'android-pegado-roto': { que: 'control: el toque pegado, sin la guarda', guion: 'pegado', roto: '1', cae: 'un toque pegado a lo que se pidió' },
   // T-4.139, para T-4.114: los textos legales llegan con el teclado abierto y empujan «Entrar a la mesa».
   'ios-teclado-textos': { que: 'el teclado, con los renglones legales que llegan tarde', corta: '1', guion: 'teclado', pasos: 'textos', ...IOS_26 },
@@ -85,10 +85,10 @@ export const TRABAJOS = {
   // T-4.139: quien se unió con el QR del mesero vuelve a cargar la página. Su control es el propio fallo de Carta.
   'ios-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga', ...IOS_26 },
   'android-recarga': { que: 'recargar tras unirse con el QR del mesero', corta: '1', guion: 'recarga' },
-  // T-4.156: con un aviso de la mesa a la vista, la flecha del platillo y «Mi mesa» reciben su toque.
-  'ios-flecha': { que: 'la flecha del platillo con un aviso a la vista', corta: '1', guion: 'flecha', ...IOS_26 },
+  // T-4.156 y T-4.147: con un aviso de la mesa a la vista, la flecha del platillo y la flecha y la campana de «Mi mesa» reciben su toque; y «atrás» cierra la página.
+  'ios-flecha': { que: 'la flecha y la campana con un aviso a la vista, y «atrás»', corta: '1', guion: 'flecha', ...IOS_26 },
   'ios-flecha-roto': { que: 'control: la flecha, con los avisos arriba de la salida', guion: 'flecha', roto: '1', cae: 'en la flecha del platillo', ...IOS_26 },
-  'android-flecha': { que: 'la flecha del platillo con un aviso a la vista', guion: 'flecha' },
+  'android-flecha': { que: 'la flecha y la campana con un aviso a la vista, y «atrás»', guion: 'flecha' },
   'android-flecha-roto': { que: 'control: la flecha, con los avisos arriba de la salida', guion: 'flecha', roto: '1', cae: 'en la flecha del platillo' },
   // T-4.139, para T-4.128: mediciones de la inercia con y sin la compensación. No juzgan a Carta.
   'ios-inercia': { que: 'medición: la inercia cuando entran pedidos', aparte: '1', guion: 'mesero', pasos: 'inercia', ...IOS_26 },

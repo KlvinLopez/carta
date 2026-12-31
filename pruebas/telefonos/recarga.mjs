@@ -30,12 +30,12 @@ const comprobar = (nombre, bien, detalle = '') => {
 
 /**
  * Lo que enseña la página: a qué mesa dice que pertenece, si a alguna. Quien está en una ve su bienvenida («Estás en la mesa
- * N») o el menú con «Mi mesa» y el número arriba.
+ * N») o el menú con la campana y el número arriba.
  */
 const loQueVe = () =>
   telefono.mirar(() => {
     const titulo = document.querySelector('h1')?.textContent.trim().slice(0, 60) ?? null;
-    const enElMenu = [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Mi mesa');
+    const enElMenu = document.querySelector('button[aria-label^="Pedir algo al mesero"]') !== null;
     const numero = /^Estás en la mesa (\d+)$/.exec(titulo ?? '')?.[1] ?? (enElMenu ? /Mesa\s*(\d+)/.exec(document.querySelector('header')?.textContent ?? document.body.textContent)?.[1] : null);
     return {
       ruta: location.pathname.replace(/^\/m\/(?!mesa|llave)[^/]+/, '/m/<codigo>'),

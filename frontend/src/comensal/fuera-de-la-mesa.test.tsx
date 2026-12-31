@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './orden/utilesPrueba';
+import { paginaAbierta, verMiOrden } from './mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const estados = (m: Awaited<ReturnType<typeof montarMesa>>) => m.entrada.llamadas.filter((l) => l.metodo === 'estado').length;
@@ -61,8 +62,7 @@ describe('«Ya no estás en la mesa»', () => {
     await screen.findByText('Agregado a tu orden');
     expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1'))).toBe(true);
     m.orden.fallarUnaVez('confirmar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
-    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-    const hoja = await screen.findByRole('dialog');
+    const hoja = await verMiOrden(m.u);
     await m.u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
     expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'))).toEqual([]);
@@ -72,7 +72,7 @@ describe('«Ya no estás en la mesa»', () => {
     const m = await montarMesa(RUTA);
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     m.cuenta.fallarUnaVez('cerrar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();

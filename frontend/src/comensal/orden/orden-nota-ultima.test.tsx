@@ -12,6 +12,7 @@ import { crearAlmacenOrden } from './almacenOrden';
 import type { MiOrden, ServicioOrden } from './servicioOrden';
 import { useOrden } from './useOrden';
 import { avanzar, abrirMiOrden, diferido, montarMesa } from './utilesPrueba';
+import { alMenu, hayPagina, paginaAbierta } from '../mesa/utilesPrueba';
 
 const DOS = {
   [PLATILLO_A]: { nombre: 'Guacamole de la casa', precio: 145 },
@@ -211,7 +212,7 @@ describe('«Confirmar» que no se hizo lo dice, y el aviso se queda (AC-10.6)', 
     const m = await conPlatillos([PLATILLO_A], { cuenta: { pendientesSinConfirmar: 1 } });
     escribir(campo(m.hoja), ALERGIA);
     await m.u.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     const tocar = await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
     const volver = cortarRed(m);
@@ -269,13 +270,13 @@ describe('«Confirmar» que no se hizo lo dice, y el aviso se queda (AC-10.6)', 
 describe('«Confirmarlos y cerrar mi cuenta» congela la orden sólo mientras viaja ese cierre (AC-10.6)', () => {
   const pedirCierre = async (m: Mesa & { hoja: HTMLElement }) => {
     await m.u.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     return cuenta;
   };
   const volverAMiOrden = async (m: Mesa) => {
-    await m.u.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await alMenu(m.u);
+    await waitFor(() => expect(hayPagina()).toBeNull());
     return abrirMiOrden(m.u);
   };
   /** El cierre del servidor espera a la prueba; con «confirmar», primero confirma lo que tiene (como el de verdad). */

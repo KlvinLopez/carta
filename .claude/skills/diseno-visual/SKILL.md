@@ -69,6 +69,18 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
+**El nombre de una persona en una columna angosta** (T-4.147, `mesa/Gente.module.css`), medido en Chromium a 320 px con la letra al 200 %:
+
+- Un botón con `width: min-content` va en `display: flex; flex-direction: column`. En `grid`, con un hijo que recorta (`overflow: hidden`), se queda en su `min-width` y parte la palabra.
+- Un nombre no se recorta con `-webkit-line-clamp`: si la última palabra llena la caja, el «…» se pinta fuera de ella. Son 24 letras a lo más: se lee entero, en los renglones que ocupe.
+
+## Una página del comensal (T-4.147)
+
+- Es `comensal/mesa/Pagina.tsx`: su propio `<main>`, el encabezado con `data-salida` fuera de lo que se desliza, lo que se desliza y, si hay, el pie (`<PieDePagina>`). El menú de debajo se queda montado e inerte.
+- Es una dirección: la abre `usePaginas`, la cierran la flecha y «atrás», y recargar la vuelve a enseñar. La flecha **regresa** a lo que ya estaba en el historial; no lo apila otra vez.
+- Lo que llega solo y mueve la página llama a `useSeMueveSola(clave)`. El pie cuenta: al aparecer tapa lo que había ahí.
+- El teclado y el fondo que no se mueve son los de las hojas (`compartido/teclado.ts`, `compartido/componentes/detenerLaPagina.ts`): no se escriben otra vez.
+
 ## Detrás de una hoja, nada se mueve (T-4.107)
 
 - La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.
@@ -77,12 +89,14 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
 - **Lo que llega de la red a una hoja con el teclado abierto empuja el botón detrás de él** (T-4.114): `compartido/teclado.ts` mide al enfocar, no al crecer la hoja. Quien lo pinta despacha un `focusin` en el campo para que vuelva a medir, y el botón ignora 600 ms el toque que ya iba en camino. Se prueba con la respuesta retenida y tres cifras escritas.
 - **Un enlace dentro de un renglón** no puede medir 44 px sin separar los renglones: su área la pone `.amplio` (`TextoLegal.module.css`) o, donde esa pisaría lo que se toca encima, un `::after` absoluto con el relleno en 0 (`Textos.module.css`): juntas se suman. Se mide con `elementFromPoint`. Y lo de fuera de una hoja a medio escribir abre en otra pestaña: volver no pierde lo escrito.
-- (T-4.124) **Si el contenido de una hoja se sustituye por otro, decide dónde queda el desplazamiento:** el navegador conserva el de antes y lo nuevo queda arriba, fuera de la vista. Con el teclado abierto la persona baja hasta el botón que queda tapado. `HojaOrden` la regresa arriba una vez, al salir la ronda, antes de pintar y nunca con el dedo apretado. jsdom no desliza: la prueba pone `scrollTop` a mano (`orden-ronda-arriba.test.tsx`). **Lo mismo al cambiar de paso dentro de una ruta** (T-4.115): algo que alarga la lista (un aviso al pie) deja el teclado del PIN fuera de la pantalla. Con tres nombres no se ve: se mide con doce.
+- (T-4.124) **Si el contenido de una hoja se sustituye por otro, decide dónde queda el desplazamiento:** el navegador conserva el de antes y lo nuevo queda arriba, fuera de la vista. Con el teclado abierto la persona baja hasta el botón que queda tapado. «Mi mesa» la regresa arriba una vez, al salir la ronda, antes de pintar y nunca con el dedo apretado. jsdom no desliza: la prueba pone `scrollTop` a mano (`orden-ronda-arriba.test.tsx`). **Lo mismo al cambiar de paso dentro de una ruta** (T-4.115): algo que alarga la lista (un aviso al pie) deja el teclado del PIN fuera de la pantalla. Con tres nombres no se ve: se mide con doce.
 - Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 
 ## Lo que flota arriba no tapa la salida (T-4.156)
 
 - La salida de una pantalla (la flecha del platillo, «Mi mesa») lleva `data-salida`, y los avisos de arriba van en `comensal/llave/PilaDeAvisos.tsx`, que los pone debajo de ella. Cuenta sólo la de la pantalla de encima, el último `<main>`: la del menú que quedó bajo un platillo sin salida no se ve. Se mide en el navegador porque el encabezado se parte en dos con la letra grande: un desplazamiento fijo no sirve. Lo mismo vale para una pantalla nueva con avisos.
+- **Lo que se quita de encima no deja un botón bajo el dedo que lo quitó** (T-4.147): el segundo toque de un doble toque en «Está bien» pagaba la cuenta de otra persona, que estaba debajo. El hueco que deja no recibe toques 600 ms, y se anota en `window`, porque al irse la última tarjeta ya no hay pila. **Sólo el hueco, no la pantalla entera:** abrir un platillo también quita o mueve los avisos, y el toque en «Agregar» se perdía. Lo mismo vale para lo que flote y se cierre solo.
+- **Donde alguien paga o enseña un total, los avisos esperan** (`enEspera`): no se tapan ni se pierden, salen al volver.
 - Un aviso que aparece o se mueve ignora el toque 600 ms; una prueba que toca uno recién puesto espera (`pasaElFrenoDelAviso`), y un guion de navegador o de teléfono, también.
 - Que algo esté a la vista no dice que reciba el toque: se mide con `elementFromPoint` en el centro del control, y su control le quita la regla para verlo caer.
 

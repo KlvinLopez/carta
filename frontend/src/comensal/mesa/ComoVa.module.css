@@ -1,0 +1,111 @@
+/* En qué va lo que ya salió (T-4.147; lo rehace T-4.152). */
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  outline-offset: var(--esp-1);
+}
+.salio {
+  margin: 0;
+  color: var(--carbon-suave);
+}
+.fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+/* Con la letra grande, el nombre y su precio no caben en un renglón (T-4.92). */
+@container (max-width: 15rem) {
+  .fila {
+    flex-wrap: wrap;
+  }
+  .fila > :last-child {
+    margin-left: auto;
+  }
+}
+.rondas {
+  display: flex;
+  flex-direction: column;
+  /* Más aire entre una ronda y la siguiente que entre su título y lo que se pidió en ella. */
+  gap: var(--esp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ronda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-3);
+}
+/* Lo que pedí en esa ronda (AC-12.7): todo el ancho, debajo de cómo va. */
+.pedido {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  min-width: 0;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* El precio baja de renglón antes que partir una palabra que sí cabe entera; la que no cabe ni sola, se parte. */
+.pedido > li {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.pedidoNombre {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Sólo con la hoja ancha para la letra: con la letra grande el nombre va entero y el precio debajo, como las demás filas. */
+@container (min-width: 15.01rem) {
+  .pedidoNombre {
+    flex: 1 1 min-content;
+  }
+}
+.pedidoImporte {
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* Como en «Mi cuenta». */
+.cancelada {
+  color: var(--carbon-suave);
+  text-decoration: line-through;
+}
+.nota {
+  font-size: 0.875rem;
+}
+/* Brillo indeterminado de «En preparación»: una barra fina cuyo destello cruza de lado a lado con `transform`
+   (regla 19). Es una espera, no un control: el bucle está permitido (regla 22). */
+.preparando {
+  position: relative;
+  flex-basis: 100%;
+  height: 4px;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-alta);
+  overflow: hidden;
+}
+.preparando::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--dorado), transparent);
+  animation: cocina 1.4s ease-in-out infinite;
+}
+@keyframes cocina {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.rondaIlustracion {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+}

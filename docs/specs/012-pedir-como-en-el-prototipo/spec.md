@@ -223,7 +223,7 @@ Es la lista completa de lo que hoy tienen las hojas y las barras. AC-50.24 la ha
 | Barras «Mi orden · 2 · $490», «Mi cuenta · $563.50» y «Unirme a la mesa 7» | Una sola barra que cambia con lo que toca |
 | «Mi mesa», arriba en el menú, que lleva a la bienvenida | Ahí va la campana. A «Mi mesa» se llega por la barra |
 | Bienvenida: «Estás en la mesa 7», cambiar mi nombre, cuántas personas hay | Se queda como pantalla de llegada. Cambiar mi nombre también está en «Mi mesa», al tocar mi círculo |
-| «Entró Beto», «No lo conozco», «¿Lo sacamos?», platillos que no subieron | Arriba, como hoy, sin tapar la flecha ni la campana |
+| «Entró Beto», «No lo conozco», «¿Lo sacamos?», platillos que no subieron | Arriba, como hoy, sin tapar la flecha ni la campana. **En «Mi cuenta», en todos sus estados (también cerrada, que es lo que ve el mesero), esperan** y salen al volver: taparían el total o lo que hay que leer antes de pagar. «Ahora estás en la mesa…» sí sale ahí |
 | Al abrir el platillo: «Dice "queso": pregunta», agotado, cuenta cerrada, qué falló | Donde están, junto al botón de agregar |
 
 Nada se quedó sin lugar.

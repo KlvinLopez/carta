@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Lo que hicieron sospechar los cuatro visitantes del 29 de diciembre, repetido sin modelo y con sus situaciones vecinas
- * (T-4.68, AC-46.8): el contador de «Mi orden» y qué queda a la vista de lo pedido en cada fase, el aviso «Agregado a tu
+ * (T-4.68, AC-46.8): el contador de «Mi mesa» y qué queda a la vista de lo pedido en cada fase, el aviso «Agregado a tu
  * orden», qué dice la cuenta cerrada, qué crece con la letra del teléfono, la cuenta de «Entraron N de M» y la pestaña
  * «Turno» con una mesa abierta. Imprime lo que mide y, si se le da un archivo, lo deja para los informes.
  *
@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
-import { abrirNavegador, ClienteHttp, ComensalHttp, decir, esperar, esperarA, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, secreto, unirseEnPantalla } from '../../frontend/scripts/comun.mjs';
+import { abrirNavegador, ClienteHttp, ComensalHttp, decir, esperar, esperarA, MI_MESA, paginaAbierta, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, secreto, unirseEnPantalla } from '../../frontend/scripts/comun.mjs';
 import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 
 import { autorizarAparato, consultas, OPCIONES_LOCALES } from './mundo.mjs';
@@ -19,11 +19,11 @@ import { ALTO, ANCHO } from './telefono.mjs';
 /** La letra agrandada del teléfono, en %. */
 const LETRA_GRANDE = 150;
 
-/** Los textos que caen dentro de la ventana, con su tamaño de letra. Lo que tapa una hoja no cuenta. */
+/** Los textos que caen dentro de la ventana, con su tamaño de letra. Lo que tapa una hoja o una página no cuenta. */
 const visibles = () => {
   const dentro = (r) => r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
   const hoja = [...document.querySelectorAll('[role="dialog"]')].filter((e) => e.getClientRects().length > 0).at(-1);
-  const raiz = hoja ?? document.body;
+  const raiz = hoja ?? document.querySelector('main[data-pagina]') ?? document.body;
   const textos = [];
   const nodos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
   for (let nodo = nodos.nextNode(); nodo; nodo = nodos.nextNode()) {
@@ -117,8 +117,7 @@ try {
       decir(`«Agregado a tu orden»: ${salio ? `se ve y se va a los ${seFue} ms` : 'NO se vio'}; después queda un hueco de ${pie.huecoPx} px y a la vista: ${agregado.despues.join(' / ')}.`);
     }
     await boton(pagina, /^Ver mi orden/).click();
-    const hoja = pagina.getByRole('dialog');
-    await hoja.waitFor();
+    await paginaAbierta(pagina, MI_MESA);
     const mirar = async (fase) => {
       await quieta(pagina);
       const textos = await soloTexto(pagina);
@@ -140,10 +139,6 @@ try {
     }
     await pagina.getByText('Enviada al mesero').waitFor({ timeout: 15_000 });
     await mirar('ronda enviada');
-    // La situación vecina: ¿se llega a lo pedido tocando el círculo propio?
-    await boton(pagina, 'Ver la orden de mí').click();
-    await mirar('ronda enviada, tocando el círculo propio');
-    await boton(pagina, 'Ver la orden de mí').click();
     await actuar(`/comandas/${comanda(numero).id}/atender`);
     await pagina.getByText(/En preparación/i).waitFor({ timeout: 15_000 });
     await mirar('en preparación');
@@ -156,17 +151,22 @@ try {
       await pagina.getByRole('heading', { name: '¿Dejas propina?' }).waitFor();
       await quieta(pagina);
 
-      // Qué crece con la letra del teléfono, en dos hojas de la misma persona.
+      // Qué crece con la letra del teléfono, en dos pantallas de la misma persona.
       const crecen = async (que) => {
         const tomar = async (letra) => {
           await ponerLetra(contexto, pagina, letra);
-          return pagina.evaluate(visibles);
+          // Lo mismo puede estar dos veces («Cerrar mi cuenta» es título y botón): cada una con la suya, por orden.
+          const veces = new Map();
+          return (await pagina.evaluate(visibles)).map(({ texto, px }) => {
+            veces.set(texto, (veces.get(texto) ?? 0) + 1);
+            return { texto, px, cual: `${texto}#${veces.get(texto)}` };
+          });
         };
         const chica = await tomar(100);
-        const grande = new Map((await tomar(LETRA_GRANDE)).map((t) => [t.texto, t.px]));
+        const grande = new Map((await tomar(LETRA_GRANDE)).map((t) => [t.cual, t.px]));
         await ponerLetra(contexto, pagina, 100);
-        const comparables = chica.filter((t) => grande.has(t.texto));
-        const fijos = [...new Set(comparables.filter((t) => grande.get(t.texto) <= t.px).map((t) => t.texto))];
+        const comparables = chica.filter((t) => grande.has(t.cual));
+        const fijos = [...new Set(comparables.filter((t) => grande.get(t.cual) <= t.px).map((t) => t.texto))];
         letras.push({ pantalla: que, comparados: new Set(comparables.map((t) => t.texto)).size, noCrecen: fijos });
         decir(`Letra al ${LETRA_GRANDE} %, ${que}: de ${new Set(comparables.map((t) => t.texto)).size} textos no crecen ${fijos.length}: ${fijos.join(' / ')}`);
       };

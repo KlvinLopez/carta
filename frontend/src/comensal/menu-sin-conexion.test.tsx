@@ -10,6 +10,7 @@ import { crearAlmacenArmado, type AlmacenArmado } from './armado/almacenArmado';
 import { marcaDeMesa } from './entrada/espejo';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, SECRETO, unirseConCifras } from './llave/utilesPrueba';
 import { montarMesa } from './orden/utilesPrueba';
+import { MI_MESA, paginaAbierta } from './mesa/utilesPrueba';
 
 const MARCA = marcaDeMesa(CODIGO_SEMILLA);
 const OTRA_MARCA = marcaDeMesa('OtraMesaQueNoEsEstaXX');
@@ -634,7 +635,7 @@ describe('salir de la mesa no deja el recuerdo (AC-34.4)', () => {
     const m = await visitar({ almacen, entrada: { linea: { modo } } });
     await unirseConCifras(m);
     await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
-    await m.u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mis ajustes' }));
+    await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Mis ajustes' }));
     const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
     await m.u.click(within(ajustes).getByRole('button', { name: 'Salir de la mesa' }));
     await m.u.click(within(ajustes).getByRole('button', { name: 'Sí, salir de la mesa' }));

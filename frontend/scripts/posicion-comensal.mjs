@@ -9,6 +9,8 @@
  * Por cada tamaño abre las tarjetas 5, 45 y 100 (y 200 con 222) desplazando con la rueda hasta dejarlas
  * a ~400 px de la ventana, toca, vuelve (botón de la pantalla y atrás del navegador, también con una
  * búsqueda escrita) y falla (código de salida ≠ 0) si |top_después − top_antes| > 4 px. Imprime los números.
+ * Lo mismo al abrir «Mi mesa» y «Mi cuenta» (T-4.147), que además no dejan que el menú se mueva debajo, y cuya flecha y
+ * campana reciben su toque con la página arriba y abajo del todo.
  * También mide los milisegundos por fotograma al desplazar la lista (p95) con 222 platillos.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirNavegador } from './comun.mjs';
+import { abrirMiCuenta, abrirMiMesa, abrirNavegador } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'posicion-comensal'));
@@ -53,11 +55,16 @@ import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from '../../../src/mocks
 import { crearMenuGrande, crearServicioMenuSimulado } from '../../../src/mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from '../../../src/mocks/servicioPlatilloSimulado';
 import { analiticaSimulada } from '../../../src/mocks/analiticaSimulada';
+import { crearServicioOrdenSimulado } from '../../../src/mocks/servicioOrdenSimulado';
+import { crearServicioCuentaSimulado } from '../../../src/mocks/servicioCuentaSimulado';
 
 const n = Number(new URLSearchParams(location.search).get('n') ?? 132);
 const menu = crearMenuGrande(n, Math.ceil(n / 4));
 history.replaceState(null, '', '/m/' + CODIGO_SEMILLA + '/menu');
-const entrada = crearServicioEntradaSimulado().servicio;
+const sesion = crearServicioEntradaSimulado();
+const entrada = sesion.servicio;
+const orden = crearServicioOrdenSimulado({ alCambiar: (o) => sesion.fijarMiOrden(o) });
+const cuenta = crearServicioCuentaSimulado({});
 const menuSim = crearServicioMenuSimulado({ menu }).servicio;
 const platillo = crearServicioPlatilloSimulado({ menu }).servicio;
 const analitica = analiticaSimulada();
@@ -66,7 +73,7 @@ const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
 createRoot(document.getElementById('app')!).render(
   <BrowserRouter>
     <Routes>
-      <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada} servicioMenu={menuSim} servicioPlatillo={platillo} analitica={analitica} almacenFiltros={almacen} />} />
+      <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada} servicioMenu={menuSim} servicioPlatillo={platillo} servicioOrden={orden.servicio} servicioCuenta={cuenta.servicio} analitica={analitica} almacenFiltros={almacen} />} />
     </Routes>
   </BrowserRouter>,
 );
@@ -146,6 +153,58 @@ createRoot(document.getElementById('app')!).render(
       }
     }
   }
+
+  // «Mi mesa» y «Mi cuenta», encima del menú a media lista. En un teléfono bajo, para que la página tenga qué desplazar.
+  await pagina.setViewportSize({ width: 390, height: 560 });
+  for (const cual of ['Mi mesa', 'Mi cuenta']) {
+    for (const como of ['flecha', 'navegador']) {
+      const caso = `${cual} · ${como}`;
+      await abrirMenu(132);
+      const antes = await llevarTarjetaA400(45);
+      const pagina1 = await abrirMiMesa(pagina);
+      const encima = cual === 'Mi mesa' ? pagina1 : await abrirMiCuenta(pagina);
+      if (!(await pagina.evaluate(() => document.querySelector('[inert]') !== null))) fallos.push(`${caso}: el menú de debajo no está inert`);
+      const menuEn = () => pagina.evaluate(() => Math.round(document.querySelector('section[id^="categoria-"]').getBoundingClientRect().top));
+      const enEl = await menuEn();
+      const reciben = async (donde) => {
+        const tapados = await encima.evaluate((e) =>
+          [...e.querySelectorAll('button[data-salida]')]
+            .filter((b) => {
+              const c = b.getBoundingClientRect();
+              return !b.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2));
+            })
+            .map((b) => b.getAttribute('aria-label')),
+        );
+        const cuantos = await encima.locator('button[data-salida]').count();
+        if (cuantos !== 2) fallos.push(`${caso}, ${donde}: ${cuantos} botones en el encabezado, y son la flecha y la campana`);
+        for (const t of tapados) fallos.push(`${caso}, ${donde}: algo tapa «${t}»`);
+      };
+      const desliza = () => encima.evaluate((e) => e.querySelector('header + div').scrollTop);
+      await reciben('arriba del todo');
+      await pagina.mouse.move(195, 300);
+      for (let i = 0; i < 12; i += 1) {
+        await pagina.mouse.wheel(0, 300); // más de lo que mide la página: lo que sobra no pasa al menú
+        await pagina.waitForTimeout(40);
+      }
+      const bajo = await desliza();
+      if (bajo === 0) fallos.push(`${caso}: la página no se deslizó, así que no se probó nada`);
+      await reciben('abajo del todo');
+      if ((await menuEn()) !== enEl) fallos.push(`${caso}: el menú se movió debajo de la página`);
+      for (let paso = cual === 'Mi mesa' ? 1 : 2; paso > 0; paso -= 1) {
+        if (como === 'navegador') await pagina.goBack();
+        else await pagina.locator('main[data-pagina]').getByRole('button', { name: paso === 2 ? 'Volver a mi mesa' : 'Volver al menú' }).tap();
+        await pagina.waitForTimeout(700);
+      }
+      await pagina.locator('main[data-pagina]').waitFor({ state: 'detached' });
+      await pagina.waitForTimeout(1000);
+      const desvio = Math.round(((await topDe(45)) - antes) * 10) / 10;
+      const foco = await pagina.evaluate(() => document.activeElement?.textContent?.startsWith('Mi orden') ?? false);
+      resultados.push(`132 platillos · ${caso}: la página bajó ${Math.round(bajo)} px, desvío del menú ${desvio} px, foco ${foco ? 'en «Mi orden»' : 'NO en «Mi orden»'}`);
+      if (Math.abs(desvio) > TOLERANCIA_PX) fallos.push(`${caso}: el menú volvió ${desvio} px movido`);
+      if (!foco) fallos.push(`${caso}: el foco no volvió a «Mi orden»`);
+    }
+  }
+  await pagina.setViewportSize({ width: 390, height: 844 });
   console.log(resultados.join('\n'));
 
   // Fluidez del desplazamiento con 222 platillos: milisegundos por fotograma (p95).

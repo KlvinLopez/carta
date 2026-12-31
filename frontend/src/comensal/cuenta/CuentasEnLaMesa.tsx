@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
 
 import { Avatar, Boton } from '../../compartido/componentes';
-import flotante from '../llave/Llave.module.css';
 import { PilaDeAvisos } from '../llave/PilaDeAvisos';
 import estilos from './Cuenta.module.css';
+import propios from './CuentasEnLaMesa.module.css';
 import { pesosDeCentavos } from './formato';
 import type { ControladorTomar, CuentaQueQuedo, ResultadoDeTomar } from './useTomarCuenta';
 
@@ -55,11 +55,18 @@ export function textoDeResultado(r: ResultadoDeTomar, miCuentaCerrada: boolean, 
   }
 }
 
+/**
+ * Lo que cambia de sitio lo demás al aparecer o irse: las cuentas que quedaron, la confirmación, la respuesta que falta y lo que
+ * se dice de ellas. Al pagar la de Ana, donde estaba ese botón puede quedar «Cerrar mi cuenta».
+ */
+export const loQueQuedo = ({ cuentas, confirmando, intento, resultado, pasadas }: ControladorTomar) =>
+  JSON.stringify([cuentas.map((c) => c.miembro_id), confirmando?.cuenta.miembro_id ?? null, intento !== null, resultado?.n ?? null, pasadas.length]);
+
 /** Lo que se le dice a quien dejó de intentarlo y sí pasó: no es un «Listo», porque ya había dicho que no. */
 const frasesDePasadas = (tomar: ControladorTomar) =>
   tomar.pasadas.map((p) => ({ id: p.miembroId, texto: `La cuenta de ${p.nombre} sí pasó a la tuya. Si no la vas a pagar, avísale a tu mesero.` }));
 
-/** Dentro de una hoja. Se queda hasta «Entendido»: ningún otro resultado lo borra sin que se haya visto. */
+/** Dentro de «Mi mesa» o de «Mi cuenta». Se queda hasta «Entendido»: ningún otro resultado lo borra sin que se haya visto. */
 export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refAviso: Ref<HTMLDivElement> }) {
   if (tomar.pasadas.length === 0) return null;
   return (
@@ -75,7 +82,7 @@ export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refA
         ancho
         variante="fantasma"
         onClick={(e) => {
-          e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus(); // el botón se va: el foco no queda en el aire
+          e.currentTarget.closest<HTMLElement>('[role="dialog"], [data-pagina]')?.focus(); // el botón se va: el foco no queda en el aire
           tomar.entendido();
         }}
       >
@@ -85,19 +92,19 @@ export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refA
   );
 }
 
-/** Lo mismo sin ninguna hoja abierta, encima del menú. */
+/** Lo mismo con el menú o un platillo a la vista, encima de él. */
 export function AvisoYaPasoEnElMenu({ tomar }: { tomar: ControladorTomar }) {
   if (tomar.pasadas.length === 0) return null;
   return (
     <PilaDeAvisos>
-      <div className={flotante.tarjeta} role="status">
+      <div className={propios.tarjeta} role="status">
         {frasesDePasadas(tomar).map((f) => (
-          <p key={f.id} className={flotante.tarjetaTexto}>
+          <p key={f.id} className={propios.tarjetaTexto}>
             {f.texto}
           </p>
         ))}
-        <div className={flotante.acciones}>
-          <button type="button" className={flotante.accion} onClick={tomar.entendido}>
+        <div className={propios.acciones}>
+          <button type="button" className={propios.accion} onClick={tomar.entendido}>
             Entendido
           </button>
         </div>
@@ -164,20 +171,20 @@ export function CuentasEnLaMesa({ tomar, pagado, onElegir, llamarMesero, refTitu
   const { cuentas, nombres, miNombre, intento, enviando } = tomar;
   const varias = cuentas.length > 1;
   return (
-    <section aria-label="Cuentas que quedaron en la mesa" className={estilos.enMesa}>
+    <section aria-label="Cuentas que quedaron en la mesa" className={propios.enMesa}>
       {cuentas.map((c, i) => {
         const nombre = nombres.get(c.miembro_id) ?? c.alias;
         return (
-          <article key={c.miembro_id} className={estilos.cuentaDejada}>
-            <div className={estilos.quien}>
+          <article key={c.miembro_id} className={propios.cuentaDejada}>
+            <div className={propios.quien}>
               <Quien cuenta={c} nombre={nombre} />
-              <h3 ref={i === 0 ? refTitulo : undefined} tabIndex={-1} className={estilos.subtitulo}>
+              <h2 ref={i === 0 ? refTitulo : undefined} tabIndex={-1} className={`${estilos.subtitulo} ${propios.nombre}`}>
                 La cuenta de {nombre} quedó en la mesa: {pesosDeCentavos(c.total_centavos)}
-              </h3>
+              </h2>
             </div>
             <Platillos cuenta={c} nombre={nombre} />
             {!pagado && !intento && (
-              <Boton ancho className={estilos.botonLargo} cargando={enviando} conservarFoco onClick={() => onElegir(c.miembro_id)}>
+              <Boton ancho className={propios.botonLargo} cargando={enviando} conservarFoco onClick={() => onElegir(c.miembro_id)}>
                 Yo pago la de {nombre}
               </Boton>
             )}
@@ -230,11 +237,11 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, pagado, sinPedir, lla
   const fallo = resultado && (resultado.r.tipo === 'limite' || resultado.r.tipo === 'generico') ? textoDeResultado(resultado.r, false, false) : null;
   return (
     <section aria-label={`Pagar la cuenta de ${nombre}`} className={estilos.hoja}>
-      <div className={estilos.quien}>
+      <div className={propios.quien}>
         <Quien cuenta={cuenta} nombre={nombre} />
-        <h3 ref={refTitulo} tabIndex={-1} className={estilos.subtitulo}>
+        <h2 ref={refTitulo} tabIndex={-1} className={`${estilos.subtitulo} ${propios.nombre}`}>
           ¿Pagas tú la cuenta de {nombre}?
-        </h3>
+        </h2>
       </div>
       {miNombre && <p className={estilos.nota}>Tú eres {miNombre}.</p>}
       {miCierre && !pagado && (
@@ -270,7 +277,7 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, pagado, sinPedir, lla
           Tu pago ya se validó: la puede pagar otra persona de la mesa o la resuelve el mesero.
         </p>
       ) : (
-        <Boton ancho className={estilos.botonLargo} cargando={enviando || ocupado} conservarFoco aria-disabled={enviando || ocupado || enPausa || undefined} onClick={alTocar}>
+        <Boton ancho className={propios.botonLargo} cargando={enviando || ocupado} conservarFoco aria-disabled={enviando || ocupado || enPausa || undefined} onClick={alTocar}>
           {sinVer ? 'Actualizando el detalle…' : `Yo pago la de ${nombre} (${pesosDeCentavos(total)})`}
         </Boton>
       )}

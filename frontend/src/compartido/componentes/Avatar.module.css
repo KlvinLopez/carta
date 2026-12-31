@@ -18,6 +18,11 @@
   height: 48px;
   font-size: min(1.0625rem, 20px);
 }
+.medio {
+  width: 56px;
+  height: 56px;
+  font-size: min(1.25rem, 24px);
+}
 .grande {
   width: 64px;
   height: 64px;

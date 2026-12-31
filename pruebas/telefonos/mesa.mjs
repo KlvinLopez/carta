@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, escanear, pasosDe, quietoUnRato, tocarHasta, unirse } from './telefono.mjs';
+import { A_MI_MESA, abrirMiMesa, abrirTelefono, escanear, pasosDe, quietoUnRato, tocarHasta, traerALaVista, unirse } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -128,9 +128,8 @@ try {
       await comensal.tocar({ boton: 'Volver al menú' });
     });
     if (ronda === 1) {
-      await comensal.tocar({ empieza: 'Mi orden' });
-      await esperar(800);
-      await enComensal.foto('mi-orden');
+      await abrirMiMesa(comensal);
+      await enComensal.foto('mi-mesa');
       const alias = (await otros[0].http.pedir('GET', '/sesion')).datos;
       const quien = alias.miembros.find((m) => m.id === alias.yo).alias;
       await comensal.tocar({ boton: `Ver la orden de ${quien}` });
@@ -151,7 +150,7 @@ try {
     } else {
       // El otro agrega antes: desde la segunda ronda sólo se espera a quien ya tiene algo pedido.
       await otros[1].agregar(platillo);
-      await comensal.tocar({ empieza: 'Mi orden' });
+      await abrirMiMesa(comensal);
       await confirma();
     }
     if (ronda > 1 && (await veMesero.tardo('Mesa 1, Ordenando', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Ordenando`, null]);
@@ -181,13 +180,16 @@ try {
     await mesero.tocar({ boton: '← Mesas' });
     await veMesero.mirar();
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
+    await traerALaVista(comensal, 'Pedir otra vez');
     perdidos += (await tocarHasta(comensal, { boton: 'Pedir otra vez' }, async () => !(await comensal.hay({ boton: 'Pedir otra vez' })))) - 1;
   }
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {
-    await comensal.tocar({ empieza: 'Mi orden' });
-    perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay({ boton: 'Cerrar la hoja de mi cuenta' }))) - 1;
-    await esperar(1500); // la hoja de la orden se va y entra la de la cuenta, con un botón que se llama igual
+    await abrirMiMesa(comensal);
+    await traerALaVista(comensal, 'Cerrar mi cuenta');
+    perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay(A_MI_MESA))) - 1;
+    await esperar(1500); // «Mi mesa» se va y entra la cuenta, con un botón que se llama igual
+    await traerALaVista(comensal, 'Cerrar mi cuenta');
     perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay({ boton: 'Ya pagué' }))) - 1;
   });
   await enComensal.foto('mi-cuenta');

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
+import { paginaAbierta, pasaElFreno } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const FRASE = 'Enséñale esta pantalla a tu mesero para pagar.';
@@ -23,7 +24,7 @@ async function cerrada(opciones: OpcionesCuentaSimulado = {}) {
   const mesa = await montarMesa(RUTA, { cuenta: opciones });
   const hojaOrden = await abrirMiOrden(mesa.u);
   await mesa.u.click(within(hojaOrden).getByRole('button', { name: 'Cerrar mi cuenta' }));
-  const hoja = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+  const hoja = await paginaAbierta('Cerrar mi cuenta');
   await mesa.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
   const tarjeta = await screen.findByRole('region', { name: 'Para enseñar al mesero' });
   return { ...mesa, tarjeta };
@@ -61,6 +62,7 @@ describe('«Enséñale esta pantalla a tu mesero para pagar.» (AC-37.10)', () =
   it('se quita al avisar que ya pagó', async () => {
     const { u, tarjeta } = await cerrada();
     expect(within(tarjeta).getByText(FRASE)).toBeInTheDocument();
+    await pasaElFreno(); // al cerrarla los botones cambian de lugar
     await u.click(screen.getByRole('button', { name: 'Ya pagué' }));
     await within(tarjeta).findByText(/Avisamos a tu mesero que ya pagaste/);
     expect(screen.queryByText(FRASE)).toBeNull();

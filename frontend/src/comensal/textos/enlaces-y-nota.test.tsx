@@ -8,6 +8,7 @@ import { crearTextosSimulados, SIN_TEXTOS, TEXTOS_PUBLICADOS } from '../../mocks
 import { almacenArmadoDePrueba, armarDosGuacamoles, montarVisita } from '../llave/utilesPrueba';
 import { abrirMiOrden, montarMesa } from '../orden/utilesPrueba';
 import { ContextoTextos } from './textosDelComensal';
+import { alMenu } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -94,7 +95,7 @@ describe('junto a la nota para la cocina (AC-49.12)', () => {
   });
 
   // @ac AC-49.12
-  it('también antes de unirse; y si llega con la hoja abierta espera a la siguiente vez, para no mover nada bajo el dedo', async () => {
+  it('también antes de unirse; y si llega con la página abierta espera a la siguiente vez, para no mover nada bajo el dedo', async () => {
     const { almacen } = almacenArmadoDePrueba();
     armarDosGuacamoles(almacen);
     const s = crearTextosSimulados();
@@ -104,7 +105,7 @@ describe('junto a la nota para la cocina (AC-49.12)', () => {
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
     await act(async () => s.contestar(TEXTOS_PUBLICADOS));
     expect(nota()).toHaveAccessibleDescription('La leen tu mesa y el personal.');
-    await m.u.keyboard('{Escape}');
+    await alMenu(m.u);
     await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
     expect(nota()).toHaveAccessibleDescription('La leen tu mesa y el personal. Frase de prueba bajo la nota.');
   });

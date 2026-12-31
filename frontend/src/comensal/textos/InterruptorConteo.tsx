@@ -1,7 +1,7 @@
 import { createElement, useId, useState } from 'react';
 
 import type { Analitica } from '../analitica/cola';
-import estilos from '../cuenta/Cuenta.module.css';
+import estilos from './InterruptorConteo.module.css';
 import { useEstadoTextos } from './textosDelComensal';
 
 const SOLO_EL_MENU = {

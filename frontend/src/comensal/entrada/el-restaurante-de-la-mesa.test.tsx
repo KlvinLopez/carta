@@ -4,7 +4,7 @@
  * `recargar-en-la-mesa.test.tsx`: el área real, el historial del navegador y el espejo de verdad. Allá el servidor es el de
  * antes, que no manda el restaurante; aquí es el de ahora.
  */
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -29,6 +29,7 @@ import type { SesionMesa } from '../SesionMesa';
 import { ESPERA_TRAS_CAMBIAR_MS } from './CambioDeMesa';
 import { marcaDeMesa } from './espejo';
 import { VERSION_DE_NINGUNA, type EntrarRespuesta, type ServicioEntrada, type SesionEstado } from './servicio';
+import { hayPagina, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 const simulados = vi.hoisted(() => ({ mesa: {} as Record<string, unknown>, llave: {} as Record<string, unknown> }));
 vi.mock('../SesionMesa', async (original) => {
@@ -224,7 +225,7 @@ type Persona = Awaited<ReturnType<typeof entrarConElQrDelMesero>>;
 
 async function salirDeLaMesa(u: Persona) {
   await u.click(await enLaMesa());
-  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mis ajustes' }));
+  await u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Mis ajustes' }));
   await u.click(await screen.findByRole('button', { name: 'Salir de la mesa' }));
   await u.click(screen.getByRole('button', { name: 'Sí, salir de la mesa' }));
   await screen.findByRole('heading', { name: 'Saliste de la mesa' });
@@ -338,7 +339,7 @@ describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta 
   });
 
   // @ac AC-01.4
-  it('ni la orden que se armaba ni la hoja abierta pasan a esta mesa', async () => {
+  it('ni la orden que se armaba ni la página abierta pasan a esta mesa', async () => {
     const s = servidores();
     const u = await entrarConElQrDelMesero(s);
     const deA: MiOrden = {
@@ -351,15 +352,15 @@ describe('ninguna pestaña vieja enseña la carta de otro restaurante bajo esta 
     const cookie = await pestanaVivaEnA(s);
     expect(await enLaMesa()).toHaveTextContent('3');
     await u.click(await enLaMesa());
-    expect(within(await screen.findByRole('dialog')).getByText('Pozole de Otra casa')).toBeInTheDocument();
+    expect(within(await paginaAbierta(MI_MESA)).getByText('Pozole de Otra casa')).toBeInTheDocument();
     s.entrada.fijarMiOrden(null);
     cookie.cambiar();
     await cookie.avisar();
     await avanzar(100);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     await enLaCeiba();
     expect(await enLaMesa()).not.toHaveTextContent('3');
-    expect(document.documentElement.style.overflow).toBe(''); // la página se mueve otra vez
+    expect(document.documentElement.style.overflow).toBe(''); // el menú se mueve otra vez
   });
 });
 
@@ -389,7 +390,7 @@ describe('la pestaña vieja no borra lo de la mesa buena (AC-10.3)', () => {
     expect(guardadas()).toEqual(notas);
     await pasoElFreno();
     await u.click(await enLaMesa());
-    expect(within(await screen.findByRole('dialog')).getByDisplayValue('Soy alérgica al cacahuate')).toBeInTheDocument();
+    expect(within(await paginaAbierta(MI_MESA)).getByDisplayValue('Soy alérgica al cacahuate')).toBeInTheDocument();
     // Ya contestó: ahora sí se borra lo que quedó de aquella mesa.
     expect(window.localStorage.getItem(deLaOtra)).toBeNull();
   });
@@ -733,6 +734,7 @@ describe('tras un rechazo, el botón pregunta antes de pintar (AC-01.4)', () => 
     cookie.cambiar();
     await act(async () => s.entrada.lineas.terminar('retirado'));
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
+    await avanzar(ESPERA_TRAS_CAMBIAR_MS); // el aviso de lo que no subió se fue con la mesa
     const contestar = s.entrada.retener('estado');
     await u.click(screen.getByRole('button', { name: 'Abrir la mesa de nuevo' }));
     await avanzar(500);
@@ -996,7 +998,7 @@ describe('lo que quedó en la cola de la otra mesa no sale (AC-11.3)', () => {
     await act(async () => void (await orden.servicio.agregar('00000000-0000-4000-8000-000000001002', 1, null)));
     const cookie = await pestanaVivaEnA(s);
     await u.click(await enLaMesa());
-    const hoja = within(await screen.findByRole('dialog'));
+    const hoja = within(await paginaAbierta(MI_MESA));
     const terminaDeQuitar = orden.retener('quitar');
     await u.click(hoja.getAllByRole('button', { name: 'Quitar' })[0]!);
     await u.click(hoja.getByRole('button', { name: 'Confirmar mi orden' }));
@@ -1018,13 +1020,14 @@ describe('la cookie cambia con la pestaña abierta (AC-01.4)', () => {
     const orden = await conUnPlatillo(s, cookie.servicio);
     abrirPestana(null, '/m/mesa/menu');
     await u.click(await enLaMesa());
-    const hoja = await screen.findByRole('dialog');
+    const hoja = await paginaAbierta(MI_MESA);
     cookie.cambiar(); // en otra pestaña: esta línea es de la de antes y no dice nada
     orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await screen.findByText('Pozole de Otra casa');
     expect(screen.getByText('Mesa 3')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // La carta de la nueva se pinta un instante antes de que la dirección deje de ser la de la página.
+    await waitFor(() => expect(hayPagina()).toBeNull());
     expect(screen.queryByText('Guacamole de la casa')).toBeNull();
   });
 });
@@ -1055,16 +1058,16 @@ describe('lo que quedó en duda en la otra mesa no llega a ésta (T-4.142)', () 
     simulados.mesa.servicioOrden = orden.servicio;
     abrirPestana(null, '/m/mesa/menu');
     await u.click(await enLaMesa());
-    const tocar = async (boton: string) => u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: boton }));
+    const tocar = async (boton: string) => u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: boton }));
     return { s, u, cookie, orden, relecturas, tocar, alReleer: (hacer: () => void) => void (alReleer = hacer) };
   }
-  /** Ya en la mesa 3: sin hoja, sin avisos y, un rato después, sin otra relectura de la de antes. */
+  /** Ya en la mesa 3: sin página, sin avisos y, un rato después, sin otra relectura de la de antes. */
   async function enLaMesa3(relecturas: string[]) {
     await screen.findByText('Pozole de Otra casa');
     const hechas = relecturas.length;
     await avanzar(1_000);
     expect(screen.getByText('Mesa 3')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     expect(document.body.textContent).not.toMatch(/No sabemos|se deshizo|ya no está|No pudimos/);
     expect(relecturas).toHaveLength(hechas);
   }
@@ -1092,7 +1095,7 @@ describe('lo que quedó en duda en la otra mesa no llega a ésta (T-4.142)', () 
     expect(e.relecturas).toHaveLength(1);
     // Lo que se confirme aquí es otro intento.
     await e.u.click(await enLaMesa());
-    expect(within(await screen.findByRole('dialog')).queryByRole('alert')).toBeNull();
+    expect(within(await paginaAbierta(MI_MESA)).queryByRole('alert')).toBeNull();
     await e.tocar('Confirmar mi orden');
     const claves = e.orden.llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0]);
     expect(claves).toHaveLength(3);
@@ -1134,8 +1137,8 @@ describe('un cambio del dueño con la mesa abierta (AC-04.4)', () => {
     const antes = espejo()!;
     nuevo = { nombre: 'La Ceiba Nueva', slug: 'ceiba-centro' };
     orden.fallarUnaVez('quitar', errorSimulado(404, 'ITEM_NO_ENCONTRADO'));
-    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar' }));
-    await vi.waitFor(() => expect(marca()).toHaveTextContent('La Ceiba Nueva'));
+    await u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Quitar' }));
+    await vi.waitFor(() => expect(hayPagina()).toHaveTextContent('Mesa 7 · La Ceiba Nueva'));
     expect(espejo()).toEqual({ ...antes, slug: 'ceiba-centro' });
   });
 

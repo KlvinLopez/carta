@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { CAMPO_DE_TEXTO, seguirElTeclado } from '../teclado';
+import { seguirElTeclado } from '../teclado';
+import { detenerLaPagina } from './detenerLaPagina';
 import estilos from './HojaInferior.module.css';
 
 export interface PropsHojaInferior {
@@ -21,53 +22,6 @@ export interface PropsHojaInferior {
 
 const SELECTOR_ENFOCABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-// Cuántas hojas hay abiertas: la página se suelta al cerrarse la última, en el orden que sea. Cada una con su propio
-// «antes», dos que se cierran en el orden en que se abrieron la dejaban sin desplazamiento.
-let hojasAbiertas = 0;
-let antes = { overflow: '', paddingRight: '', y: 0, ruta: '' };
-// Si en alguna de las abiertas se enfocó un campo de texto: sólo entonces pudo moverse la página sola.
-let seEscribio = false;
-
-function anotarCampo(elemento: EventTarget | null) {
-  if (elemento instanceof Element && elemento.matches(CAMPO_DE_TEXTO) && elemento.closest('[role="dialog"]')) seEscribio = true;
-}
-const alEnfocarCampo = (evento: FocusEvent) => anotarCampo(evento.target);
-
-/**
- * Detiene la página de atrás (ni se desplaza ni se toca) y devuelve cómo soltarla. El desplazamiento se corta en
- * `<html>`: en `body` no hace nada, porque `html` ya fija su `overflow-x` (`base.css`) y entonces el de `body` no llega
- * a la ventana (T-4.107).
- *
- * Aun detenida, iOS desplaza la ventana para enseñar el campo que se enfoca y no la regresa al guardar el teclado: al
- * soltar la última hoja se vuelve a donde estaba al abrir la primera. Sólo si hubo un campo (sin él, lo que se movió la
- * página es querido: la lista que se acorta al filtrar) y la ruta es la misma (la posición es de esa pantalla).
- */
-function detenerLaPagina(): () => void {
-  const { documentElement: raiz } = document;
-  const app = document.getElementById('app');
-  if (hojasAbiertas++ === 0) {
-    antes = { overflow: raiz.style.overflow, paddingRight: raiz.style.paddingRight, y: window.scrollY, ruta: window.location.pathname };
-    seEscribio = false;
-    document.addEventListener('focusin', alEnfocarCampo, true);
-    anotarCampo(document.activeElement); // el `autoFocus` de la hoja ya pasó
-    // Donde la barra ocupa sitio (una computadora), al esconderla todo saltaba de lado: se le deja su hueco.
-    const barra = raiz.clientWidth > 0 ? window.innerWidth - raiz.clientWidth : 0;
-    if (barra > 0) raiz.style.paddingRight = `${barra}px`;
-    raiz.style.overflow = 'hidden';
-  }
-  app?.setAttribute('inert', '');
-  return () => {
-    if (--hojasAbiertas > 0) return;
-    raiz.style.overflow = antes.overflow;
-    raiz.style.paddingRight = antes.paddingRight;
-    app?.removeAttribute('inert');
-    document.removeEventListener('focusin', alEnfocarCampo, true);
-    if (seEscribio && window.location.pathname === antes.ruta && window.scrollY !== antes.y) {
-      window.scrollTo({ top: antes.y, behavior: 'instant' });
-    }
-  };
-}
 
 /**
  * Hoja inferior estilo iOS 17: acciones y detalles suben desde abajo; nunca modales centrados.
@@ -99,7 +53,7 @@ export function HojaInferior({
   useEffect(() => {
     if (!abierta) return;
     const disparador = document.activeElement as HTMLElement | null;
-    const soltarLaPagina = detenerLaPagina();
+    const soltarLaPagina = detenerLaPagina({ esHoja: true });
 
     const alTeclear = (evento: globalThis.KeyboardEvent) => {
       if (evento.key === 'Escape') refOnCerrar.current();

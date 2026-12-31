@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { MI_MESA, paginaAbierta, verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -24,11 +25,10 @@ async function conUnPlatillo() {
   const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { esperarMesa: false });
   await mesa.u.click(await screen.findByRole('button', { name: /^Agregar · / }));
   await screen.findByText('Agregado a tu orden');
-  await mesa.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-  const hoja = await screen.findByRole('dialog');
+  const hoja = await verMiOrden(mesa.u);
   await within(hoja).findByRole('button', { name: 'Confirmar mi orden' });
   /** Lo que se desliza: el contenido, o la hoja entera cuando queda muy poco a la vista (`data-teclado="bajo"`). */
-  const contenido = hoja.lastElementChild as HTMLElement;
+  const contenido = hoja.querySelector(':scope > header + *') as HTMLElement;
   return { ...mesa, hoja, contenido };
 }
 
@@ -108,8 +108,8 @@ describe('al salir la ronda la hoja vuelve arriba (T-4.124)', () => {
   it('con «No voy a pedir» no se mueve', async () => {
     const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
     await abrirMiOrden(mesa.u);
-    const hoja = await screen.findByRole('dialog');
-    const contenido = hoja.lastElementChild as HTMLElement;
+    const hoja = await paginaAbierta(MI_MESA);
+    const contenido = hoja.querySelector(':scope > header + *') as HTMLElement;
     await mesa.u.click(await within(hoja).findByRole('button', { name: 'No voy a pedir' }));
     await within(hoja).findByRole('button', { name: 'Deshacer' });
     contenido.scrollTop = 50;

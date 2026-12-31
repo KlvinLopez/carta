@@ -13,6 +13,7 @@ import type { SesionEstado } from '../entrada/servicio';
 import { abrirMiOrden, avanzar, montarMesa, screen } from '../orden/utilesPrueba';
 import type { RespuestaCuenta } from './servicioCuenta';
 import { useCuenta } from './useCuenta';
+import { alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -41,7 +42,7 @@ const seVe = (texto: string) => screen.queryByText(texto) !== null;
 async function conLaHoja() {
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
   await m.u.click(within(await abrirMiOrden(m.u)).getByRole('button', { name: 'Cerrar mi cuenta' }));
-  const hoja = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+  const hoja = await paginaAbierta('Cerrar mi cuenta');
   await avanzar(1000);
   const lecturas = () => m.cuenta.llamadas.filter((l) => l.metodo === 'obtener').length;
   const cambiaLaMesa = async () => {
@@ -104,7 +105,7 @@ describe('la hoja de la cuenta sin cerrar', () => {
     expect(m.lecturas() - antes).toBe(0);
     ocultar(false);
     await avanzar(5_000);
-    await m.u.click(within(m.hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     antes = m.lecturas();
     await pasan(600_000);
     expect(m.lecturas() - antes).toBe(0);
@@ -141,10 +142,10 @@ describe('la hoja de la cuenta sin cerrar', () => {
     m.cuenta.fallarUnaVez('cerrar', sinRed());
     await m.u.click(within(m.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await screen.findByText(SIN_CONEXION);
-    await m.u.click(within(m.hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await alMenu(m.u);
     await avanzar(1000);
     await m.u.click(within(await abrirMiOrden(m.u)).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await paginaAbierta('Cerrar mi cuenta');
     await avanzar(1000);
     expect(seVe(SIN_CONEXION)).toBe(false);
   });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { avanzar, diferido, montarMesa } from './utilesPrueba';
+import { verMiOrden } from '../mesa/utilesPrueba';
 
 /**
  * Una lectura de la mesa que salió antes de que terminara la última escritura no se pinta: se pide otra (T-4.69).
@@ -48,8 +49,7 @@ async function conUnaLecturaRetenida(salio: 'durante' | 'despues' = 'durante') {
     entrada.fijarCuentasEnLaMesa([]); // otra cosa cambia en la mesa
   }
   await waitFor(() => expect(lecturas.retenidas).toBe(1));
-  await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-  const hoja = screen.getByRole('dialog');
+  const hoja = await verMiOrden(m.u);
   expect(await within(hoja).findByTestId('subtotal')).toHaveTextContent('$145.00');
   const soltarEscritura = orden.retener('cambiar');
   await m.u.click(within(hoja).getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));

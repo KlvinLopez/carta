@@ -94,6 +94,9 @@ export class Ensayo extends Android {
   loQueTapa() {
     return { teclado: null };
   }
+  atras() {
+    return this.pagina.goBack();
+  }
   async bloquear() {}
   async desbloquear() {}
   async medidas() {

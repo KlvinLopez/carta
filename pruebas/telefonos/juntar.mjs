@@ -260,7 +260,7 @@ const referencias = [
   ...conResumen('inercia').map(({ que, enlace, inercia }) => `| [${celda(que)}](${enlace}) | Con tres pedidos, en las ${inercia.conTres.length} de ${inercia.vueltas} vueltas en que a la lista aún le faltaba tramo: siguió ${tramoPx(inercia.conTres.map((v) => v.resto))} px de ${tramoPx(inercia.conTres.map((v) => v.quedaba))}. Con el dedo puesto, lo leído se fue ${mediana(inercia.dedo)} px (mediana; cada vuelta: ${inercia.dedo.join(', ')}). |`),
   ...conResumen('animacion').map(({ que, enlace, animacion }) => `| [${celda(que)}](${enlace}) | De visible a \`visibility: hidden\`, con demora y 1 ms: quedaron a la vista ${animacion.quedaronALaVista} de ${animacion.cajas} (avance al acabar: ${animacion.avance ?? 'sin dato'}). La ayuda de Carta, que va al revés: ${animacion.ayuda.map((a) => `${a.como}, ${a.pintado} de ${a.veces}`).join('; ')}. |`),
 ];
-const PANTALLAS_DE_LETRA = { 'mi-orden': 'Mi orden', 'cerrar-mi-cuenta': 'Cerrar mi cuenta', 'mesas-personal': 'Mesas', 'menu-panel': 'Panel', 'control-sin-pedir': 'Control sin pedirla', 'control-pidiendo': 'Control pidiéndola', 'control-suelta': 'Control sin `text-size-adjust`' };
+const PANTALLAS_DE_LETRA = { 'mi-orden': 'Mi mesa', 'cerrar-mi-cuenta': 'Cerrar mi cuenta', 'mesas-personal': 'Mesas', 'menu-panel': 'Panel', 'control-sin-pedir': 'Control sin pedirla', 'control-pidiendo': 'Control pidiéndola', 'control-suelta': 'Control sin `text-size-adjust`' };
 const celdaDeLetra = (p) => (!p || p.error || !p.comparables ? 'sin medir' : p.crecieron ? `${p.crecieron} de ${p.comparables} (×${p.de.toFixed(2)} a ×${p.a.toFixed(2)})` : `ninguno de ${p.comparables}`);
 const letraTabla = [
   `| Teléfono y ajuste | Raíz | ${Object.values(PANTALLAS_DE_LETRA).join(' | ')} |`,

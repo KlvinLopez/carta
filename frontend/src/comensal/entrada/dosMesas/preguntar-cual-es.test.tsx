@@ -13,7 +13,8 @@ import type { SesionMesa } from '../../SesionMesa';
 import { ESPERA_TRAS_CAMBIAR_MS } from '../CambioDeMesa';
 import { marcaDeMesa } from '../espejo';
 import { PASOS_MAXIMOS } from '../useEntrada';
-import { abrirCuenta, abrirOrden, AHORA_EN_LA_5, avisarDelEspejo, aviso, boton, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, ESPEJO, loDe, NO_SE_HIZO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
+import { abrirCuenta, abrirLaCampana, abrirOrden, AHORA_EN_LA_5, avisarDelEspejo, aviso, boton, CODIGO_DE_LA_3, CODIGO_DE_LA_5, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, ESPEJO, loDe, NO_SE_HIZO, pestanaEnLa3, ponerVisible, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
+import { alMenu, hayPagina, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -84,6 +85,7 @@ describe('lo que pudo hacerse en la mesa de antes no se da por no hecho (AC-34.7
     d.la3.orden.fallarUnaVez('cambiar', SIN_RED());
     await tocar(u, MAS)();
     await avanzar(1_000);
+    await abrirLaCampana(u);
     d.pasarA(d.la5);
     await tocar(u, 'Llamar al mesero')();
     await enLaMesa(5);
@@ -97,7 +99,7 @@ describe('lo que pudo hacerse en la mesa de antes no se da por no hecho (AC-34.7
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
     await tocar(u, 'Yo pago la de Ana')();
-    await screen.findByRole('dialog', { name: 'Pagar otra cuenta' });
+    await paginaAbierta('Pagar otra cuenta');
     await avanzar(700);
     d.la3.cuenta.fallarUnaVez('tomarCuenta', SIN_RED());
     await tocar(u, /^Yo pago la de Ana/)();
@@ -119,7 +121,7 @@ describe('lo que pudo hacerse en la mesa de antes no se da por no hecho (AC-34.7
     const u = await pestanaEnLa3(d);
     await abrirOrden(u);
     await tocar(u, 'Cerrar mi cuenta')();
-    await screen.findByRole('dialog', { name: /cuenta/i });
+    await paginaAbierta(/cuenta/i);
     await u.click(await boton('15 %'));
     await avanzar(700);
     await tocar(u, 'Cerrar mi cuenta')();
@@ -197,7 +199,7 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     const d = await dosMesas();
     await conPlatillo(d);
     const u = await pestanaEnLa3(d);
-    await abrirOrden(u);
+    await abrirLaCampana(u);
     d.la3.orden.fallarUnaVez('llamarMesero', SIN_RED());
     await tocar(u, 'Llamar al mesero')();
     await avanzar(600_000);
@@ -219,6 +221,7 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
   // @ac AC-34.7
   it('y la de la llamada no calla un «+» que esperaba turno y nunca salió', async () => {
     const { d, u } = await llamadaPerdidaHaceRato();
+    await abrirOrden(u);
     const contestar = d.la3.orden.retener('cambiar');
     await tocar(u, MAS)();
     await tocar(u, MAS)();
@@ -290,7 +293,7 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     const u = await pestanaEnLa3(d);
     const hastaConfirmarlos = async () => {
       await tocar(u, 'Cerrar mi cuenta')();
-      await screen.findByRole('dialog', { name: /cuenta/i });
+      await paginaAbierta(/cuenta/i);
       await avanzar(700);
       await tocar(u, 'Cerrar mi cuenta')();
       await boton(/Confirmarlos y cerrar mi cuenta/);
@@ -302,7 +305,7 @@ describe('la duda es de un intento, no de un botón (AC-34.7)', () => {
     await tocar(u, /Confirmarlos y cerrar mi cuenta/)();
     await avanzar(700);
     const contestar = d.la3.orden.retener('cambiar');
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await alMenu(u);
     await avanzar(700);
     await abrirOrden(u);
     await tocar(u, MAS)();
@@ -414,6 +417,7 @@ describe('preguntar cuál es su mesa y no poder (AC-34.7)', () => {
     expect(screen.queryByText('Mesa 3')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Unirme/ })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     caer();
     await tocar(u, 'Reintentar')();
@@ -465,7 +469,7 @@ describe('preguntar cuál es su mesa y no poder (AC-34.7)', () => {
     await act(async () => contestar());
     await act(async () => decirCual());
     await enLaMesa(3);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     await pasoElFreno();
     await abrirCuenta(u);
     expect(aviso()).toBe('');
@@ -496,7 +500,8 @@ describe('lo que hubiera encima era de la mesa que se quita (AC-34.7)', () => {
 
   // @ac AC-34.7
   it.each<[string, (u: Persona) => Promise<unknown>, () => boolean]>([
-    ['«Mi orden»', abrirOrden, () => screen.queryByRole('dialog') !== null],
+    ['«Mi mesa»', abrirOrden, () => hayPagina() !== null],
+    ['la campana', abrirLaCampana, enHoja('¿Qué necesitas?')],
     ['«Agregar a alguien»', desdeMiOrden('Agregar a alguien'), enHoja('Agregar a alguien')],
     ['«Mis ajustes»', desdeMiOrden('Mis ajustes'), enHoja('Mis ajustes')],
     ['el aviso de datos', async (u) => u.click(await boton('Leer el aviso')), enHoja('Aviso de prueba')],
@@ -532,7 +537,7 @@ it('dos «no» de la mesa de antes que llegan juntos hacen una sola pregunta', a
   const deLlamar = d.retenerRespuesta('llamarMesero');
   await agregar(u);
   await tocar(u, 'Volver al menú')();
-  await abrirOrden(u);
+  await abrirLaCampana(u);
   await tocar(u, 'Llamar al mesero')();
   const antes = preguntas(d);
   await act(async () => {
@@ -665,6 +670,7 @@ describe('una cookie que va y viene (AC-34.7)', () => {
       await alDetalle(u);
       ahora = ahora === d.la3 ? d.la5 : d.la3;
       d.cookieDe(ahora);
+      await pasoElFreno(); // el aviso de la mesa cambió de sitio con la pantalla
       await agregar(u);
       await avanzar(100);
     }
@@ -732,10 +738,10 @@ describe('el aviso (AC-34.7)', () => {
     await enLaMesa(5);
     const miOrden = await screen.findByRole('button', { name: /^Mi orden/ });
     fireEvent.click(miOrden, { detail: 1 });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hayPagina()).toBeNull();
     expect(aviso()).toContain(NO_SE_HIZO);
     fireEvent.click(miOrden, { detail: 0 });
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await paginaAbierta(MI_MESA)).toBeInTheDocument();
   });
 
   // @ac AC-34.7
@@ -853,7 +859,7 @@ describe('contra la API de antes, que no compara (AC-34.7)', () => {
 });
 
 // @ac AC-34.7
-it('la cuenta que se veía no deja su hoja abierta sobre la mesa de ahora', async () => {
+it('la cuenta que se veía no deja su página abierta sobre la mesa de ahora', async () => {
   const d = await dosMesas();
   await conCuentaCerrada(d);
   const u = await pestanaEnLa3(d, EN_LA_3);
@@ -861,5 +867,5 @@ it('la cuenta que se veía no deja su hoja abierta sobre la mesa de ahora', asyn
   d.pasarA(d.la5);
   await avisarDelEspejo();
   await screen.findByRole('heading', { name: YA_ESTAS_EN_LA_5 });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(hayPagina()).toBeNull();
 });

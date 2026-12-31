@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { montarMesa } from '../orden/utilesPrueba';
 import { HojaAgregar } from './HojaAgregar';
+import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -27,13 +28,13 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
   // @ac AC-42.5
   it('con la mesa abierta: QR con el enlace tal cual, cifras agrupadas y cuenta atrás de 2 min; al cerrar se tira todo', async () => {
     const m = await abrirAgregar();
-    // Un comensal entra con la llave del personal y abre «Agregar a alguien» desde «Mi orden».
+    // Un comensal entra con la llave del personal y abre «Agregar a alguien» desde «Mi mesa».
     m.entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 4 });
     await m.u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 7' }));
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), '482913');
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-    await m.u.click(await screen.findByRole('button', { name: 'Agregar a alguien' }));
+    await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Agregar a alguien' }));
     const hoja = await screen.findByRole('dialog', { name: 'Agregar a alguien' });
     // Las cifras, de tres en tres, y su lectura para lector de pantalla.
     const cifras = await within(hoja).findByLabelText(/^Cifras:/);
@@ -69,7 +70,7 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), '482913');
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-    await m.u.click(await screen.findByRole('button', { name: 'Agregar a alguien' }));
+    await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Agregar a alguien' }));
     const hoja = await screen.findByRole('dialog', { name: 'Agregar a alguien' });
     const primeras = (await within(hoja).findByLabelText(/^Cifras:/)).textContent;
     await avanzar(121_000);

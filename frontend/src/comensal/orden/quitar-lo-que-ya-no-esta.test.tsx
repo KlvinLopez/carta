@@ -12,6 +12,7 @@ import { crearAlmacenOrden } from './almacenOrden';
 import { crearEscrituras } from './escrituras';
 import { recalcular, useOrden } from './useOrden';
 import { montarMesa } from './utilesPrueba';
+import { verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -125,8 +126,7 @@ describe('en la pantalla, con dos pestañas', () => {
     await orden.servicio.quitar(guacamole.items[0]!.id);
     entrada.fijarMiOrden(orden.orden());
 
-    await u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-    const hoja = screen.getByRole('dialog');
+    const hoja = await verMiOrden(u);
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     expect(await within(hoja).findByText('Tostadas de atún')).toBeInTheDocument();
     expect(within(hoja).queryByText('Guacamole de la casa')).toBeNull();

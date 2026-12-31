@@ -61,12 +61,38 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
   return reintentos;
 }
 
+/** Quien está en una mesa tiene la campana arriba, en el menú y en sus páginas (T-4.147); quien sólo escaneó, no. */
+export const CAMPANA = { empieza: 'Pedir algo al mesero' };
+/** La flecha de «Mi mesa». «Mi cuenta» abierta regresa a «Mi mesa» y, cerrada, al menú. */
+export const AL_MENU = { boton: 'Volver al menú' };
+export const A_MI_MESA = { boton: 'Volver a mi mesa' };
+/** Recién abierta, una página no atiende ningún toque durante 600 ms. */
+export const ABRE_LA_PAGINA_MS = 800;
+
+/** «Mi mesa», desde la barra de abajo del menú. */
+export async function abrirMiMesa(telefono) {
+  await telefono.tocar({ empieza: 'Mi orden' });
+  await telefono.buscar(AL_MENU);
+  await esperar(ABRE_LA_PAGINA_MS);
+}
+/**
+ * Sube o baja la página hasta dejar en medio el botón de «Mi mesa» o «Mi cuenta» que empieza así. `tocar` mide contra la
+ * pantalla y no contra la página: uno que asoma detrás del botón de abajo recibiría el toque ese otro.
+ */
+export async function traerALaVista(telefono, empieza) {
+  await telefono.mirar((t) => {
+    const nombre = (b) => (b.getAttribute('aria-label') ?? b.textContent).trim();
+    [...document.querySelectorAll('main[data-pagina] button')].find((b) => nombre(b).startsWith(t))?.scrollIntoView({ block: 'center' });
+  }, empieza);
+  await esperar(600);
+}
+
 /**
  * «Unirme a la mesa» con las seis cifras, como una persona: las escribe en el teclado y toca «Entrar a la mesa». Si el
  * teclado tapa el botón y no hay forma de traerlo a la vista, lo cierra antes. Termina al ver `llega`: la carta de la mesa o,
  * en quien ya estaba en otra, los botones para cambiarse. Devuelve qué se veía al terminar de escribir.
  */
-export async function unirse(telefono, numero, darCifras, foto, llega = { empieza: 'Mi mesa' }) {
+export async function unirse(telefono, numero, darCifras, foto, llega = CAMPANA) {
   await tocarHasta(telefono, { boton: `Unirme a la mesa ${numero}` }, () => telefono.hay({ campo: 'seis cifras' }));
   const cifras = await darCifras();
   // La hoja abre el teclado sola. En una máquina lenta tarda; y ya abierto tapa el campo, que entonces no se puede tocar.

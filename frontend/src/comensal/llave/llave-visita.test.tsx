@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
+import { verMiOrden } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -42,14 +43,13 @@ describe('ver no es entrar (AC-42.1, AC-42.3)', () => {
     expect(guardado?.items).toMatchObject([{ platillo_id: PLATILLO_A, cantidad: 1, nombre: 'Guacamole de la casa' }]);
     // Lo guardado no lleva el código de la mesa ni ninguna llave (AC-42.11).
     expect(JSON.stringify(guardado)).not.toContain(CODIGO_SEMILLA);
-    await m.u.click(screen.getByRole('button', { name: /^Ver mi orden/ }));
-    const dialogo = await screen.findByRole('dialog');
-    expect(within(dialogo).getByText('Guacamole de la casa')).toBeInTheDocument();
-    expect(within(dialogo).getByTestId('subtotal')).toHaveTextContent('$145.00');
+    const pagina = await verMiOrden(m.u);
+    expect(within(pagina).getByText('Guacamole de la casa')).toBeInTheDocument();
+    expect(within(pagina).getByTestId('subtotal')).toHaveTextContent('$145.00');
     // Antes de unirse no hay confirmar ni llamar al mesero: el botón es «Unirme a la mesa».
-    expect(within(dialogo).queryByRole('button', { name: 'Confirmar mi orden' })).toBeNull();
-    expect(within(dialogo).queryByRole('button', { name: 'Llamar al mesero' })).toBeNull();
-    expect(within(dialogo).getByRole('button', { name: 'Unirme a la mesa' })).toBeInTheDocument();
+    expect(within(pagina).queryByRole('button', { name: 'Confirmar mi orden' })).toBeNull();
+    expect(within(pagina).queryByRole('button', { name: /mesero/i })).toBeNull(); // ni la campana
+    expect(within(pagina).getByRole('button', { name: 'Unirme a la mesa 7' })).toBeInTheDocument();
   });
 
   // @ac AC-42.3

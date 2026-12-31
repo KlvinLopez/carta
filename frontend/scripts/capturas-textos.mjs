@@ -15,7 +15,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, PersonalDeGuion, prepararServidor } from './comun.mjs';
+import { abrirMiMesa, abrirNavegador, ComensalHttp, decir, esperar, PersonalDeGuion, prepararServidor } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { DATOS_LEGALES_DE_PRUEBA } from './verificar-todo.mjs';
 
@@ -71,7 +71,7 @@ try {
     await boton(/^Agregar · /).click();
     await p.getByText('Agregado a tu orden').waitFor();
     await boton('Volver al menú').click();
-    await boton(/^Mi orden/).click();
+    await abrirMiMesa(p);
     await p.getByLabel('Nota para la cocina').waitFor();
   }
 

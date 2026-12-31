@@ -12,6 +12,7 @@ import { ordenParaSubir } from '../armado/servicioArmado';
 import { notaParaEnviar } from './nota';
 import CASOS from './notasDePrueba.json';
 import { avanzar, abrirMiOrden, montarMesa } from './utilesPrueba';
+import { MI_MESA, alMenu, hayPagina, paginaAbierta } from '../mesa/utilesPrueba';
 
 const PLATILLO_C = '00000000-0000-4000-8000-000000001003';
 const CATALOGO = {
@@ -209,8 +210,8 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
     await confirmarEnOtraPestana(m);
     await confirmada(m.hoja);
     expect(await within(m.hoja).findByText(UNA_PERDIDA)).toBeInTheDocument();
-    await m.u.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await alMenu(m.u);
+    await waitFor(() => expect(hayPagina()).toBeNull());
     expect(screen.getByText(UNA_PERDIDA)).toBeInTheDocument();
     await pasaElFrenoDelAviso();
     await m.u.click(screen.getByRole('button', { name: 'Entendido' }));
@@ -262,9 +263,9 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
     });
     if (!pagada) {
       // La cuenta se abre sola (AC-29.19): el teléfono ya se enteró.
-      await screen.findByRole('dialog', { name: 'Mi cuenta' });
-      await m.u.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await paginaAbierta('Mi cuenta');
+      await alMenu(m.u);
+      await waitFor(() => expect(hayPagina()).toBeNull());
     }
     await avanzar(500);
     await waitFor(() => expect(within(document.body).queryAllByRole('textbox', { name: 'Nota para la cocina' })).toHaveLength(0));
@@ -429,7 +430,7 @@ describe('«Confirmar» espera primero lo que va en la cola (AC-10.6)', () => {
     m.orden.fallarUnaVez('quitar', caida());
     quitar(m.hoja, 0);
     await m.u.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
     const antes = m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').length;
@@ -495,15 +496,16 @@ describe('el foco no salta de más (AC-10.1)', () => {
     const m = await conPlatillos([PLATILLO_A, PLATILLO_B], { cuenta: { pendientesSinConfirmar: 1 } });
     escribir(campos(m.hoja)[1]!, 'y'.repeat(141));
     await m.u.click(boton(m.hoja, 'Cerrar mi cuenta'));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+    const cuenta = await paginaAbierta('Cerrar mi cuenta');
     await m.u.click(within(cuenta).getByRole('button', { name: 'Cerrar mi cuenta' }));
     await m.u.click(await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
-    const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
+    const hoja = await paginaAbierta(MI_MESA);
     await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
     escribir(campos(hoja)[1]!, 'corta');
     await m.u.click(within(hoja).getByRole('button', { name: 'Mis ajustes' }));
     const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
     await m.u.click(within(ajustes).getByRole('button', { name: /^Cerrar/ }));
+    await alMenu(m.u);
     const otra = await abrirMiOrden(m.u);
     await avanzar(100);
     expect(campos(otra)).not.toContain(document.activeElement);

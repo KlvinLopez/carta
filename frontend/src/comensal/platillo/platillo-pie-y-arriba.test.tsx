@@ -8,6 +8,7 @@ import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { montarVisita } from '../llave/utilesPrueba';
 import { montarMesa } from '../orden/utilesPrueba';
 import { espiarDesplazamiento, idDe, montarSesion, rutaPlatillo } from './utilesPrueba';
+import { alMenu, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 /** Al abrir un platillo (T-4.150): la cantidad y «Agregar» en un renglón, y la flecha y «Mi orden» en la fila de arriba. */
 let desplazamiento: ReturnType<typeof espiarDesplazamiento>;
@@ -103,11 +104,11 @@ describe('AC-50.6 · «Ver mi orden», arriba', () => {
   });
 
   // @ac AC-50.6
-  it('abre «Mi orden», como antes', async () => {
+  it('abre «Mi mesa»', async () => {
     const m = await abrir();
     await agregar();
     await m.u.click(miOrden()!);
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await paginaAbierta(MI_MESA)).toBeInTheDocument();
   });
 
   // @ac AC-50.6
@@ -122,8 +123,8 @@ describe('AC-50.6 · «Ver mi orden», arriba', () => {
   it('con la cuenta cerrada no sale (ni «Agregar»), y la flecha sigue', async () => {
     const m = await abrir(`/m/${CODIGO_SEMILLA}/menu`);
     m.cuenta.cerrarPorPersonal('Marisol');
-    await screen.findByRole('dialog');
-    await m.u.keyboard('{Escape}');
+    await paginaAbierta('Mi cuenta');
+    await alMenu(m.u);
     await m.u.click((await screen.findAllByRole('button', { name: 'Ver Guacamole de la casa' }))[0]!);
     await enCapa().findByText('Tu cuenta está cerrada: ya no puedes agregar platillos.');
     expect(miOrden()).toBeNull();

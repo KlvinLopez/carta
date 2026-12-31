@@ -96,7 +96,7 @@ NODE_PATH="$(npm root -g)" node pruebas/visitantes/repetir-cuatro.mjs docs/resea
 Sin modelo, en un teléfono con Lupita dentro: cuánto hay que bajar hasta «Atender» con 1, 2 y 4 comensales, y qué
 texto cambia en la ventana al llegar cada aviso con el detalle de una mesa abierto. El informe enseña lo que mida.
 
-`repetir-cuatro.mjs` (lo escribió la sesión maestra) repite lo de los otros cuatro: lo que enseña «Mi orden» en cada
+`repetir-cuatro.mjs` (lo escribió la sesión maestra) repite lo de los otros cuatro: lo que enseña «Mi mesa» en cada
 fase, el aviso al agregar, la cuenta cerrada, lo que no crece con la letra grande, «Entraron N de M», las pestañas de la
 capitana y el picante de la carta de prueba. Es una sola medición para cuatro informes: cada `juicio.json` la nombra en
 `repeticion` y `informe.mjs` pone en cada uno sólo lo de su personaje.

@@ -1,0 +1,111 @@
+/* La gente de la mesa (T-4.147; la rehace T-4.148). */
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin: 0 calc(-1 * var(--esp-5));
+}
+/* La sección ocupa la página de orilla a orilla, para que la fila se deslice hasta ahí; lo demás guarda el margen. */
+.seccion > :not(.fila) {
+  margin-inline: var(--esp-5);
+}
+.listos {
+  margin: 0;
+  font-weight: 600;
+}
+/* La fila se desliza de lado, con el relleno dentro: así no corta el anillo de quien está elegido ni el del foco. */
+.fila {
+  display: flex;
+  gap: var(--esp-1);
+  padding: var(--esp-2) calc(var(--esp-5) - var(--esp-1)) var(--esp-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.fila::-webkit-scrollbar {
+  display: none;
+}
+.persona {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+  /* Tan ancha como la palabra más larga del nombre, que así no se parte (con `grid` se queda en el mínimo). */
+  width: min-content;
+  min-width: clamp(76px, 4.6rem, 104px);
+  max-width: 100cqw;
+  min-height: 92px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio);
+  background: transparent;
+  color: var(--carbon);
+  font: 500 0.8125rem/1.3 var(--fuente-cuerpo);
+  text-align: center;
+  cursor: pointer;
+}
+.circulo {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+}
+.persona[aria-pressed='true'] .circulo {
+  box-shadow:
+    0 0 0 3px var(--crema),
+    0 0 0 6px var(--dorado);
+}
+/* Entero, en los renglones que ocupe: son 24 letras a lo más, y con «…» la última palabra se recortaba. */
+.nombre {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+/* «Agregar a alguien» se queda a la vista en la orilla aunque la fila no quepa (AC-50.13). */
+.agregar {
+  position: sticky;
+  right: calc(-1 * var(--esp-5) + var(--esp-1));
+  z-index: 1;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(254, 249, 241, 0), var(--crema) 12px);
+}
+.agregar .circulo {
+  background: var(--crema-alta);
+  color: var(--vino);
+}
+.consulta {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+.consultaTitulo {
+  margin: 0 0 var(--esp-2);
+  font: 400 1.125rem var(--fuente-titulo);
+  overflow-wrap: anywhere;
+}
+.consultaLista {
+  margin: 0;
+  padding-left: var(--esp-5);
+}
+.consultaPlatillo {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vino);
+  font: 600 1rem var(--fuente-cuerpo);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Con la letra grande, la viñeta queda junto al primer renglón del platillo. */
+@container (max-width: 15rem) {
+  .consultaPlatillo {
+    vertical-align: top;
+  }
+}
+.detalle {
+  margin: 0;
+  color: var(--carbon-suave);
+}

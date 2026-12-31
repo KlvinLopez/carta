@@ -35,7 +35,7 @@ describe('el menú no salta si alguien desliza mientras carga', () => {
   });
 
   // @ac AC-04.3
-  it('sólo salen del ancla los espaciadores del comensal y las pantallas del panel que compensan solas', () => {
+  it('sólo salen del ancla el espaciador del comensal y las pantallas del panel que compensan solas', () => {
     const conAncla = archivosCss(RAIZ).flatMap((ruta) =>
       reglas(readFileSync(ruta, 'utf8'))
         .filter((r) => /overflow-anchor/.test(r.cuerpo))
@@ -49,8 +49,7 @@ describe('el menú no salta si alguien desliza mientras carga', () => {
       // Y al crear un restaurante, la frase de los términos entra encima de «Acepto y sigo» (T-4.117).
       { donde: 'admin/textos/Textos.module.css .alCrear', ancla: 'none' },
       // El comensal (T-4.121): con el menú puesto, la página se sigue anclando.
-      { donde: 'comensal/llave/Llave.module.css .espaciador', ancla: 'none' },
-      { donde: 'comensal/orden/Orden.module.css .espaciador', ancla: 'none' },
+      { donde: 'comensal/menu/Barra.module.css .espaciador', ancla: 'none' },
     ]);
   });
 });

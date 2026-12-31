@@ -18,6 +18,7 @@ import { almacenPropinaEnMemoria, avanzar, conectarServidores } from '../../orde
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../../textos/textosDelComensal';
 import { marcaDeMesa } from '../espejo';
 import type { ServicioEntrada } from '../servicio';
+import { abrirCampana, hayPagina, MI_CUENTA, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
 
 /** Lo que `SesionMesa` recibe en cada prueba: su archivo la sustituye por ésta con `vi.mock`. */
 export const props: { actuales: Record<string, unknown> } = { actuales: {} };
@@ -210,23 +211,25 @@ export async function yaEstasEnLa3(d: DosMesas) {
   return u;
 }
 
-/** Con una hoja abierta, el de la hoja. */
+/** Con una hoja abierta, el de la hoja; si no, el de la página. */
 export const boton = async (nombre: string | RegExp) => {
   const [primero] = await screen.findAllByRole('button', { name: nombre });
-  const hoja = screen.queryByRole('dialog');
+  const hoja = screen.queryByRole('dialog') ?? hayPagina();
   return (hoja && within(hoja).queryByRole('button', { name: nombre })) ?? primero!;
 };
 export const tocar = (u: Persona, nombre: string | RegExp) => async () => u.click(await boton(nombre));
 export const abrirOrden = async (u: Persona) => {
   await u.click(await boton(/^Mi orden/));
-  await screen.findByRole('dialog');
+  await paginaAbierta(MI_MESA);
   await avanzar(700); // lo recién abierto no responde a un toque pegado
 };
+/** «Llamar al mesero» vive en la hoja de la campana. */
+export const abrirLaCampana = async (u: Persona) => void (await abrirCampana(u));
 export const conPlatillo = (d: DosMesas) => act(async () => void (await d.la3.orden.servicio.agregar(PLATILLO_A, 1, null, 'antes')));
 export const conCuentaCerrada = (d: DosMesas) => act(async () => void (await d.la3.cuenta.servicio.cerrar(null, null)));
 export const abrirCuenta = async (u: Persona) => {
   await u.click(await boton(/^Mi cuenta/));
-  await screen.findByRole('dialog');
+  await paginaAbierta(MI_CUENTA);
   await avanzar(700);
 };
 

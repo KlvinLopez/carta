@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearColaAnalitica, type EventoAnalitica, type OpcionesEnvio } from '../analitica/cola';
 import { montarVisita, unirseConCifras } from '../llave/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
+import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 function colaDeVerdad() {
   const enviar = vi.fn(async (_e: EventoAnalitica[], _o: OpcionesEnvio) => undefined);
@@ -100,13 +101,13 @@ describe('antes de unirse a una mesa', () => {
 
 describe('ya en la mesa', () => {
   // @ac AC-48.8
-  it('se apaga desde «Mi orden» y lo que abre después no sale', async () => {
+  it('se apaga desde «Mi mesa» y lo que abre después no sale', async () => {
     const c = colaDeVerdad();
     const m = await montarMesa(undefined, { analitica: c.cola });
     await avanzar(10_000);
     c.enviar.mockClear();
     await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
-    await m.u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mis ajustes' }));
+    await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Mis ajustes' }));
     await m.u.click(await interruptor());
     act(() => {
       c.cola.registrar('dish_view', '00000000-0000-4000-8000-000000001001');

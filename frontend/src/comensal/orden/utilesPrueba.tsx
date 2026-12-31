@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { vi } from 'vitest';
 
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
@@ -16,6 +16,7 @@ import { SesionMesa } from '../SesionMesa';
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import type { AlmacenCierre } from '../cuenta/almacenCierre';
+import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 
 /** Un `Storage` mínimo en memoria. */
@@ -130,8 +131,14 @@ export async function montarMesa(
   const cola = opciones.analitica ? { analitica: opciones.analitica } : analiticaFalsa();
   const almacenArmado = opciones.almacenArmado ?? crearAlmacenArmado(() => almacenamientoEnMemoria());
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  let navegar!: NavigateFunction;
+  const Historial = () => {
+    navegar = useNavigate();
+    return null;
+  };
   const vista = render(
     <MemoryRouter initialEntries={[opciones.alNavegar === undefined ? ruta : { pathname: ruta, state: opciones.alNavegar }]}>
+      <Historial />
       <ContextoTextos.Provider value={opciones.textos ?? textosDelComensal}>
       <Routes>
         <Route
@@ -161,12 +168,14 @@ export async function montarMesa(
     </MemoryRouter>,
   );
   if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });
-  return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista };
+  /** `navegar(-1)` es «atrás» del teléfono. */
+  return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista, navegar: (pasos: number) => void navegar(pasos) };
 }
 
+/** De la barra a «Mi mesa» (o a «Mi orden», sin mesa). */
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
   await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-  return screen.findByRole('dialog');
+  return paginaAbierta(MI_MESA);
 }
 
 export { screen, waitFor };

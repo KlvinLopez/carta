@@ -239,6 +239,10 @@ export class Iphone {
     }
     throw new Error(`Se tocó y no pasó nada: ${opciones?.que ?? predicado(que)}`);
   }
+  /** El botón de atrás de Safari. */
+  atras() {
+    return this.tocarBarra('type == "XCUIElementTypeButton" AND (name == "BackButton" OR label IN {"Back", "Atrás", "Volver"})', { que: 'el botón de atrás de Safari' });
+  }
   /** El botón de un lado y volver a abrirlo. El simulador no pide cara ni código. */
   bloquear() {
     return this.sesion.movil('lock');

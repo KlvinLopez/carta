@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import { abrirCampana, abrirMiMesa, abrirNavegador, ComensalHttp, contestarAvisos, decir, ESPERA_DE_LA_PAGINA_MS, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
 
 const salida = resolve(process.argv[2] ?? 'capturas-sin-saber');
 const deAntes = Boolean(process.argv[3]);
@@ -96,13 +96,11 @@ try {
       pagina.evaluate(([m, r, c]) => fetch(`/api/v1/p/${r}`, { method: m, headers: { 'Content-Type': 'application/json' }, body: c && JSON.stringify(c) }).then((x) => (x.status === 204 ? null : x.json())), [metodo, ruta, cuerpo]);
     const agregar = (nombre) => enSuNombre('POST', 'orden/items', { platillo_id: platillo(nombre), cantidad: 1 });
     const abrirOrden = async () => {
-      const avisos = pagina.getByRole('region', { name: 'Avisos de la mesa' }).getByRole('button', { name: /^(Está bien|Entendido)$/ });
-      while ((await avisos.count()) > 0) await avisos.first().click();
-      await boton(/^Mi orden/).click();
-      await pagina.getByRole('dialog').getByRole('region', { name: 'La mesa', exact: true }).waitFor();
-      await esperar(700);
+      await contestarAvisos(pagina);
+      await abrirMiMesa(pagina);
+      await pagina.locator('main[data-pagina]').getByRole('region', { name: 'La mesa', exact: true }).waitFor();
     };
-    return { contexto, pagina, boton, agregar, abrirOrden, enSuNombre, hoja: pagina.getByRole('dialog') };
+    return { contexto, pagina, boton, agregar, abrirOrden, enSuNombre, encima: pagina.locator('main[data-pagina]') };
   };
   /** Toca `rotulo` dos veces con la respuesta perdida, una de cada forma, sin poder leer; luego vuelve la red. */
   const dosPerdidas = async (t, prefijo, fin, tocar, dice, lecturas = COMENSAL) => {
@@ -127,7 +125,7 @@ try {
   const uno = await telefono(1);
   await uno.agregar('Guacamole de la casa');
   await uno.abrirOrden();
-  await dosPerdidas(uno, 'comensal-confirmar', '/orden/confirmar', () => uno.hoja.getByRole('button', { name: 'Confirmar mi orden' }).click(), NO_SABEMOS_LA_ORDEN);
+  await dosPerdidas(uno, 'comensal-confirmar', '/orden/confirmar', () => uno.encima.getByRole('button', { name: 'Confirmar mi orden' }).click(), NO_SABEMOS_LA_ORDEN);
   comprobar('comensal-confirmar: al volver la red se quita solo', await seVa(uno.pagina, NO_SABEMOS_LA_ORDEN));
   comprobar('comensal-confirmar: repetirlo no la mandó dos veces', numero(`select count(*) from comanda where ${DE_LA_MESA(1)}`) === 1);
 
@@ -135,15 +133,15 @@ try {
   await ComensalHttp.sentar(servidor, personal, mesas[1]);
   const dos = await telefono(2);
   await dos.abrirOrden();
-  await dosPerdidas(dos, 'comensal-no-voy-a-pedir', '/orden/no-voy-a-pedir', () => dos.hoja.getByRole('button', { name: 'No voy a pedir' }).click(), NO_SABEMOS_SI_NO_VAS);
+  await dosPerdidas(dos, 'comensal-no-voy-a-pedir', '/orden/no-voy-a-pedir', () => dos.encima.getByRole('button', { name: 'No voy a pedir' }).click(), NO_SABEMOS_SI_NO_VAS);
   comprobar('comensal-no-voy-a-pedir: al volver la red se quita solo', await seVa(dos.pagina, NO_SABEMOS_SI_NO_VAS));
   comprobar('comensal-no-voy-a-pedir: cuenta una vez', numero(`select count(*) from orden_personal where estado = 'confirmada' and ${DE_LA_MESA(2)}`) === 1);
 
   const NO_SABEMOS_DEL_AVISO = /no sabemos si tu mesero recibió el aviso/i;
   const llamadas = (n) => numero(`select count(*) from llamada_mesero where ${DE_LA_MESA(n)}`);
   const tres = await telefono(3);
-  await tres.abrirOrden();
-  const llamar = tres.hoja.getByRole('button', { name: 'Llamar al mesero' });
+  await abrirCampana(tres.pagina);
+  const llamar = tres.pagina.getByRole('dialog').getByRole('button', { name: 'Llamar al mesero' });
   await dosPerdidas(tres, 'comensal-llamar', '/llamar-mesero', () => llamar.click(), NO_SABEMOS_DEL_AVISO);
   comprobar('comensal-llamar: no le llegó dos veces', llamadas(3) === 1, `${llamadas(3)}`);
 
@@ -155,11 +153,13 @@ try {
   await cuatro.pagina.reload();
   await cuatro.boton(/^Mi orden/).waitFor();
   await cuatro.abrirOrden();
-  await cuatro.boton('Cerrar mi cuenta').click();
-  await cuatro.hoja.getByRole('region', { name: 'Desglose' }).waitFor();
-  await cuatro.hoja.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
-  await cuatro.hoja.getByText('Cerraste tu cuenta.').waitFor();
-  await dosPerdidas(cuatro, 'comensal-llamar-desde-la-cuenta', '/llamar-mesero', () => cuatro.hoja.getByRole('button', { name: 'Llamar al mesero' }).click(), NO_SABEMOS_DEL_AVISO);
+  await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await cuatro.encima.getByRole('region', { name: 'Desglose' }).waitFor();
+  await esperar(ESPERA_DE_LA_PAGINA_MS);
+  await cuatro.encima.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+  await cuatro.encima.getByText('Cerraste tu cuenta.').waitFor();
+  await abrirCampana(cuatro.pagina);
+  await dosPerdidas(cuatro, 'comensal-llamar-desde-la-cuenta', '/llamar-mesero', () => cuatro.pagina.getByRole('dialog').getByRole('button', { name: 'Llamar al mesero' }).click(), NO_SABEMOS_DEL_AVISO);
   comprobar('comensal-llamar-desde-la-cuenta: no le llegó dos veces', llamadas(4) === 1, `${llamadas(4)}`);
 
   // En otra mesa y con algo ya pedido: no puede cambiarse, pero sí llamar.
@@ -174,16 +174,16 @@ try {
   for (const conNota of [false, true]) {
     const orden = await seis.agregar('Flan de cajeta');
     const item = orden.items.find((i) => i.nombre === 'Flan de cajeta');
-    if ((await seis.hoja.count()) === 0) await seis.abrirOrden();
-    const campo = seis.hoja.locator(`[data-nota="${item.id}"]`);
+    if ((await seis.encima.count()) === 0) await seis.abrirOrden();
+    const campo = seis.encima.locator(`[data-nota="${item.id}"]`);
     await campo.waitFor();
     if (conNota) await campo.fill('Sin nuez');
     const soltar = await sinLeer(seis.pagina, COMENSAL, sinRed);
     await seis.enSuNombre('DELETE', `orden/items/${item.id}`);
     await esperar(300);
     await soltar();
-    if (conNota) await seis.hoja.getByRole('heading').first().click(); // sale del campo: la nota se manda
-    else await seis.hoja.getByRole('button', { name: 'Agregar uno de Flan de cajeta' }).click();
+    if (conNota) await seis.encima.getByRole('heading').first().click(); // sale del campo: la nota se manda
+    else await seis.encima.getByRole('button', { name: 'Agregar uno de Flan de cajeta' }).click();
     await retratar(seis.pagina, `comensal-ya-no-esta${conNota ? '-con-nota' : ''}`, conNota ? /ya no está en tu orden, y la nota/ : /ya no está en tu orden\.$/);
   }
 
@@ -195,8 +195,8 @@ try {
     const items = nombres.map((nombre) => orden.items.find((i) => i.nombre === nombre));
     await seis.pagina.route((url) => url.pathname.endsWith(`/orden/items/${items[0].id}`), sinRed, { times: 1 });
     for (const { id } of items) {
-      await seis.hoja.locator(`[data-nota="${id}"]`).waitFor();
-      await seis.hoja.locator(`[data-nota="${id}"]`).fill('Sin nuez');
+      await seis.encima.locator(`[data-nota="${id}"]`).waitFor();
+      await seis.encima.locator(`[data-nota="${id}"]`).fill('Sin nuez');
     }
     for (const { id } of items) await seis.enSuNombre('DELETE', `orden/items/${id}`);
     await retratar(seis.pagina, 'comensal-ya-no-estan-dos-con-nota', /ya no están en tu orden, y las notas/);
@@ -214,17 +214,18 @@ try {
     const suEstado = () => servidor.sql(`select estado from orden_personal where ${DE_LA_MESA(n)} and ${pide ? '' : 'not '}exists (select 1 from item_orden i where i.orden_id = orden_personal.id)`);
     const tocar = async () => {
       await esperar(700); // lo recién movido no atiende el toque
-      await t.hoja.getByRole('button', { name: rotulo }).click();
+      await t.encima.getByRole('button', { name: rotulo }).click();
     };
     const soltar = await sinLeer(t.pagina, COMENSAL, con500);
     const contesto = await perder(t.pagina, fin, con500);
     await tocar();
     await contesto();
-    if (deAntes) await t.hoja.getByRole('alert').waitFor();
+    if (deAntes) await t.encima.getByRole('alert').waitFor();
     else await t.pagina.getByText(duda).waitFor();
     comprobar(`${prefijo}: la primera sí quedó`, suEstado() === 'confirmada', suEstado());
     await t.enSuNombre('POST', 'orden/deshacer');
     await soltar();
+    await t.encima.getByText('Subtotal').waitFor(); // la orden vacía ya se leyó, y su botón aparece abajo: también cuenta como moverse
     await tocar();
     await retratar(t.pagina, prefijo, deshecha);
     comprobar(`${prefijo}: es lo que dice la base`, suEstado() === 'armando', suEstado());

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SesionEstado } from '../entrada/servicio';
 import { BarraOrden } from './BarraOrden';
-import { SesionGrupal } from './HojaOrden';
+import { Gente } from '../mesa/Gente';
 import type { ControladorOrden } from './useOrden';
 
 // T-4.11 (ronda de revisión): el número rebota ante un cambio, no al pintarse, y el cableado sigue al valor.
@@ -45,12 +45,12 @@ describe('«N de M listos»', () => {
   const linea = () => screen.getByRole('status');
 
   it('rebota cuando cambia «listos» (aunque el texto cambie por el total) y no cuando sólo cambia el total', () => {
-    const { rerender } = render(<SesionGrupal estado={estado(0, 3)} />);
+    const { rerender } = render(<Gente estado={estado(0, 3)} />);
     expect(linea().firstElementChild!.className).not.toMatch(/rebota/);
-    rerender(<SesionGrupal estado={estado(0, 4)} />);
+    rerender(<Gente estado={estado(0, 4)} />);
     expect(linea()).toHaveTextContent('0 de 4 listos');
     expect(linea().firstElementChild!.className).not.toMatch(/rebota/);
-    rerender(<SesionGrupal estado={estado(1, 4)} />);
+    rerender(<Gente estado={estado(1, 4)} />);
     expect(linea()).toHaveTextContent('1 de 4 listos');
     expect(linea().firstElementChild!.className).toMatch(/rebota/);
   });

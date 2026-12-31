@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
 import { crearColaAnalitica } from '../analitica/cola';
 import { analiticaFalsa } from '../menu/utilesPrueba';
@@ -276,14 +276,15 @@ describe('detalle: volver al menú (el menú no se desmonta bajo el detalle)', (
 
   // B3: la posición sólo vale para volver de un detalle.
   it('al llegar al menú desde otro sitio (la bienvenida) abre arriba, con el foco en el título y sin mover el desplazamiento', async () => {
-    const { u } = montarSesion(rutaMenu);
+    const { u } = montarSesion(`/m/${CODIGO_SEMILLA}`);
+    await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
     await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     await u.click(screen.getByRole('button', { name: 'Ver Tacos de pastor' }));
     await titulo('Tacos de pastor');
     await u.click(screen.getByRole('button', { name: 'Volver al menú' }));
     await waitFor(() => expect(rutaActual()).toBe(rutaMenu));
-    await atrasDelNavegador(u); // hasta donde alcance el historial: el menú era la primera entrada
-    await u.click(screen.getByRole('button', { name: 'Mi mesa' }));
+    await atrasDelNavegador(u); // «atrás» regresa a la bienvenida
+    desplazamiento.scrollTo.mockClear();
     await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
     const h1 = await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     await waitFor(() => expect(h1).toHaveFocus());

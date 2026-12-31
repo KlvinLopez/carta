@@ -86,8 +86,8 @@
  *   p. (T-4.113, AC-49.2) con el worker al mando, las páginas de los textos legales salen del servidor; sin red ninguna
  *      sale de una copia, mientras la mesa sí (el control), y ninguna caché las guarda. Corre contra otra API con los
  *      textos publicados: con ellos apagados no existen.
- *   w. (T-4.156, AC-42.15) con un aviso de la mesa a la vista, y con dos, el toque en el centro de «Mi mesa» y en el de la
- *      flecha del platillo lo recibe la salida y no el aviso, a 320 y 390 px, con la letra al doble y con el margen de la
+ *   w. (T-4.156, AC-42.15) con un aviso de la mesa a la vista, y con dos, el toque en el centro de la campana del menú, en el
+ *      de la flecha del platillo y en los dos de «Mi mesa» (T-4.147, AC-50.25) lo recibe el botón y no el aviso, a 320 y 390 px, con la letra al doble y con el margen de la
  *      cámara del iPhone (éste, por CDP: sólo en Chromium); también con «No pudimos subir a tu orden», en la misma pila. El
  *      aviso sigue a la mano. El control le quita a la pila el hueco de la salida y el aviso se queda con el toque. Y con la
  *      pantalla a la vista: al recorrer el menú el aviso no se mueve; al girar el teléfono o cambiar la letra se vuelve a
@@ -103,7 +103,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  abrirNavegador, abrirPerfil, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
+  abrirNavegador, abrirPerfil, campana, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
   saltar, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
@@ -127,7 +127,7 @@ let corridos = 0;
  * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
  * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
  */
-const PASOS = { '1/2': 179, '2/2': 73 };
+const PASOS = { '1/2': 179, '2/2': 75 };
 if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
@@ -897,9 +897,9 @@ async function main() {
     await p2.goto(`${ORIGEN}/m/${mesaTres.codigo}/menu`, { waitUntil: 'load' });
     await unirseEnPantalla(p2, (await personal.darEntrada(mesaTres.numero)).cifras);
     await menuDeLaCeiba(p2).waitFor({ timeout: 20000 });
-    // El nombre del restaurante ya se veía antes de unirse: «Mi mesa» sólo existe ya sentado, y la hoja de unirse deja
+    // El nombre del restaurante ya se veía antes de unirse: la campana sólo existe ya sentado, y la hoja de unirse deja
     // `#app` inerte hasta un instante después de desaparecer (lo escrito ahí se pierde sin ningún error). T-4.74.
-    await p2.getByRole('button', { name: 'Mi mesa', exact: true }).waitFor({ timeout: 20000 });
+    await campana(p2).waitFor({ timeout: 20000 });
     await p2.locator('#app:not([inert])').waitFor({ timeout: 10000 });
     await p2.evaluate(() => {
       window.__sinRecarga = true;
@@ -1028,19 +1028,19 @@ async function main() {
       let borrados = 0;
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
       await p.getByRole('button', { name: /^Ver mi orden/ }).click();
-      const hoja = p.getByRole('dialog');
-      const quitar = hoja.getByRole('button', { name: 'Quitar', exact: true });
+      const miMesa = await paginaAbierta(p, MI_MESA);
+      const quitar = miMesa.getByRole('button', { name: 'Quitar', exact: true });
       const habia = await quitar.count();
       const termino = new Promise((listo) => {
         for (const fin of ['requestfinished', 'requestfailed']) p.on(fin, (x) => x.method() === 'DELETE' && listo(true));
         setTimeout(() => listo(false), 20_000).unref();
       });
       await quitar.first().click();
-      // La fila se va de la hoja al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
+      // La fila se va al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
       const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
-      const dice = (await hoja.getByRole('alert').allInnerTexts()).join(' ');
+      const dice = (await miMesa.getByRole('alert').allInnerTexts()).join(' ');
       // @ac AC-10.2
-      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en la hoja, ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en «Mi mesa», ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
@@ -1225,7 +1225,7 @@ async function main() {
 
   // ── w. los avisos de la mesa no tapan la salida (T-4.156) ────────────────
   const pasoW = async () => {
-    decir('w. con un aviso de la mesa a la vista, «Mi mesa» y la flecha del platillo reciben su toque');
+    decir('w. con un aviso de la mesa a la vista, la campana y las flechas reciben su toque');
     const mesa = servidor.mesas()[3];
     const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
     try {
@@ -1233,7 +1233,7 @@ async function main() {
       await p.goto(`${ORIGEN}/m/${mesa.codigo}/menu`, { waitUntil: 'load' });
       await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
       const flecha = p.getByRole('button', { name: 'Volver al menú' });
-      const miMesa = p.getByRole('button', { name: 'Mi mesa', exact: true });
+      const laCampana = campana(p);
       const avisos = p.getByRole('region', { name: 'Avisos de la mesa' });
       const cdp = WEBKIT ? null : await contexto.newCDPSession(p);
       const margen = (alto) => cdp?.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: alto, topMax: alto } });
@@ -1253,12 +1253,18 @@ async function main() {
         });
       const alMenu = async () => {
         await p.goto(`${ORIGEN}/m/${mesa.codigo}/menu`, { waitUntil: 'load' });
-        await miMesa.waitFor({ timeout: 20_000 });
+        await laCampana.waitFor({ timeout: 20_000 });
       };
       const alPlatillo = async () => {
         await alMenu();
         // Con el teclado: un aviso puede estar encima de la tarjeta.
         await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().press('Enter');
+        await flecha.waitFor({ timeout: 20_000 });
+      };
+      /** «Mi mesa», con el teclado por lo mismo. */
+      const aMiMesa = async () => {
+        await alMenu();
+        await p.getByRole('button', { name: /^Mi orden/ }).first().press('Enter');
         await flecha.waitFor({ timeout: 20_000 });
       };
       const tamanos = [
@@ -1304,12 +1310,15 @@ async function main() {
         if (cuantos === 'dos avisos') await acompanante('Carla');
         await alMenu();
         await p.getByText(cuantos === 'un aviso' ? 'Entró Beto' : 'Entró Carla').waitFor({ timeout: 30_000 });
-        const enElMenu = await tapada(alMenu, miMesa);
+        const enElMenu = await tapada(alMenu, laCampana);
         // @ac AC-42.15
-        comprobar(`w. con ${cuantos}, «Mi mesa» recibe su toque`, enElMenu.length === 0, enElMenu.join('; '));
+        comprobar(`w. con ${cuantos}, la campana del menú recibe su toque`, enElMenu.length === 0, enElMenu.join('; '));
         const enElPlatillo = await tapada(alPlatillo, flecha);
         // @ac AC-42.15
         comprobar(`w. con ${cuantos}, la flecha del platillo recibe su toque`, enElPlatillo.length === 0, enElPlatillo.join('; '));
+        const enMiMesa = [...(await tapada(aMiMesa, flecha)).map((t) => `la flecha, ${t}`), ...(await tapada(aMiMesa, laCampana)).map((t) => `la campana, ${t}`)];
+        // @ac AC-50.25
+        comprobar(`w. con ${cuantos}, la flecha y la campana de «Mi mesa» reciben su toque`, enMiMesa.length === 0, enMiMesa.join('; '));
         if (cuantos !== 'un aviso') continue;
         // La fila de arriba no se va al bajar (T-4.150): con el platillo recorrido, sus dos botones siguen libres.
         const abajo = [];
@@ -1345,7 +1354,7 @@ async function main() {
         await alMenu();
         await letra(l);
         await avisos.waitFor({ timeout: 20_000 });
-        await hasta(async () => (await seLoQueda(miMesa)) === '');
+        await hasta(async () => (await seLoQueda(laCampana)) === '');
       };
 
       await conElMenu(390, 844, 100);
@@ -1366,8 +1375,8 @@ async function main() {
       for (const [width, height, l] of [[844, 390, 100], [320, 568, 200], [390, 844, 100], [667, 375, 200]]) {
         await p.setViewportSize({ width, height });
         await letra(l);
-        await hasta(async () => (await seLoQueda(miMesa)) === '');
-        const quien = await seLoQueda(miMesa);
+        await hasta(async () => (await seLoQueda(laCampana)) === '');
+        const quien = await seLoQueda(laCampana);
         if (quien) girado.push(`${width}×${height} al ${l} %: ${quien}`);
       }
       // @ac AC-42.15
@@ -1436,8 +1445,7 @@ async function main() {
       comprobar('w. en una pantalla baja, con la letra al doble y dos avisos, todos sus botones se alcanzan', enBaja.length === 0, enBaja.join('; '));
 
       await conElMenu(390, 844, 100);
-      await miMesa.click();
-      await p.getByRole('heading', { name: /^Estás en la mesa \d+$/ }).waitFor({ timeout: 20_000 });
+      await irALaMesa(p);
       await avisos.waitFor({ timeout: 20_000 });
       await hasta(async () => (await caja()).top === 0);
       // @ac AC-42.15
@@ -1445,7 +1453,7 @@ async function main() {
 
       if (WEBKIT) saltar('w. y con el margen de la cámara del iPhone', 'el margen se finge por el protocolo de depuración de Chromium (CDP)');
       else {
-        const conMargen = [...(await tapada(alMenu, miMesa, 47)), ...(await tapada(alPlatillo, flecha, 47))];
+        const conMargen = [...(await tapada(alMenu, laCampana, 47)), ...(await tapada(alPlatillo, flecha, 47)), ...(await tapada(aMiMesa, laCampana, 47))];
         // @ac AC-42.15
         comprobar('w. y con el margen de la cámara del iPhone', conMargen.length === 0, conMargen.join('; '));
       }
@@ -1465,7 +1473,7 @@ async function main() {
       await espera(700);
       await flecha.tap({ timeout: 5000 }).catch(() => {});
       // @ac AC-42.15
-      comprobar('w. un toque de verdad en la flecha regresa al menú con el aviso a la vista', await miMesa.waitFor({ timeout: 5000 }).then(() => true, () => false));
+      comprobar('w. un toque de verdad en la flecha regresa al menú con el aviso a la vista', await laCampana.waitFor({ timeout: 5000 }).then(() => true, () => false));
       // Con tres avisos la pila es alta: ni baja por una salida que no se ve, ni llega al botón de abajo del platillo.
       await acompanante('Dani');
       const libreConTres = async (boton, preparar) => {
@@ -1494,16 +1502,16 @@ async function main() {
       await p.setViewportSize({ width: 390, height: 844 });
       // «No pudimos subir a tu orden» (y las notas perdidas) van en la misma pila: llegan en el historial de `/m/mesa`.
       await p.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
-      await miMesa.waitFor({ timeout: 20_000 }).catch(async (e) => {
-        throw new Error(`sin «Mi mesa» en /m/mesa/menu; se ve: ${(await p.locator('body').innerText()).slice(0, 200)} · ${e.message.split('\n')[0]}`);
+      await laCampana.waitFor({ timeout: 20_000 }).catch(async (e) => {
+        throw new Error(`sin la campana en /m/mesa/menu; se ve: ${(await p.locator('body').innerText()).slice(0, 200)} · ${e.message.split('\n')[0]}`);
       });
       await p.evaluate(() => window.history.replaceState({ usr: { noSubieron: ['Guacamole de la casa'] }, key: 'w', idx: 0 }, ''));
       await p.reload({ waitUntil: 'load' });
       await p.getByText(/No pudimos subir a tu orden/).waitFor({ timeout: 20_000 });
       const noSubio = await tapada(async () => {
         await p.reload({ waitUntil: 'load' });
-        await miMesa.waitFor({ timeout: 20_000 });
-      }, miMesa);
+        await laCampana.waitFor({ timeout: 20_000 });
+      }, laCampana);
       // @ac AC-42.15
       comprobar('w. y con «No pudimos subir a tu orden», también', noSubio.length === 0, noSubio.join('; '));
     } finally {
@@ -1989,9 +1997,8 @@ async function main() {
 
       // Ya en la mesa, y sin recuerdo del menú (con él se vería la copia, que es el paso j).
       await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
-      // «Mi mesa» sólo existe ya sentado.
-      const miMesa = p.getByRole('button', { name: 'Mi mesa', exact: true });
-      await miMesa.waitFor({ timeout: 20000 });
+      const laCampana = campana(p); // sólo existe ya sentado
+      await laCampana.waitFor({ timeout: 20000 });
       await p.evaluate(() => localStorage.clear());
       entradas.length = 0;
       cortadas = 0;
@@ -1999,7 +2006,7 @@ async function main() {
       await p.reload({ waitUntil: 'load' });
       comprobar('ya en la mesa, recarga con la API cortada: sale «Sin conexión»', await sinConexion(), `${cortadas} peticiones cortadas`);
       await contexto.unroute('**/api/v1/p/**');
-      comprobar('sin tocar nada y sin `online`, vuelve a su mesa', await sola(miMesa));
+      comprobar('sin tocar nada y sin `online`, vuelve a su mesa', await sola(laCampana));
       comprobar(
         'reanuda: a `entrar` sólo va el código y no se sienta un comensal más',
         entradas.length > 0 && entradas.every((campos) => campos === 'codigo_mesa') && comensalesDe(mesa) === 1,

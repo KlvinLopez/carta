@@ -1,0 +1,5 @@
+.salidas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}

@@ -11,6 +11,7 @@ import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { crearAlmacenArmado } from '../armado/almacenArmado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, montarVisita } from '../llave/utilesPrueba';
 import { abrirMiOrden, almacenamientoEnMemoria, avanzar, montarMesa } from './utilesPrueba';
+import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -41,7 +42,7 @@ const notas = (m: Pick<Mesa, 'orden'>) => m.orden.orden()?.items.map((i) => i.no
 /** La cuenta con platillos sin confirmar, hasta antes de «Confirmarlos y cerrar mi cuenta». */
 async function hastaConfirmarLoPendiente(m: Awaited<ReturnType<typeof conPlatillo>>) {
   fireEvent.click(within(m.hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-  const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+  const cuenta = await paginaAbierta('Cerrar mi cuenta');
   await m.u.click(await within(cuenta).findByRole('button', { name: 'Cerrar mi cuenta' }));
   const confirmarlos = await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
   return { cuenta, confirmarlos };
@@ -127,7 +128,7 @@ describe('lo armado antes de unirse', () => {
     armarDosGuacamoles(almacen);
     const m = await montarVisita({ almacenArmado: almacen });
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-    const hoja = await screen.findByRole('dialog', { name: 'Mi orden' });
+    const hoja = await paginaAbierta(MI_MESA);
     const texto = '🌶'.repeat(140);
     escribir(campo(hoja), texto);
     fireEvent.blur(campo(hoja));
@@ -162,7 +163,7 @@ describe('algo que no es texto en las notas guardadas se descarta', () => {
     conSiete(memoria, 'carta:armado:v1');
     const m = await montarVisita({ almacenArmado: almacen });
     await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
-    expect(campo(await screen.findByRole('dialog', { name: 'Mi orden' }))).toHaveValue('');
+    expect(campo(await paginaAbierta(MI_MESA))).toHaveValue('');
   });
 });
 

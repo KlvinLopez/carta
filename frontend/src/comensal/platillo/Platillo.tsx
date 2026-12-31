@@ -11,7 +11,6 @@ import { urlDeFotoSegura } from '../menu/ImagenPlatillo';
 import { PorPreguntar } from '../menu/PorPreguntar';
 import { formatearPrecio } from '../menu/precio';
 import type { PlatilloLeido } from '../menu/usePorPreguntar';
-import ordenEstilos from '../orden/Orden.module.css';
 import estilos from './Platillo.module.css';
 import { enUnaFrase } from './queLleva';
 import type { ServicioPlatillo } from './servicioPlatillo';
@@ -30,6 +29,9 @@ export interface PropsPlatilloVista extends Pick<OpcionesPlatillo, 'alLeerElMenu
   analitica?: Analitica;
   /** Agrega a mi orden (T-3.5): `true` si el servidor la aceptó. Sin ella el botón se ve y no hace nada. */
   onAgregar?: (platilloId: string, cantidad: number) => Promise<boolean>;
+  /** La que ya se había elegido aquí antes de ir a «Mi mesa» y volver, y a quién decirle la de ahora: esta pantalla se desmonta. */
+  cantidad?: number;
+  alElegirCantidad?: (cantidad: number) => void;
   /** Abre la hoja «Mi orden» sin salir del detalle. */
   onVerOrden?: () => void;
   /** Cuántos platillos lleva mi orden (piezas, no renglones): el número del botón que la abre. */
@@ -49,7 +51,7 @@ export interface PropsPlatilloVista extends Pick<OpcionesPlatillo, 'alLeerElMenu
  * con la `key` de la navegación): un `dish_view` por instancia, sólo cuando se sabe que el platillo
  * existe, y nunca por render ni por el doble efecto de StrictMode.
  */
-export function PlatilloVista({ id, servicio, enMemoria = null, alLeerElMenu, alPintar, analitica, onAgregar, onVerOrden, piezas, avisoOrden, cuentaCerrada, porPreguntar, onVolver }: PropsPlatilloVista) {
+export function PlatilloVista({ id, servicio, enMemoria = null, alLeerElMenu, alPintar, analitica, onAgregar, cantidad, alElegirCantidad, onVerOrden, piezas, avisoOrden, cuentaCerrada, porPreguntar, onVolver }: PropsPlatilloVista) {
   const { estado, reintentar } = usePlatillo({ id, servicio, enMemoria, alLeerElMenu });
   const cola = useMemo(() => analitica ?? analiticaDelComensal(), [analitica]);
   const registrado = useRef(false);
@@ -77,7 +79,7 @@ export function PlatilloVista({ id, servicio, enMemoria = null, alLeerElMenu, al
     );
   }
   const frases = porPreguntar && [...new Set(estado.dicho.flatMap((d) => porPreguntar(d)))];
-  return <DetalleListo platillo={estado.platillo} porPreguntar={frases} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={onVolver} />;
+  return <DetalleListo platillo={estado.platillo} porPreguntar={frases} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} cantidad={cantidad} alElegirCantidad={alElegirCantidad} onVerOrden={onVerOrden} piezas={piezas} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={onVolver} />;
 }
 
 /** La capa sobre el menú: pantalla completa, con su propio desplazamiento (el del menú no se toca). */
@@ -210,7 +212,7 @@ function AvisoReintento({ aviso, onReintentar }: { aviso: AvisoDetalle; onReinte
   );
 }
 
-function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgregar, onVerOrden, piezas = 0, avisoOrden, cuentaCerrada = false, onVolver }: { platillo: PlatilloVisto; porPreguntar?: string[]; aviso: AvisoDetalle | null; onReintentar: () => void; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; piezas?: number; avisoOrden?: string | null; cuentaCerrada?: boolean; onVolver: () => void }) {
+function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgregar, cantidad, alElegirCantidad, onVerOrden, piezas = 0, avisoOrden, cuentaCerrada = false, onVolver }: PropsPie & { platillo: PlatilloVisto; porPreguntar?: string[]; aviso: AvisoDetalle | null; onReintentar: () => void; onVerOrden?: () => void; piezas?: number; avisoOrden?: string | null; cuentaCerrada?: boolean; onVolver: () => void }) {
   const titulo = useFocoEnTitulo();
   const agotado = !platillo.disponible;
   const alergenos = platillo.alergenos.map(nombreDeClave);
@@ -280,7 +282,7 @@ function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgre
 
       {/* Fijo abajo en todas las pantallas (decisión de Calvin del 12 de noviembre): nunca queda bajo el pliegue. */}
       {/* Lo que hay que preguntar va en el pie, no en el texto: se lee al decidir y sin bajar (AC-47.3). */}
-      <Pie platillo={platillo} porPreguntar={porPreguntar} onAgregar={onAgregar} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} />
+      <Pie platillo={platillo} porPreguntar={porPreguntar} onAgregar={onAgregar} cantidad={cantidad} alElegirCantidad={alElegirCantidad} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} />
 
       {/* Al final, como antes: el foco va de la flecha al título y de ahí a lo demás. Con la cuenta cerrada no sale: esa
           hoja ofrece pedir. */}
@@ -311,13 +313,13 @@ function AvisosDelPie({ mensaje = null, rol = 'alert', frases }: { mensaje?: str
   );
 }
 
-type PropsPie = Pick<PropsPlatilloVista, 'onAgregar'>;
+type PropsPie = Pick<PropsPlatilloVista, 'onAgregar' | 'cantidad' | 'alElegirCantidad'>;
 
 /**
  * El pie es uno solo, se pueda pedir o no: la zona que anuncia lo que hay que preguntar tiene que estar desde antes de que
  * cambie, también en un agotado y al agotarse. Sin nada que decir ni que tocar no se ve.
  */
-function Pie({ platillo, porPreguntar, onAgregar, avisoOrden = null, cuentaCerrada }: PropsPie & { platillo: PlatilloVisto; porPreguntar: string[]; avisoOrden?: string | null; cuentaCerrada: boolean }) {
+function Pie({ platillo, porPreguntar, avisoOrden = null, cuentaCerrada, ...deAgregar }: PropsPie & { platillo: PlatilloVisto; porPreguntar: string[]; avisoOrden?: string | null; cuentaCerrada: boolean }) {
   const [fallo, setFallo] = useState(false);
   const agotado = !platillo.disponible;
   const cerrada = cuentaCerrada && !agotado;
@@ -325,22 +327,26 @@ function Pie({ platillo, porPreguntar, onAgregar, avisoOrden = null, cuentaCerra
   // Lo que falló antes no vuelve a salir cuando vuelve a haber.
   if (fallo && !sePide) setFallo(false);
   return (
-    <div className={`${ordenEstilos.pie} ${estilos.pie}`} data-vacio={agotado && porPreguntar.length === 0 ? 'si' : 'no'}>
+    <div className={estilos.pie} data-vacio={agotado && porPreguntar.length === 0 ? 'si' : 'no'}>
       <AvisosDelPie rol={cerrada ? 'status' : 'alert'} mensaje={cerrada ? 'Tu cuenta está cerrada: ya no puedes agregar platillos.' : fallo ? avisoOrden : null} frases={porPreguntar} />
-      {sePide && <Agregar platilloId={platillo.id} precio={Number(platillo.precio)} onAgregar={onAgregar} onFallo={setFallo} />}
+      {sePide && <Agregar platilloId={platillo.id} precio={Number(platillo.precio)} {...deAgregar} onFallo={setFallo} />}
     </div>
   );
 }
 
-function Agregar({ platilloId, precio, onAgregar, onFallo }: PropsPie & { platilloId: string; precio: number; onFallo: (fallo: boolean) => void }) {
-  const [cantidad, setCantidad] = useState(1);
+function Agregar({ platilloId, precio, onAgregar, cantidad: elegida = 1, alElegirCantidad, onFallo }: PropsPie & { platilloId: string; precio: number; onFallo: (fallo: boolean) => void }) {
+  const [cantidad, setCantidad] = useState(elegida);
+  const elegir = (n: number) => {
+    setCantidad(n);
+    alElegirCantidad?.(n);
+  };
   const [agregado, setAgregado] = useState(false);
   // Cada éxito vuelve a montar el aviso: el anterior ya salió (animación `forwards` con `visibility: hidden`).
   const [avisos, setAvisos] = useState(0);
   const [enCurso, setEnCurso] = useState(false);
   const cambiar = (n: number) => {
     setAgregado(false);
-    setCantidad(n);
+    elegir(n);
   };
   const agregar = async () => {
     if (!onAgregar || enCurso) return;
@@ -351,18 +357,18 @@ function Agregar({ platilloId, precio, onAgregar, onFallo }: PropsPie & { platil
     setAgregado(ok);
     if (ok) setAvisos((n) => n + 1);
     onFallo(!ok);
-    if (ok) setCantidad(1);
+    if (ok) elegir(1);
   };
   const total = Number.isFinite(precio) ? cantidad * precio : null;
   return (
     <div className={estilos.botones}>
       {onAgregar && (
-        <div className={ordenEstilos.paso} role="group" aria-label="Cantidad">
-          <button type="button" className={ordenEstilos.pasoBoton} aria-label="Quitar uno" disabled={cantidad <= 1} onClick={() => cambiar(cantidad - 1)}>
+        <div className={estilos.paso} role="group" aria-label="Cantidad">
+          <button type="button" className={estilos.pasoBoton} aria-label="Quitar uno" disabled={cantidad <= 1} onClick={() => cambiar(cantidad - 1)}>
             −
           </button>
-          <span className={ordenEstilos.cantidad}>{cantidad}</span>
-          <button type="button" className={ordenEstilos.pasoBoton} aria-label="Agregar uno" disabled={cantidad >= 99} onClick={() => cambiar(cantidad + 1)}>
+          <span className={estilos.cantidad}>{cantidad}</span>
+          <button type="button" className={estilos.pasoBoton} aria-label="Agregar uno" disabled={cantidad >= 99} onClick={() => cambiar(cantidad + 1)}>
             +
           </button>
         </div>
@@ -372,7 +378,7 @@ function Agregar({ platilloId, precio, onAgregar, onFallo }: PropsPie & { platil
       </Boton>
       {agregado && (
         // Flota sobre el pie: no le quita lugar al renglón ni lo parte.
-        <p key={avisos} className={`${ordenEstilos.agregado} ${estilos.agregado}`} role="status">
+        <p key={avisos} className={estilos.agregado} role="status">
           Agregado a tu orden
         </p>
       )}

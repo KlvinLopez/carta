@@ -11,6 +11,7 @@ import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimula
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import type { MiOrden } from './servicioOrden';
 import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from './utilesPrueba';
+import { llamarAlMesero } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 type Mesa = Awaited<ReturnType<typeof montarMesa>> & { hoja: HTMLElement };
@@ -47,6 +48,12 @@ async function enMiOrden(platillos: string[] = []): Promise<Mesa> {
   return { ...m, hoja };
 }
 const elCanalLoEnsena = (m: Mesa) => m.entrada.fijarMiOrden(m.orden.orden());
+/** Desde la campana, que se cierra: lo que pasó con la llamada se lee también en la página. */
+async function llamar(m: Mesa) {
+  await llamarAlMesero(m.u);
+  await m.u.keyboard('{Escape}');
+}
+const yaAvisado = (m: Mesa) => within(m.hoja).findByText(/^Mesero avisado\. Otra llamada en/);
 const boton = (m: Mesa, name: string) => within(m.hoja).getByRole('button', { name });
 const claves = (m: Mesa, metodo: string) => m.orden.llamadas.filter((l) => l.metodo === metodo).map((l) => l.argumentos[0]);
 const aviso = (m: Mesa) => within(m.hoja).findByRole('alert');
@@ -111,12 +118,12 @@ describe.each(PERDIDAS)('la respuesta se pierde %s', (_como, error, sinRed) => {
   it('«Llamar al mesero»: no dice que no se avisó, y tocar otra vez no le llega dos veces', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('llamarMesero', error());
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     esUnaDuda(await aviso(m), sinRed);
     expect((await aviso(m)).textContent).toBe(DUDAS.llamar[sinRed ? 'sinRed' : 'conRed']);
     expect(m.orden.avisosAlMesero()).toBe(1);
-    await m.u.click(boton(m, 'Llamar al mesero'));
-    expect(await within(m.hoja).findByRole('button', { name: /Mesero avisado/ })).toBeDisabled();
+    await llamar(m);
+    expect(await yaAvisado(m)).toBeInTheDocument();
     expect(m.orden.avisosAlMesero()).toBe(1);
     expect(within(m.hoja).queryByRole('alert')).toBeNull();
   });
@@ -341,6 +348,7 @@ describe.each([
     if (leeLaMesa) {
       elCanalLoEnsena(m);
       await avanzar(500);
+      await avanzar(700); // con la orden otra vez abierta vuelve el pie: un toque pegado no cuenta
       esUnaDuda(await aviso(m), true); // la mesa enseña lo mismo que antes: todavía no se sabe
     }
     expect(await tocarOtraVez(m)).toBe(false);
@@ -387,7 +395,7 @@ describe.each([
   it('con la duda de la llamada encima, lo que la mesa enseña también suelta su clave', async () => {
     const m = await enDuda();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await waitFor(async () => expect(await aviso(m)).toHaveTextContent(/tu mesero recibió el aviso/));
     elCanalLoEnsena(m);
     await within(m.hoja).findByText(hecho);
@@ -434,19 +442,20 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('a los 3 minutos otro toque ya sería otra llamada, así que el mensaje se va', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(170_000);
     const duda = await aviso(m);
     esUnaDuda(duda, true);
-    const llamar = boton(m, 'Llamar al mesero');
+    const noVoy = boton(m, 'No voy a pedir');
     await hastaQueSeQuite(duda, 15_000);
-    fireEvent.click(llamar, { detail: 1 }); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
+    fireEvent.click(noVoy, { detail: 1 }); // al irse el mensaje lo de abajo subió: un toque pegado no cuenta
     await seCalla(m);
+    expect(claves(m, 'noVoyAPedir')).toHaveLength(0);
     expect(claves(m, 'llamarMesero')).toHaveLength(1);
     await avanzar(700);
-    await m.u.click(boton(m, 'Llamar al mesero'));
-    await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
+    await llamar(m);
+    await yaAvisado(m);
     expect(m.orden.avisosAlMesero()).toBe(2);
   });
 
@@ -455,7 +464,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     const m = await enMiOrden();
     for (const _ of [1, 2]) {
       m.orden.perderRespuesta('llamarMesero');
-      await m.u.click(boton(m, 'Llamar al mesero'));
+      await llamar(m);
       esUnaDuda(await aviso(m), true);
       await avanzar(90_500);
     }
@@ -467,11 +476,11 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('repetida al final, al mesero no le llega dos veces: el servidor dice que ya está avisado', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(175_000); // clave nueva, y todavía dentro de los 3 minutos del servidor
-    await m.u.click(boton(m, 'Llamar al mesero'));
-    await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
+    await llamar(m);
+    await yaAvisado(m);
     expect(claves(m, 'llamarMesero')[1]).not.toBe(claves(m, 'llamarMesero')[0]);
     expect(m.orden.avisosAlMesero()).toBe(1);
     expect(within(m.hoja).queryByRole('alert')).toBeNull();
@@ -481,7 +490,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('al acabarse no se lleva la duda de una orden sin confirmar', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(100_000);
     m.orden.fallarUnaVez('confirmar', errorSimulado(0, 'SIN_RED', 'x'));
@@ -495,7 +504,7 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('ni otro aviso que se puso encima mientras tanto', async () => {
     const m = await enMiOrden([PLATILLO_A]);
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(100_000);
     m.orden.fallarUnaVez('confirmar', errorSimulado(422, 'VALIDACION', 'x'));
@@ -509,11 +518,11 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('repetida al final y otra vez sin respuesta: se alcanza a leer', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(175_000);
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'x'));
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await avanzar(6_000);
     esUnaDuda(await aviso(m), true);
   });
@@ -522,11 +531,11 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
   it('un «no» que llega después no se va con el plazo de la duda', async () => {
     const m = await enMiOrden();
     m.orden.perderRespuesta('llamarMesero');
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     await aviso(m);
     await avanzar(100_000);
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(422, 'VALIDACION', 'x'));
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     expect(await aviso(m)).toHaveTextContent(/No pudimos/);
     await avanzar(82_000);
     expect(await aviso(m)).toHaveTextContent(/No pudimos/);
@@ -539,8 +548,8 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     await m.u.click(boton(m, 'Confirmar mi orden'));
     const antes = (await aviso(m)).textContent;
     m.orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'x', 60));
-    await m.u.click(boton(m, 'Llamar al mesero'));
-    await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
+    await llamar(m);
+    await yaAvisado(m);
     expect(await aviso(m)).toHaveTextContent(antes!);
   });
 
@@ -550,8 +559,8 @@ describe('la llamada: la duda dura lo que dura la promesa (AC-12.3)', () => {
     m.orden.perderRespuesta('confirmar');
     await m.u.click(boton(m, 'Confirmar mi orden'));
     const antes = (await aviso(m)).textContent;
-    await m.u.click(boton(m, 'Llamar al mesero'));
-    await within(m.hoja).findByRole('button', { name: /Mesero avisado/ });
+    await llamar(m);
+    await yaAvisado(m);
     expect(await aviso(m)).toHaveTextContent(antes!);
   });
 });
@@ -588,7 +597,7 @@ describe('un «no» del servidor sigue siendo un no', () => {
   it.each(NOES)('llamar al mesero con %s', async (_codigo, error, texto) => {
     const m = await enMiOrden();
     m.orden.fallarUnaVez('llamarMesero', error());
-    await m.u.click(boton(m, 'Llamar al mesero'));
+    await llamar(m);
     expect(await aviso(m)).toHaveTextContent(texto);
     expect(await aviso(m)).not.toHaveTextContent(/no sabemos/i);
   });
