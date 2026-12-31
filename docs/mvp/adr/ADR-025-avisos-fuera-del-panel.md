@@ -1,6 +1,6 @@
 # ADR-025 — Carta avisa al dueño fuera del panel: notificación en su teléfono hasta que la confirme, y correo a un buzón comprobado
 
-**Estado:** aceptada (Calvin, 2026-12-23, al contestar B25: «Todo, antes del piloto»; se construye con T-4.58 a T-4.61); **enmendada el 2026-12-25 con B31: primero al personal, y el correo apagado (§10)** · **Fecha:** 2026-12-23 · **Enmienda:** [ADR-018](ADR-018-entrega-por-eventos.md) (punto 7), [ADR-023](ADR-023-panel-en-su-subdominio.md) §4, [02 §6 y sus dos tablas](../../plan/02_Arquitectura_v1.md), `CLAUDE.md` y un escenario de la Spec 005 · **No cambia:** ADR-012, ADR-016 ni ADR-019; la línea de eventos sigue igual · **Especificación:** [Spec 007](../../specs/007-avisos-al-dueno/spec.md) (US-45) · **Decisiones:** B17, B21, B22 y B31 del registro
+**Estado:** aceptada (Calvin, 2026-12-23, al contestar B25: «Todo, antes del piloto»; se construye con T-4.58 a T-4.61); **enmendada el 2026-12-25 con B31: primero al personal, y el correo apagado (§10)**; **enmendada el 2026-12-31 con B72: al personal, también en el momento (§11)** · **Fecha:** 2026-12-23 · **Enmienda:** [ADR-018](ADR-018-entrega-por-eventos.md) (punto 7), [ADR-023](ADR-023-panel-en-su-subdominio.md) §4, [02 §6 y sus dos tablas](../../plan/02_Arquitectura_v1.md), `CLAUDE.md` y un escenario de la Spec 005 · **No cambia:** ADR-012, ADR-016 ni ADR-019; la línea de eventos sigue igual · **Especificación:** [Spec 007](../../specs/007-avisos-al-dueno/spec.md) (US-45) · **Decisiones:** B17, B21, B22 y B31 del registro
 
 > De dónde sale cada cifra: **[medido]** es de los guiones locales del 23 de diciembre de 2026 (spec, §11); **[fuente]** es documentación oficial leída ese día, con su enlace en la spec, §12; **[supuesto]** es juicio y su dato por conseguir está en la spec, §10.
 
@@ -239,6 +239,23 @@ A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §
 **Lo que cuesta.** Con 5 aparatos del personal por restaurante además de los 2 teléfonos del dueño [supuesto], el peor caso de §9 pasa de 0.13 a ≈ 0.46 USD al mes con 28 restaurantes (7 aparatos en vez de 2). No pide más servidor.
 
 **En contra.** En iPhone, el ícono es otra app para el teléfono: hay que autorizarlo una vez más y activar ahí. Y un aparato que se queda sin red no avisa a nadie hasta que vuelve; por eso no calla a los demás y el dueño se entera a los 25.
+
+### 11. Al personal, también en el momento (enmienda del 31 de diciembre de 2026, B72)
+
+Cada comanda nueva y cada llamada de una mesa avisan en segundos a los mismos aparatos de §10 (Spec 007 §16). Los avisos de los 10 y los 25 minutos se quedan. Lo que cambia:
+
+| Tema | Decisión |
+|---|---|
+| **Cuándo** | Nace de la comanda o de la llamada, ya confirmada en la base, y no de la revisión. Cambia la fila «Cuándo» de §10: la app abierta ya suena, pero con ruido casi no se oye, y en un iPhone una página no puede vibrar |
+| **Quién espera** | Nadie: el comensal recibe su respuesta antes. Ningún envío con una transacción o un candado abierto |
+| **Si se pierde** | No se repite. De una comanda queda la revisión de los 10 minutos; de una llamada, la app |
+| **El acuse** | La del momento no lo lleva. El de §10 calla a ese aparato hasta la revisión que confirmó, y con él la de los 10 minutos no sonaría |
+| **Cuántas** | Una por mesa y minuto [supuesto] |
+| **Con la app a la vista** | No se enseña donde el navegador lo permite. Safari pide enseñar cada una [por comprobar en el encargo] |
+
+**Lo que cuesta.** Con 200 avisos al día por restaurante a 5 aparatos [supuesto] son 840,000 al mes con 28 restaurantes: ≈ 0.23 USD al mes, con el costo por aviso de §9 y §10. No pide más servidor.
+
+**En contra.** Carta no sabe qué mesa atiende cada quien: vibran todos los que están en turno.
 
 ## Alternativas
 
