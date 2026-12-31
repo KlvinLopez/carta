@@ -44,7 +44,8 @@ function perderRespuesta(servicio: ServicioOrden, metodo: 'cambiar' | 'confirmar
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // Sin `shouldAdvanceTime`: con la máquina ocupada, el tiempo de verdad se comería los 300 y los 600 ms que aquí se miden.
+  vi.useFakeTimers();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -58,11 +59,17 @@ function telefono() {
   const lecturas: Relectura[] = [];
   const releer = vi.fn(async (): Promise<Relectura> => lecturas.shift() ?? { estado: estadoCon(s.orden()), reintentarEnS: null });
   const almacen = crearAlmacenOrden();
-  const montado = renderHook((p: { estado: SesionEstado; sesionId: string }) => useOrden({ ...p, servicio: s.servicio, almacen, releer }), {
-    initialProps: { estado: estadoCon(s.orden()), sesionId: 'S' },
+  const montado = renderHook((p: { estado: SesionEstado | null; sesionId: string | null }) => useOrden({ ...p, servicio: s.servicio, almacen, releer }), {
+    initialProps: { estado: estadoCon(s.orden()), sesionId: 'S' } as { estado: SesionEstado | null; sesionId: string | null },
   });
   const { result, rerender } = montado;
-  const cambiar = (cantidad: number) => act(async () => void (await result.current.cambiar(ITEM, { cantidad })));
+  /** Un toque, como en el navegador: lo optimista se pinta antes de que llegue la respuesta. */
+  const tocar = async (hacer: () => Promise<unknown>) => {
+    let salida!: Promise<unknown>;
+    act(() => void (salida = hacer()));
+    await act(async () => void (await salida));
+  };
+  const cambiar = (cantidad: number) => tocar(() => result.current.cambiar(ITEM, { cantidad }));
   /** Primero uno que sale y después el contrario, que queda en el servidor sin respuesta. */
   const idaYVuelta = async (ida: number, error = SIN_RED()) => {
     await cambiar(ida);
@@ -75,7 +82,7 @@ function telefono() {
   /** «Confirmar», con el tiempo que toman las dos lecturas de la mesa. */
   const tocarConfirmar = () => act(async () => void (await Promise.all([result.current.confirmar(), vi.advanceTimersByTimeAsync(400)])));
   const confirmadas = () => s.clavesConfirmar().length;
-  return { s, releer, lecturas, cambiar, idaYVuelta, cantidad, tocarConfirmar, confirmadas, result, rerender, desmontar: montado.unmount };
+  return { s, releer, lecturas, tocar, cambiar, idaYVuelta, cantidad, tocarConfirmar, confirmadas, result, rerender, desmontar: montado.unmount };
 }
 
 describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
@@ -136,6 +143,31 @@ describe('tras una respuesta perdida, lo que se ve es lo del servidor', () => {
     expect(t.releer).toHaveBeenCalledTimes(1);
     await avanzar(30_000);
     expect(t.cantidad()).toBe(2);
+  });
+
+  // @ac AC-10.3
+  it('también si lo pide el 503 de la propia escritura: no sale nada antes', async () => {
+    const t = telefono();
+    await t.idaYVuelta(1, errorSimulado(503, 'SERVICIO_OCUPADO', 'Hay mucha gente.', 30));
+    await avanzar(29_000);
+    expect(t.releer).not.toHaveBeenCalled();
+    await avanzar(10_000);
+    expect(t.cantidad()).toBe(2);
+  });
+
+  // @ac AC-10.3
+  it.each([
+    ['sin mesa a la vista', { sesionId: null, estado: null }],
+    ['ya en otra mesa', { sesionId: 'T', estado: { ...estadoCon(null), id: 'T' } }],
+  ])('%s cuando se pierde la respuesta, no hay a quién preguntar', async (_nombre, ahora) => {
+    const t = telefono();
+    const soltar = t.s.retener('cambiar');
+    perderRespuesta(t.s.servicio, 'cambiar');
+    act(() => void t.result.current.cambiar(ITEM, { cantidad: 3 }));
+    act(() => t.rerender(ahora));
+    await act(async () => soltar());
+    await avanzar(60_000);
+    expect(t.releer).not.toHaveBeenCalled();
   });
 
   // @ac AC-10.3
@@ -251,6 +283,8 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
     expect(t.confirmadas()).toBe(0);
     expect(t.cantidad()).toBe(3);
     expect(t.result.current.aviso?.tipo).toBe('no_al_dia');
+    await act(async () => void (await t.result.current.confirmar())); // pegado al cambio
+    expect(t.confirmadas()).toBe(0);
   });
 
   // @ac AC-11.1
@@ -264,14 +298,77 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
   });
 
   // @ac AC-11.1
-  it('si no contesta y no había aviso, dice que no se sabe; y se quita al saberse', async () => {
+  it('si no contesta y no había aviso, dice que no se pudo', async () => {
     const t = await conDuda(false, 3);
     act(() => t.result.current.descartarAviso());
     await t.tocarConfirmar();
     expect(t.confirmadas()).toBe(0);
-    expect(textoDeAviso(t.result.current.aviso!)).toMatch(/^No sabemos si tu último cambio quedó\./);
-    await avanzar(90_000);
-    expect(t.result.current.aviso).toBeNull();
+    expect(textoDeAviso(t.result.current.aviso!)).toBe('No pudimos completar la acción. Inténtalo de nuevo.');
+  });
+
+  // @ac AC-11.1
+  it('si la lectura de fondo cambia la cantidad, un toque a los 300 ms no confirma y uno a los 700 ms sí', async () => {
+    const t = telefono();
+    perderRespuesta(t.s.servicio, 'cambiar');
+    await t.cambiar(3);
+    expect(t.cantidad()).toBe(3); // se veía 2 hasta esta lectura
+    await avanzar(300);
+    await act(async () => void (await t.result.current.confirmar()));
+    expect(t.confirmadas()).toBe(0);
+    await avanzar(400);
+    await act(async () => void (await t.result.current.confirmar()));
+    expect(t.confirmadas()).toBe(1);
+  });
+
+  // @ac AC-11.1
+  it.each([
+    ['la respuesta de la nota, que se guarda al salir del campo para tocar «Confirmar»', async (t: ReturnType<typeof telefono>) => t.tocar(() => t.result.current.cambiar(ITEM, { notas: 'Sin sal' }))],
+    [
+      'la de dos cambios seguidos, que sólo se pinta con la última',
+      async (t: ReturnType<typeof telefono>) => {
+        const soltar = t.s.retener('cambiar');
+        act(() => {
+          void t.result.current.cambiar(ITEM, { notas: 'Sin' });
+          void t.result.current.cambiar(ITEM, { notas: 'Sin sal' });
+        });
+        await act(async () => soltar());
+      },
+    ],
+    [
+      'el canal',
+      async (t: ReturnType<typeof telefono>) => act(async () => t.rerender({ estado: estadoCon(t.s.orden()), sesionId: 'S' })),
+    ],
+  ])('también si con la duda abierta la cambia %s', async (_nombre, aclarar) => {
+    const t = await conDuda(true); // se ve 2, hay 3
+    await aclarar(t);
+    expect(t.cantidad()).toBe(3);
+    await t.tocarConfirmar(); // el dedo ya iba hacia el botón
+    expect(t.confirmadas()).toBe(0);
+    await avanzar(600);
+    await t.tocarConfirmar();
+    expect(t.confirmadas()).toBe(1);
+  });
+
+  // @ac AC-11.1
+  it('la respuesta de una acción normal, sin duda, no hace esperar', async () => {
+    const t = telefono();
+    t.s.fijar({ ...DOS, items: [{ ...DOS.items[0]!, cantidad: 4 }] }); // en otra pestaña
+    await t.tocar(() => t.result.current.cambiar(ITEM, { notas: 'Sin sal' }));
+    expect(t.cantidad()).toBe(4);
+    await act(async () => void (await t.result.current.confirmar()));
+    expect(t.confirmadas()).toBe(1);
+  });
+
+  // @ac AC-11.1
+  it('si la lectura de fondo trae la misma cantidad, confirmar no espera', async () => {
+    const t = telefono();
+    t.s.fallarUnaVez('cambiar', SIN_RED());
+    await t.cambiar(3);
+    await avanzar(310); // las dos lecturas
+    const leidas = t.releer.mock.calls.length;
+    await act(async () => void (await t.result.current.confirmar()));
+    expect(t.confirmadas()).toBe(1);
+    expect(t.releer).toHaveBeenCalledTimes(leidas);
   });
 
   // @ac AC-10.6
@@ -333,7 +430,7 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
     perderRespuesta(t.s.servicio, 'cambiar');
     await t.cambiar(3);
     t.s.fijar({ ...DOS, items: t.s.orden()!.items.slice(0, 1) }); // el otro se quitó en otra pestaña
-    await act(async () => void (await t.result.current.quitar(OTRO.id)));
+    await t.tocar(() => t.result.current.quitar(OTRO.id));
     expect(t.cantidad()).toBe(2);
     await t.tocarConfirmar();
     expect(t.confirmadas()).toBe(0);
@@ -365,6 +462,8 @@ describe('con la duda todavía sin leer, «Confirmar» primero lee la mesa', () 
 });
 
 describe('en «Mi orden», con la línea de avisos', () => {
+  beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+
   // @ac AC-10.3
   it.each([
     ['Quitar uno de', 'Agregar uno de'],
@@ -387,26 +486,43 @@ describe('en «Mi orden», con la línea de avisos', () => {
   });
 
   // @ac AC-11.1
-  it('«Confirmarlos y cerrar mi cuenta» con la duda sin leer no cierra si la mesa trae otra cosa, y lo dice ahí mismo', async () => {
+  it.each([
+    ['al tocar «Confirmarlos y cerrar»', false],
+    ['por la lectura de fondo, con la hoja de la cuenta tapándola', true],
+  ])('si lo que cambió se sabe %s, no confirma ni cierra: lleva a «Mi orden», donde se ve', async (_nombre, deFondo) => {
     const m = await montarMesa(undefined, { preparar: ({ orden }) => orden.fijar(DOS), cuenta: { pendientesSinConfirmar: 1 } });
-    const hoja = await abrirMiOrden(m.u);
+    await abrirMiOrden(m.u);
     const soltar = m.entrada.retener('estado');
-    perderRespuesta(m.orden.servicio, 'cambiar');
+    perderRespuesta(m.orden.servicio, 'cambiar'); // se ve 2, hay 3
     await m.u.click(screen.getByRole('button', { name: `Agregar uno de ${G}` }));
     await avanzar(600);
-    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
-    const cuenta = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
-    await m.u.click(await within(cuenta).findByRole('button', { name: 'Cerrar mi cuenta' }));
     const cierres = () => m.cuenta.llamadas.filter((l) => l.metodo === 'cerrar').length;
+    const hastaConfirmarlos = async () => {
+      await m.u.click(within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: 'Cerrar mi cuenta' }));
+      const hoja = await screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+      await m.u.click(await within(hoja).findByRole('button', { name: 'Cerrar mi cuenta' }));
+      return within(hoja).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
+    };
+    const boton = await hastaConfirmarlos();
     const antes = cierres();
-    const boton = await within(cuenta).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
-    await m.u.click(boton);
-    await act(async () => soltar());
+    if (deFondo) {
+      await act(async () => soltar());
+      await avanzar(5000);
+      await m.u.click(boton);
+    } else {
+      await m.u.click(boton);
+      await act(async () => soltar());
+    }
     await avanzar(1000);
-    expect(within(cuenta).getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toHaveAttribute('role', 'alert');
+    const orden = screen.getByRole('dialog', { name: 'Mi orden' });
+    expect(screen.queryByRole('dialog', { name: 'Cerrar mi cuenta' })).toBeNull();
+    expect(within(orden).getByText('Tu orden no estaba al día. Revísala antes de confirmar.')).toHaveAttribute('role', 'alert');
+    expect(within(orden).getByRole('group', { name: `Cantidad de ${G}` })).toHaveTextContent('3');
     expect(cierres()).toBe(antes);
-    await m.u.click(boton);
+    expect(m.orden.clavesConfirmar()).toHaveLength(0);
+    // Ya revisada, sí.
+    await m.u.click(await hastaConfirmarlos());
     await avanzar(1000);
-    expect(cierres()).toBe(antes + 1);
+    expect(cierres()).toBe(antes + 2);
   });
 });

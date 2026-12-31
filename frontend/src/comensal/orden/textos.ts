@@ -65,8 +65,6 @@ export function textoDeAviso(a: AvisoOrden): string {
       return "Tu orden ya tiene platillos: confírmala o quita lo que agregaste.";
     case "no_al_dia":
       return "Tu orden no estaba al día. Revísala antes de confirmar.";
-    case "sin_saber":
-      return "No sabemos si tu último cambio quedó. Inténtalo de nuevo en un momento.";
     case "vacia":
       return "Agrega al menos un platillo antes de confirmar tu orden.";
     case "precio":

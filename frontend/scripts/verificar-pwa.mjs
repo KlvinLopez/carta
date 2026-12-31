@@ -58,7 +58,8 @@
  *      WebKit no reenvía un `POST` (ahí el control se salta), pero un `DELETE` sí.
  *   s. (T-4.160, AC-10.3 y AC-11.1) con 2 en la orden, «−» y «+», y la respuesta del segundo perdida: se vuelve a ver 2, que es
  *      lo que hay en la base, aunque la mesa dé lo mismo que la última vez. Con 3 s sin red y «Confirmar» en cuanto vuelve, no
- *      se confirma lo que no se ve: se pinta lo que hay, se dice, y el siguiente toque sí confirma.
+ *      se confirma lo que no se ve: se pinta lo que hay, se dice, y el siguiente toque sí confirma. Desde la hoja de la cuenta,
+ *      que no lo enseña, lleva a «Mi orden».
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -85,7 +86,7 @@ const SOLO_S = process.argv.includes('--solo-s');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 148;
+const PASOS = 149;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -760,6 +761,21 @@ async function main() {
       // @ac AC-11.1
       comprobar('no confirma: enseña los 2 que hay y dice que la orden no estaba al día', dijo && (await seVe()) === '2' && enLaBase() === '2:armando', `aviso ${dijo}, se ve ${await seVe().catch(() => 'nada')}, base ${enLaBase()}`);
       proxy.estado.alMandar = null;
+      await espera(700);
+
+      // Otra vez, y ahora por la hoja de la cuenta, que no enseña lo que falta por confirmar: tiene que llevar a donde se ve.
+      proxy.estado.alMandar = (r) => (r.url.startsWith('/api/v1/p/sesion') ? 'antes' : undefined);
+      await idaYVuelta();
+      await boton('Cerrar mi cuenta').click();
+      const cuenta = p.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+      await cuenta.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      const pendientes = cuenta.getByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
+      await pendientes.waitFor({ timeout: 10_000 });
+      proxy.estado.alMandar = null;
+      await pendientes.click();
+      const enMiOrden = await p.getByRole('dialog', { name: 'Mi orden' }).getByText('Tu orden no estaba al día. Revísala antes de confirmar.', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      // @ac AC-11.1
+      comprobar('«Confirmarlos y cerrar» tampoco: lleva a «Mi orden», con los 2 a la vista', enMiOrden && (await seVe()) === '2' && enLaBase() === '2:armando', `aviso ${enMiOrden}, base ${enLaBase()}`);
       await espera(700);
       await confirmar.click({ timeout: 5000 }).catch(() => {});
       // @ac AC-11.1
