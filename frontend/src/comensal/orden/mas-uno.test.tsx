@@ -266,19 +266,20 @@ describe('con toques en camino no se confirma', () => {
   // @ac AC-50.5
   it('«Confirmar» y «No voy a pedir» no hacen nada y lo dicen apagados; al contestar, sí', async () => {
     const t = telefono();
-    const soltar = t.s.retener('agregar');
+    await t.uno('+'); // con la orden vacía, «Confirmar» no saldría de todos modos
+    const soltar = t.s.retener('cambiar');
     const termina = t.toca('+');
     expect(t.result.current.enCierre).toBe(true);
-    await act(async () => {
-      void t.result.current.confirmar();
-      void t.result.current.noVoyAPedir();
-    });
+    let pedidos!: Promise<boolean[]>;
+    await act(async () => void (pedidos = Promise.all([t.result.current.confirmar(), t.result.current.noVoyAPedir()])));
     await act(async () => soltar());
     await termina();
-    expect(t.metodos()).toEqual(['agregar']);
+    // Ni ahora ni cuando el toque contesta: no se quedaron esperando para salir después.
+    await act(async () => expect(await pedidos).toEqual([false, false]));
+    expect(t.metodos()).toEqual(['agregar', 'cambiar']);
     expect(t.result.current.enCierre).toBe(false);
     await act(async () => void (await t.result.current.confirmar()));
-    expect(t.metodos()).toEqual(['agregar', 'confirmar']);
+    expect(t.metodos()).toEqual(['agregar', 'cambiar', 'confirmar']);
   });
 });
 
