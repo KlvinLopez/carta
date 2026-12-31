@@ -1790,16 +1790,27 @@ async function main() {
       comprobar('antes de que nadie llame, Ana puede llamar', await hojaDeAna.getByRole('button', { name: 'Llamar al mesero' }).isEnabled());
       /** El alto del renglón de llamar a 390 px y a 320 px con la letra al 200 %. */
       const altosDelRenglon = async () => {
+        const renglon = hojaDeAna.getByRole('region', { name: 'Llamar al mesero' });
+        const letra = () => renglon.getByRole('button').evaluate((b) => parseFloat(getComputedStyle(b).fontSize));
         const alto = async () => {
           await espera(300);
-          return (await hojaDeAna.getByRole('region', { name: 'Llamar al mesero' }).boundingBox()).height;
+          return (await renglon.boundingBox()).height;
         };
+        // Con menos movimiento queda 1 ms de transición en cada nivel y la letra baja uno por cuadro (`verificar-letra.mjs`).
+        await ana.evaluate(() => {
+          const hoja = new CSSStyleSheet();
+          hoja.replaceSync('*, *::before, *::after { transition: none !important; }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, hoja];
+        });
         const antes = ana.viewportSize();
+        const chica = await letra();
         const enGrande = await alto();
         await ana.setViewportSize({ width: 320, height: 693 });
         await ana.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await esperarA(async () => (await letra()) >= 2 * chica - 0.5);
         const conLetra = await alto();
         await ana.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        await esperarA(async () => (await letra()) <= chica + 0.5);
         await ana.setViewportSize(antes);
         return [enGrande, conLetra];
       };

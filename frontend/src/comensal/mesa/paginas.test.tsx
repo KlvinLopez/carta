@@ -95,9 +95,9 @@ describe('AC-50.13 · «Agregar a alguien»', () => {
     const pagina = await abrirMiOrden(m.u);
     const fila = within(pagina).getByRole('group', { name: 'Comensales en la mesa' });
     await within(fila).findByRole('button', { name: 'Ver la orden de Diego' });
-    const nombres = within(fila).getAllByRole('button').map((b) => b.getAttribute('aria-label')!);
-    expect(nombres[0]).toMatch(/^Tú, /);
-    expect(nombres.slice(1)).toEqual(['Ver la orden de Beto', 'Ver la orden de Carla', 'Ver la orden de Diego', 'Agregar a alguien']);
+    const botones = within(fila).getAllByRole('button');
+    expect(botones).toHaveLength(5);
+    [/^Tú, /, 'Ver la orden de Beto', 'Ver la orden de Carla', 'Ver la orden de Diego', 'Agregar a alguien'].forEach((nombre, i) => expect(botones[i]).toHaveAccessibleName(nombre));
     const agregar = within(fila).getByRole('button', { name: 'Agregar a alguien' });
     await m.u.click(agregar);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();

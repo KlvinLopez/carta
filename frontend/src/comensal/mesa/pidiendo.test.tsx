@@ -424,3 +424,76 @@ describe('el pie', () => {
     await waitFor(() => expect(hoja).not.toBeInTheDocument());
   });
 });
+
+describe('los botones de la gente dicen lo que se ve (T-4.151, WCAG 2.5.3)', () => {
+  // @ac AC-50.9
+  it('el nombre sale del contenido, sin `aria-label`, y «Ya confirmó su orden.» es su descripción', async () => {
+    const m = await conLaMesa();
+    const [beto] = m.gente as [(typeof m.gente)[number]];
+    m.entrada.fijarMiembro(beto.id, { estado: 'listo', items: [] });
+    await within(m.hoja).findByText('1 de 3 listos');
+    const mio = boton(m.hoja, `Tú, ${yo(m).alias}. Cambiar mi nombre`);
+    const suyo = boton(m.hoja, `Ver la orden de ${beto.alias}`);
+    for (const b of [mio, suyo]) expect(b).not.toHaveAttribute('aria-label');
+    expect(suyo).toHaveAccessibleDescription('Ya confirmó su orden.');
+    // Lo que se ve no se lee dos veces: va en un solo texto.
+    expect(within(mio).getByText('Tú')).toHaveAttribute('aria-hidden', 'true');
+    await act(async () => void suyo.click());
+    await pasaElFreno();
+    expect(boton(m.hoja, `Tú, ${yo(m).alias}. Ver mi orden`)).toBeInTheDocument();
+  });
+});
+
+describe('un cambio de tamaño se mide cuando ocurre (T-4.151)', () => {
+  let alto = 100;
+  let avisar: () => void = () => undefined;
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+  beforeEach(() => {
+    alto = 100;
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.getAttribute('aria-label') === 'La mesa' ? alto : 0;
+      },
+    });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly f: () => void) {}
+        observe(caja: Element) {
+          if (caja.getAttribute('aria-label') === 'La mesa') avisar = this.f;
+        }
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
+  });
+
+  /** Toca el círculo de otra persona con el dedo (`detail` 1) y dice si se atendió. */
+  const tocarA = async (hoja: HTMLElement, alias: string) => {
+    const b = boton(hoja, `Ver la orden de ${alias}`);
+    fireEvent.click(b, { detail: 1 });
+    await avanzar(50);
+    return b.getAttribute('aria-pressed') === 'true';
+  };
+
+  // @ac AC-50.29
+  it.each([
+    ['uno que no mueve nada no frena', 150, true],
+    ['uno que sí cambia el alto frena', 200, false],
+  ])('girado el teléfono y pasado el rato, un pintado: %s', async (_caso, altoDespues, atiende) => {
+    const m = await conLaMesa();
+    const [beto, carla] = m.gente as [(typeof m.gente)[number], (typeof m.gente)[number]];
+    await pasaElFreno();
+    alto = 150;
+    await act(async () => avisar());
+    await pasaElFreno();
+    alto = altoDespues;
+    m.entrada.fijarMiembro(beto.id, { alias: 'Bety' });
+    await within(m.hoja).findByText('Bety');
+    expect(await tocarA(m.hoja, carla.alias)).toBe(atiende);
+  });
+});

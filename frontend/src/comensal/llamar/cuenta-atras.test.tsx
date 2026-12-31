@@ -378,3 +378,27 @@ describe('lo que se cuenta y con qué', () => {
     expect(within(pagina).getByRole('button', { name: CONFIRMAR })).toBeEnabled();
   });
 });
+
+describe('el círculo de la campana y la cuenta vencida', () => {
+  // @ac AC-50.15
+  it('el círculo de color es el de llamar: con la espera corriendo queda tenue', async () => {
+    const m = await montarMesa(RUTA);
+    const hoja = await abrirCampana(m.u);
+    expect(llamar(hoja)).toHaveClass('principal');
+    await m.u.click(llamar(hoja)!);
+    expect(await within(hoja).findByRole('button', { name: /^Mesero avisado/ })).not.toHaveClass('principal');
+  });
+
+  // @ac AC-50.15
+  it('vencida la de antes y aún sin repintar, una a la que le quedan segundos se cuenta', async () => {
+    const m = await montarMesa(RUTA);
+    llamaronHace(m, 170_000);
+    await avanzar(400);
+    const hoja = await abrirCampana(m.u);
+    vi.setSystemTime(Date.now() + 12_000);
+    llamaronHace(m, 172_000);
+    await avanzar(1_500);
+    expect(llamar(hoja)).toBeNull();
+    expect(segundosEn(hoja)).toBeLessThanOrEqual(8);
+  });
+});
