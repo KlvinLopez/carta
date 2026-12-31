@@ -4,15 +4,13 @@ import { Avatar, Rebota } from '../../compartido/componentes';
 import { HojaAlias } from '../entrada/HojaAlias';
 import type { SesionEstado } from '../entrada/servicio';
 import type { ResultadoAlias } from '../entrada/useEntrada';
+import { hayQueContar } from './aQuienSeEspera';
 import { Trazo } from './BotonRedondo';
 import estilos from './Gente.module.css';
 import { useSeMueveSola } from './Pagina';
 
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ['armando', 'listo', 'cuenta_cerrada', 'pagada', 'flotante'];
-
-/** AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0. */
-const hayQueContar = (estado: SesionEstado): boolean => (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
 
 export interface PropsGente {
   estado: SesionEstado;
