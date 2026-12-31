@@ -248,7 +248,7 @@ try {
   if ((await hoja.count()) === 0) throw new Error('El control: un segundo después, el mismo toque debía abrir «Mis ajustes»');
   decir('  y un segundo después, el mismo toque abre «Mis ajustes» (el control)');
 
-  // Con la campana: 375 px y no 320, que ahí la frase del pie parte en dos líneas y en ese punto queda ella, no un botón.
+  // Con la campana: 375 px y no 320, que ahí la frase del pie parte en dos líneas y en ese sitio queda ella, no un botón.
   // La red lenta sigue puesta: la campana se abre antes de que llegue la lectura de la cuenta.
   await chico.pagina.setViewportSize({ width: 375, height: 568 });
   await chico.menu();
@@ -264,16 +264,16 @@ try {
   const ahora = await cerrar.boundingBox();
   const [arriba, abajo] = [Math.max(antes.y, ahora.y), Math.min(antes.y + antes.height, ahora.y + ahora.height)];
   if (abajo - arriba < 4) throw new Error(`«Cerrar mi cuenta» (${ahora.y}) no llega a donde estaba «Pedir algo más» (${antes.y}): el caso no se reproduce`);
-  const punto = { x: 160, y: Math.round((arriba + abajo) / 2) };
-  const debajo = await chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', punto);
-  if (debajo !== 'Cerrar mi cuenta') throw new Error(`En ${punto.y} hay «${debajo}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
+  const sitio = { x: 160, y: Math.round((arriba + abajo) / 2) };
+  const alToque = await chico.pagina.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('button')?.textContent.trim() ?? '', sitio);
+  if (alToque !== 'Cerrar mi cuenta') throw new Error(`En ${sitio.y} hay «${alToque}» y no «Cerrar mi cuenta»: el caso no se reproduce`);
   const enLaCuenta = () => chico.pagina.evaluate(() => location.pathname.endsWith('/cuenta'));
-  await chico.pagina.mouse.click(punto.x, punto.y);
+  await chico.pagina.mouse.click(sitio.x, sitio.y);
   await chico.pagina.waitForTimeout(1000);
   if ((await enLaCuenta()) || (await campanaAbierta.count()) === 0) throw new Error('El toque apuntado a «Pedir algo más» abrió otra cosa');
-  decir(`  375×568: el toque en ${punto.x},${punto.y}, apuntado a «Pedir algo más» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
-  // El control: pasado el rato, el mismo punto sí abre la cuenta.
-  await chico.pagina.mouse.click(punto.x, punto.y);
+  decir(`  375×568: el toque en ${sitio.x},${sitio.y}, apuntado a «Pedir algo más» y con «Cerrar mi cuenta» ya debajo, no abre nada`);
+  // El control: pasado el rato, el mismo sitio sí abre la cuenta.
+  await chico.pagina.mouse.click(sitio.x, sitio.y);
   if (!(await esperarA(enLaCuenta))) throw new Error('El control: un segundo después, el mismo toque debía abrir la cuenta');
   decir('  y un segundo después, el mismo toque abre la cuenta (el control)');
   await chico.contexto.close();
