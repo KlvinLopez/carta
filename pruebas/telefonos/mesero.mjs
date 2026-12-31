@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { escucharAudio } from './audio-chrome.mjs';
-import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
+import { comun, decir, esperar, esperarA, levantar, notasDeLaCampana, SALIDA, secreto } from './entorno.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
@@ -22,7 +22,8 @@ const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
 const PERSONA = 'Marisol';
 
-const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });
+const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['createOscillator', 'sinOscilador']]) : undefined });
+const NOTAS = await notasDeLaCampana();
 let telefono;
 let vigia;
 let oido = null;
@@ -33,6 +34,8 @@ const resultados = [];
 const sinProbar = [];
 /** En Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el grabador. */
 const campanasDe = [];
+/** En Android: qué pasó con el sonido y la vibración en cada ajuste del teléfono (`PASOS=ajustes`). */
+const ajustes = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
@@ -65,7 +68,7 @@ const comprobarSonido = (nombre, bien, detalle) => {
   return decir(`  – ${nombre}: no probado, ${sinSonido}`);
 };
 /**
- * El control del sonido en el iPhone: los mismos dos tonos, en una página que no es de Carta y que sólo tiene un botón. Si
+ * El control del sonido en el iPhone: las mismas notas, en una página que no es de Carta y que sólo tiene un botón. Si
  * ni ésa se oye, el callado es el iPhone simulado y no Carta.
  */
 const suenaElTelefono = async () => {
@@ -76,9 +79,10 @@ const suenaElTelefono = async () => {
     document.querySelector('button').onclick = async () => {
       const c = (window.ctx = new AudioContext());
       await c.resume();
-      [880, 1175].forEach((hz, i) => {
-        const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + 0.05 + i * 0.18;
-        o.frequency.value = hz; g.gain.value = 0.25; o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.18);
+      const t = c.currentTime + 0.05;
+      ${JSON.stringify(NOTAS)}.forEach(({ hz, desde, hasta }) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = hz; g.gain.value = 0.25; o.connect(g).connect(c.destination); o.start(t + desde); o.stop(t + hasta);
       });
     };</script>`,
   );
@@ -92,12 +96,12 @@ const suenaElTelefono = async () => {
     oyo = oido.entre(en).length;
     motor = await telefono.mirar(() => window.ctx && { estado: window.ctx.state, reloj: Math.round(window.ctx.currentTime * 1000) });
   }
-  decir(`    una página cualquiera con los dos tonos: ${oyo ? 'se oye' : 'no se oye'} (el sonido de Safari dice «${motor?.estado}», reloj en ${motor?.reloj} ms; en la Mac, ${oido.sonidos.length} sonidos)`);
+  decir(`    una página cualquiera con las mismas notas: ${oyo ? 'se oye' : 'no se oye'} (el sonido de Safari dice «${motor?.estado}», reloj en ${motor?.reloj} ms; en la Mac, ${oido.sonidos.length} sonidos)`);
   return oyo > 0;
 };
 
 try {
-  oido = await new Oido().empezar().catch((error) => (decir(`  (sin oído: ${error.message})`), null));
+  oido = await new Oido({ notas: NOTAS }).empezar().catch((error) => (decir(`  (sin oído: ${error.message})`), null));
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   if (EN_IPHONE && oido && !(await suenaElTelefono())) {
     await oido.parar(join(SALIDA, 'bocina.wav'));
@@ -141,6 +145,20 @@ try {
     await esperar(1200);
   };
 
+  /** La vibración se cuenta donde la página la pide, con lo que contesta Chrome. `false`: este navegador no la tiene. */
+  const contarVibraciones = () =>
+    telefono.mirar(() => {
+      window.vibraciones = [];
+      if (!navigator.vibrate) return false;
+      const deVerdad = (window.vibrarDeVerdad ??= navigator.vibrate.bind(navigator));
+      navigator.vibrate = (patron) => {
+        const acepto = deVerdad(patron);
+        window.vibraciones.push({ patron: patron.join(','), acepto });
+        return acepto;
+      };
+      return true;
+    });
+
   if (PASOS.includes('comandas')) {
     decir('▶ Cada comanda se ve y suena');
     if (oido) {
@@ -150,6 +168,7 @@ try {
     }
     const vio = [];
     const oyo = [];
+    const vibra = await contarVibraciones();
     for (let v = 1; v <= VUELTAS; v += 1) {
       const en = await pedir();
       vio.push(await vigia.tardo(COMANDA, en - 500));
@@ -167,6 +186,10 @@ try {
     }
     comprobar('la comanda se ve en 1 segundo o menos', enMenosDe(vio.map((t) => (t === null ? null : Math.max(0, t - 500))), 1000), lista(vio.map((t) => (t === null ? null : Math.max(0, t - 500)))));
     comprobarSonido('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
+    if (vibra) {
+      const pedidas = await telefono.mirar(() => window.vibraciones);
+      comprobar('y vibra una vez cada una', pedidas.length === VUELTAS && pedidas.every((x) => x.acepto && x.patron === '70,60,70,60,250'), `${pedidas.filter((x) => x.acepto).length} de ${VUELTAS}`);
+    } else decir('    este navegador no sabe vibrar');
     await paso('atender y servir desde el teléfono', async () => {
       await pedir();
       await telefono.tocar({ empieza: COMANDA });
@@ -177,6 +200,69 @@ try {
       await telefono.tocar({ boton: '← Mesas' });
       await telefono.buscar({ empieza: 'Mesa 1, Atendida' });
     });
+  }
+
+  if (PASOS.includes('ajustes')) {
+    decir('▶ Vibrar, según los ajustes del teléfono');
+    /** Lo que Android anotó de Chrome: cada golpe, con cuánto duró o por qué no lo dio. */
+    const golpes = async () => (await telefono.orden('dumpsys vibrator_manager')).split('\n').map((x) => x.trim()).filter((x) => /com\.android\.chrome/.test(x) && /^\d\d-\d\d /.test(x));
+    const TACTIL = ['haptic_feedback_enabled', 'haptic_feedback_intensity'];
+    const comoEsta = async () => ({
+      timbre: /mode \(internal\) = (\w+)/.exec(await telefono.orden('dumpsys audio'))?.[1] ?? '?',
+      tactil: (await telefono.orden(TACTIL.map((a) => `settings get system ${a}`).join('; '))).trim().split(/\s+/).join('/'),
+      noMolestar: (await telefono.orden('settings get global zen_mode')).trim(),
+    });
+    const deFabrica = await comoEsta();
+    decir(`    de fábrica: ${JSON.stringify(deFabrica)}`);
+    const NORMAL = [...deFabrica.tactil.split('/').map((v, i) => (v === 'null' ? `settings delete system ${TACTIL[i]}` : `settings put system ${TACTIL[i]} ${v}`)), 'cmd notification set_dnd off', 'cmd audio set-ringer-mode NORMAL'];
+    /** Nombre, lo que se le pide y cómo se sabe que quedó. `zen_mode`: 1 es «No molestar» de siempre; 2, silencio total. */
+    const AJUSTES = [
+      ['como viene', [], () => true],
+      ['respuesta táctil apagada', ['settings put system haptic_feedback_enabled 0', 'settings put system haptic_feedback_intensity 0'], (e) => e.tactil === '0/0'],
+      ['modo vibrar', ['cmd audio set-ringer-mode VIBRATE'], (e) => e.timbre === 'VIBRATE'],
+      ['modo silencio', ['cmd audio set-ringer-mode SILENT'], (e) => e.timbre === 'SILENT'],
+      ['«No molestar»', ['cmd notification set_dnd priority'], (e) => e.noMolestar === '1'],
+      ['«No molestar», silencio total', ['cmd notification set_dnd none'], (e) => e.noMolestar === '2'],
+      ['otra vez como viene', [], () => true],
+    ];
+    for (const [nombre, ordenes, quedo] of AJUSTES) {
+      const dicho = [];
+      if (ajustes.length || sinProbar.length) for (const o of NORMAL) await telefono.orden(`${o} 2>&1; true`);
+      for (const o of ordenes) {
+        const r = (await telefono.orden(`${o} 2>&1; true`)).trim();
+        if (r) dicho.push(`${o}: ${r.split('\n')[0].slice(0, 160)}`);
+      }
+      await esperar(1500);
+      const estado = await comoEsta();
+      if (!quedo(estado)) {
+        sinProbar.push({ nombre, detalle: `no se dejó poner desde adb: ${dicho.join(' · ') || JSON.stringify(estado)}` });
+        decir(`  – ${nombre}: no se dejó poner desde adb (${dicho.join(' · ') || 'sin decir por qué'}; quedó ${JSON.stringify(estado)})`);
+        continue;
+      }
+      await contarVibraciones();
+      const antes = new Set(await golpes());
+      let sono = 0;
+      for (let v = 0; v < VUELTAS; v += 1) {
+        const en = await pedir();
+        await vigia.tardo(COMANDA, en - 500);
+        await esperar(1500);
+        sono += Number(oido?.entre(en - 500).length === 1);
+        await servir();
+      }
+      const pedidas = await telefono.mirar(() => window.vibraciones);
+      const nuevos = [...new Set(await golpes())].filter((g) => !antes.has(g));
+      const que = {};
+      for (const g of nuevos) {
+        const suerte = /\|\s*(\w+)\s*\|\s*duration/.exec(g)?.[1] ?? 'sin entender';
+        que[suerte] = (que[suerte] ?? 0) + 1;
+      }
+      const caso = { nombre, estado, dicho, comandas: VUELTAS, sono: oido ? sono : null, pedidas: pedidas.length, aceptadas: pedidas.filter((x) => x.acepto).length, golpes: que, registro: nuevos };
+      ajustes.push(caso);
+      decir(`    ${nombre} ${JSON.stringify(estado)}: ${VUELTAS} comandas; sonó en ${caso.sono ?? '?'}; Chrome aceptó ${caso.aceptadas} de ${caso.pedidas}; Android, por golpe: ${JSON.stringify(que)}`);
+      for (const g of nuevos.slice(0, 3)) decir(`      ${g.slice(0, 300)}`);
+      if (/como viene/.test(nombre)) comprobar(`${nombre}, Android da los tres golpes de cada comanda`, que.finished === 3 * VUELTAS, JSON.stringify(que));
+    }
+    for (const o of NORMAL) await telefono.orden(`${o} 2>&1; true`);
   }
 
   if (PASOS.includes('bloqueo')) {
@@ -283,7 +369,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }), ...(ajustes.length && { ajustes }) }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
   if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
   audio?.cerrar();

@@ -28,6 +28,7 @@ export declare function crearRevisor(opciones: { vigia: { pasoActual(): string; 
   revisar(pagina: unknown, pantalla: string, quien: string): Promise<void>;
   arreglados(): string[];
   pantallas(): string[];
+  textos(): [string, number][];
   graves: string[];
   conocidos: string[];
 };

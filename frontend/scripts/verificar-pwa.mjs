@@ -7,7 +7,7 @@
  * en falla también lo pone el frente, y el paso h va sin *service worker* para que `page.route` vea el JS de entrada.
  *
  *   npm --prefix frontend run build
- *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n]
+ *   node frontend/scripts/verificar-pwa.mjs [--solo-f | --solo-n | --solo-s]
  *
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
  * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
@@ -56,6 +56,10 @@
  *      respuesta y sin noticias de la mesa, volver a tocar no agrega otro; dos toques con la red sana sí son dos, y el total
  *      de la base es el que toca. «Quitar» se manda dos veces igual: quita uno y no dice que «ya no está disponible».
  *      WebKit no reenvía un `POST` (ahí el control se salta), pero un `DELETE` sí.
+ *   s. (T-4.160, AC-10.3 y AC-11.1) con 2 en la orden, «−» y «+», y la respuesta del segundo perdida: se vuelve a ver 2, que es
+ *      lo que hay en la base, aunque la mesa dé lo mismo que la última vez. Con 3 s sin red y «Confirmar» en cuanto vuelve, no
+ *      se confirma lo que no se ve: se pinta lo que hay, se dice, y el siguiente toque sí confirma. Desde la hoja de la cuenta,
+ *      que no lo enseña, lleva a «Mi orden».
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -77,11 +81,12 @@ let ORIGEN = '';
 let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
 const SOLO_N = process.argv.includes('--solo-n');
+const SOLO_S = process.argv.includes('--solo-s');
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 143;
+const PASOS = 149;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -692,8 +697,98 @@ async function main() {
     }
   };
 
-    if (SOLO_F || SOLO_N) {
-      await (SOLO_F ? pasoF : pasoN)();
+  // ── s. la cantidad que se ve es la que se confirma (T-4.160) ──────────────
+  const pasoS = async () => {
+    decir('s. «−» y «+» sin la respuesta del segundo: se ve y se confirma lo que hay en la base');
+    const mesa = servidor.mesas()[7];
+    const enLaBase = () =>
+      servidor.sql(`select coalesce(string_agg(i.cantidad || ':' || o.estado, ','), 'nada') from item_orden i join orden_personal o on o.id = i.orden_id join sesion_grupal s on s.id = o.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero}`).trim();
+    const contexto = await contextoNuevo(navegador);
+    try {
+      const p = await contexto.newPage();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      await p.getByRole('button', { name: /^Ver Guacamole de la casa/ }).first().click();
+      await p.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+      await p.getByRole('button', { name: 'Ver mi orden' }).click();
+      const hoja = p.getByRole('dialog');
+      const boton = (nombre) => hoja.getByRole('button', { name: nombre });
+      const seVe = async () => /\d+/.exec(await hoja.getByRole('group', { name: /^Cantidad de/ }).innerText())?.[0];
+      await boton(/^Agregar uno de/).click();
+      await esperarA(async () => enLaBase() === '2:armando' && (await seVe()) === '2');
+      await espera(1500); // la mesa ya enseñó el 2: es lo último que el teléfono aplicó de ella
+
+      /** «−» y «+»: el primero sale bien y la respuesta del segundo se pierde, también si el navegador lo reenvía. */
+      const idaYVuelta = async (alPerderse = () => undefined) => {
+        let cambios = 0;
+        const deLaMesa = proxy.estado.alMandar;
+        proxy.estado.alMandar = (r) => {
+          const corte = deLaMesa?.(r);
+          if (corte || r.method !== 'PATCH') return corte;
+          if (++cambios === 1) return undefined;
+          if (cambios === 2) alPerderse();
+          return 'despues';
+        };
+        await boton(/^Quitar uno de/).click();
+        await boton(/^Agregar uno de/).click();
+        await hoja.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor({ timeout: 20_000 });
+        return seVe();
+      };
+
+      // La mesa no contesta hasta que ya se perdió la respuesta: el teléfono no pudo enterarse por otro lado.
+      let contestar;
+      proxy.estado.estadoRetenido = new Promise((listo) => (contestar = listo));
+      const perdida = await idaYVuelta();
+      comprobar('sin la respuesta del segundo se vuelve al 1, con 2 en la base', perdida === '1' && enLaBase() === '2:armando', `se ve ${perdida}, base ${enLaBase()}`);
+      contestar();
+      // @ac AC-10.3
+      comprobar('en cuanto la mesa contesta se ven los 2 que hay', await esperarA(async () => (await seVe()) === '2', { plazo: 10_000 }), `se ve ${await seVe()}, base ${enLaBase()}`);
+      proxy.estado.estadoRetenido = null;
+      await espera(1500);
+
+      // Lo mismo, y 3 s sin red desde que se pierde; las lecturas de la mesa, cortadas desde antes por lo mismo que arriba.
+      let sinRedHasta = Infinity;
+      proxy.estado.alMandar = (r) => (Date.now() < sinRedHasta && (sinRedHasta < Infinity || r.url.startsWith('/api/v1/p/sesion')) ? 'antes' : undefined);
+      const antesDeTocar = await idaYVuelta(() => {
+        sinRedHasta = Date.now() + 3000;
+      });
+      await esperarA(() => Date.now() > sinRedHasta + 200);
+      const alTocar = await seVe();
+      const confirmar = boton('Confirmar mi orden');
+      await confirmar.click();
+      const dijo = await hoja.getByText('Tu orden no estaba al día. Revísala antes de confirmar.', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      comprobar('3 s sin red y «Confirmar» en cuanto vuelve: al tocar se veía 1, con 2 en la base', antesDeTocar === '1' && alTocar === '1', `se veía ${antesDeTocar} y ${alTocar}`);
+      // @ac AC-11.1
+      comprobar('no confirma: enseña los 2 que hay y dice que la orden no estaba al día', dijo && (await seVe()) === '2' && enLaBase() === '2:armando', `aviso ${dijo}, se ve ${await seVe().catch(() => 'nada')}, base ${enLaBase()}`);
+      proxy.estado.alMandar = null;
+      await espera(700);
+
+      // Otra vez, y ahora por la hoja de la cuenta, que no enseña lo que falta por confirmar: tiene que llevar a donde se ve.
+      proxy.estado.alMandar = (r) => (r.url.startsWith('/api/v1/p/sesion') ? 'antes' : undefined);
+      await idaYVuelta();
+      await boton('Cerrar mi cuenta').click();
+      const cuenta = p.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+      await cuenta.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      const pendientes = cuenta.getByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
+      await pendientes.waitFor({ timeout: 10_000 });
+      proxy.estado.alMandar = null;
+      await pendientes.click();
+      const enMiOrden = await p.getByRole('dialog', { name: 'Mi orden' }).getByText('Tu orden no estaba al día. Revísala antes de confirmar.', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      // @ac AC-11.1
+      comprobar('«Confirmarlos y cerrar» tampoco: lleva a «Mi orden», con los 2 a la vista', enMiOrden && (await seVe()) === '2' && enLaBase() === '2:armando', `aviso ${enMiOrden}, base ${enLaBase()}`);
+      await espera(700);
+      await confirmar.click({ timeout: 5000 }).catch(() => {});
+      // @ac AC-11.1
+      comprobar('el siguiente toque confirma los 2 que se ven', await esperarA(() => /^2:(confirmada|enviada)$/.test(enLaBase()), { plazo: 10_000 }), `base ${enLaBase()}`);
+    } finally {
+      proxy.estado.alMandar = null;
+      proxy.estado.estadoRetenido = null;
+      await contexto.close();
+    }
+  };
+
+    if (SOLO_F || SOLO_N || SOLO_S) {
+      await (SOLO_F ? pasoF : SOLO_N ? pasoN : pasoS)();
       return;
     }
 
@@ -1259,6 +1354,7 @@ async function main() {
 
     await pasoN();
     await pasoF();
+    await pasoS();
   } finally {
     await navegador.close();
     proxy.frente?.closeAllConnections();
@@ -1274,8 +1370,8 @@ try {
 } finally {
   await servidor?.detener();
 }
-// `--solo-f` y `--solo-n` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N ? corridos : PASOS);
+// `--solo-f`, `--solo-n` y `--solo-s` son para depurar un paso: ahí no se cuenta.
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_S ? corridos : PASOS);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);

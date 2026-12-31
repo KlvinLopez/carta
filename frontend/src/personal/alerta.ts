@@ -1,6 +1,9 @@
-/** Alerta sonora de una comanda o llamada nueva (AC-13.2). Un `AudioContext` sólo suena si lo desbloquea un toque. */
+/**
+ * Alerta de una comanda o llamada nueva (AC-13.2): suena y, donde el navegador sabe hacerlo, vibra. Un `AudioContext` sólo
+ * suena si lo desbloquea un toque.
+ */
 export interface Alerta {
-  /** Suena una vez; sin desbloquear (nadie ha tocado la pantalla) no hace nada. */
+  /** Suena y vibra una vez; sin desbloquear (nadie ha tocado la pantalla) no hace nada. */
   sonar(): void;
   /** Detiene el escucha del primer toque. */
   soltar(): void;
@@ -20,12 +23,27 @@ export interface OpcionesAlerta {
   documento?: Document;
 }
 
+/**
+ * El pico de cada nota. Lo eligió Calvin de cinco el 31 de diciembre de 2026, con su iPhone y ruido: casi todo lo que cabe
+ * (1 ya se recorta). Con la sesión de audio de fábrica no suena en modo silencio, ni para la música de quien la oye.
+ */
+export const FUERZA = 0.95;
+
+/**
+ * Dos golpes cortos y uno largo, medio segundo en total: una notificación de Android suele vibrar parejo. Safari no tiene
+ * `navigator.vibrate`, y Chrome lo ignora sin un toque previo y con la página oculta. En Android vibra con sonido y en modo
+ * vibrar; no, en silencio, en «No molestar» ni con la respuesta táctil apagada.
+ */
+export const VIBRACION_MS = [70, 60, 70, 60, 250];
+
 export function crearAlerta({ crearContexto, documento = document }: OpcionesAlerta = {}): Alerta {
   let ctx: Contexto | null = null;
+  let tocada = false;
   // Un gesto de verdad (activación de usuario de HTML): `pointerdown` no cuenta en pantallas táctiles, así que se
   // escuchan `pointerup`, `touchend`, `click` y `keydown`, siempre (sin `once`): iOS interrumpe el contexto al bloquear
   // la pantalla y hay que reanudarlo dentro de un gesto posterior.
   const desbloquear = () => {
+    tocada = true;
     try {
       if (!ctx) {
         ctx =
@@ -40,8 +58,17 @@ export function crearAlerta({ crearContexto, documento = document }: OpcionesAle
   };
   const eventos = ['pointerup', 'touchend', 'click', 'keydown'] as const;
   for (const e of eventos) documento.addEventListener(e, desbloquear, { passive: true });
+  const vibrar = () => {
+    if (!tocada || documento.visibilityState === 'hidden') return;
+    try {
+      navigator.vibrate?.(VIBRACION_MS);
+    } catch {
+      // Sin vibración queda el sonido, y la tarjeta sigue resaltada.
+    }
+  };
   return {
     sonar() {
+      vibrar();
       if (!ctx) return;
       const c = ctx;
       const tocar = () => {
@@ -53,7 +80,7 @@ export function crearAlerta({ crearContexto, documento = document }: OpcionesAle
             osc.type = 'sine';
             osc.frequency.value = hz;
             ganancia.gain.setValueAtTime(0.0001, t + i * 0.18);
-            ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+            ganancia.gain.exponentialRampToValueAtTime(FUERZA, t + i * 0.18 + 0.02);
             ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
             osc.connect(ganancia);
             ganancia.connect(c.destination);

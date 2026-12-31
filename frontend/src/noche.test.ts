@@ -363,7 +363,7 @@ describe('lo que mira la noche mientras corre', () => {
 });
 
 /** Una pantalla de mentira en la que axe «encuentra» lo que se le diga. */
-function revisorCon() {
+function revisorCon({ textos = 12 } = {}) {
   const vigia = crearVigia({ carpetaDeCapturas: '/sin-usar', decir: () => {} });
   const revisor = crearRevisor({ vigia });
   const t = telefono();
@@ -373,7 +373,7 @@ function revisorCon() {
         ...t.pagina,
         waitForFunction: () => Promise.resolve(),
         evaluate: (que: unknown) =>
-          Promise.resolve(String(que).includes('axe.run') && typeof que === 'function' ? violaciones.map(([regla, impacto, nodos]) => ({ regla, impacto, nodos, ejemplo: 'p' })) : true),
+          Promise.resolve(String(que).includes('axe.run') && typeof que === 'function' ? { textos, violaciones: violaciones.map(([regla, impacto, nodos]) => ({ regla, impacto, nodos, ejemplo: 'p' })) } : true),
       },
       pantalla,
       'Beto',
@@ -439,6 +439,15 @@ describe('la accesibilidad de cada pantalla', () => {
     await mirar('comensal: platillo', ['label', 'serious', 1]);
     expect(revisor.pantallas()).toEqual(['comensal: platillo']);
     expect(revisor.graves).toEqual([]);
+  });
+
+  // @ac AC-46.4
+  it('una pantalla en la que axe no miró ningún texto no cuenta como buena', async () => {
+    const { revisor, mirar, t } = revisorCon({ textos: 0 });
+    await mirar('comensal: mi mesa');
+    expect(revisor.graves).toEqual([expect.stringMatching(/comensal: mi mesa.*no revisó el contraste de ningún texto/)]);
+    expect(t.fotos).toHaveLength(1);
+    expect(revisor.textos()).toEqual([['comensal: mi mesa', 0]]);
   });
 });
 

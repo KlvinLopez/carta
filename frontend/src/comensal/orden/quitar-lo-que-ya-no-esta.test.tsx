@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import type { SesionEstado } from '../entrada/servicio';
+import type { Relectura } from '../entrada/useEntrada';
 import { crearAlmacenOrden } from './almacenOrden';
 import { crearEscrituras } from './escrituras';
 import { recalcular, useOrden } from './useOrden';
@@ -28,7 +29,10 @@ async function telefono() {
   const escrituras = crearEscrituras();
   /** Con cuántas escrituras en curso salió cada lectura. */
   const lecturas: boolean[] = [];
-  const releer = vi.fn(async () => void lecturas.push(escrituras.enCurso()));
+  const releer = vi.fn(async (): Promise<Relectura> => {
+    lecturas.push(escrituras.enCurso());
+    return { estado: null, reintentarEnS: null };
+  });
   const { result, rerender } = renderHook((p: { mesaCerrada?: boolean }) => useOrden({ sesionId: 'S', estado, servicio: s.servicio, almacen, escrituras, releer, ...p }), { initialProps: {} });
   s.fijar(recalcular(orden, orden.items.slice(1)));
   return { s, result, rerender, releer, lecturas, almacen, ids: orden.items.map((i) => i.id) };
@@ -94,16 +98,16 @@ describe('un 404 al quitar', () => {
 
   // @ac AC-10.2
   it.each([
-    ['503', 503, 'SERVICIO_OCUPADO', 'generico'],
-    ['sin red', 0, 'SIN_RED', 'sin_conexion'],
-    ['403', 403, 'ORDEN_BLOQUEADA', 'bloqueada'],
-  ])('otro fallo (%s) sigue como siempre: vuelve el platillo, se dice y no se pide nada', async (_caso, estado, codigo, aviso) => {
+    ['503', 503, 'SERVICIO_OCUPADO', 'generico', true],
+    ['sin red', 0, 'SIN_RED', 'sin_conexion', true],
+    ['403', 403, 'ORDEN_BLOQUEADA', 'bloqueada', false],
+  ])('otro fallo (%s): vuelve el platillo y se dice; la mesa se lee sólo si no se sabe si quedó', async (_caso, estado, codigo, aviso, lee) => {
     const t = await telefono();
     t.s.fallarUnaVez('quitar', errorSimulado(estado, codigo, 'x'));
     expect(await act(() => t.result.current.quitar(t.ids[0]!))).toBe(false);
     expect(t.result.current.aviso?.tipo).toBe(aviso);
     expect(nombres(t)).toHaveLength(2);
-    expect(t.releer).not.toHaveBeenCalled();
+    expect(t.releer.mock.calls.length > 0).toBe(lee);
   });
 });
 

@@ -90,7 +90,7 @@ function comprobar(nombre, condicion, detalle = '') {
 
 const acciones = [];
 const vigia = crearVigia({ carpetaDeCapturas: salida, decir });
-const { revisar, arreglados, pantallas, graves, conocidos } = crearRevisor({ vigia });
+const { revisar, arreglados, pantallas, textos, graves, conocidos } = crearRevisor({ vigia });
 
 /**
  * Las acciones pedidas, en el orden que la semilla repite (AC-46.5). Lo que va a la vez se anota por ramas: cada una
@@ -1199,6 +1199,7 @@ async function noche() {
   comprobar('cada tropiezo dio los errores declarados, las veces declaradas', faltan.length === 0, faltan.join(' | '));
   comprobar('ningún error de consola, de red ni de página que no viniera de lo declarado', sobran.length === 0, `${sobran.length}:\n      ${sobran.join('\n      ')}`);
   for (const linea of conocidos) decir(`  · ${linea}`);
+  decir(`  Textos con el contraste revisado: ${textos().map(([p, n]) => `${p} ${n}`).join(' · ')}`);
   const sinVisitar = PANTALLAS.filter((p) => !pantallas().includes(p));
   comprobar(
     `sin problemas graves de accesibilidad en las ${pantallas().length} pantallas visitadas`,
