@@ -261,6 +261,27 @@ describe('«Comida entregada», sólo cuando es cierto (AC-50.19)', () => {
   });
 });
 
+describe('una orden en la que no pedí no se toma por mía (AC-50.18)', () => {
+  // @ac AC-50.18
+  it('mi confirmación contesta «enviada» antes de que la mesa la enseñe: la orden que sale después es de otra persona', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [MOLE, FLAN] } });
+    await poner(mesa, [comanda(1, 'servida')]);
+    await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
+    await abrirMiOrden(mesa.u);
+    await avanzar(0);
+    // Como el servidor: si mi confirmación completa la mesa, contesta mi orden ya «enviada»; la mesa la borra después.
+    const mandada = { ...mesa.orden.orden()!, estado: 'enviada' as const };
+    await act(async () => mesa.orden.fijar(mandada));
+    await poner(mesa, [comanda(1, 'servida'), comanda(2, 'abierta')]);
+    await act(async () => mesa.orden.fijar(null));
+    await poner(mesa, [comanda(1, 'servida'), comanda(2, 'abierta'), comanda(3, 'abierta')]);
+
+    expect(renglones(2)[0]).toContain('Flan de cajeta');
+    expect(renglonDeLaOrden(3)).toHaveTextContent('Orden 3 · Enviada');
+    expect(loPedido(3)).toBeNull();
+  });
+});
+
 /** Quien ya está viendo cómo va se queda; quien está en el aviso lo abre. */
 async function tocarVerSiEsta(mesa: Awaited<ReturnType<typeof conOrdenes>>) {
   const ver = screen.queryByRole('button', { name: 'Ver cómo va mi orden' });

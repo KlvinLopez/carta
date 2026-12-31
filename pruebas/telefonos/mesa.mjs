@@ -180,8 +180,11 @@ try {
     await mesero.tocar({ boton: '← Mesas' });
     await veMesero.mirar();
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
-    await traerALaVista(comensal, 'Pedir otra vez');
-    perdidos += (await tocarHasta(comensal, { boton: 'Pedir otra vez' }, async () => !(await comensal.hay({ boton: 'Pedir otra vez' })))) - 1;
+    // «Mi mesa» pasa sola a «cómo va» al atender y a «Comida entregada» al servir (T-4.152), y lo que cambia no atiende 600 ms.
+    await comensal.textoEnLaPagina('Comida entregada');
+    await esperar(800);
+    await traerALaVista(comensal, 'Pedir algo más');
+    perdidos += (await tocarHasta(comensal, { boton: 'Pedir algo más' }, async () => !(await comensal.hay({ boton: 'Pedir algo más' })))) - 1;
   }
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {

@@ -34,6 +34,13 @@
   color: var(--vino);
   font-weight: 600;
 }
+/* Con la letra grande, el dibujo sube encima: a un lado dejaba el texto en una columna de una palabra (T-4.92). */
+@container (max-width: 15rem) {
+  .banda {
+    flex-direction: column;
+    text-align: center;
+  }
+}
 .chico {
   display: block;
   color: var(--carbon-suave);
@@ -224,17 +231,16 @@
   padding: 0;
   list-style: none;
 }
-/* Lo cancelado: tachado y en gris, como en «Mi cuenta». El aviso va en caja propia para que no se tache. */
-.lista li:has(.noSeCobra) {
+/* Lo cancelado: se tacha el platillo, nunca «no se cobra» (tachado diría que sí se cobra). El tachado va en los textos del
+   renglón y no en el renglón: dentro de una rejilla, todo lo de adentro lo heredaría. */
+.lista li:has(.noSeCobra) span {
   color: var(--carbon-suave);
   text-decoration: line-through;
 }
 .noSeCobra {
-  display: inline-block;
   margin: 0;
   color: var(--carbon-suave);
   font-size: 0.875rem;
-  text-decoration: none;
 }
 
 /* Las otras órdenes */
@@ -245,7 +251,7 @@
 }
 .compacta {
   margin: 0;
-  padding: 4px var(--esp-4);
+  padding: 9px var(--esp-4);
   border-radius: 22px;
   background: var(--superficie);
   box-shadow: var(--sombra-suave);
@@ -268,6 +274,9 @@
 .compacta summary::-webkit-details-marker {
   display: none;
 }
+.compacta summary > :last-child {
+  margin-left: auto;
+}
 .giro {
   transition: transform 200ms;
 }
@@ -279,7 +288,7 @@
   flex-direction: column;
   gap: var(--esp-2);
   margin: 0;
-  padding: 4px 0 14px;
+  padding: 4px 0;
   list-style: none;
 }
 .compacta li {
@@ -295,12 +304,18 @@
 }
 .cancelada {
   color: var(--carbon-suave);
+}
+.tachado {
   text-decoration: line-through;
 }
 
 /* Los botones de abajo: uno al lado del otro mientras quepan. */
 .boton {
   min-height: 52px;
+}
+/* El dibujo no se encoge cuando el rótulo pasa a dos renglones. */
+.boton svg {
+  flex: none;
 }
 .dos {
   display: flex;

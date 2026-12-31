@@ -44,13 +44,13 @@ function campanasDe(dir, datos) {
   });
 }
 
-/** En qué rondas, ya enviada, «Pedir otra vez» quedó fuera de la vista: según si se confirmó con el teclado abierto. */
+/** En qué rondas, ya enviada, lo nuevo quedó fuera de la vista: según si se confirmó con el teclado abierto. */
 function deslizadaDe(datos) {
   const con = datos?.resultados?.filter((r) => r.hoja);
   if (!con?.length) return undefined;
   const de = (abierto) => {
     const suyas = con.filter((r) => Boolean(r.tecladoAlTocar) === abierto);
-    return { rondas: suyas.length, fuera: suyas.filter((r) => !r.hoja.pedirOtraVezALaVista).map((r) => r.ronda) };
+    return { rondas: suyas.length, fuera: suyas.filter((r) => !r.hoja.loNuevoALaVista).map((r) => r.ronda) };
   };
   return { abierto: de(true), cerrado: de(false) };
 }

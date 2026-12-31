@@ -264,7 +264,9 @@ function Otras({ modelo }: { modelo: ModeloDeComoVa }) {
               {partidas.map((p) => (
                 <li key={p.item_id} className={p.estado === 'vigente' ? undefined : estilos.cancelada}>
                   <span>
-                    {p.cantidad} × {p.nombre}
+                    <span className={p.estado === 'vigente' ? undefined : estilos.tachado}>
+                      {p.cantidad} × {p.nombre}
+                    </span>
                     {p.estado !== 'vigente' && ' (cancelado por el personal)'}
                   </span>
                   <span>{p.estado === 'vigente' ? pesos(p.subtotal_centavos / 100) : 'no se cobra'}</span>

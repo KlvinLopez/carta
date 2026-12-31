@@ -333,8 +333,8 @@ export function escenariosDelComensal(servidor, textos) {
       .flatMap((m) => m.cuenta.partidas)
       .find((p) => p.nombre === 'Guacamole de la casa');
     await delPersonal(personal, `/items/${guacamole.item_id}/cancelar`, { sesion_id: suyo.mesa.sesion_id });
-    await pantalla('mi mesa, la ronda enviada', async () => {
-      await (await miMesa()).getByText('Ronda 1:').waitFor();
+    await pantalla('mi mesa, la orden enviada', async () => {
+      await (await miMesa()).getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
     });
     await atenderComandas(personal, 3);
     // El nombre largo se pone sólo en lo que lee este teléfono: cambiarlo en la base se colaba a las pantallas de las otras
@@ -347,19 +347,19 @@ export function escenariosDelComensal(servidor, textos) {
       await ruta.fulfill({ response: r, json: cuenta });
     };
     await pagina.route('**/api/v1/p/cuenta', conNombreLargo);
-    await pantalla('mi mesa, la ronda en preparación', async () => {
+    await pantalla('mi mesa, la orden en la cocina', async () => {
       const suya = await miMesa();
-      await suya.getByText('En preparación').waitFor();
-      const pedido = suya.getByRole('list', { name: 'Lo que pediste en la ronda 1' });
+      await suya.getByRole('heading', { name: 'Tu comida se está preparando' }).waitFor();
+      const pedido = suya.getByRole('list', { name: 'Lo que pediste en la orden 1' });
       await pedido.getByText(PLATILLO_LARGO).waitFor();
       await pedido.getByText(/cancelado por el personal/).waitFor();
     });
     await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
-    // Con la ronda enviada, lo pedido llega después de abrir y mueve la página, que ignora los toques 600 ms (T-4.131):
+    // Con la orden enviada, lo pedido llega después de abrir y mueve la página, que ignora los toques 600 ms (T-4.131):
     // antes de tocar algo en ella se espera a que haya llegado y a que pase la guarda (T-4.137).
     const miMesaQuieta = async () => {
       const suya = await miMesa();
-      await suya.getByRole('list', { name: 'Lo que pediste en la ronda 1' }).waitFor();
+      await suya.getByRole('list', { name: 'Lo que pediste en la orden 1' }).waitFor();
       await g.esperarUnRato();
       return suya;
     };
@@ -445,7 +445,7 @@ export function escenariosDelComensal(servidor, textos) {
     await menu();
     const suMesa = await abrirMiMesa(pagina);
     await confirmarMiOrden(suMesa);
-    await suMesa.getByText('Ronda 1:').waitFor();
+    await suMesa.getByRole('button', { name: 'Ver cómo va mi orden' }).waitFor();
     await atenderComandas(personal, 5, true);
     await pantalla('cerrar mi cuenta', miCuenta);
     await pantalla('cerrar mi cuenta, otra propina', async () => {
@@ -571,7 +571,7 @@ export function escenariosDelComensal(servidor, textos) {
       await carta(g, 7).menu();
       const suMesa = await abrirMiMesa(pagina);
       await confirmarMiOrden(suMesa);
-      await suMesa.getByText('Ronda 1:').waitFor();
+      await suMesa.getByRole('button', { name: 'Ver cómo va mi orden' }).waitFor();
       await atenderComandas(personal, 7, true);
       const porCerrar = await abrirElCierre(g, 7);
       await porCerrar.getByRole('button', { name: 'Cerrar mi cuenta' }).click();

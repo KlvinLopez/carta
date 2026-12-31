@@ -44,25 +44,28 @@ interface Entrada {
 interface Mandado {
   /** Las comandas ya vistas; `null` antes de tener la mesa. */
   vistas: ReadonlySet<string> | null;
-  /** Mi orden confirmada viaja en la próxima comanda. */
-  enCamino: boolean;
+  /** Mi orden confirmada, que viaja en la próxima comanda. */
+  enCamino: string | null;
+  /** La que ya salió: la confirmación contesta «enviada» y la mesa puede tardar en borrarla. */
+  salio: string | null;
   /** Las comandas que se llevaron mi orden. */
   mias: ReadonlySet<string>;
 }
 
 /** La comanda que se lleva lo mío se apunta al aparecer: la cuenta puede tardar en releerse y aún no decirlo. */
 function useMandadas(controlador: ControladorOrden, comandas: readonly Comanda[] | undefined): ReadonlySet<string> {
-  const [mandado, setMandado] = useState<Mandado>({ vistas: null, enCamino: false, mias: new Set() });
+  const [mandado, setMandado] = useState<Mandado>({ vistas: null, enCamino: null, salio: null, mias: new Set() });
   const { orden } = controlador;
-  const conPlatillos = Boolean(orden?.items.length);
-  const enCamino = orden?.estado === 'armando' ? false : orden && conPlatillos ? true : mandado.enCamino;
+  const porSalir = orden && orden.estado !== 'armando' && orden.items.length > 0 && orden.id !== mandado.salio ? orden.id : null;
+  const enCamino = orden?.estado === 'armando' ? null : (porSalir ?? mandado.enCamino);
   const nuevas = comandas?.filter((c) => mandado.vistas && !mandado.vistas.has(c.id)) ?? [];
   const primera = comandas !== undefined && mandado.vistas === null;
   if (enCamino !== mandado.enCamino || nuevas.length > 0 || primera) {
-    const toca = enCamino && nuevas.length > 0;
+    const toca = enCamino !== null && nuevas.length > 0;
     setMandado({
       vistas: comandas ? new Set(comandas.map((c) => c.id)) : mandado.vistas,
-      enCamino: toca ? false : enCamino,
+      enCamino: toca ? null : enCamino,
+      salio: toca ? enCamino : mandado.salio,
       mias: toca ? new Set([...mandado.mias, nuevas.at(-1)!.id]) : mandado.mias,
     });
   }
