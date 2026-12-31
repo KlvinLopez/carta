@@ -664,6 +664,8 @@ async function main() {
 
     console.log('2. El personal');
     await vecino.confirmar();
+    // La otra orden a la vista cambia con su aviso y frena los toques: se confirma cuando la mesa ya lo dice.
+    await suPagina.getByText('1 de 2 listos').waitFor();
     await confirmarMiOrden(suPagina);
     const delPersonal = await contexto({ viewport: { width: 820, height: 1180 } });
     const mesero = await delPersonal.newPage();
