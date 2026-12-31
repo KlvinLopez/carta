@@ -8,6 +8,7 @@ import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado'
 import { almacenamientoEnMemoria, montarMesa } from '../orden/utilesPrueba';
 import type { TextosDelComensal } from '../textos/textosDelComensal';
 import { ESPERA_DEL_AVISO_MS } from './PilaDeAvisos';
+import { BARRA } from '../mesa/utilesPrueba';
 
 export const SECRETO = 'secreto-de-prueba-aaaaaaaa';
 export const CIFRAS = '482913';
@@ -50,7 +51,7 @@ export async function unirseConCifras(m: Awaited<ReturnType<typeof montarVisita>
   await m.u.click(await botonUnirme());
   await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
   await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-  await screen.findByRole('button', { name: /^Mi orden/ });
+  await screen.findByRole('button', { name: BARRA });
 }
 
 /** Un aviso recién puesto no recibe toques (T-4.156): se espera lo que tarda una persona en tocarlo. Con relojes falsos. */

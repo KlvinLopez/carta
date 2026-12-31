@@ -97,9 +97,40 @@
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirIntermediario, abrirMiCuenta, abrirMiMesa, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, confirmarMiOrden, desviarLecturas, enSuMemoria,
-  esperar as espera, esperarA, hastaQueSeAsiente, limpio, MI_MESA, ESPERA_DE_LA_PAGINA_MS, paginaAbierta, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, saltar, secreto, sinEnterarse,
-  sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, volverAlMenu, WEBKIT,
+  BARRA,
+  abrirIntermediario,
+  abrirMiCuenta,
+  abrirMiMesa,
+  abrirNavegador,
+  arrancarAtrasada,
+  ATRASO_DEL_AVISO_MS,
+  callarTrasUnLatido,
+  ComensalHttp,
+  confirmarMiOrden,
+  desviarLecturas,
+  enSuMemoria,
+  esperar as espera,
+  esperarA,
+  hastaQueSeAsiente,
+  limpio,
+  MI_MESA,
+  ESPERA_DE_LA_PAGINA_MS,
+  paginaAbierta,
+  pedir,
+  PersonalDeGuion,
+  PIN_DESARROLLO as PIN,
+  prepararServidor,
+  resumirMotor,
+  saltar,
+  secreto,
+  sinEnterarse,
+  sinPlazoDeSilencio,
+  SLUG,
+  TEXTOS_ENCENDIDOS,
+  unirseEnPantalla,
+  volverAlMenu,
+  WEBKIT,
+  abrirCantidadYNota,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
@@ -1314,7 +1345,7 @@ async function main() {
     const agotado = await salon.http.pedir('POST', `/platillos/${cuatro[3].id}/disponible`, { disponible: false });
     if (agotado.estado !== 200) throw new Error(`marcar agotado: HTTP ${agotado.estado}`);
     vio.hito('toque en «Confirmar mi orden»');
-    await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).click();
+    await confirmarMiOrden(suOrden);
     const suAviso = suOrden.getByRole('alert');
     await suAviso.filter({ hasText: cuatro[3].nombre }).waitFor();
     await espera(300); // el desplazamiento
@@ -1330,7 +1361,7 @@ async function main() {
     // N. Con ratón, el clic no llega si lo que se apretó se recrea antes de soltar: la barra cambia de número con el botón apretado.
     {
       await volverAlMenu(suyo);
-      const barra = suyo.getByRole('button', { name: /^Mi orden/ });
+      const barra = suyo.getByRole('button', { name: BARRA });
       await suOrden.waitFor({ state: 'hidden' });
       const antes = await barra.innerText();
       const caja = await barra.boundingBox();
@@ -1358,8 +1389,9 @@ async function main() {
       );
       if (puesto !== 201) throw new Error(`agregar un platillo: HTTP ${puesto}`);
       await tactil.goto(`${ORIGEN}/m/${mesaA.codigo}/menu`);
-      await tactil.getByRole('button', { name: /^Mi orden/ }).tap();
+      await tactil.getByRole('button', { name: BARRA }).tap();
       const hoja = await paginaAbierta(tactil, MI_MESA);
+      await abrirCantidadYNota(hoja);
       const campo = hoja.getByLabel('Nota para la cocina');
       const nota = 'sin cebolla, por favor';
       await campo.tap();

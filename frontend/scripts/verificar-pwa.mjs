@@ -92,7 +92,12 @@
  *      aviso sigue a la mano. El control le quita a la pila el hueco de la salida y el aviso se queda con el toque. Y con la
  *      pantalla a la vista: al recorrer el menú el aviso no se mueve; al girar el teléfono o cambiar la letra se vuelve a
  *      medir; abrir un platillo y volver lo mueve una vez y no mueve el menú; en una pantalla baja sus botones se alcanzan,
- *      y sin una salida que medir va arriba del todo.
+ *      y sin una salida que medir va arriba del todo, debajo de la cámara. Con tres avisos en una pantalla baja se ve una
+ *      tarjeta entera.
+ *   x. (T-4.149, AC-50.1 y AC-50.5) el «+» del menú: aparece «− 1 +» sin que el menú se mueva, a 390 px y a 320 con la letra
+ *      al doble; diez toques dejan un renglón de diez y el número no baja; si se pierde la respuesta, al crear o al subir, no
+ *      queda de más (se cuentan renglones y piezas en la base; el control, sin la clave, sí deja dos); y lo que no se guardó
+ *      se dice sobre la barra sin tapar el «+» del último platillo.
  *   q. (T-4.125, AC-04.4) Con un worker que todavía contesta el menú de antes, un teléfono que ya vio un platillo agotado no lo ve
  *      regresar, con y sin el service worker al mando. El control, un navegador que no guarda nada, sí. Va al final y solo: tarda
  *      algo más de un minuto. Lo mide `medir-menu-viejo.mjs`, que también corre aparte.
@@ -103,8 +108,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  abrirNavegador, abrirPerfil, campana, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, limpio, MI_MESA, paginaAbierta, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
-  saltar, SLUG, unirseEnPantalla, WEBKIT,
+  BARRA,
+  abrirNavegador,
+  abrirPerfil,
+  campana,
+  ComensalHttp,
+  decir,
+  esperar as espera,
+  esperarA,
+  irALaMesa,
+  limpio,
+  MI_MESA,
+  paginaAbierta,
+  pedir,
+  PersonalDeGuion,
+  prepararServidor,
+  resumirMotor,
+  saltar,
+  SLUG,
+  unirseEnPantalla,
+  WEBKIT,
+  abrirCantidadYNota,
 } from './comun.mjs';
 import { tecladoDeMentira } from './teclado-de-mentira.mjs';
 import { conTextos, leerTextosPublicados } from './textos-publicados.mjs';
@@ -118,6 +142,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const SOLO_N = process.argv.includes('--solo-n');
 const SOLO_V = process.argv.includes('--solo-v');
 const SOLO_W = process.argv.includes('--solo-w');
+const SOLO_X = process.argv.includes('--solo-x');
 const PARTE = process.argv.includes('--parte') ? process.argv[process.argv.indexOf('--parte') + 1] : undefined;
 const CAPTURAS = SOLO_V ? process.argv[process.argv.indexOf('--solo-v') + 1] : undefined;
 
@@ -127,7 +152,7 @@ let corridos = 0;
  * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
  * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
  */
-const PASOS = { '1/2': 179, '2/2': 75 };
+const PASOS = { '1/2': 179, '2/2': 88 };
 if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
@@ -159,7 +184,8 @@ const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
 const esElEstado = (url) => url === '/api/v1/p/sesion';
 /**
  * `estado.alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
- * (`'despues'`), como en `frente.mjs`; también puede cambiarle las cabeceras. `page.route` no sirve: contesta por el
+ * (`'despues'`), como en `frente.mjs`, o la demora (un número de milisegundos); también puede cambiarle las cabeceras.
+ * `page.route` no sirve: contesta por el
  * navegador, que entonces no reenvía nada. `estado.estadoRetenido`, una promesa: el estado de la mesa no sale a la API
  * hasta que se cumpla.
  */
@@ -180,6 +206,10 @@ function proxyEnElFrente() {
   const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     const corte = estado.alMandar?.(req);
+    if (typeof corte === 'number') {
+      setTimeout(seguir, corte);
+      return true;
+    }
     if (corte) {
       cortar(corte, req, res);
       return true;
@@ -205,7 +235,7 @@ function levantarProxy() {
   const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   const frente = createServer((req, res) => {
     const corte = estado.alMandar?.(req);
-    if (corte) return cortar(corte, req, res);
+    if (typeof corte === 'string') return cortar(corte, req, res);
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
       return;
@@ -224,6 +254,7 @@ function levantarProxy() {
     if (estado.estadoRetenido && esElEstado(req.url)) void estado.estadoRetenido.then(reenviar);
     else if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
     else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    else if (typeof corte === 'number') setTimeout(reenviar, corte);
     else reenviar();
   });
   // Chromium sólo reenvía por una conexión que ya usó: que las del paso n no caduquen mientras nadie las usa.
@@ -1029,18 +1060,19 @@ async function main() {
       proxy.estado.alMandar = (r) => (r.method === 'DELETE' && r.url.startsWith('/api/v1/p/orden/items/') && ++borrados === 1 ? 'despues' : undefined);
       await p.getByRole('button', { name: /^Ver mi orden/ }).click();
       const miMesa = await paginaAbierta(p, MI_MESA);
-      const quitar = miMesa.getByRole('button', { name: 'Quitar', exact: true });
-      const habia = await quitar.count();
+      const renglones = miMesa.getByRole('button', { name: /^Cantidad y nota de / });
+      const habia = await renglones.count();
+      await abrirCantidadYNota(miMesa);
       const termino = new Promise((listo) => {
         for (const fin of ['requestfinished', 'requestfailed']) p.on(fin, (x) => x.method() === 'DELETE' && listo(true));
         setTimeout(() => listo(false), 20_000).unref();
       });
-      await quitar.first().click();
+      await miMesa.getByRole('button', { name: 'Quitar', exact: true }).click();
       // La fila se va al tocar; lo que dice la pantalla, con la respuesta. Un rato para que la pinte.
-      const quitado = (await termino) && (await espera(700), await esperarA(async () => (await quitar.count()) === habia - 1, { plazo: 10_000 }));
+      const quitado = (await termino) && (await espera(700), await esperarA(async () => (await renglones.count()) === habia - 1, { plazo: 10_000 }));
       const dice = (await miMesa.getByRole('alert').allInnerTexts()).join(' ');
       // @ac AC-10.2
-      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await quitar.count()} en «Mi mesa», ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
+      comprobar('quitar uno con la respuesta cortada quita uno, y la pantalla no dice que «ya no está disponible»', quitado && borrados === 2 && enLaBase() === total - 1 && !/disponible/.test(dice), `${habia} → ${await renglones.count()} en «Mi mesa», ${total - enLaBase()} menos en la base, ${borrados} peticiones, «${dice}»`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
@@ -1264,7 +1296,7 @@ async function main() {
       /** «Mi mesa», con el teclado por lo mismo. */
       const aMiMesa = async () => {
         await alMenu();
-        await p.getByRole('button', { name: /^Mi orden/ }).first().press('Enter');
+        await p.getByRole('button', { name: BARRA }).first().press('Enter');
         await flecha.waitFor({ timeout: 20_000 });
       };
       const tamanos = [
@@ -1360,15 +1392,17 @@ async function main() {
       await conElMenu(390, 844, 100);
       const quieto = `${(await caja()).top} px (${await sitio()})`;
       const saltos = [];
+      let masAbajo = 0;
       for (const y of [120, 400, 900, 100_000]) {
         await p.evaluate((v) => window.scrollTo(0, v), y);
         await espera(250);
+        masAbajo = Math.max(masAbajo, await p.evaluate(() => window.scrollY));
         await pintado();
         const ahora = `${(await caja()).top} px (${await sitio()})`;
         if (ahora !== quieto) saltos.push(`en ${y}: ${ahora}`);
       }
       // @ac AC-42.15
-      comprobar('w. al recorrer el menú el aviso se queda donde estaba', saltos.length === 0, `de ${quieto}; ${saltos.join('; ')}`);
+      comprobar('w. al recorrer el menú el aviso se queda donde estaba', saltos.length === 0 && masAbajo > 400, `bajó ${masAbajo} px; de ${quieto}; ${saltos.join('; ')}`);
 
       const girado = [];
       await p.evaluate(() => window.scrollTo(0, 0));
@@ -1450,6 +1484,15 @@ async function main() {
       await hasta(async () => (await caja()).top === 0);
       // @ac AC-42.15
       comprobar('w. sin una salida que medir, el aviso va arriba del todo', (await sitio()) === '' && (await caja()).top === 0, `«${await sitio()}», a ${(await caja()).top} px`);
+      const bajoLaCamara = 'w. sin salida y con el margen de la cámara, los avisos empiezan debajo de él';
+      if (WEBKIT) saltar(bajoLaCamara, 'el margen se finge por el protocolo de depuración de Chromium (CDP)');
+      else {
+        await margen(47);
+        await hasta(async () => (await caja()).top === 47);
+        // @ac AC-42.15
+        comprobar(bajoLaCamara, (await caja()).top === 47, `a ${(await caja()).top} px`);
+        await margen(0);
+      }
 
       if (WEBKIT) saltar('w. y con el margen de la cámara del iPhone', 'el margen se finge por el protocolo de depuración de Chromium (CDP)');
       else {
@@ -1499,6 +1542,18 @@ async function main() {
       const alFondo = await libreConTres(agregar, alFinal);
       // @ac AC-42.15
       comprobar('w. con tres avisos y el platillo recorrido hasta abajo, «Agregar» recibe su toque', alFondo.length === 0, alFondo.join('; '));
+      // La pila no se encoge hasta no enseñar nada: aunque la salida esté muy abajo, deja ver una tarjeta entera (40dvh).
+      await p.setViewportSize({ width: 320, height: 568 });
+      await alPlatillo();
+      await p.getByText('Entró Dani').waitFor({ timeout: 30_000 });
+      await pintado();
+      const primera = await avisos.evaluate((pila) => {
+        const caben = pila.getBoundingClientRect();
+        const t = [...pila.children].map((e) => e.getBoundingClientRect()).find((r) => r.height > 0);
+        return t ? { alto: Math.round(t.height), sobra: Math.round(Math.min(caben.bottom, window.innerHeight) - t.bottom) } : null;
+      });
+      // @ac AC-42.15
+      comprobar('w. con tres avisos en una pantalla baja, la pila deja ver una tarjeta entera', Boolean(primera) && primera.sobra >= 0, JSON.stringify(primera));
       await p.setViewportSize({ width: 390, height: 844 });
       // «No pudimos subir a tu orden» (y las notas perdidas) van en la misma pila: llegan en el historial de `/m/mesa`.
       await p.goto(`${ORIGEN}/m/mesa/menu`, { waitUntil: 'load' });
@@ -1520,11 +1575,194 @@ async function main() {
     }
   };
 
+  // ── x. el «+» del menú: un renglón, sin mover el menú (T-4.149) ──────────
+  const pasoX = async () => {
+    decir('x. el «+» del menú suma en un renglón, también si la respuesta se pierde, y el menú no se mueve');
+    const mesa = servidor.mesas()[3];
+    const [uno, dos, tres] = ['Guacamole de la casa', 'Tostadas de atún', 'Esquites con tuétano'];
+    /** «renglones piezas» de ese platillo en la sesión abierta de la mesa. */
+    const enLaBase = (platillo) =>
+      servidor.sql(`select count(*) || ' ' || coalesce(sum(i.cantidad), 0) from item_orden i join orden_personal o on o.id = i.orden_id join sesion_grupal s on s.id = o.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id join platillo p on p.id = i.platillo_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero} and s.estado in ('activa', 'lista_para_enviar') and p.nombre = '${platillo}'`).trim();
+    const contexto = await contextoNuevo(navegador);
+    try {
+      const p = await contexto.newPage();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}/menu`, { waitUntil: 'load' });
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      await campana(p).waitFor({ timeout: 20_000 });
+      const mas = (platillo) => p.getByRole('button', { name: `Agregar ${platillo}` });
+      const tarjeta = (platillo) => p.locator('[data-platillo]', { has: mas(platillo) });
+      const numero = (platillo) => tarjeta(platillo).locator('[aria-live="polite"]');
+      const dice = (platillo, n) => esperarA(async () => (await numero(platillo).innerText()).trim() === String(n), { plazo: 20_000 });
+      const barraDice = (inicio) => p.getByRole('button', { name: inicio }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      // Sólo lo que se ve: fuera de la vista WebKit da a las tarjetas un alto provisional (`content-visibility`).
+      const sitio = () => p.evaluate(() => JSON.stringify([Math.round(window.scrollY), ...[...document.querySelectorAll('[data-platillo]')].map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < window.innerHeight).map((r) => [Math.round(r.top), Math.round(r.height)])]));
+      const enChico = async () => {
+        await p.setViewportSize({ width: 320, height: 568 });
+        await p.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await tarjeta(uno).scrollIntoViewIfNeeded();
+        await espera(300);
+        const alto = await tarjeta(uno).evaluate((e) => Math.round(e.getBoundingClientRect().height));
+        await p.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        await p.setViewportSize({ width: 390, height: 844 });
+        return alto;
+      };
+
+      const chicoSin = await enChico();
+      // Sin recargar, WebKit deja en las tarjetas fuera de la vista tamaños de la letra grande, y se ven «moverse» al tocar.
+      await p.reload({ waitUntil: 'load' });
+      await campana(p).waitFor({ timeout: 20_000 });
+      await mas(uno).waitFor({ timeout: 20_000 });
+      await mas(uno).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await espera(500);
+      const antes = await sitio();
+      await mas(uno).click();
+      const puesto = (await dice(uno, 1)) && (await barraDice(/^1 platillo ·/));
+      await espera(300);
+      const despues = await sitio();
+      // @ac AC-50.1
+      comprobar('x. al tocar «+» aparece «− 1 +», la barra lo cuenta y el menú no se mueve ni un píxel', puesto && antes === despues, puesto ? `antes ${antes.slice(0, 120)} · después ${despues.slice(0, 120)}` : 'no apareció');
+      const chicoCon = await enChico();
+      // @ac AC-50.1
+      comprobar('x. a 320 px y con la letra al doble, la tarjeta mide lo mismo con «+» que con «− 1 +»', chicoSin === chicoCon, `${chicoSin} y ${chicoCon} px`);
+
+      await mas(uno).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await numero(uno).evaluate((e) => {
+        window.__vistos = [];
+        new MutationObserver(() => window.__vistos.push(Number(e.textContent))).observe(e, { childList: true, characterData: true, subtree: true });
+      });
+      for (let i = 0; i < 9; i += 1) await mas(uno).click();
+      const diez = (await dice(uno, 10)) && (await esperarA(async () => enLaBase(uno) === '1 10', { plazo: 20_000 }));
+      const vistos = await p.evaluate(() => window.__vistos);
+      const bajo = vistos.some((n, i) => i > 0 && n < vistos[i - 1]);
+      // @ac AC-50.1
+      comprobar('x. diez toques seguidos dejan un renglón de diez piezas, y el número nunca baja', diez && !bajo, `en la base ${enLaBase(uno)}; se vio ${vistos.join(', ')}`);
+      await p.getByRole('button', { name: `Quitar uno de ${uno}` }).click();
+      // @ac AC-50.1
+      comprobar('x. «−» baja una pieza del mismo renglón', (await dice(uno, 9)) && (await esperarA(async () => enLaBase(uno) === '1 9', { plazo: 20_000 })), enLaBase(uno));
+
+      /** El primer envío que cumpla `cual` llega a la API y su respuesta se pierde. Devuelve con qué claves salió. */
+      const perder = (cual, { sinClave = false } = {}) => {
+        const claves = [];
+        proxy.estado.alMandar = (r) => {
+          if (!cual(r)) return undefined;
+          if (sinClave) delete r.headers['idempotency-key'];
+          claves.push(r.headers['idempotency-key']);
+          return claves.length === 1 ? 'despues' : undefined;
+        };
+        return claves;
+      };
+      const esAgregar = (r) => r.method === 'POST' && r.url === '/api/v1/p/orden/items';
+      const esSubir = (r) => r.method === 'PATCH' && r.url.startsWith('/api/v1/p/orden/items/');
+
+      perder(esAgregar);
+      await mas(dos).click();
+      const creado = (await dice(dos, 1)) && (await esperarA(async () => enLaBase(dos) === '1 1', { plazo: 20_000 }));
+      await espera(1000);
+      // @ac AC-50.5
+      comprobar('x. se pierde la respuesta del primer «+»: queda un renglón de una pieza y la tarjeta dice 1', creado && enLaBase(dos) === '1 1', `en la base ${enLaBase(dos)}`);
+      perder(esSubir);
+      await mas(dos).click();
+      const subido = (await dice(dos, 2)) && (await esperarA(async () => enLaBase(dos) === '1 2', { plazo: 20_000 }));
+      await espera(1000);
+      // @ac AC-50.5
+      comprobar('x. se pierde la respuesta al subir la cantidad: quedan dos piezas, no tres', subido && enLaBase(dos) === '1 2', `en la base ${enLaBase(dos)}`);
+
+      const control = 'x. control: sin la clave, el «+» cuya respuesta se pierde deja dos renglones';
+      if (WEBKIT) saltar(control, 'este motor no reenvía un POST cuya conexión se cae');
+      else {
+        perder(esAgregar, { sinClave: true });
+        await mas(tres).click();
+        comprobar(control, await esperarA(async () => enLaBase(tres) === '2 2', { plazo: 20_000 }), `en la base ${enLaBase(tres)}`);
+      }
+
+      // Sin red, ni para leer (con una lectura buena el aviso se iría): va sobre la barra, y la lista deja sitio para los dos.
+      proxy.estado.alMandar = (r) => (r.url.startsWith('/api/v1/p/') ? 'antes' : undefined);
+      await mas(tres).click();
+      const aviso = p.getByRole('alert').filter({ hasText: /Sin conexión|No sabemos/ });
+      const dicho = await aviso.waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      const ultimo = p.getByRole('button', { name: /^Agregar / }).last();
+      let tapa = 'sin medir';
+      await esperarA(async () => {
+        await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await espera(200);
+        tapa = await ultimo.evaluate((b) => {
+          const r = b.getBoundingClientRect();
+          const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return b.contains(el) ? '' : `${el?.tagName} «${(el?.textContent ?? '').trim().slice(0, 40)}»`;
+        });
+        return tapa === '';
+      }, { plazo: 5000 });
+      // @ac AC-50.5
+      comprobar('x. lo que no se guardó se dice sobre la barra, y el «+» del último platillo sigue libre', dicho && tapa === '', dicho ? tapa : 'no hubo aviso');
+
+      /**
+       * Dos cambios que se anulan: el primero tarda y la respuesta del segundo, que sí quedó, se pierde. Con `sinRed`,
+       * además, nada de `/p` llega hasta que se devuelva. La mesa vuelve a dar lo de antes: sólo una relectura forzada lo
+       * corrige. El navegador reenvía solo lo que se le cae sin contestar, así que también se corta ese reenvío.
+       */
+      const idaYVuelta = async (sinRed = false) => {
+        let n = 0;
+        let reenvioHasta = 0;
+        let perdida;
+        const yaSePerdio = new Promise((si) => (perdida = si));
+        proxy.estado.alMandar = (r) => {
+          if (sinRed && reenvioHasta && r.url.startsWith('/api/v1/p/')) return 'antes';
+          if (!(r.method === 'PATCH' && r.url.startsWith('/api/v1/p/orden/items/'))) return undefined;
+          n += 1;
+          if (n === 1) return 700;
+          if (n === 2) {
+            reenvioHasta = Date.now() + 1000;
+            perdida();
+            return 'despues';
+          }
+          return Date.now() < reenvioHasta ? 'antes' : undefined;
+        };
+        await p.getByRole('button', { name: `Quitar uno de ${dos}` }).click();
+        await mas(dos).click();
+        await yaSePerdio;
+        await espera(1500);
+      };
+      proxy.estado.alMandar = null;
+      await mas(dos).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await dice(dos, 2);
+      await idaYVuelta();
+      await espera(1500);
+      // @ac AC-50.5
+      comprobar('x. «−» y «+» con la segunda respuesta perdida: la tarjeta acaba diciendo lo que dice la base, sin otro toque', (await dice(dos, 2)) && enLaBase(dos) === '1 2', `tarjeta ${await numero(dos).innerText()}, base ${enLaBase(dos)}`);
+
+      const confirmadas = () => servidor.sql(`select count(*) from orden_personal o join sesion_grupal s on s.id = o.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero} and s.estado in ('activa', 'lista_para_enviar') and o.estado <> 'armando'`).trim();
+      await idaYVuelta(true);
+      const seVeia = (await numero(dos).innerText()).trim();
+      await p.getByRole('button', { name: BARRA }).first().click();
+      const confirmar = p.getByRole('button', { name: /^Confirmar mi orden/ });
+      await espera(700); // una página recién abierta no atiende toques en 600 ms
+      proxy.estado.alMandar = null; // vuelve la red, y se toca antes de que algo relea solo
+      await confirmar.click();
+      const noAlDia = await p.getByText('Tu orden no estaba al día. Revísala antes de confirmar.').waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      // @ac AC-50.5
+      comprobar('x. al volver la red tras perder la respuesta, «Confirmar» primero lee: enseña lo que hay y no confirma otra cantidad', seVeia === '1' && noAlDia && confirmadas() === '0', `se veía ${seVeia}; confirmadas ${confirmadas()}; aviso ${noAlDia}`);
+      await espera(700);
+      await confirmar.click();
+      // @ac AC-50.5
+      comprobar('x. el siguiente toque sí confirma, con la cantidad que ya se ve', (await esperarA(async () => confirmadas() === '1', { plazo: 20_000 })) && enLaBase(dos) === '1 2', `confirmadas ${confirmadas()}, base ${enLaBase(dos)}`);
+    } finally {
+      proxy.estado.alMandar = null;
+      await contexto.close();
+      const { sesion_id } = await personal.mesa(mesa.numero);
+      if (sesion_id) {
+        const confirmados = servidor.sql(`select i.id from item_orden i join orden_personal o on o.id = i.orden_id where o.sesion_id = '${sesion_id}' and o.estado = 'enviada'`).trim();
+        for (const item of confirmados.split('\n').filter(Boolean)) await personal.http.pedir('POST', `/items/${item}/cancelar`, { sesion_id });
+        await personal.liberar(mesa.numero);
+      }
+    }
+  };
+
   /** Lo que no depende de nada de antes: cada paso trae sus teléfonos y deja su mesa libre. */
   const segundaMitad = async () => {
     await pasoN();
     await pasoV();
     await pasoW();
+    await pasoX();
     await pasoF();
     await textosLegalesSinCopia(navegador, codigo);
     decir('q. un menú viejo no regresa (T-4.125)');
@@ -1536,8 +1774,8 @@ async function main() {
     comprobar('con su perfil en disco, con y sin el service worker al mando, lo que ya se vio agotado no regresa', vieron > 0 && regresaron === 0, `${regresaron} de ${vieron}`);
   };
 
-    if (SOLO_F || SOLO_N || SOLO_V || SOLO_W) {
-      await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : pasoW)();
+    if (SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X) {
+      await (SOLO_F ? pasoF : SOLO_N ? pasoN : SOLO_V ? pasoV : SOLO_W ? pasoW : pasoX)();
       return;
     }
     if (PARTE === '2/2') return await segundaMitad();
@@ -1782,7 +2020,7 @@ async function main() {
       };
       const enSuMenu = async () => {
         await p.reload({ waitUntil: 'load' });
-        return (await sigue(p, p.getByRole('button', { name: /^Mi orden/ }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
+        return (await sigue(p, p.getByRole('button', { name: BARRA }), menuDeLaCeiba(p))) && new URL(p.url()).pathname === '/m/mesa/menu';
       };
       comprobar('recargar en /m/mesa/menu lo deja en su mesa', await enSuMenu());
       const otra = await conQr.newPage();
@@ -1853,7 +2091,7 @@ async function main() {
       const suEspejo = await p.evaluate(() => JSON.parse(localStorage.getItem('carta:invitado:v1') ?? 'null'));
       const esElSuyo = (g) => Boolean(suEspejo?.miembro && suEspejo.sesion) && suEspejo.slug === SLUG && ['miembro', 'sesion', 'slug'].every((c) => g?.[c] === suEspejo[c]);
       const enLaSuya = async (pagina) =>
-        (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: /^Mi orden/ }))) &&
+        (await sigue(pagina, menuDeLaCeiba(pagina), pagina.getByText(`Mesa ${mesaDos.numero}`, { exact: true }), pagina.getByRole('button', { name: BARRA }))) &&
         (await deOtra(pagina)) === 0 && esElSuyo(await espejo());
 
       // Lo guardado y el historial dicen los dos que aquélla es su mesa (la pestaña de quien estaba allí): ésa sí se pinta. Va
@@ -2208,7 +2446,7 @@ async function main() {
         await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
         await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
         await p.close();
-        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
+        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: BARRA, dedo: 150 });
         // @ac AC-04.3
         comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
       } finally {
@@ -2287,7 +2525,7 @@ try {
   await servidor?.detener();
 }
 // `--solo-f`, `--solo-n` y `--solo-v` son para depurar un paso: ahí no se cuenta.
-const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W ? corridos : PARTE ? PASOS[PARTE] : PASOS['1/2'] + PASOS['2/2']);
+const completos = resumirMotor(corridos, SOLO_F || SOLO_N || SOLO_V || SOLO_W || SOLO_X ? corridos : PARTE ? PASOS[PARTE] : PASOS['1/2'] + PASOS['2/2']);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);

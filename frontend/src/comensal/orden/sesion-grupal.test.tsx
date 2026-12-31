@@ -42,7 +42,7 @@ describe('sesión grupal', () => {
     const zona = consulta.parentElement!;
     expect(within(zona).getByText(/2 × Flan napolitano/)).toBeInTheDocument();
     expect(within(zona).getByText(/Sin caramelo/)).toBeInTheDocument();
-    expect(within(zona).getByText(/1 × Café de olla/)).toBeInTheDocument();
+    expect(within(zona).getByText('Café de olla')).toBeInTheDocument(); // de uno solo no se escribe «1 ×» (maqueta)
   });
 
   // @ac AC-09.2
@@ -70,7 +70,8 @@ describe('sesión grupal', () => {
     await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
     expect(await within(hoja).findByText('Todavía no agrega nada.')).toBeInTheDocument();
     entrada.fijarMiembro(otro.id, { estado: 'listo', items: null });
-    expect(await within(hoja).findByText('Ya confirmó su orden.')).toBeInTheDocument();
+    // En su tarjeta; el círculo lo dice aparte a quien no ve la palomita.
+    expect(await within(hoja).findByText('Ya confirmó su orden.', { selector: 'p' })).toBeInTheDocument();
   });
 });
 

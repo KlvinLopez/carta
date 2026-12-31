@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { avanzar, diferido, montarMesa } from './utilesPrueba';
+import { avanzar, diferido, montarMesa, abrirCantidadYNota } from './utilesPrueba';
 import { verMiOrden } from '../mesa/utilesPrueba';
 
 /**
@@ -51,6 +51,7 @@ async function conUnaLecturaRetenida(salio: 'durante' | 'despues' = 'durante') {
   await waitFor(() => expect(lecturas.retenidas).toBe(1));
   const hoja = await verMiOrden(m.u);
   expect(await within(hoja).findByTestId('subtotal')).toHaveTextContent('$145.00');
+  await abrirCantidadYNota(m.u, hoja);
   const soltarEscritura = orden.retener('cambiar');
   await m.u.click(within(hoja).getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
   const pintado = () => within(hoja).getByTestId('subtotal').textContent;

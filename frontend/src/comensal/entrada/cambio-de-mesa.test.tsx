@@ -7,6 +7,7 @@ import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, CIFRAS, SECRETO } from '../llave/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
 import type { DatosUnirse } from './servicio';
+import { BARRA } from '../mesa/utilesPrueba';
 
 /**
  * AC-34.6 (T-4.45): Ana sigue en la mesa 7 con sus tacos confirmados, escanea la 8, escribe las cifras de su llave y toca
@@ -25,7 +26,7 @@ const noDiceQueSigue = () => {
   expect(document.body.textContent).not.toMatch(/Sigues en|siguen como estaban/);
   expect(screen.queryByRole('button', { name: /^Seguir/ })).toBeNull();
 };
-const sentadoEnLaOcho = () => screen.findByRole('button', { name: /^Mi orden/ });
+const sentadoEnLaOcho = () => screen.findByRole('button', { name: BARRA });
 
 type Mesa = Awaited<ReturnType<typeof montarMesa>>;
 const uniones = (m: Mesa) => m.entrada.llamadas.filter((l) => l.metodo === 'unirse').map((l) => ({ datos: l.argumentos[0] as DatosUnirse, clave: l.argumentos[1] as string }));

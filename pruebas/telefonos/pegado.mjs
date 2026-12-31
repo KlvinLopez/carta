@@ -60,7 +60,7 @@ async function recargar() {
   // Recién cargada, Chrome todavía acomoda la ventana y la pantalla entra: un toque ahí no le llega a la página (run 52667504485).
   await esperar(2000);
 }
-const abrirla = () => tocarHasta(telefono, { empieza: 'Mi orden' }, () => telefono.hay(PEDIR));
+const abrirla = () => tocarHasta(telefono, { barra: true }, () => telefono.hay(PEDIR));
 const loPedido = () => telefono.mirar((p) => Boolean(document.querySelector('main[data-pagina]')?.innerText.includes(p)), PLATILLO);
 
 try {
@@ -74,7 +74,7 @@ try {
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await abrirMiMesa(telefono);
-    await telefono.tocar({ boton: 'Confirmar mi orden' });
+    await telefono.tocar({ empieza: 'Confirmar' });
     await telefono.buscar(PEDIR);
   });
   // Dónde queda «Pedir otra vez» con todo leído: ahí va el dedo.

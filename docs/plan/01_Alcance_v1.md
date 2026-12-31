@@ -11,7 +11,7 @@
 | # | Métrica | Definición | Meta | Fuente |
 |---|---|---|---|---|
 | M1 | Tasa de escaneo | Sesiones de mesa creadas ÷ mesas servidas (dato del restaurante) | ≥ 40 % | `sesion_grupal` + reporte del restaurante (ADR-022) |
-| M2 | Exploración | Sesiones que abren ≥ 3 detalles de platillo ÷ sesiones | ≥ 50 % | la visita (ADR-022) |
+| M2 | Exploración | Sesiones que abren ≥ 3 detalles de platillo ÷ sesiones | se observa, sin meta: con el «+» del menú se pide sin abrir ninguno (Spec 012, lectura 13); se juzga con M3 | la visita (ADR-022) |
 | M3 | Tasa de orden | Sesiones que confirman orden ÷ sesiones | ≥ 25 % | `comanda` |
 | M4 | Tiempo hasta comanda | Mediana desde el primer escaneo de la mesa hasta la comanda | medir, sin meta en v1 | `sesion_grupal`, `comanda` |
 | M5 | Retención | Restaurantes activos a las 6 semanas | ≥ 70 % | manual |

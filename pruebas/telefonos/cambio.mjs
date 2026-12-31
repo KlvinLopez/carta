@@ -62,7 +62,7 @@ try {
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await abrirMiMesa(telefono);
-    await telefono.tocar({ boton: 'Confirmar mi orden' });
+    await telefono.tocar({ empieza: 'Confirmar' });
     if (!(await esperarA(() => servidor.sql('select count(*) from comanda') === '1', { plazo: 15_000 }))) throw new Error('La orden no salió.');
   });
   await paso('escanea otra mesa con eso pedido', entrarA(mesas[VUELTAS + 1], { boton: `Seguir en la mesa ${aqui}` }));

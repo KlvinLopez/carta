@@ -44,8 +44,26 @@
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
 import {
-  abrirIntermediario, abrirNavegador, arrancarAtrasada, callarTrasUnLatido, ComensalHttp, decir, desviarLecturas, enSuMemoria, esperar as espera, esperarA,
-  irALaMesa, pedir, PersonalDeGuion, prepararServidor, resumirMotor, sinEnterarse, sinPlazoDeSilencio, unirseEnPantalla, WEBKIT,
+  BARRA,
+  abrirIntermediario,
+  abrirNavegador,
+  arrancarAtrasada,
+  callarTrasUnLatido,
+  ComensalHttp,
+  decir,
+  desviarLecturas,
+  enSuMemoria,
+  esperar as espera,
+  esperarA,
+  irALaMesa,
+  pedir,
+  PersonalDeGuion,
+  prepararServidor,
+  resumirMotor,
+  sinEnterarse,
+  sinPlazoDeSilencio,
+  unirseEnPantalla,
+  WEBKIT,
 } from './comun.mjs';
 
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
@@ -211,7 +229,7 @@ async function cambioDeMesa(navegador) {
     const r = await desdeNode(`${ORIGEN}/api/v1/p/mesa/ver`, { Cookie: pase }, JSON.stringify({ codigo_mesa: mesa.codigo }));
     return r.datos.soy_comensal;
   };
-  const yaSentada = () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const yaSentada = () => pagina.getByRole('button', { name: BARRA }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
 
   // 12. El cambio, con algo confirmado y sin enviar en la mesa que deja.
   await esperarA(() => personas(beto.pagina, 2), { plazo: 8000 });

@@ -1,17 +1,14 @@
-/* La gente de la mesa (T-4.147; la rehace T-4.148). */
+/* La gente de la mesa (T-4.147; rehecha en T-4.148). */
 .seccion {
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
-  margin: 0 calc(-1 * var(--esp-5));
+  /* De «N de M listos» a lo que sigue van 16 px, como en la maqueta; la página separa 20. */
+  margin: 0 calc(-1 * var(--esp-5)) calc(-1 * var(--esp-1));
 }
 /* La sección ocupa la página de orilla a orilla, para que la fila se deslice hasta ahí; lo demás guarda el margen. */
 .seccion > :not(.fila) {
   margin-inline: var(--esp-5);
-}
-.listos {
-  margin: 0;
-  font-weight: 600;
 }
 /* La fila se desliza de lado, con el relleno dentro: así no corta el anillo de quien está elegido ni el del foco. */
 .fila {
@@ -30,7 +27,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--esp-1);
+  /* Lo que sobresale el anillo de quien está elegido: el nombre no lo toca. */
+  gap: 6px;
   /* Tan ancha como la palabra más larga del nombre, que así no se parte (con `grid` se queda en el mínimo). */
   width: min-content;
   min-width: clamp(76px, 4.6rem, 104px);
@@ -46,16 +44,88 @@
   cursor: pointer;
 }
 .circulo {
+  position: relative;
   display: grid;
   place-items: center;
   width: 56px;
   height: 56px;
   border-radius: 50%;
 }
-.persona[aria-pressed='true'] .circulo {
+/* El borde Crema de `Avatar` separa figuras apiladas; aquí no hay, y le quitaba 4 px al color. */
+.circulo > span > span {
+  border: 0;
+}
+.persona[data-elegida] .circulo {
   box-shadow:
     0 0 0 3px var(--crema),
     0 0 0 6px var(--dorado);
+}
+.persona[data-elegida] .nombre {
+  font-weight: 700;
+}
+/* La palomita de quien ya confirmó. */
+.listo {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--exito);
+  color: var(--sobre-vino);
+  box-shadow: 0 0 0 3px var(--crema);
+}
+.palomita {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.avance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.barra {
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--crema-alta);
+}
+.barra rect {
+  fill: var(--vino);
+  transition: transform var(--duracion) var(--resorte-suave);
+}
+.cuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+}
+.listos {
+  margin: 0;
+  font-weight: 600;
+}
+.faltan {
+  /* Un nombre de 24 letras sin espacios se parte; sin `min-width: 0` la frase empuja la página a lo ancho. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
+  margin-left: auto;
+  color: var(--carbon-suave);
+  font-size: 0.8125rem;
+  text-align: right;
 }
 /* Entero, en los renglones que ocupe: son 24 letras a lo más, y con «…» la última palabra se recortaba. */
 .nombre {
@@ -67,45 +137,12 @@
   position: sticky;
   right: calc(-1 * var(--esp-5) + var(--esp-1));
   z-index: 1;
+  /* El texto empieza después del degradado: con la letra grande, un nombre que pasa por debajo se leía pegado a «Agregar». */
+  padding-left: var(--esp-3);
   border-radius: 0;
   background: linear-gradient(90deg, rgba(254, 249, 241, 0), var(--crema) 12px);
 }
 .agregar .circulo {
   background: var(--crema-alta);
   color: var(--vino);
-}
-.consulta {
-  padding: var(--esp-3) var(--esp-4);
-  border-radius: var(--radio);
-  background: var(--crema-baja);
-}
-.consultaTitulo {
-  margin: 0 0 var(--esp-2);
-  font: 400 1.125rem var(--fuente-titulo);
-  overflow-wrap: anywhere;
-}
-.consultaLista {
-  margin: 0;
-  padding-left: var(--esp-5);
-}
-.consultaPlatillo {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--vino);
-  font: 600 1rem var(--fuente-cuerpo);
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-/* Con la letra grande, la viñeta queda junto al primer renglón del platillo. */
-@container (max-width: 15rem) {
-  .consultaPlatillo {
-    vertical-align: top;
-  }
-}
-.detalle {
-  margin: 0;
-  color: var(--carbon-suave);
 }

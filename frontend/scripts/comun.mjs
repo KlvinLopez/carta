@@ -786,6 +786,12 @@ export async function irALaMesa(pagina) {
 /** La campana del encabezado: sólo la ve quien ya está en la mesa, en el menú y en las páginas. */
 export const campana = (raiz) => raiz.getByRole('button', { name: /^Pedir algo al mesero/ });
 export const MI_MESA = /^(Mi mesa|Mi orden)$/;
+/**
+ * El botón de la barra de abajo del menú que lleva a «Mi mesa» o, sin mesa, a lo armado. Dice lo que toca (AC-50.7), así
+ * que su nombre cambia: «Mi mesa · 3 personas», «2 platillos · $490.00 · revisar», «Orden confirmada · Falta Carla»…
+ * Es el único sitio de los guiones que lo sabe.
+ */
+export const BARRA = /^(Mi mesa|Orden confirmada|Sin pedir en esta orden|\d+ platillos?)( ·|$)/;
 export const MI_CUENTA = /^(Cerrar mi cuenta|Mi cuenta|Pagar otra cuenta)$/;
 /** Una página recién abierta, o que se movió sola, no atiende toques 600 ms (`mesa/esperas.ts`): se espera como una persona. */
 export const ESPERA_DE_LA_PAGINA_MS = 700;
@@ -799,7 +805,7 @@ export async function paginaAbierta(pagina, nombre, { plazo = 20_000 } = {}) {
 }
 /** De la barra del menú a «Mi mesa» (sin mesa, «Mi orden»). */
 export async function abrirMiMesa(pagina) {
-  await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
+  await pagina.getByRole('button', { name: BARRA }).first().click();
   return paginaAbierta(pagina, MI_MESA);
 }
 /** De «Mi mesa» a «Cerrar mi cuenta» o, ya cerrada, de la barra del menú a «Mi cuenta». */
@@ -829,7 +835,26 @@ export async function contestarAvisos(pagina, { cuantos = 0, plazo = 5_000 } = {
   while ((await botones.count()) > 0) await botones.first().click();
   await pagina.waitForTimeout(ESPERA_DE_LA_PAGINA_MS);
 }
-export const confirmarMiOrden = (raiz) => raiz.getByRole('button', { name: 'Confirmar mi orden' }).click();
+// «Mi orden» se arma en «Mi mesa» (T-4.148). El botón dice el total, o «Sólo faltas tú» si nadie más detiene la orden; la cantidad,
+// «Quitar» y la nota de un platillo están detrás de «Cantidad y nota».
+export const CONFIRMAR = /^(Confirmar mi orden|Confirmar\. Sólo faltas tú)/;
+/** Confirma como una persona: el pie que acaba de salir no atiende toques 600 ms. */
+export async function confirmarMiOrden(raiz) {
+  const boton = raiz.getByRole('button', { name: CONFIRMAR });
+  await boton.waitFor();
+  await new Promise((r) => setTimeout(r, ESPERA_DE_LA_PAGINA_MS));
+  await boton.click();
+}
+/**
+ * Abre «Cantidad y nota» del platillo que se llama así, o del primero; si ya está abierta, la deja. Un toque recién movida la
+ * página no cuenta: se toca hasta que abre, como una persona.
+ */
+export async function abrirCantidadYNota(raiz, nombre) {
+  const de = raiz.getByRole('button', nombre ? { name: `Cantidad y nota de ${nombre}`, exact: true } : { name: /^Cantidad y nota de / }).first();
+  await de.waitFor();
+  const abrio = await esperarA(async () => (await de.getAttribute('aria-expanded')) === 'true' || (await de.click(), false), { plazo: 10_000, paso: ESPERA_DE_LA_PAGINA_MS });
+  if (!abrio) throw new Error('«Cantidad y nota» no abrió.');
+}
 /** La hoja de la campana, abierta. */
 export async function abrirCampana(pagina) {
   await campana(pagina).last().click();

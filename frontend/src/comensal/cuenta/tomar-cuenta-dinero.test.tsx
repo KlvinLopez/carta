@@ -482,7 +482,7 @@ describe('lo que se ve alrededor', () => {
   it('la confirmación dice también que lo no confirmado no se pidió', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     act(() => m.cuenta.cerrarPorPersonal('Marisol'));
     await paginaCuenta('Mi cuenta');
     dejarCuenta(m);

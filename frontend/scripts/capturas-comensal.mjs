@@ -59,7 +59,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { abrirMiCuenta, abrirMiMesa, abrirNavegador, campana, ESPERA_DE_LA_PAGINA_MS, volverAlMenu } from './comun.mjs';
+import { abrirMiCuenta, abrirMiMesa, abrirNavegador, campana, ESPERA_DE_LA_PAGINA_MS, volverAlMenu, BARRA } from './comun.mjs';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-comensal'));
@@ -483,7 +483,7 @@ try {
     if (!caja || caja.y < 0 || caja.y + caja.height > alto + 0.5) fallos.push(`orden-detalle ${etiqueta}: «Agregar» queda fuera de la ventana (${JSON.stringify(caja)})`);
     await medir(`orden-detalle ${etiqueta}`);
     await sinDesborde(`orden-detalle ${etiqueta}`);
-    await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
+    await ir('orden-hoja-12', () => pagina.getByRole('button', { name: BARRA }).waitFor());
     await abrirMiMesa(pagina);
     // Con una ronda enviada y nada sin enviar ya no sale «N de M listos» (AC-11.6): la mesa se ve por sus avatares.
     await pagina.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(11).waitFor();
@@ -527,16 +527,16 @@ try {
       await pagina.waitForTimeout(500);
     },
     'cierre-antes': async () => {
-      await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+      await pagina.getByRole('button', { name: BARRA }).waitFor();
       await pagina.evaluate(() => window.__armaUnPlatillo());
-      await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
+      await pagina.getByRole('button', { name: /^1 platillo ·/ }).waitFor();
       await abrirMiMesa(pagina);
       await pagina.waitForTimeout(400);
     },
     'cierre-solo': async () => {
-      await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+      await pagina.getByRole('button', { name: BARRA }).waitFor();
       await pagina.evaluate(() => window.__armaUnPlatillo());
-      await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
+      await pagina.getByRole('button', { name: /^1 platillo ·/ }).waitFor();
       await abrirMiMesa(pagina);
       await pagina.evaluate(() => window.__cierraElPersonal());
       await pagina.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor();
@@ -586,12 +586,12 @@ try {
   const dentroDeLaMesa = async () => {
     await unirmeConCifras('482913');
     await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
-    await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+    await pagina.getByRole('button', { name: BARRA }).waitFor();
   };
   const t424 = {
     viendo: async () => {
       await pagina.getByRole('button', { name: 'Unirme a la mesa 7' }).waitFor();
-      await pagina.getByRole('button', { name: /^Mi orden · 2/ }).waitFor();
+      await pagina.getByRole('button', { name: /^2 platillos ·/ }).waitFor();
     },
     'viendo-cerrado': async () => {
       await pagina.getByText(/Ahora estamos cerrados/).waitFor();
@@ -910,27 +910,34 @@ try {
         const etiqueta = `nota-${donde}-${cuantos}-${ancho}x${alto}`;
         await pagina.goto(origen + '/node_modules/.guiones/comensal/captura-comensal.html?p=' + modo);
         await abrirMiMesa(pagina);
+        // Un campo abierto a la vez: cada platillo se abre y se mide el suyo.
+        const abridores = pagina.getByRole('button', { name: /^Cantidad y nota de / });
         const campos = pagina.getByRole('textbox', { name: 'Nota para la cocina' });
-        await campos.nth(1).waitFor();
+        await abridores.nth(1).waitFor();
         if (cuantos === 'uno') {
-          await pagina.getByRole('button', { name: 'Quitar', exact: true }).last().click();
-          await campos.nth(1).waitFor({ state: 'detached' });
+          await abridores.last().click();
+          await pagina.getByRole('button', { name: 'Quitar', exact: true }).click();
+          await abridores.nth(1).waitFor({ state: 'detached' });
         }
-        const medidas = await campos.evaluateAll((els) =>
-          els.map((el) => {
-            const frase = document.getElementById(el.getAttribute('aria-describedby') ?? '');
-            const c = el.getBoundingClientRect();
-            const f = frase?.getBoundingClientRect();
-            return {
-              dice: frase?.textContent ?? null,
-              id: frase?.id ?? null,
-              alto: c.height,
-              debajo: f ? f.top >= c.bottom : false,
-              cortada: frase ? frase.scrollWidth > frase.clientWidth + 1 : true,
-              renglones: f ? Math.round(f.height / parseFloat(getComputedStyle(frase).lineHeight)) : 0,
-            };
-          }),
-        );
+        const medidas = [];
+        for (let i = 0; i < (await abridores.count()); i += 1) {
+          await abridores.nth(i).click();
+          medidas.push(
+            await campos.evaluate((el) => {
+              const frase = document.getElementById(el.getAttribute('aria-describedby') ?? '');
+              const c = el.getBoundingClientRect();
+              const f = frase?.getBoundingClientRect();
+              return {
+                dice: frase?.textContent ?? null,
+                id: frase?.id ?? null,
+                alto: c.height,
+                debajo: f ? f.top >= c.bottom : false,
+                cortada: frase ? frase.scrollWidth > frase.clientWidth + 1 : true,
+                renglones: f ? Math.round(f.height / parseFloat(getComputedStyle(frase).lineHeight)) : 0,
+              };
+            }),
+          );
+        }
         if (new Set(medidas.map((m) => m.id)).size !== medidas.length) fallos.push(`${etiqueta}: dos campos comparten la frase`);
         for (const m of medidas) {
           if (m.dice !== QUIEN_LEE) fallos.push(`${etiqueta}: un campo se describe con «${m.dice}»`);

@@ -157,6 +157,14 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   const ordenAbierta = paginas.capa === 'orden';
   const cuentaAbierta = paginas.capa === 'cuenta';
   const [unirmeAbierta, setUnirmeAbierta] = useState(false);
+  /** Mientras «Unirme» viaja, lo armado ya salió: un «+» de entonces se quedaría fuera sin decirlo (AC-50.4). */
+  const [uniendose, setUniendose] = useState(false);
+  /** «Agregar» del platillo abierto, tocado mientras tanto: espera y agrega donde haya quedado la persona. */
+  const alTerminarDeUnirse = useRef<(() => void)[]>([]);
+  const agregarAhora = useRef<(id: string, cantidad: number) => Promise<boolean>>(() => Promise.resolve(false));
+  useEffect(() => {
+    if (!uniendose) alTerminarDeUnirse.current.splice(0).forEach((seguir) => seguir());
+  }, [uniendose]);
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
   /** La hoja sin casillas: la entrada sin código, con los textos publicados (AC-49.8). */
   const [unirmeSinCifras, setUnirmeSinCifras] = useState(false);
@@ -331,6 +339,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   /** Fuera de la mesa y sin estar viéndola (copia, mesa llena o cerrando) no hay dónde guardar lo que se agrega. */
   const noSeAgrega = conMesa ? null : porQueNoSeAgrega(vista.fase === 'error' ? vista.clase : (copia?.clase ?? 'generico'));
 
+  agregarAhora.current = (id, cantidad) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, cantidad));
+
   /** Ya es comensal de esta mesa: lo armado subió (y lo que no, se dice con su nombre) y las hojas de antes de unirse se cierran. */
   const yaEnLaMesa = (armadoAntes: MiOrden | null, noSubieronIds: string[]) => {
     setNoSubieron(noSubieronIds.map((id) => armadoAntes?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
@@ -344,9 +354,14 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
    */
   const unirse = async (como: ComoUnirse): Promise<ResultadoUnirse> => {
     const armadoAhora = armado.orden;
-    const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora, armado.notas), minutosMenu: almacenArmado.minutosVistos() });
-    if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
-    return r;
+    setUniendose(true);
+    try {
+      const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora, armado.notas), minutosMenu: almacenArmado.minutosVistos() });
+      if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
+      return r;
+    } finally {
+      setUniendose(false);
+    }
   };
   /** Lo mismo al cambiarse de mesa (AC-34.6): desde «ya estás en la mesa N» no se está viendo el menú, así que lo armado se lee del teléfono. */
   const alCambiarse = async (hacer: () => Promise<ResultadoCambio>): Promise<ResultadoCambio> => {
@@ -376,7 +391,8 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
   const alUnirme = async () => {
-    if (vista.fase !== 'viendo') return;
+    // Un segundo toque mientras «Unirme» viaja no hace nada: contesta el primero.
+    if (vista.fase !== 'viendo' || uniendose) return;
     // Con un campo que corregir a la vista no se sigue: se va a él.
     const larga = armado.notaQueNoCabe();
     if (larga !== null) return irALaNota(larga);
@@ -542,10 +558,20 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
   };
   /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
   const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
-  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar», y la nota que no cabe se corrige en «Mi mesa». */
+  // «Mi cuenta» no enseña los platillos: si cambian con ella a la vista, la persona no los vio (AC-50.5).
+  const enCuenta = paginas.capa === 'cuenta' && vista.fase === 'lista';
+  const ordenAlVerLaCuenta = useRef<string>();
+  const hayOrden = Boolean(orden.orden); // recargando en «Mi cuenta», la orden llega después que la página
+  useEffect(() => {
+    if (!enCuenta) ordenAlVerLaCuenta.current = undefined;
+    else if (hayOrden) ordenAlVerLaCuenta.current ??= orden.comoSeVe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al verse la página por primera vez con la orden
+  }, [enCuenta, hayOrden]);
+  /** Antes de «Confirmarlos y cerrar mi cuenta»: lo mismo que «Confirmar»; lo que hay que corregir o revisar se ve en «Mi mesa». */
   const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
-    const { lista, notaLarga: larga } = await orden.prepararConfirmacion(['cerrar']);
+    const { lista, notaLarga: larga, noAlDia } = await orden.prepararConfirmacion(['cerrar'], ordenAlVerLaCuenta.current);
     if (larga !== undefined) irALaNota(larga);
+    else if (noAlDia) paginas.abrir('orden'); // «Mi cuenta» no enseña los platillos
     return lista;
   };
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
@@ -583,7 +609,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
               onAbrir={abrirPlatillo}
               onAjustes={() => setAjustesAbiertos(true)}
               campana={campana}
-              pedir={{ controlador: controladorActivo, noSeAgrega, cuentaCerrada }}
+              pedir={{ controlador: controladorActivo, noSeAgrega: uniendose ? 'Te estás uniendo a la mesa.' : noSeAgrega, cuentaCerrada }}
               capa={paginas.capa}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
@@ -665,7 +691,7 @@ function MesaMontada({ codigo, pase, paso, cambio, trasPasar = false, historialA
             )
           }
         />
-        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => paginas.abrir('orden')} cantidades={cantidades.current} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo sinCodigo={codigo === null} servicio={servicioPlatillo} controlador={menu} delMenu={delMenu} analitica={analitica} onAgregar={(id, n) => (uniendose ? new Promise<boolean>((listo) => alTerminarDeUnirse.current.push(() => listo(agregarAhora.current(id, n)))) : agregarAhora.current(id, n))} onVerOrden={() => paginas.abrir('orden')} cantidades={cantidades.current} piezas={controladorActivo.cantidad} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>

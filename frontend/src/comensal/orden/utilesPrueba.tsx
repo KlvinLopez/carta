@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { vi } from 'vitest';
@@ -16,7 +16,7 @@ import { SesionMesa } from '../SesionMesa';
 import { ContextoTextos, textosDelComensal, type TextosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import type { AlmacenCierre } from '../cuenta/almacenCierre';
-import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 import { crearAlmacenOrden } from './almacenOrden';
 
 /** Un `Storage` mínimo en memoria. */
@@ -167,15 +167,29 @@ export async function montarMesa(
       </ContextoTextos.Provider>
     </MemoryRouter>,
   );
-  if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });
+  if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: BARRA });
   /** `navegar(-1)` es «atrás» del teléfono. */
   return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista, navegar: (pasos: number) => void navegar(pasos) };
 }
 
 /** De la barra a «Mi mesa» (o a «Mi orden», sin mesa). */
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
-  await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+  await u.click(await screen.findByRole('button', { name: BARRA }));
   return paginaAbierta(MI_MESA);
+}
+
+/** El botón del pie que confirma: con su total y, si sólo falta esta persona, diciéndolo (T-4.148). */
+export const CONFIRMAR = /^Confirmar(\. Sólo faltas tú| mi orden)/;
+
+/**
+ * Abre «Cantidad y nota» de un platillo de mi orden (la cantidad, «Quitar» y la nota viven ahí desde T-4.148); sin `nombre`, el
+ * primero. Ya abierto, no hace nada.
+ */
+export async function abrirCantidadYNota(u: ReturnType<typeof userEvent.setup>, donde: HTMLElement, nombre?: string) {
+  const botones = await within(donde).findAllByRole('button', { name: nombre ? `Cantidad y nota de ${nombre}` : /^Cantidad y nota de / });
+  const boton = botones[0]!;
+  if (boton.getAttribute('aria-expanded') !== 'true') await u.click(boton);
+  return boton;
 }
 
 export { screen, waitFor };

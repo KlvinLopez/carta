@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
+import { abrirCantidadYNota, abrirMiOrden, avanzar, hastaQueSeQuite, montarMesa } from '../orden/utilesPrueba';
 import { crearAlmacenCierre } from './almacenCierre';
 import { laCerroElPersonal } from './quienCerro';
 import type { CuentaComensal } from './servicioCuenta';
 import { dejarCuenta } from './utilesPrueba';
-import { abrirCampana, alMenu, flecha, hayPagina, llamarAlMesero, paginaAbierta, regresar, tocar, verMiOrden } from '../mesa/utilesPrueba';
+import { BARRA, abrirCampana, alMenu, flecha, hayPagina, llamarAlMesero, paginaAbierta, regresar, tocar, verMiOrden } from '../mesa/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -213,7 +213,7 @@ describe('una vez por cierre', () => {
     await quien();
     await cerrarLaHoja(m);
     m.cuenta.reabrir();
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(hayPagina()).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     m.cuenta.cerrarPorPersonal('Ernesto');
@@ -351,8 +351,9 @@ describe('lo que había encima se cierra', () => {
   it('«Mi mesa», con la nota de un platillo a medio escribir', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     const orden = await abrirMiOrden(m.u);
+    await abrirCantidadYNota(m.u, orden);
     await m.u.type(within(orden).getByLabelText('Nota para la cocina'), 'sin cebo');
     m.cuenta.cerrarPorPersonal('Marisol');
     await abierta();
@@ -463,7 +464,7 @@ describe('lo que iba en camino', () => {
   it('un confirmar que choca con el cierre no vuelve a escribir la orden guardada y sigue diciendo que no se pidió', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     const suelta = m.orden.retener('confirmar');
     const orden = await abrirMiOrden(m.u);
     await m.u.click(within(orden).getByRole('button', { name: /^Confirmar mi orden/ }));
@@ -481,7 +482,7 @@ describe('lo que iba en camino', () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
     await m.orden.servicio.confirmar('clave-1');
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     await avanzar(200);
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
@@ -492,7 +493,7 @@ describe('lo que iba en camino', () => {
   it('«no se pidió» sigue ahí si la pestaña se descarta antes de cerrar la hoja', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     m.cuenta.cerrarPorPersonal('Marisol');
     await screen.findByText(SIN_PEDIR);
     await recargar(m);
@@ -503,7 +504,7 @@ describe('lo que iba en camino', () => {
   it('cerrada con la app sin abrir, lo que quedaba en el teléfono se dice que no se pidió', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     m.vista.unmount();
     m.cuenta.cerrarPorPersonal('Marisol');
     await montarMesa(RUTA, { sims: { entrada: m.entrada, orden: m.orden, cuenta: m.cuenta }, esperarMesa: false });
@@ -692,7 +693,7 @@ describe('«no se pidió» sólo cuando es cierto', () => {
   it('lo que la cuenta sí trae en sus partidas no', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     m.cuenta.anotarItems(m.orden.orden()!.items); // ya es un cargo, aunque el teléfono aún la vea «armándose»
     m.cuenta.cerrarPorPersonal('Marisol');
     await quien();
@@ -704,12 +705,12 @@ describe('«no se pidió» sólo cuando es cierto', () => {
   it('reabierta y vuelta a cerrar, no repite el aviso de lo que se armaba', async () => {
     const m = await montarMesa(RUTA);
     await m.orden.servicio.agregar(PLATILLO_A, 1, null);
-    await screen.findByRole('button', { name: /^Mi orden · 1/ });
+    await screen.findByRole('button', { name: /^1 platillo ·/ });
     m.cuenta.cerrarPorPersonal('Marisol');
     await screen.findByText(SIN_PEDIR);
     await cerrarLaHoja(m);
     m.cuenta.reabrir();
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     m.cuenta.cerrarPorPersonal('Ernesto');
     await quien('Ernesto');
     await avanzar(200);
@@ -727,7 +728,7 @@ describe('«no se pidió» sólo cuando es cierto', () => {
     await screen.findByText(SIN_PEDIR);
     await cerrarLaHoja(m);
     m.cuenta.reabrir();
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     m.cuenta.cerrarPorPersonal('Ernesto');
     await quien('Ernesto');
     await avanzar(200);
@@ -745,7 +746,7 @@ describe('«no se pidió» sólo cuando es cierto', () => {
     await screen.findByText('Agregado a tu orden');
     const orden = await verMiOrden(m.u);
     await m.u.click(within(orden).getByRole('button', { name: /^Confirmar mi orden/ }));
-    await within(orden).findByRole('button', { name: 'Deshacer confirmación' });
+    await within(orden).findByRole('button', { name: 'Cambiar orden' });
     m.cuenta.cerrarPorPersonal('Ernesto');
     await quien('Ernesto');
     await avanzar(200);

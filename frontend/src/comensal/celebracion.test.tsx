@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../mocks/servicioEntradaSimulado';
 import { avanzar, montarMesa } from './orden/utilesPrueba';
+import { BARRA } from './mesa/utilesPrueba';
 
 // T-4.11 (ronda de revisión): el confeti es de la pantalla entera, no sólo de `Celebracion`: se prueba con la mesa montada.
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -41,14 +42,14 @@ describe('el confeti sólo celebra lo que llega después de abrir', () => {
     });
     await waitFor(() => expect(cuenta.llamadas.some((l) => l.metodo === 'obtener')).toBe(true));
     expect(hayConfeti()).toBe(false);
-    await screen.findByText(/cuenta/i, { selector: 'button' });
+    await screen.findByRole('button', { name: /cuenta/i });
     await nuncaHayConfeti(2500);
   });
 
   it('el pago que se valida con la mesa abierta celebra una vez', async () => {
     // La ronda ya salió y se sirvió antes de cerrar la cuenta (fija: el simulador no inventa una ronda al cambiar de fase).
     const { cuenta, u } = await montarMesa(RUTA, { preparar: ({ entrada: e }) => e.fijarComandas([fila('servida')]) });
-    await u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await u.click(await screen.findByRole('button', { name: BARRA }));
     cuenta.cerrarPorPersonal('Marisol');
     await screen.findByRole('button', { name: /cuenta/i });
     await nuncaHayConfeti(500);
@@ -72,7 +73,7 @@ describe('el confeti sólo celebra lo que llega después de abrir', () => {
     movimientoReducido(true);
     const { entrada, u } = await montarMesa(RUTA, { preparar: ({ entrada: e }) => e.fijarComandas([fila('atendida')]) });
     entrada.fijarComandas([fila('servida')]);
-    await u.click(screen.getByRole('button', { name: /^Mi orden/ }));
+    await u.click(screen.getByRole('button', { name: BARRA }));
     await screen.findByText('Servida'); // la ronda sí llegó; sólo falta el confeti
     await nuncaHayConfeti(1000);
   });

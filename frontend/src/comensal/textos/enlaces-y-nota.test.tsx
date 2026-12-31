@@ -6,9 +6,9 @@ import { Inicio } from '../../compartido/pantalla/Inicio';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { crearTextosSimulados, SIN_TEXTOS, TEXTOS_PUBLICADOS } from '../../mocks/textosSimulados';
 import { almacenArmadoDePrueba, armarDosGuacamoles, montarVisita } from '../llave/utilesPrueba';
-import { abrirMiOrden, montarMesa } from '../orden/utilesPrueba';
+import { abrirMiOrden, montarMesa, abrirCantidadYNota } from '../orden/utilesPrueba';
 import { ContextoTextos } from './textosDelComensal';
-import { alMenu } from '../mesa/utilesPrueba';
+import { alMenu, MI_MESA, paginaAbierta, BARRA } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -86,7 +86,9 @@ describe('junto a la nota para la cocina (AC-49.12)', () => {
     const m = await montarMesa(undefined, { textos: s.textos });
     await act(async () => void (await m.orden.servicio.agregar(PLATILLO_A, 1, null)));
     await vi.waitFor(() => expect(s.textos.leer().aviso.estado).not.toBe('no_se_sabe'));
-    return within(await abrirMiOrden(m.u)).findByLabelText('Nota para la cocina');
+    const hoja = await abrirMiOrden(m.u);
+    await abrirCantidadYNota(m.u, hoja);
+    return within(hoja).findByLabelText('Nota para la cocina');
   }
 
   // @ac AC-49.12
@@ -102,11 +104,13 @@ describe('junto a la nota para la cocina (AC-49.12)', () => {
     const m = await montarVisita({ almacenArmado: almacen, textos: s.textos });
     await vi.waitFor(() => expect(s.peticiones()).toBe(1));
     const nota = () => screen.getByLabelText('Nota para la cocina');
-    await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: BARRA }));
+    await abrirCantidadYNota(m.u, await paginaAbierta(MI_MESA));
     await act(async () => s.contestar(TEXTOS_PUBLICADOS));
     expect(nota()).toHaveAccessibleDescription('La leen tu mesa y el personal.');
     await alMenu(m.u);
-    await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(screen.getByRole('button', { name: BARRA }));
+    await abrirCantidadYNota(m.u, await paginaAbierta(MI_MESA));
     expect(nota()).toHaveAccessibleDescription('La leen tu mesa y el personal. Frase de prueba bajo la nota.');
   });
 

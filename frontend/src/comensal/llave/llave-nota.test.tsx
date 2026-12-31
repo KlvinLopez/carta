@@ -16,7 +16,7 @@ import { soltarLlaveDelEnlace } from './enlace';
 import { PantallaLlave } from './PantallaLlave';
 import { almacenArmadoDePrueba, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
 import { pasaElFrenoDelAviso } from './utilesPrueba';
-import { alMenu, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, alMenu, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -43,19 +43,25 @@ function armar(almacen: AlmacenArmado, notas: [string | null, string | null], es
 
 const campos = (hoja: HTMLElement) => within(hoja).getAllByRole<HTMLInputElement>('textbox', { name: 'Nota para la cocina' });
 const escribir = (el: HTMLElement, texto: string) => fireEvent.change(el, { target: { value: texto } });
+/** El campo del platillo `i`, abriendo su «Cantidad y nota»; sólo hay uno a la vez (T-4.148). */
+const campoDe = (hoja: HTMLElement, i: number) => {
+  const b = within(hoja).getAllByRole('button', { name: /^Cantidad y nota de / })[i]!;
+  if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b);
+  return campos(hoja)[0]!;
+};
 const uniones = (m: { entrada: ReturnType<typeof crearServicioEntradaSimulado> }) => m.entrada.llamadas.filter((l) => l.metodo === 'unirse');
 const LARGA = 'y'.repeat(141);
 const AVISO_UNA = 'No subimos Tostadas de atún a tu orden: su nota pasa de 140 letras. Agrégalo otra vez con una más corta.';
 
 async function abrirLoArmado(m: Awaited<ReturnType<typeof montarVisita>>) {
-  await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+  await m.u.click(await screen.findByRole('button', { name: BARRA }));
   return paginaAbierta(MI_MESA);
 }
 
 async function darCifras(m: Awaited<ReturnType<typeof montarVisita>>) {
   await m.u.type(await screen.findByLabelText('Las seis cifras de la entrada'), CIFRAS);
   await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-  await screen.findByRole('button', { name: /^Mi orden/ });
+  await screen.findByRole('button', { name: BARRA });
 }
 
 describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
@@ -66,12 +72,14 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     const m = await montarVisita({ almacenArmado: almacen });
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
     const hoja = await abrirLoArmado(m);
-    escribir(campos(hoja)[1]!, LARGA);
+    escribir(campoDe(hoja, 1), LARGA);
+    campoDe(hoja, 0); // se toca «Unirme» con la de abajo plegada: la tiene que abrir
     await m.u.click(within(hoja).getByRole('button', { name: 'Unirme a la mesa 7' }));
-    await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
+    await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[0]));
+    expect(campos(hoja)[0]!.closest('li')).toHaveTextContent('Tostadas de atún');
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     expect(uniones(m)).toHaveLength(0);
-    expect(campos(hoja)[1]).toHaveValue(LARGA);
+    expect(campos(hoja)[0]).toHaveValue(LARGA);
   });
 
   // @ac AC-10.1
@@ -80,10 +88,11 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     armar(almacen, [null, null], { 'armado-2': LARGA });
     const m = await montarVisita({ almacenArmado: almacen });
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
-    await screen.findByRole('button', { name: /^Mi orden · 2/ }); // lo armado ya se leyó del teléfono
+    await screen.findByRole('button', { name: /^2 platillos ·/ }); // lo armado ya se leyó del teléfono
     await m.u.click(await botonUnirme());
     const hoja = await paginaAbierta(MI_MESA);
-    await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[1]));
+    await waitFor(() => expect(document.activeElement).toBe(campos(hoja)[0]));
+    expect(campos(hoja)[0]!.closest('li')).toHaveTextContent('Tostadas de atún');
     expect(screen.queryByLabelText('Las seis cifras de la entrada')).toBeNull();
     expect(uniones(m)).toHaveLength(0);
   });
@@ -93,7 +102,7 @@ describe('«Unirme» desde el menú con una nota que no cabe (AC-10.1)', () => {
     const { almacen } = almacenArmadoDePrueba();
     armar(almacen, [null, null], { 'armado-2': LARGA });
     const m = await montarVisita({ almacenArmado: almacen, entrada: { variante: 'comoda' } });
-    await screen.findByRole('button', { name: /^Mi orden · 2/ });
+    await screen.findByRole('button', { name: /^2 platillos ·/ });
     await m.u.click(await botonUnirme());
     await paginaAbierta(MI_MESA);
     expect(uniones(m)).toHaveLength(0);
@@ -108,7 +117,7 @@ describe('lo escrito antes de unirse (AC-10.3)', () => {
     const m = await montarVisita({ almacenArmado: almacen });
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
     const hoja = await abrirLoArmado(m);
-    escribir(campos(hoja)[0]!, '  sin chile  ');
+    escribir(campoDe(hoja, 0), '  sin chile  ');
     await alMenu(m.u); // cerrar sin salir antes del campo
     await m.u.click(await botonUnirme());
     await darCifras(m);
@@ -124,12 +133,12 @@ describe('lo escrito antes de unirse (AC-10.3)', () => {
     armar(almacen, [null, null]);
     const m = await montarVisita({ almacenArmado: almacen });
     const hoja = await abrirLoArmado(m);
-    escribir(campos(hoja)[1]!, 'z'.repeat(150));
+    escribir(campoDe(hoja, 1), 'z'.repeat(150));
     cleanup();
     const otra = await montarVisita({ almacenArmado: almacen });
     const de = await abrirLoArmado(otra);
-    expect(campos(de)[1]).toHaveValue('z'.repeat(150));
-    expect(within(de).getByText('Máximo 140 letras: sobran 10.')).toBeInTheDocument();
+    expect(await within(de).findByText('Máximo 140 letras: sobran 10.')).toBeInTheDocument(); // plegada también se dice
+    expect(campoDe(de, 1)).toHaveValue('z'.repeat(150));
   });
 });
 
@@ -201,7 +210,7 @@ describe('la mesa dice lo que no subió por su nota (AC-10.1)', () => {
     expect(await screen.findByText('No subimos Guacamole de la casa, Tostadas de atún a tu orden: sus notas pasan de 140 letras. Agrégalos otra vez con notas más cortas.')).toBeInTheDocument();
     cleanup();
     await conPase({ notaLarga: 'Tostadas de atún' });
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     expect(screen.queryByText(/pasa de 140 letras|pasan de 140 letras/)).toBeNull();
   });
 });

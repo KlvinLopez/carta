@@ -10,7 +10,7 @@ import { crearAlmacenArmado, type AlmacenArmado } from './armado/almacenArmado';
 import { marcaDeMesa } from './entrada/espejo';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, SECRETO, unirseConCifras } from './llave/utilesPrueba';
 import { montarMesa } from './orden/utilesPrueba';
-import { MI_MESA, paginaAbierta } from './mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from './mesa/utilesPrueba';
 
 const MARCA = marcaDeMesa(CODIGO_SEMILLA);
 const OTRA_MARCA = marcaDeMesa('OtraMesaQueNoEsEstaXX');
@@ -151,7 +151,7 @@ describe('quien sólo escaneó, sin red, ve el menú de su mesa (AC-42.1)', () =
     expect(screen.getByText('Mesa 7')).toBeInTheDocument();
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     const [unirse] = m.entrada.llamadas.filter((l) => l.metodo === 'unirse');
     expect(unirse!.argumentos[0]).toMatchObject({ minutosMenu: 5, orden: [{ platillo_id: PLATILLO_A, cantidad: 3 }] });
   });
@@ -398,7 +398,7 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
     await m.u.click(screen.getByRole('button', { name: /^Agregar · / }));
     await screen.findByText('Agregado a tu orden');
     await m.u.click(screen.getByRole('button', { name: /^Volver/ }));
-    await screen.findByRole('button', { name: /^Mi orden/ });
+    await screen.findByRole('button', { name: BARRA });
     const antes = lecturas(m);
     await avanzar(120_000);
     expect(lecturas(m)).toBe(antes);
@@ -634,7 +634,7 @@ describe('salir de la mesa no deja el recuerdo (AC-34.4)', () => {
     const { almacen } = almacenArmadoDePrueba();
     const m = await visitar({ almacen, entrada: { linea: { modo } } });
     await unirseConCifras(m);
-    await m.u.click(screen.getByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(screen.getByRole('button', { name: BARRA }));
     await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Mis ajustes' }));
     const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
     await m.u.click(within(ajustes).getByRole('button', { name: 'Salir de la mesa' }));

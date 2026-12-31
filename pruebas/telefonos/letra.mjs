@@ -138,7 +138,7 @@ const PANTALLAS = {
   'control-suelta': async () => telefono.abrir(`${frente.carta}/letra-suelta`),
   'mi-orden': async () => {
     await telefono.abrir(`${frente.carta}/m/${codigo}/menu`);
-    await telefono.buscar({ empieza: 'Mi orden' }, { plazo: 60_000 });
+    await telefono.buscar({ barra: true }, { plazo: 60_000 });
     await abrirMiMesa(telefono);
     await telefono.buscar({ boton: 'Cerrar mi cuenta' });
   },
@@ -387,7 +387,7 @@ try {
   await paso('pedir un platillo, confirmarlo y que lo sirvan', async () => {
     await agregar();
     await abrirMiMesa(telefono);
-    await tocarHasta(telefono, { boton: 'Confirmar mi orden' }, () => frente.peticiones.some((p) => p.ruta.endsWith('/orden/confirmar') && p.estado === 200));
+    await tocarHasta(telefono, { empieza: 'Confirmar' }, () => frente.peticiones.some((p) => p.ruta.endsWith('/orden/confirmar') && p.estado === 200));
     let comandas = [];
     await esperarA(async () => (comandas = (await mesero.http.pedir('GET', '/comandas')).datos.comandas).length > 0, { plazo: 20_000 });
     for (const { id } of comandas) await mesero.http.pedir('POST', `/comandas/${id}/servir`);

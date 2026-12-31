@@ -21,7 +21,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, traerALaVista, unirseConElQr } from './telefono.mjs';
+import { abrirLaNota, abrirMiMesa, abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, traerALaVista, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'notas').split(',');
 /** `PASOS=notas,largo`: 26 rondas, para contar los toques en «Pedir otra vez» con la hoja abierta, donde se perdió uno. */
@@ -113,6 +113,7 @@ try {
     await paso('abrir «Mi mesa» y tocar la nota', async () => {
       await abrirMiMesa(telefono);
       await telefono.mirar(anotarSucesos);
+      await abrirLaNota(telefono);
       await telefono.tocar({ campo: 'Nota para la cocina' });
       await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
     });
@@ -126,7 +127,7 @@ try {
       });
     }
     const tecladoAlTocar = await telefono.tecladoALaVista();
-    const deslices = await paso('tocar «Confirmar mi orden»', () => telefono.tocar({ boton: 'Confirmar mi orden' }));
+    const deslices = await paso('tocar «Confirmar mi orden»', () => telefono.tocar({ empieza: 'Confirmar' }));
     await paso('la ronda salió', () => telefono.buscar({ boton: 'Pedir otra vez' }));
     // La pantalla de un Android simulado va atrasada respecto a la página: se espera antes de la foto, y se anota dónde quedó la página.
     await esperar(1500);
@@ -155,7 +156,7 @@ try {
   const NOTA_CORTA = 'sal';
   const CAMPO = { campo: 'Nota para la cocina' };
   const esElPatch = (p) => p.metodo === 'PATCH' && p.ruta.includes('/orden/');
-  const CONFIRMAR = { boton: 'Confirmar mi orden' };
+  const CONFIRMAR = { empieza: 'Confirmar' };
   const unVaiven = async (vez) => {
     const anterior = ultima();
     // Las dos formas de hacerlo: confirmar al final, o confirmar y corregir la nota antes de que salga.
@@ -166,6 +167,7 @@ try {
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
     await abrirMiMesa(telefono);
+    await abrirLaNota(telefono);
     const donde = await telefono.aprenderElCampo(CAMPO, NOTA_CORTA, CONFIRMAR);
     const letras = [...NOTA_CORTA];
     const borrarla = letras.map(() => 'borrar');
@@ -214,6 +216,7 @@ try {
     await telefono.tocar({ empieza: 'Agregar · ' });
     await telefono.tocar({ boton: 'Volver al menú' });
     await abrirMiMesa(telefono);
+    await abrirLaNota(telefono);
     await telefono.tocar({ campo: 'Nota para la cocina' });
     await telefono.teclear('uno');
     const mirada = async (que) => {

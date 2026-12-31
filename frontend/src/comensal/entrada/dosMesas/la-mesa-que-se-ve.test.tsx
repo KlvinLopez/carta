@@ -12,6 +12,7 @@ import { avanzar } from '../../orden/utilesPrueba';
 import type { SesionMesa } from '../../SesionMesa';
 import { abrirCuenta, abrirLaCampana, abrirOrden, AHORA_EN_LA_5, aviso, boton, CODIGO_DE_LA_3, conCuentaCerrada, conPlatillo, dejarLaDeAna, dosMesas, enLaMesa, loDe, NO_SE_HIZO, pestanaEnLa3, props, tocar, type DosMesas, type Persona } from './utilesPrueba';
 import { hayPagina, MI_MESA, paginaAbierta } from '../../mesa/utilesPrueba';
+import { CONFIRMAR } from '../../orden/utilesPrueba';
 
 vi.mock('../../SesionMesa', async (original) => {
   const real = await original<{ SesionMesa: typeof SesionMesa }>();
@@ -53,7 +54,7 @@ const ESCRITURAS: Escritura[] = [
   },
   { que: 'la cantidad', servidor: 'orden', metodo: 'cambiar', antes: conPlatillo, llegar: async (u) => (await abrirOrden(u), tocar(u, 'Agregar uno de Guacamole de la casa')) },
   { que: '«Quitar»', servidor: 'orden', metodo: 'quitar', antes: conPlatillo, llegar: async (u) => (await abrirOrden(u), tocar(u, 'Quitar')) },
-  { que: '«Confirmar mi orden»', servidor: 'orden', metodo: 'confirmar', antes: conPlatillo, llegar: async (u) => (await abrirOrden(u), tocar(u, 'Confirmar mi orden')) },
+  { que: '«Confirmar mi orden»', servidor: 'orden', metodo: 'confirmar', antes: conPlatillo, llegar: async (u) => (await abrirOrden(u), tocar(u, CONFIRMAR)) },
   {
     que: '«Deshacer confirmación»',
     servidor: 'orden',
@@ -62,7 +63,7 @@ const ESCRITURAS: Escritura[] = [
       await conPlatillo(d);
       await act(async () => void (await d.la3.orden.servicio.confirmar('antes')));
     },
-    llegar: async (u) => (await abrirOrden(u), tocar(u, 'Deshacer confirmación')),
+    llegar: async (u) => (await abrirOrden(u), tocar(u, 'Cambiar orden')),
   },
   { que: '«No voy a pedir»', servidor: 'orden', metodo: 'noVoyAPedir', llegar: async (u) => (await abrirOrden(u), tocar(u, 'No voy a pedir')) },
   { que: '«Llamar al mesero»', servidor: 'orden', metodo: 'llamarMesero', llegar: async (u) => (await abrirLaCampana(u), tocar(u, 'Llamar al mesero')) },
@@ -173,7 +174,7 @@ describe('una pestaña que no se enteró del cambio no toca la mesa de ahora (AC
     const u = await pestanaEnLa3(d, `/m/${CODIGO_DE_LA_3}/menu`);
     await abrirOrden(u);
     d.pasarA(d.la5);
-    await u.click(await boton('Confirmar mi orden'));
+    await u.click(await boton(CONFIRMAR));
     const titulo = await screen.findByRole('heading', { name: 'Ya estás en la mesa 5 de La Ceiba' });
     const frase = screen.getByText(NO_SE_HIZO);
     expect(frase.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -8,7 +8,7 @@ import { MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { abrirMiOrden, avanzar, montarMesa, abrirCantidadYNota } from './utilesPrueba';
 import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS, useLecturaPorComandaNueva } from '../cuenta/useLecturaDeLasRondas';
 import { MI_MESA, alMenu, paginaAbierta } from '../mesa/utilesPrueba';
 
@@ -404,6 +404,8 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     const mesa = await conRondas([GUACAMOLE]);
     await act(async () => void (await mesa.orden.servicio.agregar(PLATILLO_A, 1, null)));
     await avanzar(12_000); // que ni la lectura pendiente de ese cambio quede a menos de 5 s
+    await abrirCantidadYNota(mesa.u, mesa.hoja);
+    await avanzar(1000);
     const mas = () => enLaHoja('Agregar uno de Guacamole de la casa');
     pararElReloj();
     mesa.cuenta.cambiarPartidas([GUACAMOLE, { ...GUACAMOLE, ronda: null }]);
@@ -624,7 +626,7 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
     mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 30));
     await act(async () => mesa.cuenta.cerrarPorPersonal('Marisol'));
     await avanzar(0);
-    expect(await barra()).toHaveTextContent(/^Mi cuenta$/);
+    expect(await barra()).toHaveTextContent(/^Mi cuenta →$/);
   });
 
   // @ac AC-29.5
@@ -744,7 +746,7 @@ describe('la cuenta que cerró el personal y todavía no se lee no se enseña co
     const { mesa } = await cierroYElAvisoLlegaAntes();
     await alMenu(mesa.u);
     await avanzar(0);
-    expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta$/);
+    expect(screen.getByRole('button', { name: /^Mi cuenta/ })).toHaveTextContent(/^Mi cuenta →$/);
   });
 
   // @ac AC-29.5

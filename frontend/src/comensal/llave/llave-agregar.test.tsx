@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { montarMesa } from '../orden/utilesPrueba';
 import { HojaAgregar } from './HojaAgregar';
-import { MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
+import { BARRA, MI_MESA, paginaAbierta } from '../mesa/utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -33,7 +33,7 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
     await m.u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 7' }));
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), '482913');
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: BARRA }));
     await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Agregar a alguien' }));
     const hoja = await screen.findByRole('dialog', { name: 'Agregar a alguien' });
     // Las cifras, de tres en tres, y su lectura para lector de pantalla.
@@ -69,7 +69,7 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
     await m.u.click(await screen.findByRole('button', { name: 'Unirme a la mesa 7' }));
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), '482913');
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    await m.u.click(await screen.findByRole('button', { name: /^Mi orden/ }));
+    await m.u.click(await screen.findByRole('button', { name: BARRA }));
     await m.u.click(within(await paginaAbierta(MI_MESA)).getByRole('button', { name: 'Agregar a alguien' }));
     const hoja = await screen.findByRole('dialog', { name: 'Agregar a alguien' });
     const primeras = (await within(hoja).findByLabelText(/^Cifras:/)).textContent;
