@@ -117,6 +117,7 @@ export const TRABAJOS = {
   // Ocho emuladores recién arrancados, sólo con las comandas: si una campana no se graba, para saber si la página la pidió.
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`android-campana-${n}`, { que: `cada comanda se ve y suena, emulador ${n} de 8`, aparte: '1', guion: 'mesero', pasos: 'comandas' }])),
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
+  'android-ajustes': { que: 'vibrar según los ajustes del teléfono', aparte: '1', guion: 'mesero', pasos: 'ajustes' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
   'android-mesa': { que: 'una mesa con dos teléfonos a la vez', guion: 'mesa', dos: '1' },

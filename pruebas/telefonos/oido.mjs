@@ -1,6 +1,6 @@
 /**
  * Un oído para los teléfonos simulados (T-4.100): escucha la bocina virtual a la que suena el teléfono y dice cuándo oyó
- * el aviso de Carta (dos tonos, 880 y 1175 Hz: `frontend/src/personal/alerta.ts`) o cualquier otro sonido.
+ * el aviso de Carta o cualquier otro sonido. Qué notas trae el aviso se lo dice quien lo crea (`notasDeLaCampana`).
  *
  * Qué prueba: que el sonido salió del teléfono, cuándo y cuántas veces. Qué no: que se oiga en un comedor, el volumen de
  * un aparato de verdad ni el interruptor de silencio del iPhone, que un simulador no tiene.
@@ -11,8 +11,9 @@
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readSync, writeFileSync } from 'node:fs';
 
-const TONOS = [880, 1175];
 const CABECERA = 44;
+/** Hasta qué armónico se suma: una nota con armónicos reparte ahí su fuerza. */
+const ARMONICOS = 4;
 
 /** Cuánta amplitud (0 a 1) hay de ese tono en la ventana. */
 function amplitudDe(muestras, tono, hz) {
@@ -23,18 +24,26 @@ function amplitudDe(muestras, tono, hz) {
   return (2 * Math.sqrt(Math.max(0, a * a + b * b - k * a * b))) / muestras.length;
 }
 
+/** Cuánta hay de una nota, con sus armónicos. */
+const amplitudDeLaNota = (muestras, nota, hz) => Math.hypot(...Array.from({ length: ARMONICOS }, (_, k) => nota * (k + 1)).filter((tono) => tono < hz / 2).map((tono) => amplitudDe(muestras, tono, hz)));
+
 export class Oido {
-  constructor({ archivo = process.env.BOCINA } = {}) {
+  /** `notas`: las del aviso, en orden, con su tono (`hz`) y cuándo empiezan y acaban, en segundos. */
+  constructor({ notas, archivo = process.env.BOCINA }) {
+    this.notas = notas;
+    this.dura = (notas.at(-1).hasta - notas[0].desde) * 1000;
     this.archivo = process.platform === 'darwin' ? null : archivo;
     [this.hz, this.canales] = this.archivo ? [44_100, 2] : [16_000, 1];
     this.ventana = Math.round(this.hz * 0.02) * this.canales; // 20 ms
     this.trozos = [];
     this.pendiente = Buffer.alloc(0);
-    /** Cada campanada de Carta: el primer tono y, detrás, el segundo. */
+    /** Cada vez que empezó el aviso de Carta. `van` es cuántas de sus notas se oyeron, en orden. */
     this.campanadas = [];
     /** Cada vez que empezó a sonar algo, sea lo que sea. */
     this.sonidos = [];
-    this.ultimo = { tono: 0, sonido: 0 };
+    this.ultimoSonido = 0;
+    /** La nota que sonaba en la ventana anterior. */
+    this.sonaba = null;
     this.error = '';
   }
 
@@ -92,21 +101,27 @@ export class Oido {
   escuchar(muestras, fuerza, t) {
     // El emulador entrega el sonido muy bajito (0.006 de máximo) y el silencio, en cero exacto.
     if (fuerza > 0.0003) {
-      if (t - this.ultimo.sonido > 1000) this.sonidos.push({ t, fuerza });
-      this.ultimo.sonido = t;
+      if (t - this.ultimoSonido > 1000) this.sonidos.push({ t, fuerza });
+      this.ultimoSonido = t;
     }
-    const [grave, aguda] = TONOS.map((tono) => amplitudDe(muestras, tono, this.hz));
-    // Un tono puro lleva casi toda la fuerza de la ventana (amplitud = fuerza × √2).
-    const puro = (a) => a > 0.0004 && a > fuerza;
-    if (puro(grave) && t - this.ultimo.tono > 1000) {
-      this.campanadas.push({ t, amplitud: grave, segunda: false });
-      this.ultimo.tono = t;
-    } else if (puro(aguda) && this.campanadas.length && t - this.ultimo.tono < 600) this.campanadas.at(-1).segunda = true;
+    // Una nota lleva casi toda la fuerza de la ventana (amplitud = fuerza × √2); un ruido, no.
+    const suena = [...new Set(this.notas.map((n) => n.hz))].find((hz) => {
+      const a = amplitudDeLaNota(muestras, hz, this.hz);
+      return a > 0.0004 && a > fuerza;
+    });
+    // Cuenta donde empieza: la misma nota dos veces lleva un silencio en medio.
+    const empieza = suena !== undefined && suena !== this.sonaba;
+    this.sonaba = suena;
+    if (!empieza) return;
+    const actual = this.campanadas.at(-1);
+    const aMedias = actual && actual.van < this.notas.length && t - actual.t < this.dura + 500;
+    if (aMedias) actual.van += Number(suena === this.notas[actual.van].hz);
+    else if (suena === this.notas[0].hz) this.campanadas.push({ t, van: 1 });
   }
 
-  /** Las campanadas completas (los dos tonos) entre dos momentos. */
+  /** Los avisos completos (todas sus notas, en orden) que empezaron entre dos momentos. */
   entre(desde, hasta = Date.now()) {
-    return this.campanadas.filter((c) => c.t >= desde && c.t <= hasta && c.segunda);
+    return this.campanadas.filter((c) => c.t >= desde && c.t <= hasta && c.van === this.notas.length);
   }
   async parar(archivo) {
     clearInterval(this.reloj);

@@ -58,7 +58,7 @@ export async function escucharAudio(telefono) {
   };
   return {
     sucesos,
-    /** Cuándo pidió la página cada campana desde `desde` (sus dos tonos nacen juntos). */
+    /** Cuándo pidió la página cada campana desde `desde` (sus notas nacen juntas). */
     pedidas(desde) {
       const tonos = sucesos.filter((s) => s.t >= desde && s.nodo === 'Oscillator').map((s) => s.t);
       return tonos.filter((t, i) => i === 0 || t - tonos[i - 1] >= 600);

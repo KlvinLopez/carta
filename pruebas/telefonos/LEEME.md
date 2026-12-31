@@ -46,7 +46,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `android.mjs` | Manejar el Android, con `adb` |
 | `telefono.mjs`, `duena.mjs` | Lo que sirve para los dos |
 | `vigia.mjs` | Cuándo dijo algo la pantalla, anotado desde la propia página |
-| `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
+| `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual. Qué notas trae el aviso lo pregunta a la app (`frontend/scripts/campana.mjs`): si cambia el sonido, aquí no se toca nada |
 | `rastro.mjs` | Qué le llegó a la página en cada toque |
 | `unirme.mjs` | Cuántas veces cuenta el toque en «Unirme a la mesa» |
 | `cancela.mjs` | Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone, sin que Appium entre a la página |
