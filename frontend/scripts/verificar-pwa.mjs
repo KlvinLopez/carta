@@ -151,7 +151,7 @@ let corridos = 0;
  * Cuántos pasos corre cada mitad, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número
  * de su mitad: la 2/2 va de `pasoN` al final; lo demás, la 1/2.
  */
-const PASOS = { '1/2': 179, '2/2': 85 };
+const PASOS = { '1/2': 179, '2/2': 88 };
 if (PARTE !== undefined && !(PARTE in PASOS)) throw new Error('--parte es 1/2 o 2/2.');
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
@@ -183,7 +183,8 @@ const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
 const esElEstado = (url) => url === '/api/v1/p/sesion';
 /**
  * `estado.alMandar(peticion)` corta una petición antes de la API (`'antes'`) o su respuesta después de que la API contestó
- * (`'despues'`), como en `frente.mjs`; también puede cambiarle las cabeceras. `page.route` no sirve: contesta por el
+ * (`'despues'`), como en `frente.mjs`, o la demora (un número de milisegundos); también puede cambiarle las cabeceras.
+ * `page.route` no sirve: contesta por el
  * navegador, que entonces no reenvía nada. `estado.estadoRetenido`, una promesa: el estado de la mesa no sale a la API
  * hasta que se cumpla.
  */
@@ -204,6 +205,10 @@ function proxyEnElFrente() {
   const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     const corte = estado.alMandar?.(req);
+    if (typeof corte === 'number') {
+      setTimeout(seguir, corte);
+      return true;
+    }
     if (corte) {
       cortar(corte, req, res);
       return true;
@@ -229,7 +234,7 @@ function levantarProxy() {
   const estado = { menu503: false, demoraMenuMs: 0, delMenu: null, alMandar: null, estadoRetenido: null };
   const frente = createServer((req, res) => {
     const corte = estado.alMandar?.(req);
-    if (corte) return cortar(corte, req, res);
+    if (typeof corte === 'string') return cortar(corte, req, res);
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
       return;
@@ -248,6 +253,7 @@ function levantarProxy() {
     if (estado.estadoRetenido && esElEstado(req.url)) void estado.estadoRetenido.then(reenviar);
     else if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
     else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    else if (typeof corte === 'number') setTimeout(reenviar, corte);
     else reenviar();
   });
   // Chromium sólo reenvía por una conexión que ya usó: que las del paso n no caduquen mientras nadie las usa.
@@ -1662,8 +1668,8 @@ async function main() {
         comprobar(control, await esperarA(async () => enLaBase(tres) === '2 2', { plazo: 20_000 }), `en la base ${enLaBase(tres)}`);
       }
 
-      // Sin respuesta ninguna: el aviso va sobre la barra, y la lista deja sitio para los dos.
-      proxy.estado.alMandar = (r) => (esAgregar(r) || esSubir(r) ? 'antes' : undefined);
+      // Sin red, ni para leer (con una lectura buena el aviso se iría): va sobre la barra, y la lista deja sitio para los dos.
+      proxy.estado.alMandar = (r) => (r.url.startsWith('/api/v1/p/') ? 'antes' : undefined);
       await mas(tres).click();
       const aviso = p.getByRole('alert').filter({ hasText: /Sin conexión|No sabemos/ });
       const dicho = await aviso.waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -1681,10 +1687,66 @@ async function main() {
       }, { plazo: 5000 });
       // @ac AC-50.5
       comprobar('x. lo que no se guardó se dice sobre la barra, y el «+» del último platillo sigue libre', dicho && tapa === '', dicho ? tapa : 'no hubo aviso');
+
+      /**
+       * Dos cambios que se anulan: el primero tarda y la respuesta del segundo, que sí quedó, se pierde. Con `sinRed`,
+       * además, nada de `/p` llega hasta que se devuelva. La mesa vuelve a dar lo de antes: sólo una relectura forzada lo
+       * corrige. El navegador reenvía solo lo que se le cae sin contestar, así que también se corta ese reenvío.
+       */
+      const idaYVuelta = async (sinRed = false) => {
+        let n = 0;
+        let reenvioHasta = 0;
+        let perdida;
+        const yaSePerdio = new Promise((si) => (perdida = si));
+        proxy.estado.alMandar = (r) => {
+          if (sinRed && reenvioHasta && r.url.startsWith('/api/v1/p/')) return 'antes';
+          if (!(r.method === 'PATCH' && r.url.startsWith('/api/v1/p/orden/items/'))) return undefined;
+          n += 1;
+          if (n === 1) return 700;
+          if (n === 2) {
+            reenvioHasta = Date.now() + 1000;
+            perdida();
+            return 'despues';
+          }
+          return Date.now() < reenvioHasta ? 'antes' : undefined;
+        };
+        await p.getByRole('button', { name: `Quitar uno de ${dos}` }).click();
+        await mas(dos).click();
+        await yaSePerdio;
+        await espera(1500);
+      };
+      proxy.estado.alMandar = null;
+      await mas(dos).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await dice(dos, 2);
+      await idaYVuelta();
+      await espera(1500);
+      // @ac AC-50.5
+      comprobar('x. «−» y «+» con la segunda respuesta perdida: la tarjeta acaba diciendo lo que dice la base, sin otro toque', (await dice(dos, 2)) && enLaBase(dos) === '1 2', `tarjeta ${await numero(dos).innerText()}, base ${enLaBase(dos)}`);
+
+      const confirmadas = () => servidor.sql(`select count(*) from orden_personal o join sesion_grupal s on s.id = o.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero} and s.estado in ('activa', 'lista_para_enviar') and o.estado <> 'armando'`).trim();
+      await idaYVuelta(true);
+      const seVeia = (await numero(dos).innerText()).trim();
+      await p.getByRole('button', { name: BARRA }).first().click();
+      const confirmar = p.getByRole('button', { name: /^Confirmar mi orden/ });
+      await espera(700); // una página recién abierta no atiende toques en 600 ms
+      proxy.estado.alMandar = null; // vuelve la red, y se toca antes de que algo relea solo
+      await confirmar.click();
+      const noAlDia = await p.getByText('Tu orden no estaba al día. Revísala antes de confirmar.').waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      // @ac AC-50.5
+      comprobar('x. al volver la red tras perder la respuesta, «Confirmar» primero lee: enseña lo que hay y no confirma otra cantidad', seVeia === '1' && noAlDia && confirmadas() === '0', `se veía ${seVeia}; confirmadas ${confirmadas()}; aviso ${noAlDia}`);
+      await espera(700);
+      await confirmar.click();
+      // @ac AC-50.5
+      comprobar('x. el siguiente toque sí confirma, con la cantidad que ya se ve', (await esperarA(async () => confirmadas() === '1', { plazo: 20_000 })) && enLaBase(dos) === '1 2', `confirmadas ${confirmadas()}, base ${enLaBase(dos)}`);
     } finally {
       proxy.estado.alMandar = null;
       await contexto.close();
-      if ((await personal.mesa(mesa.numero)).sesion_id) await personal.liberar(mesa.numero);
+      const { sesion_id } = await personal.mesa(mesa.numero);
+      if (sesion_id) {
+        const confirmados = servidor.sql(`select i.id from item_orden i join orden_personal o on o.id = i.orden_id where o.sesion_id = '${sesion_id}' and o.estado = 'enviada'`).trim();
+        for (const item of confirmados.split('\n').filter(Boolean)) await personal.http.pedir('POST', `/items/${item}/cancelar`, { sesion_id });
+        await personal.liberar(mesa.numero);
+      }
     }
   };
 
