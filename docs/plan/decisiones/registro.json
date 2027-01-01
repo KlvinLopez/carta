@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-31",
-  "actualizado_texto": "31 de diciembre de 2026: ya oíste la película, probaste la baja con el enlace del correo y repasamos los ajustes de tus cuentas. Restaurar un respaldo (P9) ya se puede hacer con tu laptop y un solo teléfono. El teléfono del mesero va a vibrar con cada comanda nueva y cada llamada de una mesa, después de la v0.3.0 (B72). No queda ninguna pregunta por contestar en esta página. La v0.3.0 está lista para pedirse: empieza P5 cuando quieras. Antes del primer restaurante real faltan la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
+  "actualizado_texto": "31 de diciembre de 2026: hay dos preguntas nuevas, sin prisa: crear y cambiar categorías en el panel (B75) y cuidar la llave de Claude (B76). Empezaste el ensayo de recuperar staging (P9): ya están la llave nueva de Claude, la carta, la mesa y la persona; faltan autorizar la laptop y mandar el pedido. La v0.3.0 está lista para pedirse: empieza P5 cuando quieras. Antes del primer restaurante real faltan la lista de alérgenos (P21), lo legal (P7) y la restauración de un respaldo (P9)",
   "edicion": "2026-12-31-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -3415,6 +3415,130 @@
       "decision": "Carta respeta el silencio y no toca la música de nadie. En la lista de mesas, abajo, un botón toca el sonido de una comanda y dice qué hacer si no se oye.",
       "quien": "Una sesión hija, con T-4.161",
       "tu_parte": "Ver cómo queda el botón antes de que entre."
+    },
+    {
+      "id": "B75", "seccion": "decidir", "grupo": "detalles",
+      "corto": "Crear y cambiar categorías en el panel",
+      "titulo": "¿Cuándo puede el dueño crear y cambiar sus categorías?",
+      "cuando": "Sin prisa: la v0.3.0 puede salir como está. Conviene antes del primer restaurante real",
+      "escena": {
+        "titulo": "Don Beto empieza su carta a mano, sin PDF",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Don Beto",
+            "t": "Abre Menú y toca «Agregar un platillo». Escribe «Pozole rojo», $120."
+          },
+          {
+            "a": "carta",
+            "como": "Carta, hoy",
+            "t": "En Categoría sólo le ofrece «Sin categoría». No hay dónde crear una."
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Escanea el QR de la mesa: el menú sale vacío. El pozole no aparece, y nada se lo dijo a Don Beto.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué se puede hacer con una categoría",
+          "columnas": ["En el servidor", "En el panel, hoy"],
+          "filas": [
+            ["Crear", "Sí", "Sólo al importar un PDF"],
+            ["Cambiarle el nombre", "Sí", "Sólo al revisar el PDF"],
+            ["Ordenar y dar de baja", "Sí", "No"]
+          ]
+        }
+      ],
+      "problema": [
+        "El menú del comensal se ordena por categorías, y un platillo que no tiene ninguna no sale.",
+        "Quien importa su carta en PDF no lo nota al principio. Sí el día que quiera agregar «Temporada» o corregir un nombre.",
+        "Crear, editar, ordenar y dar de baja categorías ya estaba en el plan (AC-16.1). El servidor lo hace; faltó la pantalla.",
+        "Lo encontramos el 31 de diciembre, al preparar tu ensayo."
+      ],
+      "opciones": [
+        {
+          "t": "Después de la v0.3.0 y antes del primer restaurante, completo",
+          "rec": true,
+          "efectos": [
+            "El dueño crea, renombra, ordena y da de baja categorías desde Menú, y puede crear una al agregar un platillo.",
+            "Un platillo sin categoría dice ahí mismo que tus comensales no lo ven.",
+            "La v0.3.0 sale ya probada, sin repetir la noche simulada ni los teléfonos."
+          ]
+        },
+        {
+          "t": "Antes de la v0.3.0, completo",
+          "efectos": [
+            "Queda desde el primer día en producción.",
+            "La v0.3.0 espera a que se construya y a repetir la noche simulada y la vuelta de teléfonos."
+          ]
+        },
+        {
+          "t": "Sólo el aviso «tus comensales no lo ven»",
+          "efectos": ["Nadie se engaña, pero quien empieza sin PDF sigue sin poder armar su carta."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "frontend/src/admin/menu/EditorPlatillo.tsx, app/services/menu_publico.py y AC-16.1 del PRD, leídos el 31 de diciembre de 2026"
+    },
+    {
+      "id": "B76", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "La llave de Claude: cambiarla y enterarse si falla",
+      "titulo": "¿Cómo cuidamos la llave con la que Carta lee las cartas en PDF?",
+      "cuando": "Sin prisa. Antes de publicar conviene mirar la llave de producción",
+      "escena": {
+        "titulo": "Lo que te pasó el 31 de diciembre",
+        "pasos": [
+          {"a": "calvin", "t": "Subes una carta en PDF a staging."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Claude rechaza la llave. La pantalla dice «La importación no está disponible por ahora».",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Lo escribe en su registro, que nadie mira. En producción lo habría descubierto un restaurante nuevo."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Si Claude deja de aceptar la llave",
+          "columnas": ["Hoy", "Con la propuesta"],
+          "filas": [
+            ["Quién se entera primero", "El restaurante que sube su carta", "Tú, por correo de Sentry"],
+            ["Cuándo", "Cuando alguien importa", "En un día como mucho, aunque nadie importe"],
+            ["Cada cuánto se cambia", "Nunca", "Cada seis meses"]
+          ]
+        }
+      ],
+      "problema": [
+        "La de staging dejó de valer y no sabemos desde cuándo. La nueva funciona: leyó tu carta ese mismo día.",
+        "Una llave con fecha deja de servir ese día. Claude avisa antes a quien la creó, pero un correo se pierde.",
+        "Seis meses es un número nuestro: Claude recomienda cambiarlas cada cierto tiempo y no dice cuánto.",
+        "Lo que te proponía Claude, permisos que duran minutos, hoy no se puede: Railway no le da a Carta la identidad que pide."
+      ],
+      "opciones": [
+        {
+          "t": "Las dos: cambiarla cada seis meses y que Carta avise",
+          "rec": true,
+          "efectos": [
+            "Carta pregunta una vez al día si la llave sirve y te avisa si no. El aviso entra después de la v0.3.0.",
+            "Cambiarla te toma unos 10 minutos por ambiente, como la de staging."
+          ]
+        },
+        {"t": "Sólo el aviso", "efectos": ["La llave de producción no caduca. Si se filtra, vale hasta que la borres."]},
+        {"t": "Sólo cambiarla cada seis meses", "efectos": ["Si falla por otra causa, te enteras por un restaurante."]},
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "Registros de staging del 1 de enero de 2027 (00:02 UTC) y platform.claude.com/docs/en/manage-claude/api-keys, leída ese día"
     },
     {
       "id": "B65", "seccion": "por_hacer", "grupo": "mesa",
